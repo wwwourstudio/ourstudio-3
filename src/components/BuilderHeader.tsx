@@ -33,6 +33,7 @@ export type BuilderHeaderProps = {
   setAccountOpen: (updater: boolean | ((open: boolean) => boolean)) => void
   cloudStatus: 'idle' | 'syncing' | 'synced' | 'error'
   onOpenPublish: () => void
+  onOpenSiteConnections?: () => void
   publishCompletion?:number
   publishProgress?: 'idle' | 'publishing' | 'confirmed'
   onOpenAccount: (view: AccountViewId) => void
@@ -69,6 +70,7 @@ export function BuilderHeader({
   setAccountOpen,
   cloudStatus,
   onOpenPublish,
+  onOpenSiteConnections,
   publishProgress = 'idle',
   publishCompletion=0,
   onOpenAccount,
@@ -166,8 +168,8 @@ export function BuilderHeader({
                   </form>
                 ) : (
                   <div className="flex items-center justify-between gap-2 rounded-lg bg-white/[0.06] px-2 py-1.5">
-                    <span className="truncate text-[12px] font-semibold text-white">{activeProject.name}</span>
-                    <button
+                    <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-white">{activeProject.name}</span>
+                    <div className="flex shrink-0 items-center gap-0.5"><button
                       type="button"
                       onClick={() => {
                         setEditingProjectName(activeProject.name)
@@ -180,6 +182,8 @@ export function BuilderHeader({
                       <Icon name="pencil" size={11} />
                       <span>Edit</span>
                     </button>
+                    {onOpenSiteConnections&&<button type="button" title="Site connections" aria-label="Site connections" onClick={()=>{setProjectsOpen(false);onOpenSiteConnections()}} className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"><Icon name="settings" size={14}/></button>}
+                    </div>
                   </div>
                 )}
               </div>

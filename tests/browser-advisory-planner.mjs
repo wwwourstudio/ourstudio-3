@@ -103,7 +103,7 @@ try{
  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')).map(p=>p.id)),beforeCreate)
  assert.equal(calls.length,readyCount)
  // Reopen existing site with no duplicate planning request.
- await page.getByRole('textbox',{name:'What would you like to build?'}).focus();await page.getByRole('button',{name:'Choose site'}).click();await page.getByRole('button',{name:'Continue editing'}).click()
+ await page.getByRole('textbox',{name:'What would you like to build?'}).focus();await page.getByRole('button',{name:'Choose site'}).click();await page.getByRole('button',{name:/^Open .* in editor$/}).click()
  await page.waitForURL('**/builder?project=*')
  await page.getByRole('button',{name:'Collapse chat',exact:true}).click()
  await page.getByText('Your website will appear here',{exact:true}).waitFor()

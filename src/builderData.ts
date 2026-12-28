@@ -194,6 +194,7 @@ export type RetryAction =
   | { kind: 'expand-graph'; msgIndex: number; choice: 'A' | 'B' }
 
 export type Message = {
+  repairQuestion?: import('./repairQuestion').RepairQuestionBinding
   releaseChatAction?: import('./releaseChatAction').ReleaseChatAction
   localBuildPlan?: import('./graphSiteCompiler').LocalBuildPlan
   localBuildReceipt?: import('./graphSiteCompiler').LocalBuildReceipt

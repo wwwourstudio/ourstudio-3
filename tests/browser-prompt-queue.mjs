@@ -23,7 +23,8 @@ try{
  assert(await page.getByRole('button',{name:'Rewrite prompt'}).isDisabled());assert(await page.getByRole('button',{name:'Expand prompt'}).isDisabled());assert.equal(await home.inputValue(),'Original user draft')
  // Navigate via actual home site menu, not a full reload; queue stays in same workspace session.
  await page.getByRole('button',{name:'Choose site'}).click();await page.getByRole('region',{name:'Projects',exact:true}).getByRole('button',{name:/^Alpha/}).click()
- await page.getByRole('button',{name:'Choose site'}).click();await page.getByRole('button',{name:'Continue editing'}).click()
+ await page.getByRole('button',{name:'Choose site'}).click();await page.getByRole('button',{name:'Open Alpha in editor'}).click()
+ await page.getByRole('button',{name:'Open without sending'}).click()
  await page.waitForURL('**/builder?project=queue-1');await page.locator('[data-portal-phase]').waitFor({state:'detached'})
  const chat=page.getByRole('complementary',{name:'Studio chat'})
  const composer=chat.getByRole('textbox',{name:'Describe a website change'})

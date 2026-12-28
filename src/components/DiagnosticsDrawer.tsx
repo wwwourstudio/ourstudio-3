@@ -15,6 +15,8 @@ export type DiagnosticsDrawerProps = {
   infoCount: number
   onClearLogs: () => void
   onQuickFix: (entry: LogEntry) => void
+  canAskOwnerInput?: (entry:LogEntry)=>boolean
+  onAskOwnerInput?: (entry:LogEntry)=>void
   onShowMap: (entry: LogEntry) => void
   currentVersionNumber: number
   responsiveStatus?: "verified" | "failed" | "pending"
@@ -34,6 +36,8 @@ export function DiagnosticsDrawer({
   infoCount,
   onClearLogs,
   onQuickFix,
+  canAskOwnerInput,
+  onAskOwnerInput,
   onShowMap,
   currentVersionNumber,
   responsiveStatus,
@@ -132,6 +136,7 @@ export function DiagnosticsDrawer({
                         <span>{entry.depNodeId === DOJO_RUNTIME_NODE_ID ? 'Inspect' : 'Fix'}</span>
                       </button>
                     )}
+                    {canAskOwnerInput?.(entry)&&<button type="button" onClick={()=>onAskOwnerInput?.(entry)} className="min-h-8 rounded-md border border-line px-2 text-[11px] text-white">Answer in chat</button>}
                     <button
                       type="button"
                       onClick={() => onShowMap(entry)}
