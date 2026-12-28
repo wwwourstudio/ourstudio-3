@@ -566,7 +566,7 @@ export function AuthModal({
           exiting ? 'scale-105 opacity-0' : successLabel ? 'scale-[1.02]' : 'os-fade-up'
         }`}
       >
-        {pageLoading&&showManagedTabs?<div className="-m-6 sm:-m-7 [&>div]:min-h-[240px]"><StudioLoader brief /></div>:successLabel ? (
+        {successLabel ? (
           <div role="status" className="flex flex-col items-center py-9 text-center">
             <BrandLogo size="lg" showWordmark={false} className="mb-5 opacity-95" />
             <div className="relative mb-5 grid size-16 place-items-center">
@@ -606,7 +606,7 @@ export function AuthModal({
             <p className="mt-1.5 text-[12px] text-muted">Entering your studio workspace…</p>
           </div>
         ) : showManagedTabs && authUser ? (
-          <div key={view} className="os-fade-in">
+          <div className="os-fade-in">
             {/* Signed-in account header — strictly account icon, zero photo */}
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
@@ -660,7 +660,16 @@ export function AuthModal({
             </div>
 
             {/* Account sub-page tabs */}
-            {!onVerificationConfirmed&&<div role="tablist" aria-label="Account pages" className="mt-4 grid grid-cols-4 rounded-xl bg-black/35 p-1 text-[11.5px]">
+            {!onVerificationConfirmed&&<div role="tablist" aria-label="Account pages" className="mt-4 grid grid-cols-4 rounded-xl bg-black/35 p-1 text-[11.5px]"
+              onKeyDown={event=>{
+                if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return
+                event.preventDefault();event.stopPropagation()
+                const tabs=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+                const at=tabs.indexOf(document.activeElement as HTMLButtonElement)
+                if(at<0||!tabs.length)return
+                const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(at+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length
+                tabs[next]?.focus();tabs[next]?.click()
+              }}>
               {(
                 [
                   { id: 'profile', label: 'Profile', icon: UserRound },
@@ -676,9 +685,12 @@ export function AuthModal({
                     key={tab.id}
                     type="button"
                     role="tab"
+                    id={`account-tab-${tab.id}`}
+                    aria-controls="account-tab-panel"
+                    tabIndex={active?0:-1}
                     aria-selected={active}
                     onClick={() => switchView(tab.id)}
-                    className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg font-medium transition-colors ${
+                    className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/75 ${
                       active ? 'bg-white text-black' : 'text-muted hover:text-white'
                     }`}
                   >
@@ -689,7 +701,9 @@ export function AuthModal({
               })}
             </div>}
 
-            <div className="mt-5">
+            <div key={view} id="account-tab-panel" role={!onVerificationConfirmed?'tabpanel':undefined}
+              aria-labelledby={!onVerificationConfirmed?`account-tab-${view}`:undefined} aria-busy={pageLoading} className="mt-5 os-fade-in">
+              {pageLoading?<div className="[&>div]:min-h-[240px]"><StudioLoader brief /></div>:<>
               {view==='my-sites'&&<MySitesPage user={authUser} projects={projects} onOpenProject={id=>{onClose();onOpenProject?.(id)}} onCreateNew={()=>{onClose();onCreateNew?.()}}/>}
               {view === 'profile'  && (
                 <form onSubmit={e => void handleSaveProfile(e)} className="space-y-3.5">
@@ -883,6 +897,7 @@ export function AuthModal({
                   </div></div>
                 </div>
               )}
+              </>}
             </div>
 
             {error && (
