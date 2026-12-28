@@ -18,11 +18,13 @@ export function artifactFromAdvisoryResponse(
   prompt: string,
   submitted: readonly PlanDecision[] = [],
 ): ImplementationPlanArtifact | null {
-  const response = readAdvisoryResponse(value)
+  // The same-origin client adds a private local binding; the card projects only server advisory fields.
+  const advisory = value && typeof value === 'object' && 'localBinding' in value ? (({localBinding: _privateBinding, ...publicFields}) => publicFields)(value as Record<string, unknown>) : value
+  const response = readAdvisoryResponse(advisory)
   const timeline = timelineFromPlanResponse(value)
   if (!response || !(timeline.state === 'waiting' || timeline.state === 'plan-ready')) return null
   const questions = response.stage === 'clarify' ? response.questions.map(q => q.question) : []
-  const categoryQuestion = questionsFor('unspecified')[0]
+  const categoryQuestion: { question: string; options: readonly string[] } = questionsFor('unspecified')[0]
   const selectedCategory = submitted.find(a => a.question === categoryQuestion.question)?.answer
   let category: Category = detectCategory(prompt)
   if (category === 'unspecified' && selectedCategory) {

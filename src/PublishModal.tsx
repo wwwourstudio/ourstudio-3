@@ -18,9 +18,12 @@ type PublishTab = 'publish' | 'published'
 export function PublishModal({
   open,
   projectName,
+  projectId,
+  versionIndex,
   versionLabel,
   site,
   responsiveEvidence,
+  capabilityBlockedReason,
   authUser,
   exporting,
   onClose,
@@ -32,9 +35,12 @@ export function PublishModal({
 }: {
   open: boolean
   projectName: string
+  projectId: string
+  versionIndex: number
   versionLabel: string
   site: Site
   responsiveEvidence?: ResponsiveEvidence | null
+  capabilityBlockedReason?: string
   authUser: User | null
   exporting: boolean
   onClose: () => void
@@ -98,10 +104,11 @@ export function PublishModal({
   if (!open) return null
   // Local snapshot release gate: no static or responsive success is inferred from UI state.
   const responsiveVerified = validResponsiveEvidence(site, responsiveEvidence)
-  const releaseCompiled = responsiveVerified && buildDependencyMap(site, undefined, responsiveEvidence).compiled
-  const releaseBlock = !responsiveVerified ? 'Responsive layout must pass the rendered browser check for this exact version.' : !releaseCompiled ? 'This version has unresolved dependency errors. Fix them before publishing.' : ''
+  const releaseCompiled = !capabilityBlockedReason && responsiveVerified && buildDependencyMap(site, undefined, responsiveEvidence).compiled
+  const releaseBlock = capabilityBlockedReason || (!responsiveVerified ? 'Responsive layout must pass the rendered browser check for this exact version.' : !releaseCompiled ? 'This version has unresolved dependency errors. Fix them before publishing.' : '')
 
   const handlePublish = async (targetSlug?: string) => {
+    if(capabilityBlockedReason){setError(capabilityBlockedReason);return}
     if (!authUser) {
       setError('Sign in to publish a live shareable link.')
       return
@@ -114,7 +121,7 @@ export function PublishModal({
     setError('')
     setNotice('')
     try {
-      const result = await publishSiteToCloud(authUser, chosenSlug, projectName, versionLabel, site)
+      const result = await publishSiteToCloud(authUser, chosenSlug, projectId, versionIndex, site)
       setSlug(result.slug)
       setPublishedUrl(result.url)
       if (result.compressedCount > 0 && result.savedBytes > 0) {
@@ -244,7 +251,7 @@ export function PublishModal({
             <div className="rounded-xl bg-white/[0.045] p-3.5">
               <div className="font-semibold text-white">Live shareable link</div>
               <p className="mt-1 text-[11px] leading-relaxed text-white/55">
-                Host a live read-only snapshot so anyone with the link can explore your multi-page site. Large images are auto-compressed before saving.
+                Publish only the exact saved revision after server qualification. HTML download is available separately.
               </p>
 
               {releaseBlock && <p role="status" className="mt-2 rounded-lg border border-amber-300/20 bg-amber-300/5 p-2 text-[11px] text-amber-200">{releaseBlock}</p>}

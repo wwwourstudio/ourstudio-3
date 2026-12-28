@@ -29,9 +29,9 @@ try{
  })
  await ctx.addInitScript(site=>{
   if (window !== window.top) return
-  if(!localStorage.getItem('ourstudio.projects.v1')){
-   localStorage.setItem('ourstudio.projects.v1',JSON.stringify([{id:'fixture-northline',name:'Northline',updatedAt:'fixture',versions:[{site,label:'Original website'}],current:0,messages:[]}]))
-   localStorage.setItem('ourstudio.activeProject.v1','fixture-northline')
+  if(!localStorage.getItem('ourstudio.guest.projects.v2')){
+   localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([{id:'fixture-northline',name:'Northline',updatedAt:'fixture',versions:[{site,label:'Original website'}],current:0,messages:[]}]))
+   localStorage.setItem('ourstudio.guest.activeProject.v2','fixture-northline')
   }
  },original)
  const page=await ctx.newPage(); page.setDefaultTimeout(12000); page.on('pageerror',e=>errors.push(e.message))
@@ -147,7 +147,7 @@ try{
  const download=await downloading
  assert(download.suggestedFilename().endsWith('.html'))
  await page.getByText(/Downloaded V\d/).first().waitFor()
- assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.projects.v1'))[0].versions.some(v=>v.published)),false)
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2'))[0].versions.some(v=>v.published)),false)
  await publish.getByRole('button',{name:'Close publish dialog'}).click()
  assert.equal(await page.getByRole('button',{name:'Publish site'}).getAttribute('aria-busy'),'false')
  assert.deepEqual(errors,[])

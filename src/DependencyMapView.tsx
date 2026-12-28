@@ -1,3 +1,4 @@
+import { MindMapConnectors } from './components/MindMapConnectors'
 import { RESPONSIVE_LEAF_ID, type ResponsiveEvidence } from './responsiveVerification'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -31,7 +32,8 @@ import {
 } from './dependencyMap'
 import type { Site } from './builderData'
 import { buildElementGraph, findGraphInstances, verifyElementGraph } from './elementGraph'
-import { GraphBinding, GraphInventory, GraphParameters } from './components/GraphParameters'
+import { GraphBinding, GraphInventory, GraphParameters, type GraphStyleCommit } from './components/GraphParameters'
+import { canEditDeclaredStyle, checkedCssValue, cssProperty } from './graphParameterStyles'
 import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE } from './dojoCapabilities'
 
 function statusTone(status: DepStatus) {
@@ -139,6 +141,7 @@ export function DependencyMapView({
   accountContext,
   responsiveEvidence,
   onRecheckResponsive,
+  onRestoreApprovedLeaf,
   initialFocusNodeId,
   onBackToSite,
   onApplySite,
@@ -151,6 +154,7 @@ export function DependencyMapView({
   accountContext?: AccountDepContext
   responsiveEvidence?: ResponsiveEvidence | null
   onRecheckResponsive?: () => void
+  onRestoreApprovedLeaf?: (nodeId: string) => Promise<void>
   initialFocusNodeId?: string | null
   onBackToSite?: () => void
   onApplySite: (nextSite: Site, label: string, source?: string, depNodeId?: string) => void
@@ -158,12 +162,25 @@ export function DependencyMapView({
   onOpenAccountView?: (view: AccountViewId) => void
   onLog: (level: 'error' | 'warning' | 'info', source: string, message: string, depNodeId?: string) => void
 }) {
+  const generated = site.sourceKind === 'axiom.local-text-site.v1'
   const runtimeBlocked = initialFocusNodeId === DOJO_RUNTIME_NODE_ID
   const tree = useMemo(() => runtimeBlocked ? buildDojoRuntimeDiagnostic() : buildDependencyMap(site, accountContext, responsiveEvidence), [site, accountContext, responsiveEvidence, runtimeBlocked])
   const elementGraph = useMemo(() => {
     if (!active || runtimeBlocked || site.buildPhase === 'awaiting-clarification') return null
     try { return buildElementGraph(site) } catch { return null }
   }, [site, runtimeBlocked, active])
+  const commitGraphStyle: GraphStyleCommit = (instance, key, value) => {
+    const current = elementGraph?.instances[instance.id]
+    const target = current?.elementId
+    if (!active || runtimeBlocked || !current || !target || target !== instance.elementId
+      || current.definitionId !== instance.definitionId || !canEditDeclaredStyle(current, key)) return false
+    const checked = checkedCssValue(key, value)
+    if (!checked || site.styles[target]?.[key] !== current.declaredStyle[key]) return false
+    if (site.styles[target]?.[key] === checked) return true
+    onApplySite({ ...site, styles: { ...site.styles, [target]: { ...site.styles[target], [key]: checked } } },
+      `Styled ${target} · ${cssProperty(key)}`, 'Dependency map')
+    return true
+  }
   const [focusId, setFocusId] = useState<string>('site-root')
   const [selectedNodeId, setSelectedNodeId] = useState<string>('site-root')
   const [inspectorOpen, setInspectorOpen] = useState(Boolean(initialFocusNodeId && initialFocusNodeId !== 'site-root'))
@@ -243,8 +260,10 @@ export function DependencyMapView({
   function handleFixLeaf(node: DepNode) {
     if (node.id === RESPONSIVE_LEAF_ID) { onRecheckResponsive?.(); return }
     if (runtimeBlocked || node.issues.length === 0) return
+    if (generated) { setSelectedNodeId(node.id); setInspectorOpen(true); if(onRestoreApprovedLeaf && (node.elementId==='about-body'||node.elementId==='footer-tagline')) void onRestoreApprovedLeaf(node.id); return }
     if (requiresOwnerInput(node)) { setSelectedNodeId(node.id); setInspectorOpen(true); setTrace({running:false,direction:'down',message:'Owner input required for this leaf. No default or sample content applied.',activePath:getNodeAncestors(tree.parentMap,node.id),focusedId:node.id,fixesApplied:0}); return }
     const { site: repaired, summary } = fixDependencyNode(site, node)
+    if(JSON.stringify(repaired)===JSON.stringify(site)){setTrace({running:false,direction:'down',message:'No verified repair was applied. Review this exact dependency.',activePath:getNodeAncestors(tree.parentMap,node.id),focusedId:node.id,fixesApplied:0});return}
     onApplySite(repaired, `Fixed ${node.label}`, 'Dependency Map', node.id)
     onLog('info', 'Dependency Map', `Fixed ${node.label}: ${summary}.`, node.id)
 
@@ -275,7 +294,7 @@ export function DependencyMapView({
 
   async function handleAiFixLeaf(node: DepNode) {
     if (node.id === RESPONSIVE_LEAF_ID) { onRecheckResponsive?.(); return }
-    if (runtimeBlocked || aiFixingNodeId || requiresOwnerInput(node)) return
+    if (runtimeBlocked || generated || aiFixingNodeId || requiresOwnerInput(node)) return
     setAiFixingNodeId(node.id)
     setTrace({
       running: true,
@@ -338,6 +357,8 @@ export function DependencyMapView({
    * 3. If autoFix is enabled, fixes the leaf, re-compiles, and walks UP until green (or drills into next failing leaf).
    */
   function runCompileTrace(autoFix: boolean) {
+    // Generated drafts use receipt-bound restoration, never the legacy default repair loop.
+    autoFix = autoFix && !generated
     clearTimers()
     if (runtimeBlocked) {
       setSelectedNodeId(DOJO_RUNTIME_NODE_ID)
@@ -472,6 +493,7 @@ export function DependencyMapView({
       if (parentId) setFocusId(parentId)
       setSelectedNodeId(leafId)
       const { site: nextSite, summary } = fixDependencyNode(workingSite, leaf)
+      if(JSON.stringify(nextSite)===JSON.stringify(workingSite)){setTrace({running:false,direction:'down',message:'No verified repair was applied. Review this exact dependency.',activePath:failPath,focusedId:leafId,fixesApplied:count});setInspectorOpen(true);if(count>0)onApplySite(workingSite,`Fixed ${count} dependency issues; remaining leaf blocked`,'Dependency Map');return}
       setTrace({
         running: true,
         direction: 'up',
@@ -511,6 +533,7 @@ export function DependencyMapView({
 
   const rootTone = statusTone(focusNode.status)
   const visibleChildren = focusNode.children
+  const mapLayoutRef = useRef<HTMLDivElement>(null)
 
   return (
     <div data-dependency-map="true" className="os-fade-in relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-shell shadow-[0_12px_45px_#0007] [container-type:inline-size]">
@@ -630,7 +653,7 @@ export function DependencyMapView({
               : 'border-emerald-400/25 bg-emerald-400/10 text-emerald-200'
           }`}
         >
-          <span className="truncate font-medium">{trace.message}</span>
+          <span role="status" aria-live="polite" className="min-w-0 break-words font-medium">{trace.message}</span>
           {!runtimeBlocked && trace.direction === 'down' && !trace.running && selectedNode.issues.length > 0 && (
             <button
               type="button"
@@ -646,13 +669,15 @@ export function DependencyMapView({
       {/* Main nested mindmap canvas + right inspector */}
       <div className={`grid min-h-0 min-w-0 flex-1 grid-cols-1 ${inspectorOpen ? 'grid-rows-[minmax(0,1fr)_minmax(0,auto)] @[760px]:grid-cols-[minmax(0,1fr)_240px] @[760px]:grid-rows-[minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'}`}>
         {/* Mindmap hierarchy area */}
-        <div key={focusId} className="os-fade-up relative min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-4">
+        <div key={focusId} className="os-fade-up relative min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-4 [container-type:inline-size]">
           {/* Root of current dependency map */}
-          <div className="flex flex-col items-center">
+          <div ref={mapLayoutRef} className="relative isolate mx-auto flex w-full max-w-4xl flex-col items-center">
+            <MindMapConnectors container={mapLayoutRef} layoutId={focusId + ':' + visibleChildren.map(child=>child.id).join('|')} traceIds={trace.activePath}/>
             <button
               type="button"
+              data-map-root="true"
               onClick={() => inspectNode(focusNode)}
-              className={`group relative flex w-full min-w-0 max-w-[280px] flex-col items-center rounded-xl border px-3 py-2 text-center transition-all ${rootTone.border} ${rootTone.bg} ${
+              className={`group relative z-10 flex w-full min-w-0 max-w-[280px] flex-col items-center rounded-xl border px-3 py-2 text-center transition-all ${rootTone.border} ${rootTone.bg} ${
                 selectedNodeId === focusNode.id ? 'ring-2 ring-white/40' : 'hover:border-white/50'
               }`}
             >
@@ -681,12 +706,11 @@ export function DependencyMapView({
               </div>
             </button>
 
-            {/* Vertical trunk + horizontal SVG connector down to smaller child maps */}
+            {/* A measured trunk and branches join parent and cards behind the interactive content. */}
             {visibleChildren.length > 0 && (
               <>
-                <div className="h-7 w-px bg-white/20" />
-                <div className="relative w-full max-w-4xl">
-                  <div className="grid items-start grid-cols-1 gap-2 @[580px]:grid-cols-2 @[1100px]:grid-cols-3">
+                <div className="relative z-10 mt-8 w-full max-w-4xl">
+                  <div data-map-children="true" className="grid items-start grid-cols-1 gap-y-5 pl-6 @[580px]:grid-cols-2 @[580px]:gap-x-5 @[580px]:gap-y-7 @[580px]:pl-0">
                     {visibleChildren.map(child => {
                       const tone = statusTone(child.status)
                       const isSelected = selectedNodeId === child.id
@@ -694,10 +718,9 @@ export function DependencyMapView({
                       const hasSubMap = child.children.length > 0
                       return (
                         <div key={child.id} data-dep-card={child.id} className="relative flex min-w-0 flex-col">
-                          {/* Connector pill line on top */}
-                          <div className="mx-auto mb-1 h-2.5 w-px" style={{ backgroundColor: isOnTrace ? tone.stroke : 'rgba(255,255,255,0.18)' }} />
                           <button
                             type="button"
+                            data-map-child={child.id}
                             onClick={() => inspectNode(child)}
                             onDoubleClick={() => drillInto(child)}
                             className={`flex min-w-0 flex-col rounded-lg border p-2.5 text-left transition-all ${tone.border} ${
@@ -768,7 +791,7 @@ export function DependencyMapView({
             )}
           </div>
           {focusId === 'site-root' && !runtimeBlocked && <div className="mx-auto mt-3 w-full max-w-4xl min-w-0">
-            {elementGraph ? <GraphInventory graph={elementGraph}/> : <p className="text-xs text-amber-300">Rendered parameter graph unavailable; no verification inferred.</p>}
+            {elementGraph ? <GraphInventory graph={elementGraph} onStyleCommit={commitGraphStyle}/> : <p className="text-xs text-amber-300">Rendered parameter graph unavailable; no verification inferred.</p>}
           </div>}
         </div>
 
@@ -833,7 +856,7 @@ export function DependencyMapView({
                     <p className="mt-1 leading-relaxed text-ink">{issue.message}</p>
                   </div>
                 ))}
-                {runtimeBlocked ? <p className="text-muted">Connect a qualified private Dojo runtime before attempting a repair.</p> : requiresOwnerInput(selectedNode) ? <p className="text-amber-200">Owner input required. Edit this exact element or provide the missing value; no sample values assumed.</p> : selectedNode.id === RESPONSIVE_LEAF_ID ? <button type="button" className="rounded-lg border border-line p-2 text-ink" onClick={onRecheckResponsive}>Recheck rendered layout</button> : <div className="flex flex-col gap-1.5">
+                {runtimeBlocked ? <p className="text-muted">Connect a qualified private Dojo runtime before attempting a repair.</p> : selectedNode.id === RESPONSIVE_LEAF_ID ? <button type="button" className="rounded-lg border border-line p-2 text-ink" onClick={onRecheckResponsive}>Recheck rendered layout</button> : generated ? onRestoreApprovedLeaf && (selectedNode.elementId==='about-body'||selectedNode.elementId==='footer-tagline') ? <button type="button" className="rounded-lg bg-white px-3 py-2 font-semibold text-black" onClick={()=>handleFixLeaf(selectedNode)}>Restore approved value</button> : <p className="text-amber-200">This graph leaf needs exact owner input or an independently verified repair. No sample values will be substituted.</p> : requiresOwnerInput(selectedNode) ? <p className="text-amber-200">Owner input required. Edit this exact element or provide the missing value; no sample values assumed.</p> : <div className="flex flex-col gap-1.5">
                   <button
                     type="button"
                     disabled={Boolean(aiFixingNodeId)}
@@ -881,7 +904,7 @@ export function DependencyMapView({
             )}
 
             <GraphBinding node={selectedNode}/>
-            {elementGraph && selectedNode.elementId && <GraphParameters graph={elementGraph} instances={findGraphInstances(elementGraph, selectedNode.elementId, selectedNode.pageId)} />}
+            {elementGraph && selectedNode.elementId && <GraphParameters graph={elementGraph} instances={findGraphInstances(elementGraph, selectedNode.elementId, selectedNode.pageId)} onStyleCommit={commitGraphStyle} />}
             <div className="space-y-1.5 pt-1">
               {selectedNode.children.length > 0 && selectedNode.id !== focusNode.id && (
                 <button

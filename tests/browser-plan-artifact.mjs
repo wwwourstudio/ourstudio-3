@@ -40,8 +40,8 @@ try{
  assert.equal(await dialog.evaluate(el=>el.getBoundingClientRect().width<=innerWidth),true)
  await close()
  const custom=async value=>{
-  await page.getByRole('button',{name:'Other',exact:true}).last().click()
   const text=page.getByPlaceholder('Write your own answer…').last()
+  if(!await text.isVisible())await page.getByRole('button',{name:'Other',exact:true}).last().click()
   await text.fill(value);await text.press('Enter')
  }
  await custom('Example Clinic Synthetic');await custom('Synthetic services');await custom('Synthetic contact page')

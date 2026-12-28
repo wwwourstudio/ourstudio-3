@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Film, ImagePlus, Loader2, Sparkles, Upload, Wand2, X } from 'lucide-react'
 import { requestAiEditImage, requestAiSingleImage } from './aiClient'
 import type { ElementAnimation } from './builderData'
+import { auth } from './firebase'
 import { compressImageDataUrl, estimateBytes, formatBytes } from './imageCompression'
 
 export type MediaStudioTab = 'library' | 'generate' | 'edit' | 'video'
@@ -14,10 +15,11 @@ type LibraryItem = {
   isPreset?: boolean
 }
 
-const HIDDEN_PRESETS_KEY = 'ourstudio.media.hiddenPresets.v1'
-const CUSTOM_LIBRARY_KEY = 'ourstudio.media.customLibrary.v1'
+const HIDDEN_PRESETS_KEY = 'ourstudio.guest.media.hiddenPresets.v2'
+const CUSTOM_LIBRARY_KEY = 'ourstudio.guest.media.customLibrary.v2'
 
 function readJson<T>(key: string, fallback: T): T {
+  if(auth.currentUser) return fallback
   try {
     const raw = window.localStorage.getItem(key)
     return raw ? (JSON.parse(raw) as T) : fallback
@@ -26,7 +28,8 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
-function writeJson(key: string, value: unknown) {
+function writeJson(key: string, value: unknown, guest: boolean) {
+  if(!guest || auth.currentUser) return
   try {
     window.localStorage.setItem(key, JSON.stringify(value))
   } catch {
@@ -94,6 +97,7 @@ export function MediaStudioPanel({
   onRequestImagePair,
   onApplyMotionLoop,
 }: MediaStudioPanelProps) {
+  const [guest] = useState(() => auth.currentUser === null)
   const isHero = mediaTargetId === 'hero-img'
   const defaultAspect: '16:9' | '4:3' | '1:1' = isHero ? '16:9' : '4:3'
 
@@ -132,7 +136,7 @@ export function MediaStudioPanel({
       ].slice(0, 24)
       // Persist only durable URLs / compact data URLs to avoid blowing localStorage quota.
       const persistable = next.filter(x => !x.src.startsWith('blob:') && x.src.length < 360_000)
-      writeJson(CUSTOM_LIBRARY_KEY, persistable)
+      writeJson(CUSTOM_LIBRARY_KEY, persistable, guest)
       return next
     })
   }
@@ -156,14 +160,14 @@ export function MediaStudioPanel({
     if (item.isPreset) {
       setHiddenPresets(prev => {
         const next = prev.includes(item.src) ? prev : [...prev, item.src]
-        writeJson(HIDDEN_PRESETS_KEY, next)
+        writeJson(HIDDEN_PRESETS_KEY, next, guest)
         return next
       })
     } else {
       setCustomItems(prev => {
         const next = prev.filter(x => x.id !== item.id && x.src !== item.src)
         const persistable = next.filter(x => !x.src.startsWith('blob:') && x.src.length < 360_000)
-        writeJson(CUSTOM_LIBRARY_KEY, persistable)
+        writeJson(CUSTOM_LIBRARY_KEY, persistable, guest)
         return next
       })
     }
@@ -171,7 +175,7 @@ export function MediaStudioPanel({
 
   function restoreDefaults() {
     setHiddenPresets([])
-    writeJson(HIDDEN_PRESETS_KEY, [])
+    writeJson(HIDDEN_PRESETS_KEY, [], guest)
   }
 
   function handleUpload(file: File) {
@@ -287,11 +291,11 @@ export function MediaStudioPanel({
   ]
 
   return (
-    <div className="space-y-2.5">
+    <div className="os-media-panel space-y-2.5">
       <div
         role="tablist"
         aria-label="Media studio modes"
-        className="flex items-center gap-0.5 rounded-lg bg-white/[0.04] p-0.5"
+        className="os-media-tabs grid gap-0.5 rounded-lg bg-white/[0.04] p-0.5"
       >
         {tabs.map(item => {
           const Icon = item.icon
@@ -306,7 +310,7 @@ export function MediaStudioPanel({
                 setSubTab(item.id)
                 setError('')
               }}
-              className={`inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-[10.5px] font-medium transition-colors duration-150 ${
+              className={`inline-flex min-w-0 min-h-9 items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[10.5px] font-medium transition-colors duration-150 ${
                 active ? 'bg-white text-black' : 'text-muted/80 hover:text-white'
               }`}
             >

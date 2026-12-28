@@ -28,8 +28,8 @@ await ctx.route('**/*',async r=>new URL(r.request().url()).origin===base?r.conti
 await ctx.addInitScript(site=>{
  if(window!==window.top||!location.pathname.startsWith('/builder'))return
  const override=sessionStorage.getItem('responsive-test-next');if(override){site=JSON.parse(override);sessionStorage.removeItem('responsive-test-next')}
- if(override||!localStorage.getItem('ourstudio.projects.v1')){localStorage.setItem('ourstudio.projects.v1',JSON.stringify([{id:'responsive-fixture',name:'Northline',updatedAt:'fixture',versions:[{site,label:'Fixture'}],current:0,messages:[]}]))
- localStorage.setItem('ourstudio.activeProject.v1','responsive-fixture')}
+ if(override||!localStorage.getItem('ourstudio.guest.projects.v2')){localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([{id:'responsive-fixture',name:'Northline',updatedAt:'fixture',versions:[{site,label:'Fixture'}],current:0,messages:[]}]))
+ localStorage.setItem('ourstudio.guest.activeProject.v2','responsive-fixture')}
 },fixture)
 try {
  const standalone=await ctx.newPage();standalone.on('pageerror',e=>errors.push(e.message));await standalone.goto(base+'/fixture.html')

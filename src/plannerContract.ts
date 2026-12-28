@@ -5,6 +5,7 @@ export const TEMPLATE_SHA='24764711b682dc1162e2213b0531e0427540ca0d90101c284d05f
 export const ADVISORY_STATUS={protocol:PLAN_PROTOCOL,plannerBlob:AXIOM_PLAN_BLOB,templateSha256:TEMPLATE_SHA,scope:'typed-advisory-only',execution:'none',productionAuthorized:false} as const
 export type Category='clinic'|'service'|'catalog'|'unspecified'
 export type Field='identity'|'offer'|'contact'|'brand'
+export const BRAND_CHOICES=['Clean blue and white','Minimal black and white','Warm neutral','You decide the creative direction'] as const
 const categoryChoice='What kind of website would you like to plan?'
 const labels={clinic:'Doctor or clinic website',service:'Service-business website',catalog:'Product catalog website'} as const
 const fields:Field[]=['identity','offer','contact','brand']
@@ -14,7 +15,7 @@ const q=(category:Exclude<Category,'unspecified'>,field:Field)=>{
  field==='offer'?(category==='clinic'?'What services may the public website describe? No patient details.':category==='catalog'?'What products may the public catalog describe?':'What services may the public site describe?'):
  field==='contact'?'What public contact method should the site display? No private records.':
  'What visual brand or style should the site use?'
- return {question:prefix+': '+question,options:field==='brand'?['You decide the creative direction']:[]}
+ return {question:prefix+': '+question,options:field==='brand'?[...BRAND_CHOICES]:[]}
 }
 export function questionsFor(category:Category,missing:Field[]=fields){
  return category==='unspecified'?[{question:categoryChoice,options:Object.values(labels)}]:missing.map(f=>q(category,f))
@@ -31,7 +32,9 @@ export function detectCategory(prompt:string):Category {
  return 'unspecified'
 }
 const plausible=(s:string)=>s.trim().length>=1&&s.trim().length<=256&&!/^(?:skipped|skip|unknown|not sure|i don.t know|i do not know|tbd|n\/a|none|you decide(?: the creative direction)?)$/i.test(s.trim())
-export async function encodePlanInput(payload:{phase?:string,intent:string,prompt:string,answeredAssumptions?:Array<{question:string,answer:string}>}):Promise<PlanInput|null>{
+export type LocalAnswerBinding={field:Field,value:string,salt:string,reference:string,source:PlanInput['answers'][number]['source']}
+export type LocalPlanBinding={input:PlanInput,answers:LocalAnswerBinding[]}
+export async function encodePlanInputWithBinding(payload:{phase?:string,intent:string,prompt:string,answeredAssumptions?:Array<{question:string,answer:string}>}):Promise<LocalPlanBinding|null>{
  if(payload.intent!=='new-site'||!(payload.phase===undefined||payload.phase==='auto'||payload.phase==='review')||typeof payload.prompt!=='string'||payload.prompt.length>4000||!Array.isArray(payload.answeredAssumptions??[])||(payload.answeredAssumptions??[]).length>16)return null
  const answers=payload.answeredAssumptions??[]
  let category=detectCategory(payload.prompt)
@@ -39,7 +42,7 @@ export async function encodePlanInput(payload:{phase?:string,intent:string,promp
  if(new Set(categorySelections).size>1)return null
  if(category==='unspecified'&&categorySelections.length)category=categorySelections[0] as Category
  // If the user supplied an explicit category on a previous questionnaire, App preserves that answer across rounds.
- const seen=new Set<Field>(),typed:PlanInput['answers']=[]
+ const seen=new Set<Field>(),typed:PlanInput['answers']=[],local:LocalAnswerBinding[]=[]
  if(category!=='unspecified'){
   for(const a of answers){
    if(!a||typeof a.question!=='string'||typeof a.answer!=='string')return null
@@ -48,6 +51,8 @@ export async function encodePlanInput(payload:{phase?:string,intent:string,promp
    if(seen.has(f))return null
    seen.add(f)
    const delegated=f==='brand'&&a.answer==='You decide the creative direction'
+   if(f==='brand'&&!BRAND_CHOICES.includes(a.answer as typeof BRAND_CHOICES[number]))continue
+   if(f==='identity'&&a.answer.trim().length>140)continue
    if(!delegated&&!plausible(a.answer))continue
    // Use random 16-byte salt for per-call opaque references
    // never sent as raw text; prevents dictionary recovery of public names and phone numbers.
@@ -55,11 +60,14 @@ export async function encodePlanInput(payload:{phase?:string,intent:string,promp
    const value=new TextEncoder().encode(a.answer.trim())
    const bytes=new Uint8Array(salt.length+value.length);bytes.set(salt);bytes.set(value,salt.length)
    const reference=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
-   typed.push({field:f,reference,source:delegated?'delegated-creative-choice':'explicit-owner-reference'})
+   const source=delegated?'delegated-creative-choice':'explicit-owner-reference'
+   typed.push({field:f,reference,source})
+   local.push({field:f,value:a.answer.trim(),salt:Array.from(salt,b=>b.toString(16).padStart(2,'0')).join(''),reference,source})
   }
  }
- return {protocol:PLAN_PROTOCOL,category,phase:payload.phase==='review'?'review':'auto',answers:typed}
+ return {input:{protocol:PLAN_PROTOCOL,category,phase:payload.phase==='review'?'review':'auto',answers:typed},answers:local}
 }
+export async function encodePlanInput(payload:Parameters<typeof encodePlanInputWithBinding>[0]):Promise<PlanInput|null>{return (await encodePlanInputWithBinding(payload))?.input??null}
 const exact=(x:unknown,keys:string[]):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(x,k))
 const categories:Category[]=['clinic','service','catalog','unspecified']
 export function validatePlanInput(x:unknown):x is PlanInput {

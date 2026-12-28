@@ -1,0 +1,52 @@
+import type { ProjectRecord } from './projectStorage'
+import type { Message, Version } from './builderData'
+import { canonicalJson, sha256 } from './releaseProtocol'
+import { elementGraphReference } from './elementGraph'
+
+export type PrivateSnapshot = {digest:string;kind:'version'|'message';body:string}
+export type PrivateManifest = {
+  name:string; current:number; versionRefs:string[]; messageRefs:string[];
+  initialPrompt?:string; homePlanning?:boolean
+}
+export async function preparePrivateProject(project: ProjectRecord) {
+  if(typeof project.name!=='string'||!project.name.length||project.name.length>100)throw new Error('Private project name must contain 1–100 characters.')
+  if(!project.versions.length || project.versions.length>50 || project.messages.length>100 ||
+    !Number.isSafeInteger(project.current)||project.current<0||project.current>=project.versions.length)
+    throw new Error('Private history exceeds supported storage limits; export a backup. No versions were discarded.')
+  const snapshots:PrivateSnapshot[]=[]
+  async function add(kind:PrivateSnapshot['kind'],payload:unknown){
+    const body=canonicalJson(payload)
+    if(new TextEncoder().encode(body).length>800_000) throw new Error('A private snapshot is too large for the configured database. Export a backup; nothing was truncated.')
+    const digest=await sha256(kind+':'+body)
+    snapshots.push({digest,kind,body})
+    return digest
+  }
+  const versionRefs:string[]=[]
+  for(const {site,label,time,elementGraph,capabilityBindings} of project.versions) versionRefs.push(await add('version',{site,label,time,elementGraph:elementGraph?elementGraphReference():undefined,capabilityBindings}))
+  const messageRefs:string[]=[]
+  for(const message of project.messages) messageRefs.push(await add('message',message))
+  // No publish status, owner credentials, or account ID are accepted from the client project.
+  const manifest:PrivateManifest={name:project.name,current:project.current,versionRefs,messageRefs,initialPrompt:project.initialPrompt,homePlanning:project.homePlanning}
+  const body=canonicalJson(manifest)
+  if(new TextEncoder().encode(body).length>120_000 || snapshots.reduce((n,s)=>n+new TextEncoder().encode(s.body).length,0)>8_000_000) throw new Error('Private history exceeds the atomic transaction limit. Export a backup; nothing was truncated.')
+  return {manifest:body,revision:await sha256(body),snapshots:[...new Map(snapshots.map(s=>[s.digest,s])).values()]}
+}
+export async function restorePrivateProject(id:string,body:string,revision:string,load:(digest:string)=>Promise<PrivateSnapshot>,updatedAt:string):Promise<ProjectRecord>{
+  if(await sha256(body)!==revision)throw new Error('Private project manifest integrity failed.')
+  const m=JSON.parse(body) as PrivateManifest
+  if(!m||typeof m.name!=='string'||!Array.isArray(m.versionRefs)||!m.versionRefs.length||m.versionRefs.length>50||
+    !Array.isArray(m.messageRefs)||m.messageRefs.length>100||!Number.isSafeInteger(m.current)||m.current<0||m.current>=m.versionRefs.length)
+    throw new Error('Private history manifest is incomplete.')
+  async function read(digest:string,kind:PrivateSnapshot['kind']) {
+    if(!(/^[a-f0-9]{64}$/).test(digest))throw new Error('Invalid private snapshot identity.')
+    const item=await load(digest)
+    if(!item||item.digest!==digest||item.kind!==kind||await sha256(kind+':'+item.body)!==digest)
+      throw new Error('Private history snapshot is missing or corrupted.')
+    return JSON.parse(item.body)
+  }
+  const versions:Version[]=[]
+  for(const ref of m.versionRefs)versions.push(await read(ref,'version'))
+  const messages:Message[]=[]
+  for(const ref of m.messageRefs)messages.push(await read(ref,'message'))
+  return {id,name:m.name,updatedAt,current:m.current,versions,messages,initialPrompt:m.initialPrompt,homePlanning:m.homePlanning,cloudRevision:revision}
+}

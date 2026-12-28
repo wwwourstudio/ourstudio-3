@@ -31,8 +31,8 @@ try {
   })
   await context.addInitScript(site => {
     if (window !== window.top) return
-    localStorage.setItem('ourstudio.projects.v1', JSON.stringify([{id:'fixture-northline',name:'Northline',updatedAt:'fixture',versions:[{site,label:'Original website'}],current:0,messages:[]}]))
-    localStorage.setItem('ourstudio.activeProject.v1','fixture-northline')
+    localStorage.setItem('ourstudio.guest.projects.v2', JSON.stringify([{id:'fixture-northline',name:'Northline',updatedAt:'fixture',versions:[{site,label:'Original website'}],current:0,messages:[]}]))
+    localStorage.setItem('ourstudio.guest.activeProject.v2','fixture-northline')
   }, original)
   const page=await context.newPage()
   page.on('pageerror',e=>errors.push(e.message))

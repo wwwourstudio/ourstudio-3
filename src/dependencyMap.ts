@@ -264,7 +264,7 @@ export function buildDependencyMap(
 ): DependencyCompileResult {
   const site = normalizeSite(rawSite)
   const pages = site.pages ?? []
-  const txt = (id: string, fallback: string) => site.textOverrides[id] ?? fallback
+  const txt = (id: string, fallback: string) => site.textOverrides[id] ?? (site.sourceKind === 'axiom.local-text-site.v1' ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
 
   // Track duplicate slugs across pages
   const slugCounts = new Map<string, number>()
@@ -339,7 +339,7 @@ export function buildDependencyMap(
       {
         id: 'leaf-brand-logo',
         label: 'Brand Mark',
-        sublabel: site.logo ? (site.logo.kind === 'upload' ? 'Uploaded logo' : 'Custom wordmark') : 'Default Northline',
+        sublabel: site.logo ? (site.logo.kind === 'upload' ? 'Uploaded logo' : 'Custom wordmark') : site.sourceKind === 'axiom.local-text-site.v1' ? 'Approved wordmark' : 'Default Northline',
         kind: 'leaf',
         elementId: 'brand',
         status: 'ok',
@@ -438,7 +438,7 @@ export function buildDependencyMap(
         issueCount: 0,
         errorCount: 0,
         warningCount: 0,
-        children: [
+        children: ([
           {
             id: `leaf-${scope}-img`,
             label: 'Hero Cover Media',
@@ -526,7 +526,7 @@ export function buildDependencyMap(
             warningCount: 0,
             children: [],
           },
-        ],
+        ] as DepNode[]).filter(node => site.sourceKind !== 'axiom.local-text-site.v1' || (node.elementId === 'hero-img' ? Boolean(site.mediaOverrides['hero-img']?.src) : site.heroOrder.some(part => node.elementId === 'hero-' + part))),
       }
     }
 
@@ -1175,7 +1175,7 @@ export function buildDependencyMap(
         elementId: 'footer-tagline',
         status: 'ok',
         ownStatus: 'ok',
-        issues: checkTextLeaf('footer-tagline', 'Footer tagline', txt('footer-tagline', 'Small groups. Wild places.'), false),
+        issues: checkTextLeaf('footer-tagline', 'Footer tagline', txt('footer-tagline', 'Small groups. Wild places.'), site.sourceKind === 'axiom.local-text-site.v1'),
         issueCount: 0,
         errorCount: 0,
         warningCount: 0,
@@ -1543,6 +1543,7 @@ export function fixDependencyNode(rawSite: Site, node: DepNode): { site: Site; s
   if (requiresOwnerInput(node)) return { site: rawSite, summary: 'Owner input required; no default or sample data applied' }
   const site = normalizeSite(rawSite)
   if (node.id === RESPONSIVE_LEAF_ID) return { site, summary: 'Responsive browser evidence required; no unverified fix applied' }
+  if (site.sourceKind === 'axiom.local-text-site.v1') return {site,summary:'Requires exact approved graph-backed input; no default copy or stock media substituted.'}
   const nextStyles = { ...site.styles }
   const nextText = { ...site.textOverrides }
   const nextMedia = { ...site.mediaOverrides }
@@ -1717,6 +1718,11 @@ function buildAssumptionFromNode(node: DepNode, summary?: string): DepMapAssumpt
  */
 export function autoCompileSite(rawSite: Site, maxPasses = 16): AutoCompileReport {
   let working = normalizeSite(rawSite)
+  if (working.sourceKind === 'axiom.local-text-site.v1') {
+    const compiled = buildDependencyMap(working)
+    const error = findFailingLeafPath(compiled.root, false), warning = findFailingLeafPath(compiled.root, true)
+    return {site:working,compiled,fixesApplied:[],fixedNodeIds:[],assumptions:[],remainingErrorNodeId:error?.at(-1),remainingWarningNodeId:warning?.at(-1)}
+  }
   const fixesApplied: string[] = []
   const fixedNodeIds: string[] = []
   const assumptions: DepMapAssumption[] = []

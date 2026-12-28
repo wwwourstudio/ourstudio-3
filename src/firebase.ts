@@ -53,26 +53,11 @@ export interface FirestoreErrorInfo {
   }
 }
 
-export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null): never {
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo:
-        auth.currentUser?.providerData?.map(provider => ({
-          providerId: provider.providerId,
-          email: provider.email,
-        })) || [],
-    },
-    operationType,
-    path,
-  }
-  console.error('Firestore Error: ', JSON.stringify(errInfo))
-  throw new Error(JSON.stringify(errInfo))
+export function handleFirestoreError(error: unknown, operationType: OperationType, _path: string | null): never {
+  const code = (error as { code?: string } | null)?.code || 'unknown'
+  // Avoid logging account IDs, emails, raw project contents or provider identity in diagnostics.
+  console.error('Firestore operation failed:', operationType, code)
+  throw new Error('Private cloud operation failed ('+code+').')
 }
 
 async function testConnection() {

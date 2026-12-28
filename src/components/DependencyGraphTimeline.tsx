@@ -5,6 +5,7 @@ const summaries: Record<GraphTimelineSnapshot['state'], string> = {
   working: 'Checking the request',
   waiting: 'Waiting for your answers',
   'plan-ready': 'Advisory plan ready · site generation unavailable',
+  'draft-ready': 'Verified local text-only draft built',
   blocked: 'Planning blocked',
   stopped: 'Planning interrupted',
   unverified: 'Plan progress not verified',
@@ -25,16 +26,18 @@ const palette: Record<GraphStageStatus, string> = {
 }
 
 /** Small, deliberately abstract SVG: only real stage states; no graph internals. */
-export function DependencyGraphTimeline({ snapshot }: { snapshot: GraphTimelineSnapshot }) {
+export function DependencyGraphTimeline({ snapshot,localBuildReady=false }: { snapshot: GraphTimelineSnapshot;localBuildReady?:boolean }) {
   const centers = [24, 104, 184, 264]
+  const capability=snapshot.context==='capability-preview'
+  const stageLabels=capability?['Scope','Inputs','Graph','Connect']:labels
   const working = snapshot.state === 'working'
   return (
     <div data-dependency-state={snapshot.state} className="rounded-xl border border-white/[0.09] bg-white/[0.025] px-3 py-2.5">
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-white/80">Dependency plan</span>
-        <span role="status" aria-live="polite" className="text-right text-[10px] leading-snug text-white/65">{summaries[snapshot.state]}</span>
+        <span className="text-[11px] font-medium text-white/80">{capability?'Capability graph':'Dependency plan'}</span>
+        <span role="status" aria-live="polite" className="text-right text-[10px] leading-snug text-white/65">{capability&&snapshot.state==='plan-ready'?'Local graph ready · service connection unavailable':snapshot.state==='plan-ready'&&localBuildReady?'Advisory plan ready · awaiting approval':summaries[snapshot.state]}</span>
       </div>
-      <svg aria-hidden="true" viewBox="0 0 288 48" fill="none" className="block h-auto w-full">
+      <svg aria-hidden="true" viewBox="0 0 288 48" fill="none" className="mx-auto block h-auto w-full max-w-[360px]">
         {centers.slice(0, -1).map((x, i) => {
           const connected = snapshot.steps[i] === 'complete' && snapshot.steps[i + 1] === 'complete'
           // This is just the connector for the current checked stage, not progress speed.
@@ -53,8 +56,8 @@ export function DependencyGraphTimeline({ snapshot }: { snapshot: GraphTimelineS
           </g>
         })}
       </svg>
-      <ol className="grid grid-cols-4 gap-1 text-center" aria-label="Dependency plan stages">
-        {labels.map((label, i) => <li key={label} className="min-w-0 text-[10px] leading-tight" aria-label={`${label}: ${statusLabels[snapshot.steps[i] ?? 'pending']}`}>
+      <ol className="mx-auto grid w-full max-w-[360px] grid-cols-4 gap-1 text-center" aria-label="Dependency plan stages">
+        {stageLabels.map((label, i) => <li key={label} className="min-w-0 text-[10px] leading-tight" aria-label={`${label}: ${statusLabels[snapshot.steps[i] ?? 'pending']}`}>
           <span className="text-white/75">{label}</span>
           <span className="sr-only">: {statusLabels[snapshot.steps[i] ?? 'pending']}</span>
         </li>)}

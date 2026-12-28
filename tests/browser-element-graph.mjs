@@ -28,9 +28,9 @@ try {
   })
   await ctx.addInitScript(({site,id})=>{
    if(window!==window.top)return
-   if(localStorage.getItem('ourstudio.activeProject.v1')!==id){
-    localStorage.setItem('ourstudio.projects.v1',JSON.stringify([{id,name:'Fixture',updatedAt:'fixture',versions:[{site,label:'Initial'}],current:0,messages:[]}]))
-    localStorage.setItem('ourstudio.activeProject.v1',id)
+   if(localStorage.getItem('ourstudio.guest.activeProject.v2')!==id){
+    localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([{id,name:'Fixture',updatedAt:'fixture',versions:[{site,label:'Initial'}],current:0,messages:[]}]))
+    localStorage.setItem('ourstudio.guest.activeProject.v2',id)
    }
   },{site,id})
   const page=await ctx.newPage();page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message))
@@ -84,7 +84,29 @@ try {
  const map2=await openMap(b.page)
  const header2=await inspectHeader(map2)
  assert.equal(await header2.getAttribute('data-graph-recipe'),recipe)
- assert((await header2.innerText()).includes('24px'))
+ assert.equal(await header2.locator('[data-writable-css=padding] input').inputValue(),'24px')
+ // Simple view defaults to exact saved values and canonical CSS labels.
+ assert.equal(await header2.getByRole('button',{name:'Simple',exact:true}).getAttribute('aria-pressed'),'true')
+ const padding=header2.locator('[data-writable-css=padding] input')
+ const background=header2.locator('[data-writable-css="background-color"] input')
+ assert.equal(await background.inputValue(),'#222222')
+ assert(await header2.locator('input[readonly]').count()>0)
+ await padding.fill('24px; color: red')
+ await header2.getByRole('button',{name:'Save padding',exact:true}).click()
+ await header2.getByRole('alert').waitFor()
+ assert.equal(await b.page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2'))[0].versions.length),1)
+ await padding.fill('22px')
+ await header2.getByRole('button',{name:'Save padding',exact:true}).click()
+ // Versioned, exact saved style path only. The renderer recipe remains stable.
+ await b.page.waitForFunction(()=>{const p=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2'))[0];return p.versions.at(-1).site.styles.header.padding==='22px'&&p.versions.length===2})
+ assert.equal(await header2.getAttribute('data-graph-recipe'),recipe)
+ await header2.getByRole('button',{name:'Code',exact:true}).click()
+ assert.equal(await header2.getByRole('button',{name:'Code',exact:true}).getAttribute('aria-pressed'),'true')
+ await header2.getByText(/padding: 22px;/).first().waitFor()
+ assert((await header2.locator('pre').first().innerText()).includes('background-color: #222222;'))
+ assert.equal(await header2.locator('[data-writable-css]').count(),0)
+ await header2.getByRole('button',{name:'Simple',exact:true}).click()
+ assert.equal(await header2.locator('[data-writable-css=padding] input').inputValue(),'22px')
  if(process.env.SCREENSHOT_DIR){await mkdir(process.env.SCREENSHOT_DIR,{recursive:true});await header2.screenshot({path:process.env.SCREENSHOT_DIR+'/map-header-parameters.png'});await b.page.screenshot({path:process.env.SCREENSHOT_DIR+'/graph-map-detail.png'})}
  for(const width of [1440,1024,768,390,320]){
    await b.page.setViewportSize({width,height:900})
@@ -92,10 +114,16 @@ try {
    const box=await map2.boundingBox(); assert(box && box.x>=-1 && box.x+box.width<=width+1,'Map within viewport '+width)
    const horizontal=await map2.evaluate(el=>el.scrollWidth<=el.clientWidth+1)
    assert(horizontal,'Map horizontal overflow '+width)
+   if(width===390||width===320){
+     await header2.getByRole('button',{name:'Code',exact:true}).click()
+     assert(await map2.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Code view overflow '+width)
+     await header2.getByRole('button',{name:'Simple',exact:true}).click()
+     assert(await map2.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Simple view overflow '+width)
+   }
    if(process.env.SCREENSHOT_DIR&&width===390)await b.page.screenshot({path:process.env.SCREENSHOT_DIR+'/map-mobile-detail.png'})
  }
  await b.page.reload(); await b.page.frameLocator('iframe[title$="website preview"]').locator('body').waitFor()
- assert.equal(await b.page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.projects.v1'))[0].versions[0].site.styles.header.padding),'24px')
+ assert.equal(await b.page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2'))[0].versions.at(-1).site.styles.header.padding),'22px')
  assert.deepEqual(errors,[])
  assert(calls.every(c=>c[0]==='/api/ai/status'&&c[1]==='GET'))
  console.log('PASS '+tally+'; reusable recipe invariant on CSS/content edit, local reload, 1440/1024/768/390/320 map bounds, no provider requests, blocked external hosts='+new Set(blocked).size)

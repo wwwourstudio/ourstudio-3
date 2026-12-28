@@ -1,4 +1,4 @@
-import type { AdvisoryResponse } from './plannerContract'
+import type { AdvisoryResponse, LocalPlanBinding } from './plannerContract'
 import { requestDojoOperation, requestDojoPlan } from './dojoClient'
 import {
   normalizeSite,
@@ -452,6 +452,7 @@ export type AiPlanReviewPayload = {
 
 export type AiPlanResponse =
   | AdvisoryResponse
+  | (Extract<AdvisoryResponse,{stage:'planning-complete'}>&{localBinding:LocalPlanBinding})
   | {
       stage: 'clarify'
       reply: string

@@ -16,7 +16,8 @@ express.application.listen=listen
 const base='http://127.0.0.1:'+server.address().port
 let browser
 try{
- browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE||'/usr/bin/chromium',args:['--no-sandbox']})
+ const packaged=process.env.CHROMIUM_MODULE?(await import(process.env.CHROMIUM_MODULE)).default:null
+ browser=await chromium.launch({headless:true,...(packaged?{executablePath:await packaged.executablePath(),args:packaged.args}:{executablePath:process.env.CHROMIUM_EXECUTABLE||'/usr/bin/chromium',args:['--no-sandbox']})})
  const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'})
  const page=await context.newPage(),calls=[],errors=[],blocked=[]
  page.on('pageerror',e=>errors.push(e.message))
@@ -31,8 +32,8 @@ try{
  const timeline=(state)=>homeChat.locator(`[data-dependency-state=${state}]`)
  const question=(phrase)=>homeChat.getByText(phrase,{exact:true}).last()
  const custom=async (value)=>{
-   await page.getByRole('button',{name:'Other',exact:true}).last().click()
    const text=page.getByPlaceholder('Write your own answer…').last()
+   if(!await text.isVisible())await page.getByRole('button',{name:'Other',exact:true}).last().click()
    await text.fill(value);await text.press('Enter')
  }
  await page.goto(base)
@@ -49,7 +50,7 @@ try{
  assert.equal(await homeChat.getByRole('button',{name:'Open editor',exact:true}).count(),0)
  assert.equal(await homeChat.getByRole('button',{name:'Skip',exact:true}).count(),0)
  assert.equal(await timeline('waiting').locator('.motion-safe\\:animate-pulse').count(),0)
- const homeProjectId=await page.evaluate(()=>localStorage.getItem('ourstudio.activeProject.v1'))
+ const homeProjectId=await page.evaluate(()=>localStorage.getItem('ourstudio.guest.activeProject.v2'))
  const callCount=calls.length
  await page.reload()
  await timeline('waiting').waitFor()
@@ -69,7 +70,7 @@ try{
  assert.equal(new URL(page.url()).pathname,'/')
  assert.equal(await timeline('plan-ready').locator('[data-status="complete"]').count(),3)
  assert.equal(await timeline('plan-ready').locator('[data-stage="generation"][data-status="unavailable"]').count(),1)
- assert.equal(await homeChat.getByRole('button',{name:'Approve & Build'}).count(),0)
+ assert.equal(await homeChat.getByRole('button',{name:'Approve & Build'}).count(),1)
  assert.equal(await page.locator('iframe').count(),0)
  const readyCount=calls.length
  await page.reload()
@@ -80,9 +81,9 @@ try{
  await page.getByText('Your website will appear here',{exact:true}).waitFor()
  assert.equal(new URL(page.url()).searchParams.get('project'),homeProjectId)
  assert.equal(calls.length,readyCount)
- assert.equal(await page.getByRole('button',{name:'Approve & Build'}).count(),0)
+ assert.equal(await page.getByRole('button',{name:'Approve & Build'}).count(),1)
  assert.equal(await page.locator('iframe').count(),0)
- const project=await page.evaluate(()=>{const all=JSON.parse(localStorage.getItem('ourstudio.projects.v1'));return all.find(p=>p.id===new URLSearchParams(location.search).get('project'))})
+ const project=await page.evaluate(()=>{const all=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2'));return all.find(p=>p.id===new URLSearchParams(location.search).get('project'))})
  assert.equal(project.versions.length,1);assert.equal(project.versions[0].site.title,'');assert.equal(project.versions[0].site.buildPhase,'awaiting-clarification')
  assert.equal(project.homePlanning,false)
  assert.equal(project.messages.at(-1).dependencyTimeline.state,'plan-ready')
@@ -95,12 +96,12 @@ try{
  assert.equal(errors.length,0,JSON.stringify(errors))
  console.log('PASS actual homepage doctor prompt → four required questions → receipt-backed SVG plan complete → explicit editor handoff; no iframe or build, no raw prompt/answers/site transmitted, no page exceptions; external origins blocked:',new Set(blocked).size)
  // Another unfamiliar task gets explicit category question, not fabricated diagnosis.
- const beforeCreate=await page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.projects.v1')).map(p=>p.id))
+ const beforeCreate=await page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')).map(p=>p.id))
  await page.setViewportSize({width:390,height:844})
  await page.getByRole('button',{name:/site switcher/}).click()
  assert.equal(await page.getByRole('textbox',{name:'New site name'}).count(),0)
  await page.getByRole('button',{name:'Create new',exact:true}).click();await home.waitFor()
- assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.projects.v1')).map(p=>p.id)),beforeCreate)
+ assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')).map(p=>p.id)),beforeCreate)
  assert.equal(calls.length,readyCount)
  // Reopen existing site with no duplicate planning request.
  await page.getByRole('button',{name:'Continue editing'}).click()
@@ -122,7 +123,7 @@ try{
  await question('Doctor or clinic website: What is the exact public business or practice name?').waitFor({timeout:15000})
  assert.equal(await page.locator('iframe').count(),0)
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390)
- assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.projects.v1')).length),beforeCreate.length+1)
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')).length),beforeCreate.length+1)
  assert.equal(errors.length,0,JSON.stringify(errors))
  console.log('PASS mobile Create New opens initial home without duplication; existing project reopens without new request; unfamiliar prompt → explicit category choice → doctor questionnaire; no preview fabrication.')
  // The exact same SVG appears for a builder capability request. Current planner
@@ -136,26 +137,25 @@ try{
    return route.continue()
  })
  await draftContext.addInitScript(site=>{
-   if(window!==window.top || localStorage.getItem('ourstudio.projects.v1'))return
-   localStorage.setItem('ourstudio.projects.v1',JSON.stringify([{id:'fixture-draft',name:'Fixture',updatedAt:'fixture',versions:[{site,label:'Original'}],current:0,messages:[]}]))
-   localStorage.setItem('ourstudio.activeProject.v1','fixture-draft')
+   if(window!==window.top || localStorage.getItem('ourstudio.guest.projects.v2'))return
+   localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([{id:'fixture-draft',name:'Fixture',updatedAt:'fixture',versions:[{site,label:'Original'}],current:0,messages:[]}]))
+   localStorage.setItem('ourstudio.guest.activeProject.v2','fixture-draft')
  },original)
  const draft=await draftContext.newPage()
  draft.on('pageerror',e=>draftErrors.push(e.message))
  await draft.goto(base+'/builder?project=fixture-draft')
  await draft.frameLocator('iframe[title$="website preview"]').getByRole('heading',{level:1}).waitFor()
- const before=await draft.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.projects.v1'))[0].versions)
+ const before=await draft.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2'))[0].versions)
  await draft.getByRole('button',{name:'Capabilities',exact:true}).click()
  await draft.getByRole('button',{name:'Add Store module',exact:true}).click()
- const active=draft.locator('[data-dependency-state=working]')
- await active.waitFor()
- assert.equal(await active.locator('svg').count(),1)
- const blockedTimeline=draft.locator('[data-dependency-state=blocked]')
- await blockedTimeline.waitFor()
- assert.equal(await blockedTimeline.locator('[data-status="complete"]').count(),0)
- assert.deepEqual(draftCalls,[{path:'/api/ai/status',method:'GET',body:null}])
- assert.deepEqual(await draft.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.projects.v1'))[0].versions),before)
+ const pending=draft.locator('[data-dependency-state=waiting]')
+ await pending.waitFor()
+ assert.equal(await pending.locator('svg').count(),1)
+ await draft.getByRole('region',{name:'Capability questions'}).waitFor()
+ assert.equal(await pending.locator('[data-stage="required-inputs"][data-status="waiting"]').count(),1)
+ assert(draftCalls.every(call=>call.path==='/api/ai/status'&&call.method==='GET'&&call.body===null))
+ assert.deepEqual(await draft.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2'))[0].versions),before)
  assert.equal(draftErrors.length,0,JSON.stringify(draftErrors))
- await draftContext.close()
- console.log('PASS in-builder add Store request shows real pending SVG then unavailable (no fake graph or POST, original draft unchanged).')
+ if(!packaged)await draftContext.close()
+ console.log('PASS in-builder add Store asks explicit local capability questionnaire with waiting SVG; no POST, original draft unchanged before approval.')
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}
