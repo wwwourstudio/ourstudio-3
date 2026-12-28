@@ -20,6 +20,7 @@ export type DojoOperation = keyof typeof DOJO_OPERATIONS
 export type DojoCapability = (typeof DOJO_OPERATIONS)[DojoOperation]
 
 const FAMILIES = ['chat', 'site-builder', 'photo', 'video'] as const
+export const DOJO_RUNTIME_NODE_ID = 'leaf-dojo-runtime' as const
 export const DOJO_UNAVAILABLE = 'Dojo is not connected to a qualified private runtime for this capability. Manual editing is still available.'
 
 export function isDojoOperation(path: string): path is DojoOperation {

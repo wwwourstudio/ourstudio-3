@@ -4,11 +4,12 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { resolve,extname } from 'node:path'
+import { original } from '../src/builderData.ts'
 
 // Hold all services local. No provider login or customer data is used.
 const server=createServer(async(req,res)=>{
   const p=new URL(req.url,'http://localhost').pathname
-  const file=p==='/' ? 'dist/index.html' : 'dist'+p
+  const file=p==='/'||p==='/builder' ? 'dist/index.html' : 'dist'+p
   try {
     const b=await readFile(resolve(file))
     res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp'})[extname(file)]||'application/octet-stream')
@@ -28,9 +29,17 @@ try {
     if(url.pathname.startsWith('/api/'))return route.fulfill({status:503,body:'{"error":"Test: external integrations disabled"}'})
     return route.continue()
   })
+  await context.addInitScript(site => {
+    if (window !== window.top) return
+    localStorage.setItem('ourstudio.projects.v1', JSON.stringify([{id:'fixture-northline',name:'Northline',updatedAt:'fixture',versions:[{site,label:'Original website'}],current:0,messages:[]}]))
+    localStorage.setItem('ourstudio.activeProject.v1','fixture-northline')
+  }, original)
   const page=await context.newPage()
   page.on('pageerror',e=>errors.push(e.message))
   await page.goto(base+'/')
+  await page.getByRole('textbox',{name:'What would you like to build?'}).waitFor()
+  await page.getByRole('button',{name:'Continue editing'}).click()
+  await page.waitForURL('**/builder?project=fixture-northline')
   const opener=page.getByRole('button',{name:'Sign in',exact:true})
   const dialog=page.getByRole('dialog',{name:'OurStudio account'})
   const close=dialog.getByRole('button',{name:'Close account dialog'})

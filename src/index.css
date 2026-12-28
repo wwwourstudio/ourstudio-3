@@ -501,7 +501,7 @@
 
 
 
-/* The existing OurStudio SVG mark breathes while the route chunk actually loads. */
+/* The existing OurStudio SVG mark breathes while the route chunk/transition loads. */
 @keyframes os-studio-loader-pulse {
   0%, 100% { opacity: 0.65; transform: scale(0.93); }
   50% { opacity: 1; transform: scale(1.08); }
@@ -512,6 +512,7 @@
 }
 .os-studio-loader { animation: os-studio-loader-pulse 1.3s ease-in-out infinite; }
 .os-studio-loader svg path { animation: os-studio-loader-trace 1.3s ease-out infinite; }
+.os-studio-loader-brief, .os-studio-loader-brief svg path { animation-duration: 380ms; animation-iteration-count: 1; }
 @media (prefers-reduced-motion: reduce) {
   .os-studio-loader, .os-studio-loader svg path { animation: none !important; }
 }

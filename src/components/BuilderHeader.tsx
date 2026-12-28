@@ -1,6 +1,7 @@
-import type { RefObject } from 'react'
+import { useEffect, useState, type RefObject } from 'react'
 import type { User } from 'firebase/auth'
 import type { ProjectRecord } from '../projectStorage'
+import { listPublishedSites, type PublishedSiteSummary } from '../cloudProjects'
 import { BrandLogo } from './BrandLogo'
 import { Icon } from './Icon'
 
@@ -73,6 +74,7 @@ export type BuilderHeaderProps = {
   setAccountOpen: (updater: boolean | ((open: boolean) => boolean)) => void
   cloudStatus: 'idle' | 'syncing' | 'synced' | 'error'
   onOpenPublish: () => void
+  publishProgress?: 'idle' | 'publishing' | 'confirmed'
   onOpenAccount: (view: 'profile' | 'verify' | 'security') => void
   onOpenDepMapAccount: () => void
   onSignIn: () => void
@@ -105,15 +107,38 @@ export function BuilderHeader({
   setAccountOpen,
   cloudStatus,
   onOpenPublish,
+  publishProgress = 'idle',
   onOpenAccount,
   onOpenDepMapAccount,
   onSignIn,
   onSignOut,
 }: BuilderHeaderProps) {
+  const [liveOwner, setLiveOwner] = useState<string | null>(null)
+  const [liveLinks, setLiveLinks] = useState<PublishedSiteSummary[]>([])
+  const [liveStatus, setLiveStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
+  useEffect(() => {
+    if (!projectsOpen || !authUser) {
+      setLiveOwner(null)
+      setLiveLinks([])
+      setLiveStatus('idle')
+      return
+    }
+    let active = true
+    setLiveOwner(authUser.uid)
+    setLiveLinks([])
+    setLiveStatus('loading')
+    void listPublishedSites(authUser).then(links => {
+      if (active) { setLiveLinks(links); setLiveStatus('ready') }
+    }).catch(() => {
+      if (active) { setLiveLinks([]); setLiveStatus('error') }
+    })
+    return () => { active = false }
+  }, [projectsOpen, authUser])
+
   return (
     <header className="flex shrink-0 items-center justify-between gap-2 border-b border-line p-2.5 sm:gap-3 sm:p-3">
       <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-        <button type="button" onClick={onHome} aria-label="OurStudio home" className="rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"><BrandLogo /></button>
+        <button type="button" onClick={onHome} aria-label="OurStudio home" className="shrink-0 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"><BrandLogo className="[&>span]:hidden sm:[&>span]:inline" /></button>
         <span className="text-lg text-muted" aria-hidden="true">
           /
         </span>
@@ -127,7 +152,7 @@ export function BuilderHeader({
               setEditingProjectName('')
             }}
             aria-expanded={projectsOpen}
-            aria-haspopup="menu"
+            aria-controls="studio-projects-panel"
             aria-label={`${activeProject.name} site switcher`}
           >
             <span className="truncate text-[12px]">{activeProject.name}</span>
@@ -135,9 +160,10 @@ export function BuilderHeader({
           </button>
           {projectsOpen && (
             <div
-              role="menu"
+              id="studio-projects-panel"
+              role="region"
               aria-label="Sites"
-              className="absolute top-full left-0 z-50 mt-2 w-72 overflow-hidden rounded-xl bg-[#1a1a1c]/95 p-2.5 shadow-[0_18px_50px_rgba(0,0,0,0.68)] backdrop-blur-xl"
+              className="fixed inset-x-3 top-[68px] z-50 max-h-[calc(100dvh-80px)] overflow-y-auto rounded-xl bg-[#1a1a1c]/95 p-2.5 shadow-[0_18px_50px_rgba(0,0,0,0.68)] backdrop-blur-xl sm:absolute sm:inset-x-auto sm:top-full sm:left-0 sm:mt-2 sm:w-72"
             >
               <div className="mb-2 border-b border-white/[0.06] pb-2">
                 <div className="mb-1 flex items-center justify-between px-1">
@@ -194,8 +220,8 @@ export function BuilderHeader({
                 )}
               </div>
               <div className="mb-1.5 flex items-center justify-between px-1">
-                <span className="text-[10px] font-semibold tracking-wider text-muted/75 uppercase">All sites</span>
-                <span className="text-[10px] text-muted/60 tabular-nums">{projects.length} saved</span>
+                <span className="text-[10px] font-semibold tracking-wider text-muted/75 uppercase">In progress</span>
+                <span className="text-[10px] text-muted/60 tabular-nums">{projects.length} editable</span>
               </div>
               <div className="max-h-52 space-y-1 overflow-y-auto">
                 {projects.map(proj => {
@@ -210,6 +236,7 @@ export function BuilderHeader({
                       <button
                         type="button"
                         onClick={() => onSwitchProject(proj.id)}
+                        aria-current={isCurrent ? 'true' : undefined}
                         className="min-w-0 flex-1 text-left"
                       >
                         <div className="truncate text-[12px] font-medium">{proj.name}</div>
@@ -232,6 +259,32 @@ export function BuilderHeader({
                     </div>
                   )
                 })}
+              </div>
+              <div className="mt-2 border-t border-white/[0.07] pt-2">
+                <div className="mb-1 flex items-center justify-between px-1">
+                  <span className="text-[10px] font-semibold tracking-wider text-muted/75 uppercase">Published</span>
+                  <span className="text-[10px] text-muted/60">Live links</span>
+                </div>
+                {!authUser ? (
+                  <p className="px-2 py-1.5 text-[11px] text-muted/75">Sign in to view your live links.</p>
+                ) : liveOwner !== authUser.uid || liveStatus === 'loading' ? (
+                  <p role="status" className="px-2 py-1.5 text-[11px] text-muted/75">Checking live links…</p>
+                ) : liveStatus === 'error' ? (
+                  <p role="status" className="px-2 py-1.5 text-[11px] text-muted/75">Live links unavailable. Reopen to retry.</p>
+                ) : liveStatus === 'ready' && liveLinks.length === 0 ? (
+                  <p className="px-2 py-1.5 text-[11px] text-muted/75">No published links yet.</p>
+                ) : liveStatus === 'ready' ? (
+                  <div className="max-h-36 space-y-1 overflow-y-auto">
+                    {liveLinks.map(item => (
+                      <a key={item.slug} href={item.url} target="_blank" rel="noreferrer" className="flex min-h-9 items-center gap-2 rounded-lg px-2 py-1.5 text-muted hover:bg-white/[0.06] hover:text-white">
+                        <span className="min-w-0 flex-1"><span className="block truncate text-[12px] font-medium">{item.title}</span><span className="block truncate text-[10px] text-muted/65">{item.versionLabel} · {item.updatedAtLabel}</span></span>
+                        <Icon name="globe" size={14} />
+                        <span className="text-[10px]">Open</span>
+                      </a>
+                    ))}
+                  </div>
+                ) : null}
+                <p className="px-2 pt-1 text-[10px] leading-relaxed text-muted/65">Editing a project does not update its live link until published.</p>
               </div>
               <form
                 onSubmit={e => {
@@ -428,10 +481,13 @@ export function BuilderHeader({
           onClick={onOpenPublish}
           title="Publish live preview link or download HTML"
           aria-label="Publish site"
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg border-0 bg-white/5 px-3 text-[14px] font-bold text-muted transition-colors hover:bg-white/10 hover:text-white sm:px-4"
+          aria-busy={publishProgress === 'publishing'}
+          disabled={publishProgress === 'publishing'}
+          className="relative isolate inline-flex min-h-11 items-center gap-2 overflow-hidden rounded-lg border-0 bg-white/5 px-3 text-[14px] font-bold text-muted transition-colors hover:bg-white/10 hover:text-white sm:px-4"
         >
-          <Icon name="globe" size={16} />
-          <span>Publish</span>
+          {publishProgress === 'publishing' && <span aria-hidden="true" className="pointer-events-none absolute inset-0 animate-pulse bg-white/[0.05]" />}
+          <Icon name={publishProgress === 'confirmed' ? 'check' : 'globe'} size={16} />
+          <span>{publishProgress === 'publishing' ? 'Publishing…' : publishProgress === 'confirmed' ? 'Link saved' : 'Publish'}</span>
         </button>
       </div>
     </header>

@@ -55,6 +55,8 @@ import { ThinkingTodo, type TodoRunState } from './ThinkingTodo'
 import { VisualABCard, type VisualPreset } from './VisualABCard'
 import { WaveguideBackground } from './WaveguideBackground'
 import { StudioHome } from './components/StudioHome'
+import { StudioLoader } from './components/StudioLoader'
+import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE } from './dojoCapabilities'
 import { readWorkspaceLocation, workspaceHref } from './workspaceRoute'
 import {
   assets,
@@ -175,6 +177,16 @@ export default function App() {
   const [activeProjectId, setActiveProjectId] = useState<string>(() =>
     initialStore.projects.some(p => p.id === initialLocation.projectId) ? initialLocation.projectId! : initialStore.activeId,
   )
+  // The first load and actual workspace route changes get a brief, consistent brand transition.
+  // Work proceeds behind it; it never gates or masks a planner failure.
+  const routeSequence = useRef(0)
+  const [routeLoading, setRouteLoading] = useState<number | null>(0)
+  function showRouteLoader() { setRouteLoading(++routeSequence.current) }
+  useEffect(() => {
+    if (routeLoading === null) return
+    const timer = window.setTimeout(() => setRouteLoading(current => current === routeLoading ? null : current), 380)
+    return () => window.clearTimeout(timer)
+  }, [routeLoading])
   const launchLockRef = useRef(false)
   const activeProject = projects.find(p => p.id === activeProjectId) ?? projects[0]
 
@@ -226,6 +238,10 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false)
   const [authModalView, setAuthModalView] = useState<AccountViewId>('signin')
   const [publishModalOpen, setPublishModalOpen] = useState(false)
+  const [publishProgress, setPublishProgress] = useState<'idle' | 'publishing' | 'confirmed'>('idle')
+  const activeProjectIdRef = useRef(activeProjectId)
+  activeProjectIdRef.current = activeProjectId
+  useEffect(() => { setPublishProgress('idle') }, [activeProjectId, current])
   const [publishTarget, setPublishTarget] = useState<{ site: Site; versionIndex: number } | null>(null)
   const [rewindConfirmIdx, setRewindConfirmIdx] = useState<number | null>(null)
   const [pendingAttachment, setPendingAttachment] = useState<{ name: string; kind: 'image' | 'video'; file: File } | null>(null)
@@ -580,6 +596,7 @@ export default function App() {
     if (window.location.pathname + window.location.search !== href) {
       if (replace) window.history.replaceState(null, '', href)
       else window.history.pushState(null, '', href)
+      showRouteLoader()
     }
     setWorkspaceView(projectId ? 'builder' : 'home')
     if (!projectId) launchLockRef.current = false
@@ -601,6 +618,7 @@ export default function App() {
   useEffect(() => {
     const onPopState = () => {
       const location = readWorkspaceLocation(window.location)
+      showRouteLoader()
       if (location.view === 'home') {
         launchLockRef.current = false
         setWorkspaceView('home')
@@ -1007,7 +1025,9 @@ export default function App() {
 
   function addLog(level: LogLevel, source: string, message: string, depNodeId?: string) {
     const id = nextLogId.current++
-    setLogs(prev => [{ id, level, source, message, time: formatTime(), depNodeId }, ...prev].slice(0, 100))
+    // A missing AI runtime is an external dependency, never a site-content defect.
+    const blocked = level === 'error' && message === DOJO_UNAVAILABLE
+    setLogs(prev => [{ id, level, source: blocked ? 'Dojo runtime' : source, message, time: formatTime(), depNodeId: blocked ? DOJO_RUNTIME_NODE_ID : depNodeId }, ...prev].slice(0, 100))
   }
 
   const [editDirty, setEditDirty] = useState(false)
@@ -2315,6 +2335,11 @@ export default function App() {
   }
 
   function handleQuickFixFromLog(entry: LogEntry) {
+    if (entry.depNodeId === DOJO_RUNTIME_NODE_ID) {
+      setNotice(DOJO_UNAVAILABLE)
+      openDepMapForNode(entry)
+      return
+    }
     if (siteRef.current.buildPhase === 'awaiting-clarification') {
       setNotice('Complete the plan before applying website repairs.')
       return
@@ -2743,7 +2768,7 @@ export default function App() {
             todo: {
               steps: steps.map(s => s.label),
               stepItems: steps.map(s => ({ ...s })),
-              thoughts: ['Fix the issue above or retry the request.'],
+              thoughts: [errMsg === DOJO_UNAVAILABLE ? 'Dojo runtime qualification is required before planning can continue.' : 'Fix the issue above or retry the request.'],
               durationMs,
               failed: true,
               retryAction: {
@@ -3352,12 +3377,11 @@ export default function App() {
       link.download = `${slugifyPage(activeProject.name)}-v${versionIndex + 1}.html`
       link.click()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-      setVersions(prev => prev.map((v, idx) => (idx === versionIndex ? { ...v, published: true } : v)))
-      setNotice(`Published V${versionIndex + 1} (${link.download}).`)
-      addLog('info', 'Publish', `Published V${versionIndex + 1} as ${link.download}.`)
+      setNotice(`Downloaded V${versionIndex + 1} (${link.download}).`)
+      addLog('info', 'Export', `Downloaded V${versionIndex + 1} as ${link.download}.`)
     } catch {
-      setNotice('Could not publish the site. Try again.')
-      addLog('error', 'Publish', `Could not publish V${versionIndex + 1} because an asset failed to load.`)
+      setNotice('Could not download the site. Try again.')
+      addLog('error', 'Export', `Could not download V${versionIndex + 1} because an asset failed to load.`)
     } finally {
       setExporting(false)
     }
@@ -3433,6 +3457,8 @@ export default function App() {
     return 'sparkle'
   }
 
+  if (routeLoading !== null) return <StudioLoader brief />
+
   if (workspaceView === 'home') {
     const resume = projects.find(p => p.id === activeProjectId && !isEmptyPlanningProject(p))
       ?? projects.find(p => !isEmptyPlanningProject(p))
@@ -3465,8 +3491,10 @@ export default function App() {
       accountOpen={accountOpen}
       setAccountOpen={setAccountOpen}
       cloudStatus={cloudStatus}
+      publishProgress={publishProgress}
       onOpenPublish={() => {
         if (!hasDraft) { setNotice('Complete planning and build a draft before publishing.'); return }
+        setPublishProgress('idle') // A new publish attempt starts from its idle state.
         setPublishTarget({ site, versionIndex: current })
         setPublishModalOpen(true)
       }}
@@ -3771,7 +3799,9 @@ export default function App() {
             if (!inspectorTarget) return null
             return (
               <div
+                id="studio-element-inspector"
                 aria-hidden={!showToolsPanel}
+                inert={!showToolsPanel}
                 className={`grid transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   showToolsPanel ? 'grid-rows-[1fr] opacity-100' : 'pointer-events-none grid-rows-[0fr] opacity-0'
                 }`}
@@ -4015,9 +4045,10 @@ export default function App() {
             }
 
             return (
-              <div className="relative mb-2 min-w-0">
+              <div className="mb-2 flex min-w-0 items-center gap-1.5">
+                <div className="relative min-w-0 flex-1">
                 <div
-                  key={selected?.id ?? `page-steps-${activePage.id}-${activePage.sections.join(',')}`}
+                  key={selected?.id ?? `page-steps-${activePage.id}-${activePage.sections.join(',')}-${showUpgradePills ? 'capabilities' : 'suggestions'}`}
                   role="group"
                   aria-label={selected ? `Suggestions for ${selected.label}` : `Suggested actions for ${activePage.name}`}
                   ref={row => {
@@ -4101,24 +4132,24 @@ export default function App() {
                           <Icon name="palette" size={13} />
                           <span>Brand Kit</span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowUpgradePills(v => !v)}
-                          aria-pressed={showUpgradePills}
-                          className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-[11px] font-medium transition-colors duration-150 active:scale-[0.98] ${
-                            showUpgradePills
-                              ? 'bg-white text-black hover:bg-white/90'
-                              : 'border border-white/15 bg-transparent text-white/85 hover:border-white/35 hover:bg-white/[0.06] hover:text-white'
-                          }`}
-                        >
-                          <span>{showUpgradePills ? 'Back' : 'More'}</span>
-                          <Icon name={showUpgradePills ? 'close' : 'plus'} size={12} />
-                        </button>
                       </>
                     )}
                   </div>
                 </div>
                 <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-linear-to-l from-panel to-transparent opacity-0 transition-opacity duration-150 peer-data-[overflow=true]:opacity-100" />
+                </div>
+                {!selected && (
+                  <button
+                    type="button"
+                    aria-label="Capabilities"
+                    aria-pressed={showUpgradePills}
+                    onClick={() => setShowUpgradePills(v => !v)}
+                    className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[11px] font-medium transition-colors ${showUpgradePills ? 'bg-white text-black hover:bg-white/90' : 'border border-white/15 text-white/85 hover:border-white/35 hover:bg-white/[0.06]'}`}
+                  >
+                    <span>{showUpgradePills ? 'Back' : 'Capabilities'}</span>
+                    <Icon name={showUpgradePills ? 'close' : 'plus'} size={12} />
+                  </button>
+                )}
               </div>
             )
           })()}
@@ -4236,6 +4267,7 @@ export default function App() {
                     type="button"
                     onClick={() => setToolsOpen(prev => !prev)}
                     aria-expanded={toolsOpen}
+                    aria-controls="studio-element-inspector"
                     aria-label={toolsOpen ? 'Hide element tools' : 'Show element tools'}
                     title={toolsOpen ? 'Hide element tools' : 'Show element tools'}
                     className={`ml-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-medium transition-colors duration-150 ${
@@ -4376,6 +4408,7 @@ export default function App() {
         <div className="relative min-h-0 flex-1 overflow-clip">
           <div
             aria-hidden={drawerView === 'map'}
+            inert={drawerView === 'map'}
             className={`absolute inset-0 flex min-h-0 flex-col transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               drawerView === 'map'
                 ? 'pointer-events-none scale-[0.985] opacity-0'
@@ -4460,6 +4493,7 @@ export default function App() {
 
           <div
             aria-hidden={drawerView !== 'map'}
+            inert={drawerView !== 'map'}
             className={`absolute inset-0 flex min-h-0 flex-col bg-shell p-2 sm:p-4 xl:p-5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               drawerView === 'map'
                 ? 'pointer-events-auto scale-100 opacity-100'
@@ -4512,6 +4546,7 @@ export default function App() {
     <aside
       aria-label="History changelog"
       aria-hidden={!historyOpen}
+      inert={!historyOpen}
       className={`fixed inset-y-0 right-0 z-50 flex w-[min(92vw,372px)] flex-col border-l border-line bg-panel shadow-2xl transition-transform duration-200 ease-out ${historyOpen ? 'translate-x-0' : 'pointer-events-none translate-x-full'}`}
     >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-4 py-3.5">
@@ -4554,8 +4589,8 @@ export default function App() {
                           </span>
                         )}
                         {version.published && (
-                          <span className="rounded bg-white/[0.12] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-white/80">
-                            Published
+                          <span title="Local legacy release flag; check Published links for server-confirmed state" className="rounded bg-white/[0.12] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-white/80">
+                            Marked
                           </span>
                         )}
                       </div>
@@ -4607,9 +4642,16 @@ export default function App() {
         setAuthModalOpen(true)
       }}
       onDownloadHtml={() => exportSite(publishTarget?.site ?? site, publishTarget?.versionIndex ?? current)}
+      onProgress={phase => {
+        if (activeProjectIdRef.current !== activeProjectId || currentRef.current !== (publishTarget?.versionIndex ?? current)) return
+        if (phase === 'confirmed' && JSON.stringify(normalizeSite(siteRef.current)) !== JSON.stringify(normalizeSite(publishTarget?.site ?? site))) { setPublishProgress('idle'); return }
+        setPublishProgress(phase)
+      }}
       onPublished={(slug, url) => {
+        if (activeProjectIdRef.current !== activeProjectId) return
         const idx = publishTarget?.versionIndex ?? current
-        setVersions(prev => prev.map((v, vi) => (vi === idx ? { ...v, published: true } : v)))
+        const target = JSON.stringify(normalizeSite(publishTarget?.site ?? site))
+        setVersions(prev => prev.map((v, vi) => (vi === idx && JSON.stringify(normalizeSite(v.site)) === target ? { ...v, published: true } : v)))
         setNotice(`Published live link: /?preview=${slug}`)
         addLog('info', 'Publish', `Published live Firestore preview link: ${url}`)
       }}

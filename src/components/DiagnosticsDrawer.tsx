@@ -1,5 +1,6 @@
 import type { LogEntry, LogFilter } from '../builderData'
 import { Icon } from './Icon'
+import { DOJO_RUNTIME_NODE_ID } from '../dojoCapabilities'
 
 export type DiagnosticsDrawerProps = {
   drawerOpen: boolean
@@ -38,6 +39,7 @@ export function DiagnosticsDrawer({
     <div className="shrink-0 border-t border-line bg-panel">
       <div
         aria-hidden={!drawerOpen}
+        inert={!drawerOpen}
         className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           drawerOpen ? 'grid-rows-[1fr] opacity-100' : 'pointer-events-none grid-rows-[0fr] opacity-0'
         }`}
@@ -123,7 +125,7 @@ export function DiagnosticsDrawer({
                         className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-white px-2 text-[11px] font-semibold text-black transition-colors hover:bg-white/90"
                       >
                         <Icon name="check" size={11} />
-                        <span>Fix</span>
+                        <span>{entry.depNodeId === DOJO_RUNTIME_NODE_ID ? 'Inspect' : 'Fix'}</span>
                       </button>
                     )}
                     <button
