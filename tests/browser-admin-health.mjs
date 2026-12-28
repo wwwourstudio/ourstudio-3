@@ -12,7 +12,8 @@ const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listeni
 let browser
 try{
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE,args:['--no-sandbox'],headless:true})
- const page=await browser.newPage(),errors=[],external=[]
+ const page=await browser.newPage(),errors=[],external=[],posts=[]
+ page.on('request',req=>{if(req.method()==='POST')posts.push(req.url())})
  page.on('pageerror',e=>errors.push(e.message))
  await page.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!==base){external.push(u.hostname);return route.abort()}return route.continue()})
  await page.goto(base+'/tests/admin-fixture.html')
@@ -22,7 +23,7 @@ try{
  const entry=page.getByRole('menuitem',{name:'Private Dojo'});await entry.waitFor();await entry.click()
  const dialog=page.getByRole('dialog',{name:'Private Dojo'});await dialog.waitFor()
  await dialog.getByRole('button',{name:'Compiler status'}).waitFor()
- for(const width of [320,390,1440]){await page.setViewportSize({width,height:800});const dims=await dialog.evaluate(e=>({scroll:e.scrollWidth,width:e.clientWidth,areas:e.querySelectorAll('main').length}));assert(dims.scroll<=dims.width+1);assert.equal(dims.areas,1)}
+ for(const width of [320,390,1440]){await page.setViewportSize({width,height:800});const dims=await dialog.evaluate(e=>({scroll:e.scrollWidth,width:e.clientWidth,areas:e.querySelectorAll('main').length}));assert(dims.scroll<=dims.width+1);assert.equal(dims.areas,1);const input=dialog.getByRole('textbox',{name:'Ask Dojo'}),enhance=dialog.getByRole('button',{name:'AI enhance prompt'});await input.fill('');assert.equal(await enhance.count(),0);await input.fill('Read only platform question');assert(await enhance.isDisabled());await enhance.focus();await page.keyboard.press('Enter');assert.equal(await input.inputValue(),'Read only platform question');assert.equal(posts.length,0);await input.fill('')}
  await dialog.getByRole('button',{name:'Compiler status'}).click()
  await dialog.getByText('Platform evidence (1)',{exact:true}).waitFor()
  await dialog.getByText('Platform evidence (1)',{exact:true}).click()

@@ -47,7 +47,7 @@ import { Icon, icons, minimalIcon } from './components/Icon'
 import { PreviewToolbar } from './components/PreviewToolbar'
 import { SendStopButton } from './components/SendStopButton'
 import { ComposerAttachmentButton } from './components/ComposerAttachmentButton'
-import { HOME_MEDIA_ACCEPT, validateHomeAttachment, answerHomeContext } from './homeComposerContext'
+import { HOME_MEDIA_ACCEPT, validateHomeAttachment, answerHomeContext, homeRevisionKey } from './homeComposerContext'
 import { DependencyMapView } from './DependencyMapView'
 import { EditInspector, type SavedElementStyle } from './EditInspector'
 import { auth, signOutUser } from './firebase'
@@ -233,7 +233,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     })
   }
   const launchLockRef = useRef(false)
-  const homeHandoffRef=useRef<{projectId:string;owner:string|null;text:string}|null>(null)
+  const homeHandoffRef=useRef<{projectId:string;owner:string|null;text:string;revisionKey:string}|null>(null)
   const activeProject = projects.find(p => p.id === activeProjectId) ?? projects[0]
 
   const [versions, setVersions] = useState<Version[]>(activeProject.versions)
@@ -821,7 +821,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     if (text !== undefined) {
       setPrompt('')
       setMobilePanel('chat')
-      if(text.trim())homeHandoffRef.current={projectId,owner:authUser?.uid??null,text:text.trim()}
+      if(text.trim())homeHandoffRef.current={projectId,owner:authUser?.uid??null,text:text.trim(),revisionKey:homeRevisionKey(project)}
     }
     setProjects(prev=>prev.map(p=>p.id===projectId&&p.homePlanning?{...p,homePlanning:false}:p))
     if (attachment && !validateHomeAttachment(attachment)) {
@@ -3758,6 +3758,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const project=projects.find(p=>p.id===handoff.projectId)
     if(!project)return
     const scoped={...project,versions,current,messages}
+    if(homeRevisionKey(scoped)!==handoff.revisionKey){setPrompt(handoff.text);setNotice('The selected revision changed. Review your prompt before sending.');return}
     const reply=answerHomeContext(scoped,handoff.text)
     if(reply){
       setMessages(prev=>[...prev,{prompt:handoff.text,reply}]);return
@@ -3935,6 +3936,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       onCreateNew={() => { setPendingAttachment(null); finishHomePlanning(false) }}
       authUser={authUser}
       canViewPublished={Boolean(authUser&&verifiedAccountReady&&auth.currentUser?.uid===authUser.uid)}
+      accountDialogOpen={authModalOpen}
       getAdminToken={authUser?privateAdminToken:undefined}
       onOpenPrivateAdmin={openPrivateAdmin}
       onOpenAccount={view=>openAuthModal(view??(authUser?'profile':'signin'))}
@@ -3947,7 +3949,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       onImport={authUser ? file=>void importPrivateBackup(file) : undefined}
       importError={backupError}
     />
-    <AuthModal open={authModalOpen} initialView={authModalView} authUser={authUser} cloudStatus={cloudStatus} projects={projects}
+    <AuthModal open={authModalOpen} homeAlignedClose initialView={authModalView} authUser={authUser} cloudStatus={cloudStatus} projects={projects}
       onOpenProject={switchProject} onCreateNew={()=>finishHomePlanning(false)}
       onClose={()=>setAuthModalOpen(false)} onAuthenticated={provider=>{setAuthTick(t=>t+1);setNotice(`Signed in with ${provider}. Syncing projects…`)}}
       onProfileUpdated={message=>{setAuthTick(t=>t+1);setNotice(message)}}/>
@@ -4863,13 +4865,14 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 className="field-sizing-content max-h-32 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-[13px] leading-5 text-white placeholder:text-muted/50 focus-visible:outline-none"
               />
               {prompt.trim()&&!queueHidden&&<button type="button" aria-label="Queue draft" disabled={Boolean(repairDraftRef.current)} title={repairDraftRef.current?'Finish scoped repair prompt first.':'Keep as unsent draft'} onClick={()=>enqueuePrompt(prompt)} className="min-h-9 shrink-0 rounded-md border border-white/10 px-2 text-[11px] text-muted hover:text-white">Queue</button>}
+              <PromptAssistActions hasText={Boolean(prompt.trim())}/>
               <SendStopButton
                 running={Boolean(activeRun)}
                 canSend={Boolean(prompt.trim())}
                 onStop={stopActiveRun}
               />
             </div>
-            {repairDraftRef.current?<div className="px-2 pb-1"><button type="button" onClick={()=>{repairDraftRef.current=null;setPrompt('');setNotice('Scoped repair canceled. No dependency changed.')}} className="min-h-8 rounded-md px-2 text-xs text-muted hover:text-white focus-visible:outline focus-visible:outline-white">Cancel scoped repair</button></div>:!queueHidden&&prompt.trim()&&<div className="px-2 pb-1"><PromptAssistActions hasText={Boolean(prompt.trim())}/></div>}
+            {repairDraftRef.current?<div className="px-2 pb-1"><button type="button" onClick={()=>{repairDraftRef.current=null;setPrompt('');setNotice('Scoped repair canceled. No dependency changed.')}} className="min-h-8 rounded-md px-2 text-xs text-muted hover:text-white focus-visible:outline focus-visible:outline-white">Cancel scoped repair</button></div>:null}
           </form>
         </div>
       </aside>

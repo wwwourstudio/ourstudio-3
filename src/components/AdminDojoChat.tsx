@@ -1,3 +1,4 @@
+import {PromptAssistActions} from './PromptAssistActions'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {makeAdminManifest,readAdminManifest,type AdminNode,type AdminManifest} from '../adminHealthContract'
 type Token=()=>Promise<string>
@@ -39,7 +40,7 @@ export function AdminDojoChat({getToken,onClose}:{getToken:Token;onClose:()=>voi
   </main>
   <form onSubmit={(e:FormEvent)=>{e.preventDefault();void send(input)}} style={{width:'100%',maxWidth:760,margin:'0 auto',boxSizing:'border-box',padding:16,display:'flex',flexDirection:'column',gap:8}}>
    {ready&&!failed&&<div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{['Platform status','Compiler status','Release status','Hosting status'].map(q=><button type="button" key={q} disabled={busy} onClick={()=>void send(q)} className="rounded-full border border-white/20 px-3 py-1 text-xs">{q}</button>)}</div>}
-   <div style={{display:'flex',gap:8,minWidth:0}}><input aria-label="Ask Dojo" maxLength={256} value={input} onChange={e=>setInput(e.target.value)} placeholder="Ask about platform health…" disabled={!ready||busy||failed} style={{minWidth:0,flex:1,padding:12,border:'1px solid #444',borderRadius:12,background:'#1c1c1f',color:'#fff'}}/><button type="submit" disabled={!input.trim()||!ready||busy||failed} className="rounded-xl bg-white px-4 text-black disabled:opacity-40">Send</button></div>
+   <div style={{display:'flex',gap:8,minWidth:0}}><input aria-label="Ask Dojo" maxLength={256} value={input} onChange={e=>setInput(e.target.value)} placeholder="Ask about platform health…" disabled={!ready||busy||failed} style={{minWidth:0,flex:1,padding:12,border:'1px solid #444',borderRadius:12,background:'#1c1c1f',color:'#fff'}}/><PromptAssistActions hasText={Boolean(input.trim())}/><button type="submit" disabled={!input.trim()||!ready||busy||failed} className="rounded-xl bg-white px-4 text-black disabled:opacity-40">Send</button></div>
   </form>
  </div>
 }

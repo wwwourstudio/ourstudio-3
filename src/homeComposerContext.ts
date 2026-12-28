@@ -1,6 +1,9 @@
 import type { ProjectRecord } from './projectStorage'
 import { readSavedTimeline } from './dependencyTimeline'
 import { capabilityReleaseBlockers } from './capabilityInstallFlow'
+import {buildDependencyMap} from './dependencyMap'
+import {deriveProjectChecklist} from './projectChecklist'
+import {canonicalJson,releaseVersionSnapshot} from './releaseProtocol'
 
 export const HOME_MEDIA_TYPES = ['image/png','image/jpeg','image/webp','image/gif','video/mp4','video/webm','video/ogg'] as const
 export const HOME_MEDIA_ACCEPT = HOME_MEDIA_TYPES.join(',')
@@ -12,34 +15,58 @@ export function validateHomeAttachment(file: Pick<File,'name'|'type'|'size'>): s
   return null
 }
 
-export type HomeSuggestion = { label: string; prompt: string; kind: 'prompt' | 'resume' }
+export type HomeSuggestion = { label: string; prompt: string; kind: 'prompt' | 'resume'; detail?:string }
+export function homeRevisionKey(project:ProjectRecord):string{
+ const version=project.versions[project.current]
+ return version?canonicalJson({projectId:project.id,index:project.current,version:releaseVersionSnapshot(version)}):''
+}
+function scopedMessages(project:ProjectRecord){
+ return project.messages.filter(m=>(m.versionIndex===undefined||m.versionIndex===project.current)&&
+   (!m.capabilityInstall||m.capabilityInstall.projectId===project.id&&m.capabilityInstall.versionIndex===project.current)&&
+   (!m.capabilityRemove||m.capabilityRemove.projectId===project.id&&m.capabilityRemove.versionIndex===project.current)&&
+   (!m.repairQuestion||m.repairQuestion.projectId===project.id&&m.repairQuestion.versionIndex===project.current)&&
+   (!m.localBuildPlan||m.localBuildPlan.projectId===project.id&&(m.localBuildPlan.baseVersion===project.current||!!m.localBuildReceipt)))
+}
+const starters:HomeSuggestion[]=[
+  {label:'Business site',prompt:'Build a website for my business',kind:'prompt'},
+  {label:'Online store',prompt:'Build an online store',kind:'prompt'},
+  {label:'Photography site',prompt:'Build a photography website',kind:'prompt'},
+  {label:'App',prompt:'Build a custom app',kind:'prompt'},
+]
+const statusSuggestion:HomeSuggestion={label:'Review verification status',prompt:'What needs verification?',kind:'prompt'}
+const nextSuggestion:HomeSuggestion={label:'Choose the next improvement',prompt:'What should I improve next?',kind:'prompt'}
 export function homeSuggestions(project?: ProjectRecord): HomeSuggestion[] {
-  if (!project) return [
-    {label:'Business site',prompt:'Build a website for my business',kind:'prompt'},
-    {label:'Online store',prompt:'Build an online store',kind:'prompt'},
-    {label:'Photography site',prompt:'Build a photography website',kind:'prompt'},
-    {label:'App',prompt:'Build a custom app',kind:'prompt'},
-  ]
-  const version = project.versions[project.current]
-  if (!version) return []
-  const last = project.messages.at(-1)
-  const timeline = readSavedTimeline(last?.dependencyTimeline)
-  if (version.site.buildPhase === 'awaiting-clarification') {
-    if (last?.clarifyingQuestions?.length && !last.clarifySubmitted) return [{label:'Answer required details',prompt:'',kind:'resume'}]
-    if (last?.localBuildPlan && !last.localBuildReceipt || timeline?.state === 'plan-ready') return [{label:'Review the saved plan',prompt:'',kind:'resume'}]
-    return [{label:'Resume the original request',prompt:'',kind:'resume'}]
-  }
-  if (last?.capabilityInstall?.status === 'pending') return [{label:'Continue capability setup',prompt:'',kind:'resume'}]
-  if (last?.capabilityRemove?.status === 'pending') return [{label:'Review capability removal',prompt:'',kind:'resume'}]
-  const site=version.site
-  const blockers=capabilityReleaseBlockers(version.capabilityBindings,site)
+  if (!project) return starters.map(s=>({...s}))
+  const version=project.versions[project.current]
+  if(!version)return [{...nextSuggestion}]
+  const site=version.site,messages=scopedMessages(project),last=messages.at(-1),timeline=readSavedTimeline(last?.dependencyTimeline)
   const out:HomeSuggestion[]=[]
-  if (last?.todo?.failed || timeline?.state==='blocked') out.push({label:'Review the last blocked change',prompt:'',kind:'resume'})
-  if (blockers.some(x=>x.startsWith('Store'))) out.push({label:'Review store preview',prompt:'Review the existing store preview and its unresolved checkout requirements.',kind:'prompt'})
-  if (blockers.some(x=>x.startsWith('Booking'))) out.push({label:'Review booking preview',prompt:'Review the existing booking preview and its unresolved booking requirements.',kind:'prompt'})
-  if (blockers.some(x=>x.startsWith('Contact'))) out.push({label:'Review contact preview',prompt:'Review the existing contact preview and its unresolved delivery requirements.',kind:'prompt'})
-  if (!out.length) out.push({label:'Open the current draft',prompt:'',kind:'resume'})
-  return out.slice(0,3)
+  const put=(s:HomeSuggestion)=>{if(!out.some(item=>item.label===s.label))out.push(s)}
+  const resume=(label:string,detail?:string)=>put({label,prompt:'',kind:'resume',detail})
+  // Preserve the exact current questionnaire; do not invent answers or invoke Dojo.
+  if(site.buildPhase==='awaiting-clarification'&&last?.clarifyingQuestions?.length&&!last.clarifySubmitted)
+    resume('Answer required details','Continue the recorded questionnaire in the editor.')
+  let graph:ReturnType<typeof buildDependencyMap>|undefined
+  try{if(site.buildPhase!=='awaiting-clarification')graph=buildDependencyMap(site)}catch{/* no qualified structure; offer review only */}
+  const checklist=deriveProjectChecklist({projectId:project.id,revision:project.current,site,version,messages,graph,running:false})
+  for(const item of checklist.items.filter(i=>i.action?.kind==='message'))resume(item.label,item.detail)
+  if(last?.todo?.failed||timeline?.state==='blocked')resume('Review the last blocked change','Open the saved failed change. No automatic repair is implied.')
+  if(site.buildPhase==='awaiting-clarification'){
+    if(!out.length)resume('Continue project brief','Required information or approval is still needed.')
+    put(statusSuggestion);return out.slice(0,2)
+  }
+  const blockers=capabilityReleaseBlockers(version.capabilityBindings,site)
+  if(blockers.some(x=>x.startsWith('Store')))put({label:'Review store preview',prompt:'Review the existing store preview and its unresolved checkout requirements.',kind:'prompt'})
+  if(blockers.some(x=>x.startsWith('Booking')))put({label:'Review booking preview',prompt:'Review the existing booking preview and its unresolved booking requirements.',kind:'prompt'})
+  if(blockers.some(x=>x.startsWith('Contact')))put({label:'Review contact preview',prompt:'Review the existing contact preview and its unresolved delivery requirements.',kind:'prompt'})
+  for(const item of checklist.items.filter(i=>i.action?.kind==='map'||i.action?.kind==='responsive'||i.action?.kind==='review-release')){
+    if(item.action?.kind==='responsive'){put({label:'Review responsive checks',prompt:'What needs verification?',kind:'prompt'});continue}
+    const label=item.label.length<=36?item.label:(item.state==='answer'?'Review required input':'Review current design check')
+    put({label,prompt:'Review this saved check: '+item.label,kind:'prompt',detail:item.detail})
+  }
+  if(project.messages.length||project.versions.length>1)put({label:'Review recent changes',prompt:'Show recent changes',kind:'prompt'})
+  put(statusSuggestion);put(nextSuggestion)
+  return out.slice(0,2)
 }
 
 /** Bounded, read-only context commands. Free-form changes are handed to the exact editor. */
@@ -47,6 +74,14 @@ export function answerHomeContext(project:ProjectRecord, prompt:string):string|n
   const text=prompt.trim().toLowerCase().replace(/[?.!]+$/,'')
   const version=project.versions[project.current]
   if(!version)return null
+  if(text.startsWith('review this saved check:')){
+    const match=homeSuggestions(project).find(s=>s.prompt.trim().toLowerCase()===text&&s.detail)
+    return match?.detail?match.detail+' Review the exact current dependency in the editor before changing it.':'That suggested check is no longer current on this revision. Review verification status or the saved checklist.'
+  }
+  if(text==='what should i improve next'){
+    const s=homeSuggestions(project).find(s=>s.label!=='Choose the next improvement')
+    return s?('The next recorded action is '+s.label+'. Review it before editing. '+(s.detail??'')):'No specific next action is recorded. Which area should we improve: copy, layout, or functionality?'
+  }
   const scopedPreview = text.match(/^review the existing (store|booking|contact) preview and its unresolved (checkout|booking|delivery) requirements$/)
   if(scopedPreview){
     const category=scopedPreview[1]
@@ -70,12 +105,8 @@ export function answerHomeContext(project:ProjectRecord, prompt:string):string|n
   return null
 }
 
-/** Suggestions expose only coarse, validated capability categories, never a name, prompt or customer fact. */
-export function homePlaceholderPhrases(projects:readonly ProjectRecord[]): readonly [string,string] {
-  const types=new Set(projects.flatMap(p=>p.versions[p.current]?.site.modules?.map(m=>m.type)??[]))
-  if(types.has('booking'))return ['Update a booking site','Make a new website']
-  if(types.has('store'))return ['Refine your store','Make a new website']
-  if(projects.some(p=>p.versions[p.current]?.site.buildPhase==='awaiting-clarification'))return ['Continue a saved project','Make a new website']
-  if(projects.length)return ['Refine a saved site','Make a new website']
-  return ['Make a new website','Build a new app']
+/** The same labels drive focused prompt pills and the idle typing animation. No
+ * selected project means starter prompts, regardless of any other saved sites. */
+export function homePlaceholderPhrases(suggestions:readonly HomeSuggestion[]):readonly string[]{
+ return suggestions.map(s=>s.label)
 }

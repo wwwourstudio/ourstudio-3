@@ -312,185 +312,39 @@
   animation: os-stop-core-breathe 1.8s ease-in-out infinite;
 }
 
-@keyframes os-user-torso-lean {
-  0%,
-  100% {
-    transform: translateY(0) rotate(0deg);
-  }
-  20% {
-    transform: translateY(-0.5px) rotate(-3.5deg);
-  }
-  46% {
-    transform: translateY(0.15px) rotate(-1.5deg);
-  }
-  72% {
-    transform: translateY(-0.3px) rotate(-2.5deg);
-  }
+/* A restrained once-per-interaction stroke reveal; matched cubic topology makes
+   the account-to-close morph smooth. The normal profile is motionless. */
+.os-account-glyph path {
+  transition: d 240ms cubic-bezier(.22,1,.36,1);
 }
-
-@keyframes os-user-head-nod {
-  0%,
-  100% {
-    transform: translate(0, 0) rotate(0deg);
-  }
-  18% {
-    transform: translate(-0.3px, -0.8px) rotate(-6deg);
-  }
-  42% {
-    transform: translate(0.25px, -0.25px) rotate(4deg);
-  }
-  66% {
-    transform: translate(-0.2px, -0.55px) rotate(-3.5deg);
-  }
-  84% {
-    transform: translate(0.1px, -0.1px) rotate(1.5deg);
-  }
+.os-account-glyph[data-account-glyph="profile"] .os-account-glyph-head { d: var(--os-account-profile-head); }
+.os-account-glyph[data-account-glyph="profile"] .os-account-glyph-shoulders { d: var(--os-account-profile-shoulders); }
+.os-account-glyph[data-account-glyph="close"] .os-account-glyph-head { d: var(--os-account-close-head); }
+.os-account-glyph[data-account-glyph="close"] .os-account-glyph-shoulders { d: var(--os-account-close-shoulders); }
+@keyframes os-account-reveal {
+  from { stroke-dasharray: .88 .12; stroke-dashoffset: .12; }
+  to { stroke-dasharray: 1 0; stroke-dashoffset: 0; }
 }
-
-@keyframes os-user-arm-wave {
-  0% {
-    opacity: 0;
-    transform: scale(0.7) rotate(32deg);
-  }
-  18% {
-    opacity: 1;
-    transform: scale(1) rotate(-24deg);
-  }
-  34% {
-    opacity: 1;
-    transform: scale(1) rotate(18deg);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1) rotate(-20deg);
-  }
-  66% {
-    opacity: 1;
-    transform: scale(1) rotate(14deg);
-  }
-  82% {
-    opacity: 1;
-    transform: scale(1) rotate(-8deg);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1) rotate(0deg);
-  }
+.os-account-trigger:is(:hover,:focus-visible,[aria-expanded="true"]) .os-account-glyph[data-account-glyph="profile"] path {
+  animation: os-account-reveal 480ms cubic-bezier(.22,1,.36,1) both;
 }
-
-@keyframes os-user-hand-flick {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-  20% {
-    transform: rotate(-18deg);
-  }
-  36% {
-    transform: rotate(15deg);
-  }
-  52% {
-    transform: rotate(-14deg);
-  }
-  68% {
-    transform: rotate(11deg);
-  }
-  84% {
-    transform: rotate(-5deg);
-  }
+.os-account-trigger:is(:hover,:focus-visible,[aria-expanded="true"]) .os-account-glyph[data-account-glyph="profile"] .os-account-glyph-shoulders { animation-delay: 65ms; }
+@keyframes os-account-close-head {
+  from { d: var(--os-account-profile-head); }
+  to { d: var(--os-account-close-head); }
 }
-
-@keyframes os-user-wave-ripple {
-  0% {
-    opacity: 0;
-    transform: scale(0.68) translate(-1px, 1.5px);
-  }
-  32% {
-    opacity: 0.95;
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.25) translate(1.4px, -1.6px);
-  }
+@keyframes os-account-close-shoulders {
+  from { d: var(--os-account-profile-shoulders); }
+  to { d: var(--os-account-close-shoulders); }
 }
-
-@keyframes os-user-idle-breath {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-0.35px);
-  }
+.os-account-glyph[data-account-enter="true"][data-account-glyph="close"] .os-account-glyph-head {
+  animation: os-account-close-head 240ms cubic-bezier(.22,1,.36,1) both;
 }
-
-.os-user-svg {
-  transform-origin: 10.5px 20px;
-  animation: os-user-idle-breath 3.6s ease-in-out infinite;
+.os-account-glyph[data-account-enter="true"][data-account-glyph="close"] .os-account-glyph-shoulders {
+  animation: os-account-close-shoulders 240ms cubic-bezier(.22,1,.36,1) both;
 }
-
-.os-user-body-group {
-  transform-origin: 10px 20px;
-}
-
-.os-user-head {
-  transform-origin: 10.2px 7.2px;
-}
-
-.os-user-arm {
-  opacity: 0;
-  transform-origin: 15.2px 15.5px;
-}
-
-.os-user-hand {
-  transform-origin: 18.2px 10.8px;
-}
-
-.os-user-wave-arc {
-  opacity: 0;
-  transform-origin: 19px 7.5px;
-}
-
-.os-account-trigger:hover .os-user-svg,
-.os-account-trigger[aria-expanded='true'] .os-user-svg,
-.os-account-trigger:focus-visible .os-user-svg {
-  animation: none;
-}
-
-.os-account-trigger:hover .os-user-body-group,
-.os-account-trigger[aria-expanded='true'] .os-user-body-group,
-.os-account-trigger:focus-visible .os-user-body-group {
-  animation: os-user-torso-lean 920ms cubic-bezier(0.34, 1.38, 0.56, 1) both;
-}
-
-.os-account-trigger:hover .os-user-head,
-.os-account-trigger[aria-expanded='true'] .os-user-head,
-.os-account-trigger:focus-visible .os-user-head {
-  animation: os-user-head-nod 920ms cubic-bezier(0.34, 1.42, 0.56, 1) both;
-}
-
-.os-account-trigger:hover .os-user-arm,
-.os-account-trigger[aria-expanded='true'] .os-user-arm,
-.os-account-trigger:focus-visible .os-user-arm {
-  animation: os-user-arm-wave 980ms cubic-bezier(0.34, 1.42, 0.58, 1) both;
-}
-
-.os-account-trigger:hover .os-user-hand,
-.os-account-trigger[aria-expanded='true'] .os-user-hand,
-.os-account-trigger:focus-visible .os-user-hand {
-  animation: os-user-hand-flick 980ms cubic-bezier(0.34, 1.4, 0.58, 1) both;
-}
-
-.os-account-trigger:hover .os-user-wave-arc-1,
-.os-account-trigger[aria-expanded='true'] .os-user-wave-arc-1,
-.os-account-trigger:focus-visible .os-user-wave-arc-1 {
-  animation: os-user-wave-ripple 620ms ease-out 130ms both;
-}
-
-.os-account-trigger:hover .os-user-wave-arc-2,
-.os-account-trigger[aria-expanded='true'] .os-user-wave-arc-2,
-.os-account-trigger:focus-visible .os-user-wave-arc-2 {
-  animation: os-user-wave-ripple 620ms ease-out 340ms both;
+@media (prefers-reduced-motion: reduce) {
+  .os-account-glyph path { animation: none !important; transition: none !important; }
 }
 
 @keyframes os-auth-check-draw {
@@ -593,18 +447,18 @@
 @keyframes os-thinking-border { to { --os-thinking-angle: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .os-thinking-composer::after { animation: none; } }
 
-/* Idle home prompts are decoration, never the input value. The accessible label remains persistent. */
-.os-home-placeholder text { animation: os-home-phrase 8s ease-in-out infinite; }
-.os-home-placeholder .os-home-phrase-second { animation-delay: 4s; opacity: 0; }
-@keyframes os-home-phrase {
-  0%, 37.5% { opacity: 1; }
-  47%, 97% { opacity: 0; }
-  100% { opacity: 1; }
+/* Idle home prompts are decorative: graphemes appear one at a time, each
+   with a short soft reveal, then the whole prompt fades before the next one. */
+.os-home-placeholder text { opacity:1; }
+.os-home-placeholder[data-typing-phase="fading"] text { opacity:0; transition:opacity 280ms ease-out; }
+@keyframes os-home-letter-in {
+  from { opacity:0; transform:translateY(1px); }
+  to { opacity:1; transform:translateY(0); }
 }
+.os-home-placeholder .os-home-letter { animation:os-home-letter-in 150ms ease-out both; }
 @media (prefers-reduced-motion: reduce) {
-  .os-home-placeholder text { animation: none; }
-  .os-home-placeholder .os-home-phrase-first { opacity: 1; }
-  .os-home-placeholder .os-home-phrase-second { opacity: 0; }
+  .os-home-placeholder text { opacity:1; transition:none; }
+  .os-home-placeholder .os-home-letter { animation:none; }
 }
 
 /* Page-only signature: two original logo strokes draw in sequence then hold. */
@@ -686,25 +540,31 @@
 }
 
 
-/* Homepage only: focus reveals editable starter chips. Real pending work, not an artificial loader,
-   changes the border accent. The builder composer retains its independent active-run style. */
+/* Homepage only: expand from the centered compact input, with no layout
+   animation on the builder composer. A restrained silver rim indicates focus
+   or actual pending work. No sparkle/particle overlay. */
+.os-home-layout { transition:margin-top 240ms cubic-bezier(.22,1,.36,1); }
+.os-home-composer { interpolate-size:allow-keywords; transition:height 260ms cubic-bezier(.22,1,.36,1),border-color 180ms ease,background-color 180ms ease; }
+.os-home-composer[data-composer-expanded="false"] { height:50px; }
+@media(min-width:640px){.os-home-composer[data-composer-expanded="false"] { height:54px; }}
+.os-home-composer[data-composer-expanded="true"] { height:auto; }
 .os-home-pill-fold { display:grid; grid-template-rows:1fr; opacity:1; transition:grid-template-rows .18s ease,opacity .14s ease; }
 .os-home-pill-fold[data-pills-visible="false"] { grid-template-rows:0fr; opacity:0; pointer-events:none; }
 .os-home-composer[data-home-composer-state="expanded"]::after,
 .os-home-composer[data-home-composer-state="pending"]::after,
-.os-home-composer:has(button[type="submit"]:active)::after {
+.os-home-composer:has(button[type="submit"]:enabled:active)::after {
   content:""; position:absolute; inset:0; z-index:30; border-radius:inherit; pointer-events:none; padding:1px;
-  background:conic-gradient(from var(--os-thinking-angle), #ffffff13, #ffffff36 25%, #a3b1cd9c 50%, #ffffff26 75%, #ffffff13);
+  background:conic-gradient(from var(--os-thinking-angle), #ffffff10, #ffffff25 26%, #e3e3e37a 50%, #ffffff26 74%, #ffffff10);
   -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0); -webkit-mask-composite:xor; mask-composite:exclude;
-  animation:os-thinking-border 5s linear infinite;
+  animation:os-thinking-border 6s linear infinite;
 }
 .os-home-composer[data-home-composer-state="pending"]::after,
-.os-home-composer:has(button[type="submit"]:active)::after {
-  background:conic-gradient(from var(--os-thinking-angle), #ffffff13, #839eeaa0 35%, #d8ceffed 52%, #a37ecdb0 65%, #ffffff13);
+.os-home-composer:has(button[type="submit"]:enabled:active)::after {
+  background:conic-gradient(from var(--os-thinking-angle), #b5d9ed32 0%, #8ab6e9a0 24%, #e9dcfdde 49%, #c6a2e79a 67%, #b5d9ed32 100%);
   animation-duration:2s;
 }
 @media(prefers-reduced-motion:reduce){
-  .os-home-pill-fold{transition:none}
+  .os-home-pill-fold,.os-home-layout,.os-home-composer{transition:none}
   .os-home-composer::after{animation:none!important}
 }
 
@@ -727,4 +587,26 @@
 @media(prefers-reduced-motion:reduce){
   .os-site-menu-motion {transition:none!important;transform:none!important;clip-path:none!important}
   .os-site-menu-sheen {display:none}
+}
+
+
+/* The homepage project list is compact and never extends beyond the visible viewport.
+   The shared builder menu retains its original shape and transition. */
+.os-home-project-menu {top:calc(100% + 6px);max-height:var(--os-menu-height,min(46dvh,320px));scrollbar-width:thin;}
+.os-home-project-chooser[data-menu-side="above"] .os-home-project-menu {top:auto;bottom:calc(100% + 6px);}
+
+
+/* Short phone/tablet landscape has no useful room for a stacked workspace:
+   keep the preview and chat side by side only while chat is open. The
+   portrait and original desktop layouts are unchanged. Keep the toggle in
+   the actual viewport rather than imposing the old 430px height floor. */
+@media (orientation:landscape) and (max-height:429px) and (max-width:1023px) {
+  .os-route-target {min-height:0}
+  .os-studio-workspace.os-studio-chat-open:not(.os-studio-expanded) {
+    grid-template-columns:minmax(220px,36fr) minmax(0,64fr);
+    grid-template-rows:minmax(0,1fr) auto;
+  }
+  .os-studio-chat-open:not(.os-studio-expanded) .os-studio-chat {grid-column:1;grid-row:1;border-top:0;border-right:1px solid var(--color-line)}
+  .os-studio-chat-open:not(.os-studio-expanded) .os-studio-preview {grid-column:2;grid-row:1}
+  .os-studio-chat-open:not(.os-studio-expanded) .os-studio-chat-toggle {grid-column:1/-1;grid-row:2}
 }

@@ -19,8 +19,7 @@ try{
  await context.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!==base){blocked.add(u.hostname);return route.abort()}if(route.request().method()==='POST')calls.push(u.pathname);return route.continue()})
  await page.goto(base)
  const home=page.getByRole('textbox',{name:'What would you like to build?'})
- await home.fill('Original user draft');await page.getByText('Prompt tools',{exact:true}).click()
- assert(await page.getByRole('button',{name:'Rewrite prompt'}).isDisabled());assert(await page.getByRole('button',{name:'Expand prompt'}).isDisabled());assert.equal(await home.inputValue(),'Original user draft')
+ await home.fill('Original user draft');const homeEnhance=page.getByRole('button',{name:'AI enhance prompt'});assert(await homeEnhance.isDisabled());await homeEnhance.focus();await page.keyboard.press('Enter');assert.equal(await home.inputValue(),'Original user draft')
  // Navigate via actual home site menu, not a full reload; queue stays in same workspace session.
  await page.getByRole('button',{name:'Choose site'}).click();await page.getByRole('region',{name:'Projects',exact:true}).getByRole('button',{name:/^Alpha/}).click()
  await page.getByRole('button',{name:'Choose site'}).click();await page.getByRole('button',{name:'Open Alpha in editor'}).click()
@@ -30,13 +29,13 @@ try{
  const composer=chat.getByRole('textbox',{name:'Describe a website change'})
  const queue=chat.getByRole('region',{name:'Queued messages'})
  const add=async text=>{await composer.fill(text);await chat.getByRole('button',{name:'Queue draft'}).click()}
- await composer.fill('Do not rewrite this');await chat.getByText('Prompt tools',{exact:true}).click();assert(await chat.getByRole('button',{name:'Rewrite prompt'}).isDisabled());assert.equal(await composer.inputValue(),'Do not rewrite this')
+ await composer.fill('Do not rewrite this');const builderEnhance=chat.getByRole('button',{name:'AI enhance prompt'});assert(await builderEnhance.isDisabled());await builderEnhance.focus();await page.keyboard.press('Enter');assert.equal(await composer.inputValue(),'Do not rewrite this')
  await add('Add booking');await add('Add contact');await add('Add store')
  await queue.getByRole('button',{name:/Queue · 3/}).waitFor();assert.equal(await queue.locator('ol').count(),0)
  await queue.getByRole('button',{name:/Queue · 3/}).click()
  const row=()=>queue.locator('li')
  await queue.getByRole('button',{name:'Move queued message 2 up'}).click();assert((await row().first().innerText()).includes('Add contact'))
- await queue.getByRole('button',{name:'Edit queued message 2'}).click();await queue.getByRole('textbox',{name:'Edit queued message 2'}).fill('Add appointment booking');await queue.getByRole('button',{name:'Save draft'}).click()
+ await queue.getByRole('button',{name:'Edit queued message 2'}).click();await queue.getByRole('textbox',{name:'Edit queued message 2'}).fill('Add appointment booking');const queueEnhance=queue.getByRole('button',{name:'AI enhance prompt'});assert(await queueEnhance.isDisabled());await queueEnhance.focus();await page.keyboard.press('Enter');assert.equal(await queue.getByRole('textbox',{name:'Edit queued message 2'}).inputValue(),'Add appointment booking');await queue.getByRole('button',{name:'Save draft'}).click()
  assert((await row().nth(1).innerText()).includes('Add appointment booking'))
  // Actual drag handle moves item from third to second, then delete it.
  await row().nth(2).locator('[draggable=true]').dragTo(row().nth(1));assert((await row().nth(1).innerText()).includes('Add store'))

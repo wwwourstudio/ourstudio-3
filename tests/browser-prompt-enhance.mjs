@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict'
+import express from 'express'
+import { original } from '../src/builderData.ts'
+const { chromium }=await import(process.env.PLAYWRIGHT_MODULE||'playwright')
+process.env.NODE_ENV='production'
+const listen=express.application.listen;let server,resolve;const ready=new Promise(r=>resolve=r)
+express.application.listen=function(_p,_h,cb){server=listen.call(this,0,'127.0.0.1',()=>{cb?.();resolve()});return server}
+await import('../server.ts');await ready;express.application.listen=listen
+const base='http://127.0.0.1:'+server.address().port
+const project={id:'enhance-fixture',name:'Prompt fixture',updatedAt:'fixture',versions:[{site:structuredClone(original),label:'Original'}],current:0,messages:[]}
+let browser
+try{
+ browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE||'/usr/bin/chromium',args:['--no-sandbox']})
+ for(const width of [1440,390,320]){
+  const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:width===1440?'no-preference':'reduce'})
+  await ctx.addInitScript(p=>{if(window!==window.top||localStorage.getItem('ourstudio.guest.projects.v2'))return;localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([p]));localStorage.setItem('ourstudio.guest.activeProject.v2',p.id)},project)
+  const page=await ctx.newPage(),posts=[],errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  await ctx.route('**/*',route=>{const req=route.request();if(new URL(req.url()).origin!==base)return route.abort();if(req.method()==='POST')posts.push(req.url());return route.continue()})
+  await page.goto(base)
+  const home=page.getByRole('textbox',{name:'What would you like to build?'})
+  const enhance=scope=>scope.getByRole('button',{name:'AI enhance prompt'})
+  async function check(scope,input,draft,assertEmpty=true){
+    if(assertEmpty){await input.fill('');assert.equal(await enhance(scope).count(),0)}
+    await input.fill(draft)
+    const icon=enhance(scope);assert(await icon.isVisible());assert(await icon.isDisabled());assert.equal(await icon.getAttribute('aria-disabled'),'true')
+    const rect=await icon.boundingBox();assert(rect.width>=30&&rect.x>=0&&rect.x+rect.width<=width+1)
+    await icon.focus();await page.keyboard.press('Enter');assert.equal(await input.inputValue(),draft);assert.equal(posts.length,0)
+    // Pointer activation is a no-op as well (native semantic disabled status).
+    await icon.evaluate(el=>el.click());assert.equal(await input.inputValue(),draft);assert.equal(posts.length,0)
+  }
+  await home.waitFor();assert.equal(await enhance(page).count(),0)
+  await check(page,home,'Preserve my exact homepage text')
+  // Stage an ordinary local image via the actual shared attachment input.
+  await page.getByLabel('Attach image or video',{exact:true}).setInputFiles({name:'local.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB2sAAAAASUVORK5CYII=','base64')})
+  await page.getByText('local.png',{exact:true}).waitFor()
+  await check(page,home,'Preserve draft and local attachment',false)
+  assert(await page.getByText('local.png',{exact:true}).isVisible())
+  await page.getByRole('button',{name:'Choose site'}).click();await page.getByRole('button',{name:'Open Prompt fixture in editor'}).click();await page.getByRole('button',{name:'Open without sending'}).click()
+  await page.waitForURL('**/builder?project=enhance-fixture');await page.locator('[data-portal-phase]').waitFor({state:'detached'})
+  const chat=page.getByRole('complementary',{name:'Studio chat'});if(!await chat.isVisible())await page.getByRole('button',{name:'Open chat'}).click()
+  const input=chat.getByRole('textbox',{name:'Describe a website change'})
+  await check(chat,input,'Preserve my exact builder text')
+  await chat.getByRole('button',{name:'Queue draft'}).click();await chat.getByRole('button',{name:/Queue · 1/}).click();await chat.getByRole('button',{name:'Edit queued message 1'}).click()
+  const queue=chat.getByRole('region',{name:'Queued messages'}),queued=queue.getByRole('textbox',{name:'Edit queued message 1'})
+  await check(queue,queued,'Preserve my queued text');await queue.getByRole('button',{name:'Cancel'}).click()
+  if(width<1024&&await page.getByRole('button',{name:'Collapse chat'}).isVisible())await page.getByRole('button',{name:'Collapse chat'}).click()
+  await page.getByRole('button',{name:'Edit',exact:true}).last().click()
+  const frame=page.frameLocator('iframe[title$="website preview"]')
+  await frame.locator('[data-el="hero-img"]').click({position:{x:10,y:10}})
+  const tools=page.getByRole('button',{name:'Show element tools'});await tools.waitFor();await tools.click()
+  const inspector=page.locator('#studio-element-inspector');await inspector.waitFor()
+  const content=inspector.getByRole('tab',{name:'Content',exact:true});if(await content.isVisible())await content.click()
+  const modes=inspector.getByRole('tablist',{name:'Media studio modes'});await modes.waitFor()
+  await modes.getByRole('tab',{name:'Generate'}).click()
+  await check(inspector,inspector.getByRole('textbox',{name:'AI image prompt'}),'Preserve image generation prompt')
+  await modes.getByRole('tab',{name:'Edit'}).click()
+  await check(inspector,inspector.getByRole('textbox',{name:'AI image edit instruction'}),'Preserve image edit prompt')
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
+  assert.deepEqual(posts,[]);assert.deepEqual(errors,[])
+  console.log('PASS prompt enhancement status (no transform or send)',width)
+  await ctx.close()
+ }
+}finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}
