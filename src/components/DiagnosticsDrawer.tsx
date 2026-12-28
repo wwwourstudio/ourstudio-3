@@ -38,6 +38,7 @@ export function DiagnosticsDrawer({
     <div className="shrink-0 border-t border-line bg-panel">
       <div
         aria-hidden={!drawerOpen}
+        inert={!drawerOpen}
         className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           drawerOpen ? 'grid-rows-[1fr] opacity-100' : 'pointer-events-none grid-rows-[0fr] opacity-0'
         }`}

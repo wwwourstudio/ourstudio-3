@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
 import type { User } from 'firebase/auth'
 import {
   ArrowLeft,
@@ -30,6 +31,7 @@ import {
 } from '../firebase'
 import { WaveguideBackground, type WaveMode } from '../WaveguideBackground'
 import { BrandLogo } from './BrandLogo'
+import { createDialogSession } from './dialogSession'
 
 type AuthModalProps = {
   open: boolean
@@ -81,6 +83,23 @@ function getProviderName(user: User | null): string {
   return 'Account'
 }
 
+function dialogTabStops(dialog: HTMLElement): HTMLElement[] {
+  return Array.from(dialog.querySelectorAll<HTMLElement>(
+    'button, input, textarea, select, a[href], [tabindex], [contenteditable="true"]',
+  )).filter(el =>
+    el.tabIndex >= 0 && !el.matches(':disabled') &&
+    !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
+    el.getClientRects().length > 0 && window.getComputedStyle(el).visibility === 'visible',
+  )
+}
+
+function focusDialog(dialog: HTMLElement) {
+  const focusable = dialogTabStops(dialog)
+  const preferred = focusable.find(el => el.id === 'auth-email' || el.id === 'acct-display-name')
+  const target = preferred ?? focusable[0] ?? dialog
+  target.focus()
+}
+
 function computePasswordStrength(password: string): { score: number; label: string } {
   if (!password) return { score: 0, label: '' }
   let score = 0
@@ -116,6 +135,12 @@ export function AuthModal({
   const [wavePulse, setWavePulse] = useState(0)
   const [successLabel, setSuccessLabel] = useState<string | null>(null)
   const [exiting, setExiting] = useState(false)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const [dialogSession] = useState(() =>
+    createDialogSession(window.setTimeout.bind(window), window.clearTimeout.bind(window)),
+  )
+  const latestCallbacks = useRef({ onClose, onAuthenticated, onProfileUpdated })
+  latestCallbacks.current = { onClose, onAuthenticated, onProfileUpdated }
 
   const isPasswordUser = useMemo(
     () => Boolean(authUser?.providerData.some(p => p.providerId === 'password')),
@@ -136,6 +161,7 @@ export function AuthModal({
       setConfirmDelete(false)
       setShowPassword(false)
       setNewPassword('')
+      setPassword('')
       setResetSent(false)
       return
     }
@@ -155,16 +181,64 @@ export function AuthModal({
     setWavePulse(p => p + 1)
   }, [open, initialView, authUser])
 
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busyAction && !successLabel) {
-        onClose()
-      }
+  useLayoutEffect(() => {
+    if (!open || !dialogRef.current) return
+    const dialog = dialogRef.current
+    const underlay = document.getElementById('root')
+    const wasInert = underlay?.inert ?? false
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    dialogSession.begin()
+
+    // The dialog is portaled outside the app, so the entire editor can be inert.
+    if (underlay) underlay.inert = true
+    const onFocusIn = (event: FocusEvent) => {
+      if (event.target instanceof Node && !dialog.contains(event.target)) focusDialog(dialog)
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, busyAction, successLabel, onClose])
+    document.addEventListener('focusin', onFocusIn, true)
+    focusDialog(dialog)
+
+    return () => {
+      dialogSession.end()
+      document.removeEventListener('focusin', onFocusIn, true)
+      if (underlay) underlay.inert = wasInert
+      const fallback = document.querySelector<HTMLElement>('button[aria-label="Account menu"], button[aria-label="Sign in"]')
+      const target = opener?.isConnected && !opener.closest('[inert], [hidden]') && opener.getClientRects().length > 0
+        ? opener : fallback
+      if (target?.isConnected && !target.closest('[inert]')) target.focus({ preventScroll: true })
+    }
+  }, [open, dialogSession])
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current
+    if (!open || !dialog) return
+    const active = document.activeElement
+    if (!active || !dialog.contains(active) || (active !== dialog && !dialogTabStops(dialog).includes(active as HTMLElement))) {
+      focusDialog(dialog)
+    }
+  }, [open, view, busyAction, successLabel, confirmDelete])
+
+  function handleDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    // Portal events normally bubble through React's parent tree; don't let editor shortcuts fire.
+    event.stopPropagation()
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      if (!busyAction && !successLabel) latestCallbacks.current.onClose()
+      return
+    }
+    if (event.key !== 'Tab') return
+    const dialog = dialogRef.current
+    if (!dialog) return
+    event.preventDefault()
+    const stops = dialogTabStops(dialog)
+    if (stops.length === 0) {
+      dialog.focus({ preventScroll: true })
+      return
+    }
+    const index = stops.indexOf(document.activeElement as HTMLElement)
+    const next = index < 0 ? (event.shiftKey ? stops.length - 1 : 0)
+      : (index + (event.shiftKey ? -1 : 1) + stops.length) % stops.length
+    stops[next].focus()
+  }
 
   if (!open) return null
 
@@ -192,26 +266,28 @@ export function AuthModal({
       return
     }
     setSuccessLabel(greeting)
-    window.setTimeout(() => {
-      setExiting(true)
-    }, 900)
-    window.setTimeout(() => {
-      onAuthenticated?.(providerLabel)
-      onClose()
+    const token = dialogSession.token()
+    dialogSession.later(token, () => setExiting(true), 900)
+    dialogSession.later(token, () => {
+      latestCallbacks.current.onAuthenticated?.(providerLabel)
+      latestCallbacks.current.onClose()
     }, 1260)
   }
 
   const handleGoogle = async () => {
     if (isBusy || successLabel) return
+    const sessionToken = dialogSession.token()
     setError('')
     setInfo('')
     setWavePulse(p => p + 1)
     setBusyAction('google')
     try {
       const cred = await signInWithGoogle()
+      if (!dialogSession.isCurrent(sessionToken)) return
       const who = cred.user.displayName?.split(' ')[0] || cred.user.email || 'back'
       triggerSuccess('Google', `Welcome, ${who}`)
     } catch (err) {
+      if (!dialogSession.isCurrent(sessionToken)) return
       setBusyAction(null)
       setError(formatAuthError(err))
     }
@@ -219,15 +295,18 @@ export function AuthModal({
 
   const handleGithub = async () => {
     if (isBusy || successLabel) return
+    const sessionToken = dialogSession.token()
     setError('')
     setInfo('')
     setWavePulse(p => p + 1)
     setBusyAction('github')
     try {
       const cred = await signInWithGithub()
+      if (!dialogSession.isCurrent(sessionToken)) return
       const who = cred.user.displayName?.split(' ')[0] || cred.user.email || 'back'
       triggerSuccess('GitHub', `Welcome, ${who}`)
     } catch (err) {
+      if (!dialogSession.isCurrent(sessionToken)) return
       setBusyAction(null)
       setError(formatAuthError(err))
     }
@@ -236,6 +315,7 @@ export function AuthModal({
   const handleAuthSubmit = async (event: FormEvent) => {
     event.preventDefault()
     if (isBusy || successLabel) return
+    const sessionToken = dialogSession.token()
     setError('')
     setInfo('')
     const trimmedEmail = email.trim()
@@ -249,12 +329,14 @@ export function AuthModal({
       setBusyAction('reset')
       try {
         await resetPassword(trimmedEmail)
+        if (!dialogSession.isCurrent(sessionToken)) return
         setResetSent(true)
         setInfo('Password reset link sent. Check your inbox (and spam folder).')
       } catch (err) {
+        if (!dialogSession.isCurrent(sessionToken)) return
         setError(formatAuthError(err))
       } finally {
-        setBusyAction(null)
+        if (dialogSession.isCurrent(sessionToken)) setBusyAction(null)
       }
       return
     }
@@ -269,11 +351,14 @@ export function AuthModal({
     try {
       if (view === 'signup') {
         const cred = await signUpWithEmail(trimmedEmail, password, name)
+        if (!dialogSession.isCurrent(sessionToken)) return
         try {
           await sendVerificationEmail()
+          if (!dialogSession.isCurrent(sessionToken)) return
         } catch {
           // Proceed even if email verification throttling occurs
         }
+        if (!dialogSession.isCurrent(sessionToken)) return
         const who = name.trim().split(' ')[0] || cred.user.email || 'builder'
         if (!cred.user.emailVerified) {
           onAuthenticated?.('Email')
@@ -283,10 +368,12 @@ export function AuthModal({
         }
       } else {
         const cred = await signInWithEmail(trimmedEmail, password)
+        if (!dialogSession.isCurrent(sessionToken)) return
         const who = cred.user.displayName?.split(' ')[0] || cred.user.email || 'back'
         triggerSuccess('Email', `Welcome, ${who}`)
       }
     } catch (err) {
+      if (!dialogSession.isCurrent(sessionToken)) return
       setBusyAction(null)
       setError(formatAuthError(err))
     }
@@ -294,28 +381,33 @@ export function AuthModal({
 
   const handleResendVerification = async () => {
     if (isBusy) return
+    const sessionToken = dialogSession.token()
     setError('')
     setInfo('')
     setWavePulse(p => p + 1)
     setBusyAction('verify-send')
     try {
       await sendVerificationEmail()
+      if (!dialogSession.isCurrent(sessionToken)) return
       setInfo('Verification email sent. Open the link in your inbox, then refresh below.')
     } catch (err) {
+      if (!dialogSession.isCurrent(sessionToken)) return
       setError(formatAuthError(err))
     } finally {
-      setBusyAction(null)
+      if (dialogSession.isCurrent(sessionToken)) setBusyAction(null)
     }
   }
 
   const handleCheckVerification = async () => {
     if (isBusy) return
+    const sessionToken = dialogSession.token()
     setError('')
     setInfo('')
     setWavePulse(p => p + 1)
     setBusyAction('verify-check')
     try {
       const verified = await reloadCurrentUser()
+      if (!dialogSession.isCurrent(sessionToken)) return
       if (verified) {
         triggerSuccess('Email', 'Email verified')
         onProfileUpdated?.('Email verified — cloud sync is now active.')
@@ -323,34 +415,39 @@ export function AuthModal({
         setInfo('Not verified yet. Click the link in your email and try checking again.')
       }
     } catch (err) {
+      if (!dialogSession.isCurrent(sessionToken)) return
       setError(formatAuthError(err))
     } finally {
-      setBusyAction(null)
+      if (dialogSession.isCurrent(sessionToken)) setBusyAction(null)
     }
   }
 
   const handleSaveProfile = async (event: FormEvent) => {
     event.preventDefault()
     if (isBusy || !authUser) return
+    const sessionToken = dialogSession.token()
     setError('')
     setInfo('')
     setWavePulse(p => p + 1)
     setBusyAction('save-profile')
     try {
       const saved = await updateUserDisplayName(name)
+      if (!dialogSession.isCurrent(sessionToken)) return
       setName(saved)
       setInfo('Profile updated.')
       onProfileUpdated?.('Account display name updated.')
     } catch (err) {
+      if (!dialogSession.isCurrent(sessionToken)) return
       setError(formatAuthError(err))
     } finally {
-      setBusyAction(null)
+      if (dialogSession.isCurrent(sessionToken)) setBusyAction(null)
     }
   }
 
   const handleChangePassword = async (event: FormEvent) => {
     event.preventDefault()
     if (isBusy || !authUser) return
+    const sessionToken = dialogSession.token()
     setError('')
     setInfo('')
     if (newPassword.length < 6) {
@@ -361,57 +458,70 @@ export function AuthModal({
     setBusyAction('change-password')
     try {
       await changeUserPassword(newPassword)
+      if (!dialogSession.isCurrent(sessionToken)) return
       setNewPassword('')
       setInfo('Password updated successfully.')
       onProfileUpdated?.('Account password updated.')
     } catch (err) {
+      if (!dialogSession.isCurrent(sessionToken)) return
       setError(formatAuthError(err))
     } finally {
-      setBusyAction(null)
+      if (dialogSession.isCurrent(sessionToken)) setBusyAction(null)
     }
   }
 
   const handleSignOut = async () => {
     if (isBusy) return
+    const sessionToken = dialogSession.token()
     setBusyAction('signout')
     setWavePulse(p => p + 1)
     try {
       await signOutUser()
+      if (!dialogSession.isCurrent(sessionToken)) return
       onProfileUpdated?.('Signed out. Local drafts remain saved.')
       onClose()
     } catch (err) {
+      if (!dialogSession.isCurrent(sessionToken)) return
       setError(formatAuthError(err))
     } finally {
-      setBusyAction(null)
+      if (dialogSession.isCurrent(sessionToken)) setBusyAction(null)
     }
   }
 
   const handleDeleteAccount = async () => {
     if (isBusy || !authUser) return
+    const sessionToken = dialogSession.token()
     setError('')
     setInfo('')
     setWavePulse(p => p + 1)
     setBusyAction('delete')
     try {
       await deleteCurrentAccount()
+      if (!dialogSession.isCurrent(sessionToken)) return
       onProfileUpdated?.('Account deleted. Local drafts remain saved.')
       onClose()
     } catch (err) {
+      if (!dialogSession.isCurrent(sessionToken)) return
       setConfirmDelete(false)
       setError(formatAuthError(err))
     } finally {
-      setBusyAction(null)
+      if (dialogSession.isCurrent(sessionToken)) setBusyAction(null)
     }
   }
 
   const isManagedView = view === 'profile' || view === 'security' || view === 'verify'
   const showManagedTabs = Boolean(authUser) && isManagedView
 
-  return (
+  return createPortal(
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="OurStudio account"
+      aria-busy={isBusy}
+      tabIndex={-1}
+      onKeyDown={handleDialogKeyDown}
+      style={{ alignItems: 'safe center' }}
       className={`fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#141414] p-4 transition-opacity duration-350 ${
         exiting ? 'opacity-0' : 'opacity-100'
       }`}
@@ -443,7 +553,7 @@ export function AuthModal({
         }`}
       >
         {successLabel ? (
-          <div className="flex flex-col items-center py-9 text-center">
+          <div role="status" className="flex flex-col items-center py-9 text-center">
             <BrandLogo size="lg" showWordmark={false} className="mb-5 opacity-95" />
             <div className="relative mb-5 grid size-16 place-items-center">
               <svg aria-hidden="true" viewBox="0 0 64 64" className="size-16">
@@ -1013,6 +1123,7 @@ export function AuthModal({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

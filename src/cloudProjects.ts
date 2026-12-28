@@ -3,7 +3,9 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
+  getDocsFromServer,
   limit,
   orderBy,
   query,
@@ -16,6 +18,7 @@ import { normalizeSite, type Message, type Site, type Version } from './builderD
 import { OperationType, db, handleFirestoreError } from './firebase'
 import { compressSiteMedia, estimateBytes, FIRESTORE_HARD_SITE_BYTES, formatBytes } from './imageCompression'
 import type { ProjectRecord } from './projectStorage'
+import { matchesPublishedSnapshot } from './publishedSnapshot'
 
 const MAX_CLOUD_PROJECTS = 25
 const MAX_CLOUD_VERSIONS = 12
@@ -415,6 +418,8 @@ export async function publishSiteToCloud(
   const path = `published/${slug}`
   const ref = doc(db, 'published', slug)
   const prepared = await prepareSiteForFirestore(site)
+  let writeAcknowledged = false
+  const expected = { ownerId: user.uid, slug, title: String(title || 'Published site').slice(0, 100), versionLabel: String(versionLabel || 'V1').slice(0, 80), siteState: prepared.site }
 
   try {
     const existing = await getDoc(ref)
@@ -422,15 +427,19 @@ export async function publishSiteToCloud(
       throw new Error(`The link slug "${slug}" is already claimed by another user. Choose a different slug.`)
     }
     await setDoc(ref, {
-      slug,
-      ownerId: user.uid,
-      title: String(title || 'Published site').slice(0, 100),
-      versionLabel: String(versionLabel || 'V1').slice(0, 80),
-      siteState: prepared.site,
+      ...expected,
       createdAt: existing.exists() ? existing.data()?.createdAt ?? serverTimestamp() : serverTimestamp(),
       updatedAt: serverTimestamp(),
     })
+    writeAcknowledged = true
+    // Acknowledged write is not enough for a success indicator: read exact snapshot back from the server.
+    const verified = await getDocFromServer(ref)
+    const data = verified.data()
+    if (!verified.exists() || !matchesPublishedSnapshot(data, expected)) {
+      throw new Error('The write was acknowledged, but exact live-link readback could not be confirmed. Check Published links before retrying.')
+    }
   } catch (error) {
+    if (writeAcknowledged) throw new Error('The write was acknowledged, but exact live-link readback could not be confirmed. Check Published links before retrying.')
     if (error instanceof Error && (error.message.includes('already claimed') || error.message.includes('too large'))) {
       throw error
     }
@@ -454,7 +463,7 @@ export async function listPublishedSites(user: User): Promise<PublishedSiteSumma
       where('ownerId', '==', user.uid),
       limit(MAX_PUBLISHED_SITES),
     )
-    const snap = await getDocs(q)
+    const snap = await getDocsFromServer(q)
     const rows: Array<PublishedSiteSummary & { sortMs: number }> = snap.docs.map(docSnap => {
       const data = docSnap.data()
       const slug = String(data.slug || docSnap.id)
@@ -463,10 +472,10 @@ export async function listPublishedSites(user: User): Promise<PublishedSiteSumma
       return {
         slug,
         title: String(data.title || 'Published site'),
-        versionLabel: String(data.versionLabel || 'Live'),
+        versionLabel: String(data.versionLabel || 'Version unavailable'),
         updatedAtLabel: updatedDate
           ? updatedDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-          : 'Just now',
+          : 'Date unavailable',
         url: `${window.location.origin}/?preview=${encodeURIComponent(slug)}`,
         sortMs: updatedDate ? updatedDate.getTime() : 0,
       }
