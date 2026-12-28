@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict'
+import express from 'express'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { original } from '../src/builderData.ts'
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright')
+process.env.NODE_ENV='production';delete process.env.OURSTUDIO_AXIOM_PLAN_ONLY
+const listen=express.application.listen;let server,resolveReady
+const ready=new Promise(r=>resolveReady=r)
+express.application.listen=function(_p,_h,cb){server=listen.call(this,0,'127.0.0.1',()=>{cb?.();resolveReady()});return server}
+await import('../server.ts');await ready;express.application.listen=listen
+const base='http://127.0.0.1:'+server.address().port
+const packaged=process.env.CHROMIUM_MODULE?(await import(process.env.CHROMIUM_MODULE)).default:null
+let browser
+const screens=process.env.SCREENSHOT_DIR
+const snap=async(page,name)=>{if(screens){await mkdir(screens,{recursive:true});await page.screenshot({path:screens+'/'+name+'.png'})}}
+try {
+ browser=await chromium.launch({headless:true,...(packaged?{executablePath:await packaged.executablePath(),args:[...packaged.args,'--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{executablePath:process.env.CHROMIUM_EXECUTABLE,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']})})
+ const scenario=async({seed=true,noWebGL=false,reducedMotion='no-preference',width=1280,holdAsset=false,holdBundle=false,delayPlan=false,loseContext=false}={})=>{
+   const context=await browser.newContext({viewport:{width,height:width<500?844:720},reducedMotion})
+   await context.addInitScript(({seed,site,noWebGL,loseContext})=>{
+      if(window!==window.top)return
+      if(seed&&!localStorage.getItem('ourstudio.guest.projects.v2')){
+        localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([{id:'portal-demo',name:'Northline',updatedAt:'fixture',versions:[{site,label:'Original'}],current:0,messages:[]}]))
+        localStorage.setItem('ourstudio.guest.activeProject.v2','portal-demo')
+      }
+      if(noWebGL){const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl'||type==='webgl2'||type==='experimental-webgl'?null:original.call(this,type,...args)}}
+      const observed=[];window.portalPhases=observed;window.portalEvidence=[];window.loadingEvidence=[];let contextRemoved=false
+      const record=()=>{
+        const node=document.querySelector('[data-portal-phase]'),phase=node?.getAttribute('data-portal-phase')
+        if(phase&&observed.at(-1)!==phase)observed.push(phase)
+        const renderer=node?.getAttribute('data-portal-renderer'),root=document.querySelector('.os-route-target'),canvas=node?.querySelector('canvas'),href=node?.querySelector('feImage')?.getAttribute('href')
+        if(phase==='loading')window.loadingEvidence.push({inert:root?.inert===true,label:node?.textContent||'',canvases:node?.querySelectorAll('canvas').length||0})
+        if(renderer==='webgl'||renderer==='fallback')window.portalEvidence.push({renderer,departure:node?.querySelectorAll('.os-portal-mark-departure path').length||0,filter:root?.style.filter||'',href:href?.startsWith('data:image/png')||false,pixels:(canvas?.width||0)*(canvas?.height||0)})
+        if(loseContext&&renderer==='webgl'&&!contextRemoved&&canvas){contextRemoved=true;const ext=canvas.getContext('webgl')?.getExtension('WEBGL_lose_context');window.lostActual=Boolean(ext);ext?.loseContext()}
+      }
+      new MutationObserver(record).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['data-portal-phase','data-portal-renderer','style','href','width','height','inert']})
+   },{seed,site:original,noWebGL,loseContext})
+   const page=await context.newPage(),errors=[],outbound=[],calls=[]
+   page.setDefaultTimeout(12000)
+   page.on('pageerror',e=>errors.push(e.message))
+   let finishAsset,seenAsset,seenBundle,finishBundle
+   const assetSeen=new Promise(r=>seenAsset=r),assetGate=new Promise(r=>finishAsset=r)
+   const bundleSeen=new Promise(r=>seenBundle=r),bundleGate=new Promise(r=>finishBundle=r)
+   let delayed=false,bundleDelayed=false
+   await context.route('**/*',async route=>{
+     const req=route.request(),url=new URL(req.url())
+     if(url.origin!==base){outbound.push(url.hostname);return route.abort()}
+     if(holdAsset&&!delayed&&url.pathname.endsWith('/alpine-hero.webp')){delayed=true;seenAsset();await assetGate}
+     if(holdBundle&&!bundleDelayed&&url.pathname.match(/\/assets\/App-.*\.js$/)){bundleDelayed=true;seenBundle();await bundleGate}
+     if(url.pathname.startsWith('/api/')){calls.push({path:url.pathname,method:req.method(),body:req.postData()});if(delayPlan&&url.pathname==='/api/ai/plan')await new Promise(r=>setTimeout(r,250))}
+     return route.continue()
+   })
+   return {context,page,errors,outbound,calls,assetSeen,finishAsset,bundleSeen,finishBundle}
+ }
+ const open=async(page)=>{
+   await page.waitForFunction(()=>document.querySelector('.os-route-target')?.inert===false);await page.getByRole('textbox',{name:'What would you like to build?'}).click();await page.getByRole('button',{name:'Choose site'}).click();await page.getByRole('button',{name:'Continue editing'}).click()
+   await page.waitForURL('**/builder?project=*')
+ }
+ const loading=(page)=>page.locator('[data-portal-phase="loading"]')
+ const reveal=(page)=>page.locator('[data-portal-phase="reveal"]')
+ const finish=async(page)=>{await page.locator('[data-portal-phase]').waitFor({state:'detached',timeout:8000});assert.equal(await page.locator('.os-route-target').evaluate(e=>({inert:e.inert,filter:e.style.filter})).then(x=>!x.inert&&!x.filter),true)}
+ if(!process.env.PORTAL_CASE||process.env.PORTAL_CASE==='webgl'){
+   const {context,page,errors,bundleSeen,finishBundle,assetSeen,finishAsset}=await scenario({holdBundle:true,holdAsset:true})
+   await page.goto(base,{waitUntil:'domcontentloaded'});await bundleSeen
+   const startup=page.getByRole('status',{name:'Loading OurStudio'});await startup.waitFor()
+   assert.equal(await startup.locator('svg').count(),1);assert.equal(await startup.locator('canvas').count(),0)
+   await snap(page,'portal-logo-loader');finishBundle()
+   await page.getByRole('textbox',{name:'What would you like to build?'}).waitFor()
+   let captureClient,frames=[]
+   if(screens){captureClient=await context.newCDPSession(page);captureClient.on('Page.screencastFrame',async event=>{frames.push(event.data);await captureClient.send('Page.screencastFrameAck',{sessionId:event.sessionId})});await captureClient.send('Page.startScreencast',{format:'jpeg',quality:85,maxWidth:1000,maxHeight:720,everyNthFrame:1})}
+   await open(page);await assetSeen
+   // Observe the actual cover in the page, rather than racing its 1.65s
+   // bounded shell fallback with several driver roundtrips on slow CPUs.
+   await page.waitForFunction(()=>window.loadingEvidence.some(x=>x.inert&&x.label.includes('Opening saved project')&&x.canvases===0))
+   finishAsset()
+   await page.waitForFunction(()=>window.portalEvidence.some(x=>x.renderer==='webgl'))
+   await snap(page,'portal-ripple-webgl')
+   await page.waitForFunction(()=>window.portalEvidence.some(x=>x.renderer==='webgl'&&x.departure===4&&x.filter.startsWith('url(')&&x.href&&x.pixels>100&&x.pixels<=730000))
+   await finish(page)
+   if(captureClient){await captureClient.send('Page.stopScreencast');await captureClient.detach();for(let i=0;i<frames.length;i++)await writeFile(screens+'/portal-cast-'+String(i).padStart(3,'0')+'.jpg',Buffer.from(frames[i],'base64'))}
+   await page.waitForFunction(()=>document.activeElement===document.querySelector('.os-route-target'))
+   await page.frameLocator('iframe[title$="website preview"]').getByRole('heading',{level:1}).waitFor()
+   await page.evaluate(()=>history.back());await page.getByRole('textbox',{name:'What would you like to build?'}).waitFor();assert.equal(await page.locator('[data-portal-phase]').count(),0)
+   await page.evaluate(()=>history.forward());await page.waitForURL('**/builder?project=*');await page.waitForFunction(()=>window.portalPhases.filter(x=>x==='reveal').length>=2);await finish(page)
+   await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.portalPhases.includes('reveal'));await finish(page)
+   await page.getByRole('button',{name:'Edit',exact:true}).click();assert.equal(await page.locator('[data-portal-phase]').count(),0)
+   assert.deepEqual(errors,[])
+   await snap(page,'portal-builder-settled')
+   await context.close()
+   console.log('PASS hard SVG-only startup, slow actual preview asset waits, real GLSL portal & procedural DOM warp, cached index reopen/back/forward/hard builder reload, restored focus/click and no edit restart')
+ }
+ if(!process.env.PORTAL_CASE||process.env.PORTAL_CASE==='fallback'){
+   const {context,page,errors}=await scenario({noWebGL:true,width:390})
+   await page.goto(base);await page.getByRole('textbox',{name:'What would you like to build?'}).waitFor();await open(page)
+   await page.locator('[data-portal-phase=reveal][data-portal-renderer=fallback]').waitFor()
+   assert.equal(await page.locator('.os-route-target').evaluate(e=>e.style.filter), '')
+   await snap(page,'portal-fallback-mobile');await finish(page);assert.deepEqual(errors,[]);await context.close()
+   console.log('PASS mobile WebGL unavailable CSS radial fallback')
+ }
+ if(!process.env.PORTAL_CASE||process.env.PORTAL_CASE==='lost'){
+   const {context,page,errors}=await scenario({loseContext:true,width:390})
+   await page.goto(base);await page.getByRole('textbox',{name:'What would you like to build?'}).waitFor();await open(page)
+   try{await page.waitForFunction(()=>window.lostActual&&window.portalEvidence.some(x=>x.renderer==='fallback'&&!x.filter))}catch(e){console.log('context loss evidence',await page.evaluate(()=>({lost:window.lostActual,phases:window.portalPhases,evidence:window.portalEvidence.slice(0,6),last:window.portalEvidence.slice(-3)})));throw e}
+   await finish(page);assert.deepEqual(errors,[]);await context.close()
+   console.log('PASS actual WebGL context loss releases DOM distortion and falls back')
+ }
+ if(!process.env.PORTAL_CASE||process.env.PORTAL_CASE==='reduced'){
+   const {context,page,errors}=await scenario({reducedMotion:'reduce',width:390})
+   await page.goto(base);await page.getByRole('textbox',{name:'What would you like to build?'}).waitFor();await open(page);await finish(page)
+   assert.equal(await page.evaluate(()=>window.portalPhases.includes('reveal')),false)
+   assert.deepEqual(errors,[]);await context.close()
+   console.log('PASS reduced motion static cover only; no shader or warp')
+ }
+ if(!process.env.PORTAL_CASE||process.env.PORTAL_CASE==='lens'){
+   const {context,page,errors,bundleSeen,finishBundle}=await scenario({holdBundle:true})
+   await page.goto(base,{waitUntil:'domcontentloaded'});await bundleSeen
+   const loader=page.getByRole('status',{name:'Loading OurStudio'})
+   await loader.waitFor()
+   assert(await loader.locator('svg').evaluate(e=>e.getBoundingClientRect().width)>=88)
+   const strokes=loader.locator('.os-page-mark-stroke')
+   assert.equal(await strokes.count(),2)
+   assert.equal(await strokes.last().evaluate(e=>getComputedStyle(e).animationDelay),'0.44s')
+   await page.mouse.move(120,180)
+   await loader.locator('[data-loader-lens="webgl"]').waitFor()
+   assert.equal(await loader.locator('[data-loader-lens="webgl"]').evaluate(e=>e.getContext('webgl')?.getContextAttributes()?.premultipliedAlpha),false)
+   await page.mouse.move(720,450)
+   await snap(page,'portal-subdued-mouse')
+   await page.evaluate(()=>window.dispatchEvent(new PointerEvent('pointercancel',{pointerType:'mouse'})))
+   await loader.locator('[data-loader-lens]').waitFor({state:'detached'})
+   await page.evaluate(()=>window.dispatchEvent(new PointerEvent('pointermove',{pointerType:'touch',clientX:120,clientY:120})))
+   assert.equal(await loader.locator('[data-loader-lens]').count(),0)
+   await page.emulateMedia({reducedMotion:'reduce'});await page.mouse.move(600,250)
+   assert.equal(await loader.locator('[data-loader-lens]').count(),0)
+   assert.equal(await strokes.first().evaluate(e=>parseFloat(getComputedStyle(e).strokeDashoffset)),0)
+   await snap(page,'portal-subdued-reduced')
+   finishBundle();await page.getByRole('textbox',{name:'What would you like to build?'}).waitFor()
+   assert.deepEqual(errors,[]);await context.close()
+   console.log('PASS larger sequential SVG, actual procedural mouse lens, touch bypass, cancellation and reduced-motion static mark')
+ }
+ if(!process.env.PORTAL_CASE||process.env.PORTAL_CASE==='approved'){
+   const {context,page,errors,calls}=await scenario({seed:false,delayPlan:true})
+   await page.goto(base)
+   const input=page.getByRole('textbox',{name:'What would you like to build?'})
+   await input.fill('I want to build a website for a doctor');await input.press('Enter')
+   await page.waitForURL("**/builder?project=*");await finish(page)
+   const chat=page.getByRole('complementary',{name:'Studio chat'})
+   await chat.getByText('Doctor or clinic website: What is the exact public business or practice name?',{exact:true}).last().waitFor()
+   assert.equal(await page.getByText('Dependency graph built · Success!',{exact:true}).count(),0)
+   const custom=async(value)=>{const text=chat.getByPlaceholder('Write your own answer…').last();if(!await text.isVisible())await chat.getByRole('button',{name:'Other',exact:true}).last().click();await text.fill(value);await text.press('Enter')}
+   await custom('Synthetic Port Clinic');await custom('Synthetic public services');await custom('public@example.invalid')
+   await chat.getByRole('button',{name:/Clean blue and white/}).last().click()
+   await chat.getByRole('button',{name:'Generate Plan',exact:true}).last().click()
+   const approve=chat.getByRole('button',{name:'Approve & Build',exact:true})
+   await approve.waitFor();assert.equal(await page.getByText('Dependency graph built · Success!',{exact:true}).count(),0)
+   const phaseCount=await page.evaluate(()=>window.portalPhases.length)
+   await approve.click();await page.waitForURL('**/builder?project=*')
+   await chat.getByText('Dependency graph built · Success!',{exact:true}).waitFor()
+   assert.equal(await page.locator('[data-portal-phase]').count(),0)
+   assert.equal(await page.evaluate(()=>window.portalPhases.length),phaseCount)
+   await snap(page,'portal-verified-build-success')
+   await page.frameLocator('iframe[title$="website preview"]').getByRole('heading',{name:'Synthetic Port Clinic',level:1}).waitFor()
+   assert.equal(calls.filter(c=>c.path==='/api/ai/plan'&&c.method==='POST').length,2)
+   assert(!JSON.stringify(calls).includes('public@example.invalid'));assert.deepEqual(errors,[])
+   await context.close()
+   console.log('PASS direct builder entry followed by actual approved draft receipt: no premature success, no second portal, editable draft')
+ }
+}finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}

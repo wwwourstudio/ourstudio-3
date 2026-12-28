@@ -14,8 +14,13 @@ export async function sha256(value: string): Promise<string> {
   const hashed = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
   return Array.from(new Uint8Array(hashed), b => b.toString(16).padStart(2, '0')).join('')
 }
-export function revisionDigest(projectId: string, index: number, site: unknown): Promise<string> {
-  return sha256(canonicalJson({ projectId, index, site }))
+export function revisionDigest(projectId: string, index: number, snapshot: unknown): Promise<string> {
+  return sha256(canonicalJson({ schema: 2, projectId, index, snapshot }))
+}
+
+/** Exactly the immutable version fields stored in private-project-v2; published UI metadata is excluded. */
+export function releaseVersionSnapshot(version: {site:unknown;label:string;time?:string;elementGraph?:unknown;capabilityBindings?:unknown}) {
+  return {site:version.site,label:version.label,time:version.time,elementGraph:version.elementGraph,capabilityBindings:version.capabilityBindings}
 }
 
 export const RELEASE_UNAVAILABLE = 'Live publishing is unavailable until an authenticated release authority, private revision store, qualification compiler, and hosting adapter are connected. HTML download is still available.'

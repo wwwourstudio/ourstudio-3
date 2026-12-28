@@ -1,3 +1,4 @@
+import {BrandKitSummary} from './components/BrandKitSummary'
 import { MindMapConnectors } from './components/MindMapConnectors'
 import { RESPONSIVE_LEAF_ID, type ResponsiveEvidence } from './responsiveVerification'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -904,6 +905,7 @@ export function DependencyMapView({
             )}
 
             <GraphBinding node={selectedNode}/>
+            {selectedNode.id==='leaf-brand-kit'&&<BrandKitSummary site={site} detail/>}
             {elementGraph && selectedNode.elementId && <GraphParameters graph={elementGraph} instances={findGraphInstances(elementGraph, selectedNode.elementId, selectedNode.pageId)} onStyleCommit={commitGraphStyle} />}
             <div className="space-y-1.5 pt-1">
               {selectedNode.children.length > 0 && selectedNode.id !== focusNode.id && (

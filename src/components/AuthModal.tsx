@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { User } from 'firebase/auth'
 import {
@@ -31,6 +31,10 @@ import {
 } from '../firebase'
 import { WaveguideBackground, type WaveMode } from '../WaveguideBackground'
 import { BrandLogo } from './BrandLogo'
+import { StudioLoader } from './StudioLoader'
+import { readVerificationRequest,subscribeVerificationRequest } from '../emailVerificationFlow'
+import { MySitesPage } from './MySitesPage'
+import { isEmptyPlanningProject, type ProjectRecord } from '../projectStorage'
 import { createDialogSession } from './dialogSession'
 
 type AuthModalProps = {
@@ -41,7 +45,11 @@ type AuthModalProps = {
   onClose: () => void
   onAuthenticated?: (providerLabel: string) => void
   onProfileUpdated?: (message: string) => void
+  onVerificationConfirmed?:()=>void
   onOpenDepMapAccount?: () => void
+  projects?: ProjectRecord[]
+  onOpenProject?: (id:string)=>void
+  onCreateNew?:()=>void
 }
 
 function GoogleIcon() {
@@ -119,9 +127,21 @@ export function AuthModal({
   onClose,
   onAuthenticated,
   onProfileUpdated,
+  onVerificationConfirmed,
   onOpenDepMapAccount,
+  projects = [], onOpenProject, onCreateNew,
 }: AuthModalProps) {
   const [view, setView] = useState<AccountViewId>(initialView)
+  const accountVerified=Boolean(authUser?.emailVerified)&&!onVerificationConfirmed
+  const verificationRequest=useSyncExternalStore(subscribeVerificationRequest,()=>readVerificationRequest(authUser?.uid),()=> 'idle' as const)
+  const [pageLoading,setPageLoading]=useState(false)
+  const managedPage = view==='profile'||view==='my-sites'
+  useLayoutEffect(()=>{
+    if(!open||!authUser||!managedPage){setPageLoading(false);return}
+    setPageLoading(true)
+    const timer=window.setTimeout(()=>setPageLoading(false),window.matchMedia('(prefers-reduced-motion: reduce)').matches?100:240)
+    return()=>window.clearTimeout(timer)
+  },[open,view,authUser?.uid])
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -166,7 +186,7 @@ export function AuthModal({
       return
     }
     const resolvedView: AccountViewId =
-      initialView === 'profile' || initialView === 'security' || initialView === 'verify'
+      initialView === 'profile' || initialView === 'security' || initialView === 'verify' || initialView === 'my-sites'
         ? authUser
           ? initialView
           : 'signin'
@@ -215,7 +235,7 @@ export function AuthModal({
     if (!active || !dialog.contains(active) || (active !== dialog && !dialogTabStops(dialog).includes(active as HTMLElement))) {
       focusDialog(dialog)
     }
-  }, [open, view, busyAction, successLabel, confirmDelete])
+  }, [open, view, busyAction, successLabel, confirmDelete, pageLoading])
 
   function handleDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     // Portal events normally bubble through React's parent tree; don't let editor shortcuts fire.
@@ -262,7 +282,7 @@ export function AuthModal({
     setWavePulse(p => p + 1)
     if (nextView === 'verify') {
       setView('verify')
-      setInfo('Account created! We sent a verification link to your inbox.')
+      // A separate owner-scoped SDK receipt drives the actual send status.
       return
     }
     setSuccessLabel(greeting)
@@ -352,13 +372,6 @@ export function AuthModal({
       if (view === 'signup') {
         const cred = await signUpWithEmail(trimmedEmail, password, name)
         if (!dialogSession.isCurrent(sessionToken)) return
-        try {
-          await sendVerificationEmail()
-          if (!dialogSession.isCurrent(sessionToken)) return
-        } catch {
-          // Proceed even if email verification throttling occurs
-        }
-        if (!dialogSession.isCurrent(sessionToken)) return
         const who = name.trim().split(' ')[0] || cred.user.email || 'builder'
         if (!cred.user.emailVerified) {
           onAuthenticated?.('Email')
@@ -387,9 +400,9 @@ export function AuthModal({
     setWavePulse(p => p + 1)
     setBusyAction('verify-send')
     try {
-      await sendVerificationEmail()
+      const result=await sendVerificationEmail()
       if (!dialogSession.isCurrent(sessionToken)) return
-      setInfo('Verification email sent. Open the link in your inbox, then refresh below.')
+      if(result==='idle')setInfo('No verification request was sent. Confirm your account and try again.')
     } catch (err) {
       if (!dialogSession.isCurrent(sessionToken)) return
       setError(formatAuthError(err))
@@ -409,8 +422,9 @@ export function AuthModal({
       const verified = await reloadCurrentUser()
       if (!dialogSession.isCurrent(sessionToken)) return
       if (verified) {
+        if(onVerificationConfirmed){onVerificationConfirmed();return}
         triggerSuccess('Email', 'Email verified')
-        onProfileUpdated?.('Email verified — cloud sync is now active.')
+        onProfileUpdated?.('Email verified. Checking your private cloud workspace…')
       } else {
         setInfo('Not verified yet. Click the link in your email and try checking again.')
       }
@@ -498,7 +512,7 @@ export function AuthModal({
     try {
       await deleteCurrentAccount()
       if (!dialogSession.isCurrent(sessionToken)) return
-      onProfileUpdated?.('Account deleted. Local drafts remain saved.')
+      onProfileUpdated?.('Sign-in credential deleted. Cloud projects and published releases were not deleted.')
       onClose()
     } catch (err) {
       if (!dialogSession.isCurrent(sessionToken)) return
@@ -509,7 +523,7 @@ export function AuthModal({
     }
   }
 
-  const isManagedView = view === 'profile' || view === 'security' || view === 'verify'
+  const isManagedView = view === 'profile' || view === 'security' || view === 'verify' || view === 'my-sites'
   const showManagedTabs = Boolean(authUser) && isManagedView
 
   return createPortal(
@@ -548,11 +562,11 @@ export function AuthModal({
       )}
 
       <div
-        className={`relative z-10 w-full max-w-[420px] overflow-hidden rounded-2xl border border-white/[0.1] bg-[#1a1a1c]/88 p-6 shadow-[0_32px_90px_rgba(0,0,0,0.78)] backdrop-blur-2xl transition-all duration-350 sm:p-7 ${
+        className={`relative z-10 w-full ${view==='my-sites'&&authUser?'max-w-[620px]':'max-w-[420px]'} overflow-hidden rounded-2xl border border-white/[0.1] bg-[#1a1a1c]/88 p-6 shadow-[0_32px_90px_rgba(0,0,0,0.78)] backdrop-blur-2xl transition-all duration-350 sm:p-7 ${
           exiting ? 'scale-105 opacity-0' : successLabel ? 'scale-[1.02]' : 'os-fade-up'
         }`}
       >
-        {successLabel ? (
+        {pageLoading&&showManagedTabs?<div className="-m-6 sm:-m-7 [&>div]:min-h-[240px]"><StudioLoader brief /></div>:successLabel ? (
           <div role="status" className="flex flex-col items-center py-9 text-center">
             <BrandLogo size="lg" showWordmark={false} className="mb-5 opacity-95" />
             <div className="relative mb-5 grid size-16 place-items-center">
@@ -601,7 +615,7 @@ export function AuthModal({
                 </span>
                 <div className="min-w-0">
                   <div className="truncate text-[14.5px] font-semibold text-white">
-                    {authUser.displayName || 'Builder User'}
+                    {authUser.displayName || 'Account'}
                   </div>
                   <div className="truncate text-[11.5px] text-muted">
                     {authUser.email || getProviderName(authUser)}
@@ -618,10 +632,10 @@ export function AuthModal({
               <span className="inline-flex items-center gap-1.5 rounded-md bg-white/[0.05] px-2 py-1 text-muted">
                 <span
                   className={`size-1.5 rounded-full ${
-                    authUser.emailVerified ? 'bg-emerald-400' : 'bg-amber-400'
+                    accountVerified ? 'bg-emerald-400' : 'bg-amber-400'
                   }`}
                 />
-                {authUser.emailVerified ? 'Email verified' : 'Verification pending'}
+                {accountVerified ? 'Email verified' : 'Verification pending'}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-md bg-white/[0.05] px-2 py-1 text-muted">
                 <span
@@ -641,15 +655,16 @@ export function AuthModal({
                     ? 'Syncing…'
                     : cloudStatus === 'error'
                       ? 'Sync error'
-                      : 'Ready'}
+                      : 'Signed in'}
               </span>
             </div>
 
             {/* Account sub-page tabs */}
-            <div role="tablist" aria-label="Account pages" className="mt-4 grid grid-cols-3 rounded-xl bg-black/35 p-1 text-[11.5px]">
+            {!onVerificationConfirmed&&<div role="tablist" aria-label="Account pages" className="mt-4 grid grid-cols-4 rounded-xl bg-black/35 p-1 text-[11.5px]">
               {(
                 [
                   { id: 'profile', label: 'Profile', icon: UserRound },
+                  { id: 'my-sites', label: 'My sites', icon: UserRound },
                   { id: 'verify', label: 'Verify', icon: MailCheck },
                   { id: 'security', label: 'Security', icon: Shield },
                 ] as const
@@ -667,16 +682,18 @@ export function AuthModal({
                       active ? 'bg-white text-black' : 'text-muted hover:text-white'
                     }`}
                   >
-                    <TabIcon className="size-3.5" />
+                    <TabIcon className="hidden size-3.5 sm:block" />
                     <span>{tab.label}</span>
                   </button>
                 )
               })}
-            </div>
+            </div>}
 
             <div className="mt-5">
-              {view === 'profile' && (
+              {view==='my-sites'&&<MySitesPage user={authUser} projects={projects} onOpenProject={id=>{onClose();onOpenProject?.(id)}} onCreateNew={()=>{onClose();onCreateNew?.()}}/>}
+              {view === 'profile'  && (
                 <form onSubmit={e => void handleSaveProfile(e)} className="space-y-3.5">
+                  <h2 className="text-xl font-semibold tracking-tight text-white">Profile</h2>
                   <div>
                     <label htmlFor="acct-display-name" className="mb-1 block text-[11px] font-medium text-muted">
                       Display name
@@ -693,7 +710,7 @@ export function AuthModal({
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-medium text-muted">Email address</label>
-                    <div className="flex h-10 items-center rounded-xl border border-white/[0.06] bg-white/[0.03] px-3 text-[13px] text-muted">
+                    <div className="flex min-h-10 items-center break-all rounded-xl border border-white/[0.06] bg-white/[0.03] px-3 py-2 text-[13px] text-muted">
                       {authUser.email || 'No email linked'}
                     </div>
                   </div>
@@ -713,31 +730,32 @@ export function AuthModal({
               {view === 'verify' && (
                 <div className="space-y-3.5">
                   <div className="rounded-xl bg-white/[0.04] p-4 text-[12px] leading-relaxed text-muted">
-                    {authUser.emailVerified ? (
+                    {accountVerified ? (
                       <div className="flex items-start gap-2.5 text-emerald-200">
                         <Check className="mt-0.5 size-4 shrink-0 text-emerald-400" />
                         <span>
-                          Your email <strong className="text-white">{authUser.email}</strong> is verified. Full Firestore cloud sync and live link publishing are active.
+                          Your email <strong className="text-white">{authUser.email}</strong> is verified. Cloud save and publishing require their own connection checks.
                         </span>
                       </div>
                     ) : (
                       <span>
-                        Verify <strong className="text-white">{authUser.email}</strong> to unlock cross-device cloud sync and live link publishing.
+                        {authUser.emailVerified?'Your email is verified, but the refreshed session is not yet confirmed. Refresh status to continue.':<>Verify <strong className="text-white">{authUser.email}</strong> to use eligible account features. Connection checks still apply.</>}
                       </span>
                     )}
                   </div>
-                  {!authUser.emailVerified && (
+                  {!accountVerified&&verificationRequest!=='idle'&&<p role={verificationRequest==='failed'?'alert':'status'} className="rounded-lg bg-white/[0.04] p-3 text-xs text-muted">{verificationRequest==='pending'?'Requesting a verification email…':verificationRequest==='sent'?'Verification email requested successfully. Check your inbox, then refresh status.':'Verification email could not be requested. Try resending.'}</p>}
+                  {!accountVerified && (
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <button
                         type="button"
-                        disabled={isBusy}
+                        disabled={isBusy||verificationRequest==='pending'||Boolean(authUser.emailVerified)}
                         onClick={() => void handleResendVerification()}
                         className="flex h-10 items-center justify-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.06] px-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-white/[0.12] disabled:opacity-50"
                       >
                         {busyAction === 'verify-send' && (
                           <span className="size-3.5 animate-spin rounded-full border-2 border-white/25 border-t-white" />
                         )}
-                        <span>Resend email</span>
+                        <span>{verificationRequest==='idle'?'Send verification email':'Resend email'}</span>
                       </button>
                       <button
                         type="button"
@@ -832,7 +850,7 @@ export function AuthModal({
                     </form>
                   )}
 
-                  <div className="flex items-center gap-2 border-t border-white/[0.08] pt-3">
+                  <div className="border-t border-white/[0.08] pt-3"><p className="mb-2 text-[11px] leading-relaxed text-muted">Deleting your sign-in credential does not delete cloud projects, private history, or published releases. You may lose access to them. Export your work first. No project or release is automatically deleted.</p><div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       disabled={isBusy}
@@ -850,7 +868,7 @@ export function AuthModal({
                         className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-red-500/[0.08] px-3 text-[12px] font-medium text-red-200 transition-colors hover:bg-red-500/20 disabled:opacity-50"
                       >
                         <Trash2 className="size-3.5" />
-                        <span>Delete</span>
+                        <span>Delete sign-in</span>
                       </button>
                     ) : (
                       <button
@@ -859,10 +877,10 @@ export function AuthModal({
                         onClick={() => void handleDeleteAccount()}
                         className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-red-500 px-3 text-[12px] font-semibold text-white transition-colors hover:bg-red-400 disabled:opacity-50"
                       >
-                        <span>Confirm delete</span>
+                        <span>Confirm sign-in deletion</span>
                       </button>
                     )}
-                  </div>
+                  </div></div>
                 </div>
               )}
             </div>
@@ -905,6 +923,7 @@ export function AuthModal({
                     ? 'Reset your password'
                     : 'Sign in to your workspace'}
               </h2>
+              {!authUser&&projects.some(project=>!isEmptyPlanningProject(project))&&<p className="mt-2 text-[11px] leading-relaxed text-muted">Guest drafts stay on this device. They are not automatically moved into your account. Export a private project backup to import it after signing in.</p>}
               <p className="mt-1 text-[12px] leading-relaxed text-muted">
                 {view === 'reset'
                   ? 'We will email you a link to reset your password.'

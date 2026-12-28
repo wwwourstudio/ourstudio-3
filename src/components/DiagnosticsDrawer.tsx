@@ -114,11 +114,11 @@ export function DiagnosticsDrawer({
                       ? 'text-amber-400'
                       : 'text-sky-400'
                 return (
-                  <div key={entry.id} className="flex items-center gap-2.5 px-3 py-2 sm:px-4">
+                  <div key={entry.id} className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2 sm:flex-nowrap sm:px-4">
                     <span className={`shrink-0 ${tone}`}>
                       <Icon name={entry.level} size={14} />
                     </span>
-                    <div className="min-w-0 flex-1 leading-relaxed text-ink">
+                    <div className="min-w-0 flex-1 basis-[calc(100%-2rem)] leading-relaxed text-ink sm:basis-auto">
                       <span className="mr-2 font-medium text-muted">{entry.source}</span>
                       <span className="wrap-break-word">{entry.message}</span>
                     </div>
@@ -126,7 +126,7 @@ export function DiagnosticsDrawer({
                       <button
                         type="button"
                         onClick={() => onQuickFix(entry)}
-                        className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-white px-2 text-[11px] font-semibold text-black transition-colors hover:bg-white/90"
+                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-white px-2 text-[11px] font-semibold text-black transition-colors hover:bg-white/90 sm:h-6"
                       >
                         <Icon name="check" size={11} />
                         <span>{entry.depNodeId === DOJO_RUNTIME_NODE_ID ? 'Inspect' : 'Fix'}</span>
@@ -135,12 +135,12 @@ export function DiagnosticsDrawer({
                     <button
                       type="button"
                       onClick={() => onShowMap(entry)}
-                      className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-line bg-panel px-2 text-[11px] font-medium text-muted transition-colors hover:border-white/40 hover:text-white"
+                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-line bg-panel px-2 text-[11px] font-medium text-muted transition-colors hover:border-white/40 hover:text-white sm:h-6"
                     >
                       <Icon name="map" size={11} />
                       <span>Show map</span>
                     </button>
-                    <time className="shrink-0 tabular-nums text-[11px] text-muted">{entry.time}</time>
+                    <time className="ml-auto shrink-0 tabular-nums text-[11px] text-muted sm:ml-0">{entry.time}</time>
                   </div>
                 )
               })
@@ -148,8 +148,8 @@ export function DiagnosticsDrawer({
           </div>
         </div>
       </div>
-      <footer className="flex min-h-9 shrink-0 items-center justify-between gap-2 px-3 text-xs text-muted sm:px-4">
-        <div className="flex min-w-0 items-center gap-1">
+      <footer data-diagnostics-footer="true" className="flex min-h-9 shrink-0 items-center justify-between gap-2 px-3 text-xs text-muted sm:px-4">
+        <div data-diagnostics-counts="true" className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={() => onToggleFilter('error')}
@@ -218,8 +218,8 @@ export function DiagnosticsDrawer({
             <span className="sr-only xl:not-sr-only">{responsiveStatus === 'verified' ? 'Responsive layout checked' : responsiveStatus === 'failed' ? 'Responsive layout failed' : 'Responsive layout pending'}</span>
           </button>}
         </div>
-        <span className="truncate text-right">
-          Version {currentVersionNumber} <span aria-hidden="true">·</span> Local session
+        <span className="min-w-0 truncate text-right tabular-nums" aria-label={`Version ${currentVersionNumber} · Local session`}>
+          <span className="sm:hidden" aria-hidden="true">V{currentVersionNumber}</span><span className="hidden sm:inline" aria-hidden="true">Version {currentVersionNumber} · Local session</span>
         </span>
       </footer>
     </div>

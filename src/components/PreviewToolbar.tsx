@@ -29,6 +29,8 @@ export type PreviewToolbarProps = {
   onToggleHistory: () => void
   expanded: boolean
   onToggleExpanded: () => void
+  hiddenElements?: {id:string;label:string}[]
+  onShowHidden?: (id:string)=>void
 }
 
 export function PreviewToolbar({
@@ -58,6 +60,8 @@ export function PreviewToolbar({
   onToggleHistory,
   expanded,
   onToggleExpanded,
+  hiddenElements = [],
+  onShowHidden,
 }: PreviewToolbarProps) {
   return (
     <div className="os-preview-toolbar relative z-30 flex shrink-0 items-center justify-between gap-1.5 border-b border-line bg-panel px-2.5 py-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:px-3">
@@ -101,6 +105,13 @@ export function PreviewToolbar({
           )}
           <span>{editMode && editDirty ? 'Save' : 'Edit'}</span>
         </button>
+        {hiddenElements.length > 0 && onShowHidden && <details className="relative shrink-0">
+          <summary aria-label={`Hidden elements (${hiddenElements.length})`} className="flex h-7 cursor-pointer list-none items-center rounded-md px-1.5 text-[10px] text-muted hover:bg-white/10 focus-visible:outline-1 focus-visible:outline-white [&::-webkit-details-marker]:hidden">Hidden {hiddenElements.length}</summary>
+          <div className="absolute top-full left-0 z-40 mt-1 max-h-[45vh] w-[min(220px,calc(100vw-20px))] overflow-y-auto rounded-xl border border-line bg-panel p-2 shadow-xl">
+            <p className="mb-1 px-1 text-[10px] text-muted">Hidden on this page</p>
+            {hiddenElements.map(item=><button type="button" key={item.id} aria-label={`Show ${item.label}`} onClick={()=>onShowHidden(item.id)} className="block min-h-8 w-full rounded px-2 text-left text-xs break-words hover:bg-white/10 focus-visible:outline-1 focus-visible:outline-white">Show {item.label}</button>)}
+          </div>
+        </details>}
         <div ref={pagesMenuRef} className="relative">
           <button
             type="button"

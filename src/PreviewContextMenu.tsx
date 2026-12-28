@@ -1,409 +1,113 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpRight,
-  ChevronRight,
-  Copy,
-  HelpCircle,
-  ImagePlus,
-  LayoutGrid,
-  Move,
-  Palette,
-  RotateCcw,
-  Sparkles,
-  Trash2,
-  Type,
-  Wand2,
-} from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { ArrowDown, ArrowUp, ArrowUpRight, Copy, Eye, EyeOff, HelpCircle, ImagePlus, LayoutGrid, Move, Palette, RotateCcw, Sparkles, Trash2, Type } from 'lucide-react'
 import type { SelectedElement } from './builderData'
 
 export type ContextMenuTab = 'content' | 'style' | 'layout' | 'motion'
 export type ContextMenuMediaTab = 'library' | 'generate' | 'edit' | 'video'
-
-type PreviewContextMenuProps = {
-  x: number
-  y: number
-  selected: SelectedElement
-  parentLabel: string | null
-  hasOverrides: boolean
-  hasGeometryOverrides?: boolean
-  canMoveUp: boolean
-  canMoveDown: boolean
-  canDuplicate: boolean
-  canDelete: boolean
-  deleteLabel?: string
+type Props = {
+  x: number; y: number; selected: SelectedElement; parentLabel: string | null
+  hasOverrides: boolean; hasGeometryOverrides?: boolean
+  canMoveUp: boolean; canMoveDown: boolean; canDuplicate: boolean; canDelete: boolean
+  canHide: boolean; hidden: boolean; deleteLabel?: string; deleteDetail?: string
+  aiPairAvailable?: boolean
   onClose: () => void
   onOpenTab: (tab: ContextMenuTab, mediaTab?: ContextMenuMediaTab) => void
-  onAskAiPair: () => void
-  onAiRemix?: () => void
-  onDuplicate?: () => void
-  onMove: (delta: -1 | 1) => void
-  onSelectParent: () => void
-  onReset: () => void
-  onResetGeometry?: () => void
-  onDelete?: () => void
+  onAskAiPair: () => void; onDuplicate?: () => void; onMove: (delta: -1 | 1) => void
+  onSelectParent: () => void; onReset: () => void; onResetGeometry?: () => void
+  onDelete?: () => void; onVisibility?: () => void
 }
-
-const HELP_SHORTCUTS = [
-  { label: 'Click header link', detail: 'Switch pages' },
-  { label: 'Double-click text', detail: 'Edit inline' },
-  { label: 'Drag corner dots', detail: 'Move or resize' },
-  { label: 'Shift + click', detail: 'Select multiple' },
-  { label: 'Tools button', detail: 'Open element settings' },
-  { label: 'Right-click', detail: 'Open this menu' },
-]
-
-export function PreviewContextMenu({
-  x,
-  y,
-  selected,
-  parentLabel,
-  hasOverrides,
-  hasGeometryOverrides = false,
-  canMoveUp,
-  canMoveDown,
-  canDuplicate,
-  canDelete,
-  deleteLabel = 'Delete',
-  onClose,
-  onOpenTab,
-  onAskAiPair,
-  onAiRemix,
-  onDuplicate,
-  onMove,
-  onSelectParent,
-  onReset,
-  onResetGeometry,
-  onDelete,
-}: PreviewContextMenuProps) {
+const row = 'flex min-h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] font-medium text-white/90 hover:bg-white/[0.08] focus-visible:outline-1 focus-visible:outline-white disabled:opacity-40'
+export function PreviewContextMenu(p: Props) {
   const menuRef = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState({ left: x, top: y })
-  const [helpOpen, setHelpOpen] = useState(false)
-  const [helpSide, setHelpSide] = useState<'right' | 'left'>('right')
-
-  const isMedia = selected.kind === 'media' || selected.id === 'section-hero'
-  const isText = selected.kind === 'text'
-
-  useLayoutEffect(() => {
-    const el = menuRef.current
-    if (!el) return
-    const rect = el.getBoundingClientRect()
-    const pad = 10
-    const nextLeft = Math.max(pad, Math.min(x, window.innerWidth - rect.width - pad))
-    const nextTop = Math.max(pad, Math.min(y, window.innerHeight - rect.height - pad))
-    setPos({ left: nextLeft, top: nextTop })
-    setHelpSide(nextLeft + rect.width + 236 > window.innerWidth ? 'left' : 'right')
-  }, [x, y])
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    const onDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onClose()
+  const closeRef = useRef(p.onClose)
+  closeRef.current = p.onClose
+  const previous = useRef<HTMLElement | null>(null)
+  const placed=useRef(false)
+  const [confirm,setConfirm] = useState(false)
+  const [help,setHelp] = useState(false)
+  const isMedia=p.selected.kind==='media'||p.selected.id==='section-hero'
+  const isText=p.selected.kind==='text'
+  function enabled() {
+    return [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]:not([disabled])') ?? [])]
+  }
+  useLayoutEffect(()=>{previous.current=document.activeElement as HTMLElement|null},[])
+  useLayoutEffect(()=>{
+    const el=menuRef.current
+    if(!el)return
+    let frame=0,timer=0
+    const place=()=>{
+      const r=el.getBoundingClientRect(),pad=8
+      el.style.left=Math.max(pad,Math.min(p.x,innerWidth-r.width-pad))+'px'
+      el.style.top=Math.max(pad,Math.min(p.y,innerHeight-r.height-pad))+'px'
+      el.style.visibility='visible'
+      if(!placed.current){
+        placed.current=true
+        enabled()[0]?.focus({preventScroll:true})
+        const focusIfOwner=()=>{if(el.isConnected&&(document.activeElement===previous.current||document.activeElement===document.body||document.activeElement?.tagName==='IFRAME'))enabled()[0]?.focus({preventScroll:true})}
+        frame=requestAnimationFrame(focusIfOwner);timer=window.setTimeout(focusIfOwner,120)
       }
     }
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('mousedown', onDown)
-    window.addEventListener('resize', onClose)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('mousedown', onDown)
-      window.removeEventListener('resize', onClose)
+    place();const observer=new ResizeObserver(place);observer.observe(el);return ()=>{observer.disconnect();cancelAnimationFrame(frame);window.clearTimeout(timer)}
+  },[p.x,p.y,confirm,help])
+  useLayoutEffect(()=>{
+    function onKey(e:KeyboardEvent) {
+      const buttons=enabled()
+      if(e.key==='Escape'||e.key==='Tab'){
+        if(e.key==='Escape'){e.preventDefault();e.stopPropagation()}
+        closeRef.current();return
+      }
+      if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return
+      e.preventDefault()
+      const idx=buttons.indexOf(document.activeElement as HTMLButtonElement)
+      const next=e.key==='Home'?0:e.key==='End'?buttons.length-1:(idx+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length
+      buttons[next]?.focus()
     }
-  }, [onClose])
-
-  const rowClass =
-    'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[12px] font-medium text-white/90 transition-colors duration-100 hover:bg-white/[0.08] hover:text-white disabled:pointer-events-none disabled:opacity-35'
-
-  return (
-    <div
-      ref={menuRef}
-      role="menu"
-      aria-label={`Actions for ${selected.label}`}
-      style={{ left: pos.left, top: pos.top }}
-      className="os-fade-in fixed z-[120] w-[236px] rounded-xl bg-[#1a1a1c]/95 p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.68)] backdrop-blur-xl"
-    >
-      <div className="mb-1 flex items-center justify-between gap-2 px-2 pb-1.5 pt-0.5">
-        <span className="truncate text-[11px] font-semibold text-white">{selected.label}</span>
-        <span className="shrink-0 font-mono text-[9.5px] text-white/45">&lt;{selected.tag}&gt;</span>
-      </div>
-      <div className="mb-1 h-px bg-white/[0.06]" />
-
-      <div className="space-y-0.5">
-        {isMedia ? (
-          <>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                onOpenTab('content', 'generate')
-                onClose()
-              }}
-              className="flex w-full items-center gap-2.5 rounded-lg bg-white px-2.5 py-1.5 text-left text-[12px] font-semibold text-black transition-colors duration-100 hover:bg-white/90"
-            >
-              <Sparkles className="size-3.5" />
-              <span>AI generate image</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                onOpenTab('content', 'edit')
-                onClose()
-              }}
-              className={rowClass}
-            >
-              <Wand2 className="size-3.5 text-white/55" />
-              <span>AI edit current image</span>
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                if (onAiRemix) onAiRemix()
-                else onAskAiPair()
-                onClose()
-              }}
-              className="flex w-full items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-left text-[12px] font-semibold text-black transition-colors duration-100 hover:bg-white/90"
-            >
-              <span className="flex items-center gap-2.5">
-                <Sparkles className="size-3.5" />
-                <span>AI remix this</span>
-              </span>
-              <span className="text-[10px] font-semibold opacity-60">Auto</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                onAskAiPair()
-                onClose()
-              }}
-              className={rowClass}
-            >
-              <Wand2 className="size-3.5 text-white/55" />
-              <span>AI style pair (Auto)</span>
-            </button>
-          </>
-        )}
-      </div>
-
-      <div className="my-1 h-px bg-white/[0.06]" />
-
-      <div className="space-y-0.5">
-        {(isText || isMedia) && (
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              onOpenTab('content', isMedia ? 'library' : undefined)
-              onClose()
-            }}
-            className={rowClass}
-          >
-            {isMedia ? <ImagePlus className="size-3.5 text-white/55" /> : <Type className="size-3.5 text-white/55" />}
-            <span>{isMedia ? 'Swap media' : 'Edit text'}</span>
-          </button>
-        )}
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            onOpenTab('style')
-            onClose()
-          }}
-          className={rowClass}
-        >
-          <Palette className="size-3.5 text-white/55" />
-          <span>Style &amp; font</span>
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            onOpenTab('layout')
-            onClose()
-          }}
-          className={rowClass}
-        >
-          <LayoutGrid className="size-3.5 text-white/55" />
-          <span>Layout &amp; spacing</span>
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            onOpenTab('motion')
-            onClose()
-          }}
-          className={rowClass}
-        >
-          <Move className="size-3.5 text-white/55" />
-          <span>Motion &amp; shader</span>
-        </button>
-      </div>
-
-      {(parentLabel || canDuplicate || canMoveUp || canMoveDown || hasGeometryOverrides || hasOverrides || canDelete) && (
-        <>
-          <div className="my-1 h-px bg-white/[0.06]" />
-          <div className="space-y-0.5">
-            {parentLabel && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  onSelectParent()
-                  onClose()
-                }}
-                className={rowClass}
-              >
-                <ArrowUpRight className="size-3.5 text-white/55" />
-                <span className="truncate">Select {parentLabel}</span>
-              </button>
-            )}
-            {canDuplicate && onDuplicate && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  onDuplicate()
-                  onClose()
-                }}
-                className={rowClass}
-              >
-                <Copy className="size-3.5 text-white/55" />
-                <span>Duplicate</span>
-              </button>
-            )}
-            {(canMoveUp || canMoveDown) && (
-              <>
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={!canMoveUp}
-                  onClick={() => {
-                    onMove(-1)
-                    onClose()
-                  }}
-                  className={rowClass}
-                >
-                  <ArrowUp className="size-3.5 text-white/55" />
-                  <span>Move earlier</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={!canMoveDown}
-                  onClick={() => {
-                    onMove(1)
-                    onClose()
-                  }}
-                  className={rowClass}
-                >
-                  <ArrowDown className="size-3.5 text-white/55" />
-                  <span>Move later</span>
-                </button>
-              </>
-            )}
-            {hasGeometryOverrides && onResetGeometry && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  onResetGeometry()
-                  onClose()
-                }}
-                className={rowClass}
-              >
-                <RotateCcw className="size-3.5 text-white/75" />
-                <span>Reset size &amp; position</span>
-              </button>
-            )}
-            {hasOverrides && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  onReset()
-                  onClose()
-                }}
-                className={rowClass}
-              >
-                <RotateCcw className="size-3.5 text-white/55" />
-                <span>Reset styles</span>
-              </button>
-            )}
-            {canDelete && onDelete && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  onDelete()
-                  onClose()
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[12px] font-medium text-white/75 transition-colors duration-100 hover:bg-white/[0.1] hover:text-white"
-              >
-                <Trash2 className="size-3.5 text-white/55" />
-                <span>{deleteLabel}</span>
-              </button>
-            )}
-          </div>
-        </>
-      )}
-
-      <div className="my-1 h-px bg-white/[0.06]" />
-
-      <div
-        className="relative"
-        onMouseEnter={() => setHelpOpen(true)}
-        onMouseLeave={() => setHelpOpen(false)}
-      >
-        <button
-          type="button"
-          role="menuitem"
-          aria-haspopup="menu"
-          aria-expanded={helpOpen}
-          onClick={() => setHelpOpen(prev => !prev)}
-          className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] font-medium text-white/75 transition-colors duration-100 hover:bg-white/[0.08] hover:text-white"
-        >
-          <span className="flex items-center gap-2.5">
-            <HelpCircle className="size-3.5 text-white/55" />
-            <span>Help &amp; shortcuts</span>
-          </span>
-          <ChevronRight className="size-3.5 text-white/45" />
-        </button>
-
-        {helpOpen && (
-          <div
-            role="menu"
-            aria-label="Editor help shortcuts"
-            className={`os-fade-in absolute bottom-0 z-[130] w-[224px] rounded-xl bg-[#1a1a1c]/95 p-2.5 shadow-[0_18px_50px_rgba(0,0,0,0.68)] backdrop-blur-xl ${
-              helpSide === 'right' ? 'left-full ml-1.5' : 'right-full mr-1.5'
-            }`}
-          >
-            <div className="mb-2 px-1 text-[10px] font-semibold tracking-wider text-white/45 uppercase">
-              Quick guide
-            </div>
-            <div className="space-y-1.5">
-              {HELP_SHORTCUTS.map(item => (
-                <div
-                  key={item.label}
-                  className="flex items-center justify-between gap-2 rounded-lg bg-white/[0.045] px-2.5 py-1.5"
-                >
-                  <span className="text-[11px] font-medium text-white/90">{item.label}</span>
-                  <span className="text-[10px] text-white/50">{item.detail}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
+    const outside=(e:PointerEvent)=>{if(!menuRef.current?.contains(e.target as Node))closeRef.current()}
+    const resize=()=>closeRef.current()
+    window.addEventListener('keydown',onKey,true)
+    window.addEventListener('pointerdown',outside)
+    window.addEventListener('resize',resize)
+    return ()=>{
+      window.removeEventListener('keydown',onKey,true);window.removeEventListener('pointerdown',outside);window.removeEventListener('resize',resize)
+      if(!document.activeElement||document.activeElement===document.body||menuRef.current?.contains(document.activeElement))previous.current?.focus({preventScroll:true})
+    }
+  },[])
+  useEffect(()=>{if(confirm)enabled()[0]?.focus()},[confirm])
+  function action(fn:()=>void){fn();p.onClose()}
+  function item(icon:ReactNode,label:string,fn:()=>void,disabled=false,title?:string){
+    return <button type="button" role="menuitem" tabIndex={-1} disabled={disabled} title={title} onClick={()=>action(fn)} className={row}>{icon}<span className="min-w-0 break-words">{label}</span></button>
+  }
+  const ico='size-3.5 shrink-0 text-white/55'
+  return createPortal(<div ref={menuRef} role="menu" aria-label={`Actions for ${p.selected.label}`} style={{left:8,top:8,visibility:'hidden'}} className="os-fade-in fixed z-[120] max-h-[calc(100dvh-16px)] w-[min(236px,calc(100vw-16px))] overflow-y-auto overscroll-contain rounded-xl border border-white/10 bg-[#1a1a1c]/95 p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.68)] backdrop-blur-xl">
+    <div className="mb-1 flex items-center justify-between gap-2 border-b border-white/[0.06] px-2 pb-2 pt-1">
+      <span className="min-w-0 truncate text-[11px] font-semibold text-white">{p.selected.label}</span><span className="shrink-0 font-mono text-[9px] text-white/45">&lt;{p.selected.tag}&gt;</span>
     </div>
-  )
+    {confirm?<div className="space-y-2 px-2 py-2">
+      <p className="text-xs font-medium text-white">Delete {p.selected.label}?</p>
+      <p className="text-[11px] leading-relaxed text-white/65">{p.deleteDetail ?? 'Remove this element from the current draft. Undo is available.'}</p>
+      <button type="button" role="menuitem" tabIndex={-1} className={row} onClick={()=>setConfirm(false)}>Cancel</button>
+      <button type="button" role="menuitem" tabIndex={-1} className={row+' bg-white/10'} onClick={()=>{if(p.onDelete)action(p.onDelete)}}><Trash2 className={ico}/>Confirm delete</button>
+    </div>:<>
+      <button type="button" role="menuitem" tabIndex={-1} disabled={!p.aiPairAvailable} onClick={()=>action(p.onAskAiPair)} className={`${row} bg-white/10`} title={!p.aiPairAvailable?'Dojo A/B generation not qualified. Manual editing is available.':undefined}>
+        <Sparkles className={ico}/><span className="min-w-0 flex-1">A/B AI Builder</span>{!p.aiPairAvailable&&<span className="text-[9px] text-white/65">Unavailable</span>}
+      </button>
+      <div className="my-1 border-t border-white/[0.06]"/>
+      {(isText||isMedia)&&item(isMedia?<ImagePlus className={ico}/>:<Type className={ico}/>,isMedia?'Swap media':'Edit text',()=>p.onOpenTab('content',isMedia?'library':undefined))}
+      {item(<Palette className={ico}/>,'Style & font',()=>p.onOpenTab('style'))}
+      {item(<LayoutGrid className={ico}/>,'Layout & spacing',()=>p.onOpenTab('layout'))}
+      {item(<Move className={ico}/>,'Motion & shader',()=>p.onOpenTab('motion'))}
+      <div className="my-1 border-t border-white/[0.06]"/>
+      {item(p.hidden?<Eye className={ico}/>:<EyeOff className={ico}/>,p.hidden?'Show':'Hide',()=>p.onVisibility?.(),!p.canHide,'Visibility is available for supported page-owned elements only. Hidden content stays in the draft.')}
+      <button type="button" role="menuitem" tabIndex={-1} disabled={!p.canDelete} title={!p.canDelete?'Cannot safely delete a shared, linked, required or unsupported element. Hide if available.':undefined} onClick={()=>setConfirm(true)} className={row}><Trash2 className={ico}/><span>{p.deleteLabel??'Delete'}</span></button>
+      {p.parentLabel&&item(<ArrowUpRight className={ico}/>,`Select ${p.parentLabel}`,p.onSelectParent)}
+      {p.canDuplicate&&p.onDuplicate&&item(<Copy className={ico}/>,'Duplicate',p.onDuplicate)}
+      {(p.canMoveUp||p.canMoveDown)&&<>{item(<ArrowUp className={ico}/>,'Move earlier',()=>p.onMove(-1),!p.canMoveUp)}{item(<ArrowDown className={ico}/>,'Move later',()=>p.onMove(1),!p.canMoveDown)}</>}
+      {p.hasGeometryOverrides&&p.onResetGeometry&&item(<RotateCcw className={ico}/>,'Reset size & position',p.onResetGeometry)}
+      {p.hasOverrides&&item(<RotateCcw className={ico}/>,'Reset styles',p.onReset)}
+      <div className="my-1 border-t border-white/[0.06]"/>
+      <button type="button" role="menuitem" tabIndex={-1} aria-expanded={help} onClick={()=>setHelp(value=>!value)} className={row}><HelpCircle className={ico}/>Help & shortcuts</button>
+      {help&&<p className="px-2 py-1 text-[10px] text-white/65 leading-relaxed">Double-click text to edit inline. Drag corner dots for size or position. Shift-click selects multiple elements. Hidden elements can be shown from the Preview toolbar.</p>}
+    </>}
+  </div>,document.body)
 }

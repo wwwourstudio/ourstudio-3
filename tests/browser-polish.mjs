@@ -142,6 +142,7 @@ try{
  const publish=page.getByRole('dialog',{name:'Publish site'})
  await publish.waitFor()
  assert(await publish.getByRole('button',{name:'Sign in to publish link'}).isVisible())
+ await publish.getByText('Connections & checks',{exact:true}).click()
  const downloading=page.waitForEvent('download')
  await publish.getByRole('button',{name:'Download',exact:true}).click()
  const download=await downloading
@@ -151,6 +152,6 @@ try{
  await publish.getByRole('button',{name:'Close publish dialog'}).click()
  assert.equal(await page.getByRole('button',{name:'Publish site'}).getAttribute('aria-busy'),'false')
  assert.deepEqual(errors,[])
- assert(aiCalls.every(c=>c.path==='/api/ai/status' && c.method==='GET' && c.body===null),'No private data or generation POST in manual fixture')
+ assert(aiCalls.every(c=>['/api/ai/status','/api/release/status'].includes(c.path) && c.method==='GET' && c.body===null),'No private data or generation POST in manual fixture')
  console.log('PASS studio layout 1440/768/390/320, menu groups signed-out honest state, pinned capabilities, inert hidden inspector/history, mobile preview and standalone export navigation keyboard/touch-sized controls, exact routes and active page markers, HTML download leaves release state untouched, no browser exceptions. External hosts blocked:',new Set(attempted).size)
 }finally{if(browser)await browser.close();server.close()}

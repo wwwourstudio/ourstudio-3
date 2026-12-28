@@ -1,6 +1,6 @@
 import type { User } from 'firebase/auth'
-import type { Site } from './builderData'
-import { revisionDigest, sha256 } from './releaseProtocol'
+import type { Site, Version } from './builderData'
+import { revisionDigest, sha256, canonicalJson, releaseVersionSnapshot } from './releaseProtocol'
 import { auth } from './firebase'
 
 export type PublishedSiteRecord = { slug: string; title: string; versionLabel: string; html: string; artifactDigest: string }
@@ -16,19 +16,31 @@ async function request(path: string, init: RequestInit = {}, user?: User) {
     headers = {...headers, Authorization:'Bearer '+await user.getIdToken()}
     if(auth.currentUser?.uid!==user.uid) throw new Error('Account changed. Reopen the project.')
   }
-  const response=await fetch('/api/release'+path,{...init,headers,cache:'no-store'})
+  const response=await fetch('/api/release'+path,{...init,headers,cache:'no-store',signal:init.signal??AbortSignal.timeout(30000)})
   if(user && auth.currentUser?.uid!==user.uid) throw new Error('Account changed. Reopen the project.')
   if(response.status===404 && path.startsWith('/public/')) return null
   const payload=await response.json().catch(()=>null)
   if(!response.ok || !payload) throw new Error(typeof payload?.error==='string'?payload.error:'Release authority unavailable.')
   return payload
 }
+export async function checkReleaseAuthority():Promise<{configured:boolean;reason:string}>{
+  try{
+    const response=await fetch('/api/release/status',{cache:'no-store',signal:AbortSignal.timeout(8000)})
+    const result=await response.json()
+    if(response.ok&&result.status==='available')return {configured:true,reason:''}
+    return {configured:false,reason:typeof result.error==='string'?result.error:'Release authority unavailable.'}
+  }catch{return {configured:false,reason:'Release authority unavailable.'}}
+}
 /** Only exact private revision identity goes to the authority. Never send author state or client evidence. */
-export async function publishSiteToCloud(user: User, rawSlug: string, projectId: string, versionIndex: number, site: Site) {
+export async function publishSiteToCloud(user: User, rawSlug: string, projectId: string, versionIndex: number, site: Site, versionSnapshot?:Version, onReceipt?:()=>void) {
   const slug=sanitizeSlug(rawSlug)
-  const digest=await revisionDigest(projectId,versionIndex,site)
+  if(!versionSnapshot||canonicalJson(versionSnapshot.site)!==canonicalJson(site))throw new Error("Exact saved revision unavailable.")
+  const digest=await revisionDigest(projectId,versionIndex,releaseVersionSnapshot(versionSnapshot))
   const data=await request('/publish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug,projectId,versionIndex,revisionDigest:digest})},user)
-  if(data.status!=='confirmed'||data.slug!==slug||data.revisionDigest!==digest||typeof data.releaseId!=='string'||!(/^[a-f0-9]{64}$/).test(data.releaseId)||!(/^[a-f0-9]{64}$/).test(data.artifactDigest)) throw new Error('Exact release confirmation was not received.')
+  if(data.status!=='confirmed'||data.slug!==slug||data.revisionDigest!==digest||typeof data.releaseId!=='string'||!(/^[a-f0-9]{64}$/).test(data.releaseId)||!(/^[a-f0-9]{64}$/).test(data.artifactDigest)||!(/^[a-f0-9]{64}$/).test(data.provenanceDigest)) throw new Error('Exact release confirmation was not received.')
+  onReceipt?.()
+  const artifact=await loadPublishedSite(slug)
+  if(!artifact||artifact.artifactDigest!==data.artifactDigest||auth.currentUser?.uid!==user.uid)throw new Error('Exact public artifact readback failed.')
   return {slug,url:previewUrl(slug),compressedCount:0,savedBytes:0}
 }
 export async function listPublishedSites(user: User): Promise<PublishedSiteSummary[]> {

@@ -46,7 +46,7 @@ try{
  }
  await custom('Example Clinic Synthetic');await custom('Synthetic services');await custom('Synthetic contact page')
  await page.getByRole('button',{name:/You decide the creative direction/}).last().click()
- await page.getByRole('button',{name:'Continue planning',exact:true}).click()
+ await page.getByRole('button',{name:'Generate Plan',exact:true}).click()
  await page.locator('[data-dependency-state=plan-ready]').waitFor()
  await questionnaire.getByText('Example Clinic Synthetic',{exact:true}).waitFor()
  assert.equal(await questionnaire.getByRole('button',{name:'Other',exact:true}).count(),0)
@@ -66,15 +66,14 @@ try{
  await page.reload();await page.locator('[data-dependency-state=plan-ready]').waitFor()
  await card.click();await dialog.getByText('Example Clinic Synthetic',{exact:true}).waitFor();await close()
  assert.equal(calls.length,count)
- await page.getByRole('button',{name:'Open editor',exact:true}).click()
- await page.waitForURL('**/builder?project=*')
+  await page.waitForURL('**/builder?project=*')
  if(width<1024){const dock=page.getByRole('button',{name:'Open chat',exact:true});if(await dock.isVisible())await dock.click()}
  await card.click();await dialog.waitFor()
  await dialog.getByText('Example Clinic Synthetic',{exact:true}).waitFor()
  await dialog.getByRole('button',{name:'Back to chat',exact:true}).click()
  assert.equal(calls.length,count);assert.equal(await page.locator('iframe').count(),0)
  assert.equal(errors.length,0,JSON.stringify(errors))
- console.log('PASS actual planner, pending/ready artifact card, real submitted questionnaire, Escape/focus, reload, no duplicate request or raw answer transmission, existing editor handoff:',width)
+ console.log('PASS actual planner, pending/ready artifact card, real submitted questionnaire, Escape/focus, reload, no duplicate request or raw answer transmission, same builder route:',width)
  await context.close()
  }
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}

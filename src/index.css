@@ -1,5 +1,15 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@500&family=Inter:wght@400;500;600;700;800&family=Kodchasan:wght@600;700&family=Playfair+Display:wght@600;700&family=Space+Grotesk:wght@600;700&family=Syne:wght@700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@500&family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&family=Space+Grotesk:wght@600;700&family=Syne:wght@700;800&display=swap');
 @import 'tailwindcss';
+
+/* Official OFL Kodchasan Bold Latin face, locally served for the shared wordmark. */
+@font-face {
+  font-family: 'Kodchasan';
+  src: url('/fonts/kodchasan-700-latin.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+2000-206F;
+}
 
 @theme {
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
@@ -551,3 +561,126 @@
 .os-media-panel{container-type:inline-size}
 .os-media-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
 @container(min-width:300px){.os-media-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@keyframes os-release-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes os-release-out{from{opacity:.6;transform:translateY(0)}to{opacity:0;transform:translateY(-14px)}}
+@keyframes os-release-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes os-release-glow{0%,100%{box-shadow:0 0 12px 1px rgb(255 255 255 / .12)}50%{box-shadow:0 0 16px 1px rgb(180 196 232 / .25)}}
+@keyframes os-release-slide{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:translateX(0)}}
+.os-release-in{animation:os-release-in .24s ease-out both}.os-release-out{animation:os-release-out .24s ease-in both}.os-release-check{stroke-dasharray:1;animation:os-release-draw .5s ease-out both}.os-release-glow{animation:os-release-glow 2s ease-in-out infinite}.os-release-slide{animation:os-release-slide .3s ease-out both}
+@media(prefers-reduced-motion:reduce){.os-release-in,.os-release-out,.os-release-check,.os-release-glow,.os-release-slide{animation:none!important}.os-release-out{display:none}}
+
+/* Real active planner/compiler work only; layout and hit targets remain unchanged. */
+@property --os-thinking-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.os-thinking-composer { position: relative; isolation: isolate; }
+.os-thinking-composer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1px;
+  background: conic-gradient(from var(--os-thinking-angle), #ffffff12, #ffffff24 30%, #7c91dfb0 48%, #e6e5fff0 54%, #aa7bd2a0 62%, #ffffff12 80%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: os-thinking-border 2s linear infinite;
+}
+@keyframes os-thinking-border { to { --os-thinking-angle: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .os-thinking-composer::after { animation: none; } }
+
+/* Idle home prompts are decoration, never the input value. The accessible label remains persistent. */
+.os-home-placeholder text { animation: os-home-phrase 8s ease-in-out infinite; }
+.os-home-placeholder .os-home-phrase-second { animation-delay: 4s; opacity: 0; }
+@keyframes os-home-phrase {
+  0%, 37.5% { opacity: 1; }
+  47%, 97% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .os-home-placeholder text { animation: none; }
+  .os-home-placeholder .os-home-phrase-first { opacity: 1; }
+  .os-home-placeholder .os-home-phrase-second { opacity: 0; }
+}
+
+/* Page-only signature: two original logo strokes draw in sequence then hold. */
+@keyframes os-page-mark-reveal { from { stroke-dashoffset:1; opacity:.45 } to { stroke-dashoffset:0; opacity:1 } }
+@keyframes os-page-mark-outline { from { opacity:.22 } to { opacity:.08 } }
+.os-page-mark { animation:none; }
+.os-page-mark svg,.os-portal-mark-departure svg { width:clamp(88px,9vw,112px); height:clamp(88px,9vw,112px); }
+.os-page-mark svg rect,.os-portal-mark-departure svg rect { fill:transparent; }
+.os-page-mark svg .os-page-mark-outline { opacity:.22; animation:os-page-mark-outline 1.35s ease-out both; }
+.os-page-mark svg .os-page-mark-stroke { stroke-dasharray:1; stroke-dashoffset:1; animation:os-page-mark-reveal 900ms cubic-bezier(.22,.64,.38,1) both; }
+.os-page-mark svg .os-page-mark-stroke-second { animation-delay:440ms; }
+@media(prefers-reduced-motion:reduce) {
+  .os-page-mark svg .os-page-mark-outline { opacity:0; animation:none !important; }
+  .os-page-mark svg .os-page-mark-stroke { animation:none !important; stroke-dashoffset:0; opacity:1; }
+}
+/* Route entrance only. The logo-only cover never renders a wave before readiness. */
+.os-portal-cover {
+  position: fixed; inset: 0; z-index: 2147483000; isolation: isolate;
+  display: grid; place-items: center; overflow: hidden;
+  background: #101012; pointer-events: auto; touch-action: none;
+  --portal-progress: 0; --portal-radius: 0vmax; --portal-fade: 1;
+}
+.os-portal-reveal { background: transparent; }
+.os-portal-cover .os-studio-loader { color: white; }
+.os-portal-canvas, .os-portal-fallback { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.os-portal-fallback {
+  background: radial-gradient(circle at center, transparent max(0px,calc(var(--portal-radius) - 40px)),
+    rgb(99 105 118 / .10) var(--portal-radius), #101012 calc(var(--portal-radius) + 30px));
+  opacity: var(--portal-fade);
+}
+.os-portal-reveal[data-portal-renderer="webgl"] .os-portal-fallback { display:none; }
+.os-portal-reveal:not([data-portal-renderer="webgl"]) .os-portal-canvas { display:none; }
+.os-route-target:focus { outline:none; }
+@media (prefers-reduced-motion: reduce) {
+  .os-portal-cover .os-studio-loader { animation:none !important; }
+  .os-portal-reveal { background:transparent; }
+  .os-portal-canvas,.os-portal-fallback { display:none !important; }
+}
+
+.os-portal-mark-departure {
+  position:relative; z-index:1; pointer-events:none;
+  transform:scale(calc(1 + var(--portal-progress) * .08));
+}
+.os-portal-mark-departure path { stroke-dasharray:1; stroke-dashoffset:clamp(0,calc((var(--portal-progress) - var(--stroke-delay)) * 4),1); opacity:clamp(0,calc(1 - max(0,var(--portal-progress) - var(--stroke-delay)) * 3.8),1); }
+.os-depart-inner-first { --stroke-delay:0; }
+.os-depart-inner-second { --stroke-delay:.045; }
+.os-depart-outer-first { --stroke-delay:.11; }
+.os-depart-outer-second { --stroke-delay:.16;
+}
+@media(prefers-reduced-motion:reduce) {
+  .os-portal-mark-departure { animation:none !important; }
+}
+
+
+/* Shared plus-to-menu motion and confirmed local attachment stamp. */
+.os-attachment-plus { transition: transform 160ms ease; }
+.os-attachment-plus-open { transform: rotate(45deg); }
+.os-attachment-check { stroke-dasharray: 1; stroke-dashoffset: 0; animation: os-attachment-draw 260ms ease-out both; }
+@keyframes os-attachment-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .os-attachment-plus { transition: none; }
+  .os-attachment-check { animation: none; }
+}
+
+
+/* When the phone has no draft yet, the required questions are the useful
+   surface. Preserve access to diagnostics, but reserve space for the actual
+   conversation rather than a large empty preview. Desktop geometry unchanged. */
+@media(max-width:1023px){
+  .os-studio-workspace.os-studio-chat-open.os-studio-planning {
+    grid-template-rows:minmax(96px,min(23dvh,132px)) auto minmax(0,1fr);
+  }
+  .os-studio-planning.os-studio-chat-open .os-planning-placeholder{gap:4px}
+  .os-studio-planning.os-studio-chat-open .os-planning-placeholder>svg{width:16px;height:16px}
+}
+@media(max-width:1023px) and (max-height:700px){
+  .os-studio-workspace.os-studio-chat-open.os-studio-planning{grid-template-rows:104px auto minmax(0,1fr)}
+  .os-studio-planning.os-studio-chat-open .os-planning-caption{display:none}
+}

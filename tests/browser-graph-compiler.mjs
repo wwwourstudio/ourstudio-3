@@ -15,7 +15,7 @@ try{
  page.on('pageerror',e=>errors.push(e.message))
  await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());if(url.origin!==base){outbound.push(url.hostname);return route.abort()}if(url.pathname.startsWith('/api/'))calls.push({path:url.pathname,method:req.method(),body:req.postData()});return route.continue()})
  const home=page.getByRole('textbox',{name:'What would you like to build?'})
- const chat=page.getByRole('region',{name:'Initial project chat'})
+ const chat=page.getByRole('complementary',{name:'Studio chat'})
  const custom=async(v)=>{const box=chat.getByPlaceholder('Write your own answer…').last();if(!await box.isVisible())await chat.getByRole('button',{name:'Other',exact:true}).last().click();await box.fill(v);await box.press('Enter')}
  const project=()=>page.evaluate(()=>{const projects=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2'));return projects.find(p=>p.id===localStorage.getItem('ourstudio.guest.activeProject.v2'))})
  await page.goto(base);await home.fill('I want to build a website for a doctor');await home.press('Enter')
@@ -26,9 +26,9 @@ try{
  await chat.getByText('Doctor or clinic website: What public contact method should the site display? No private records.',{exact:true}).last().waitFor()
  await custom('Contact clinic@example.invalid')
  await chat.getByRole('button',{name:/Clean blue and white/}).last().click()
- await chat.getByRole('button',{name:'Continue planning',exact:true}).last().click()
+ await chat.getByRole('button',{name:'Generate Plan',exact:true}).last().click()
  const approve=chat.getByRole('button',{name:'Approve & Build',exact:true})
- await approve.waitFor({timeout:15000});assert.equal(await page.locator('iframe').count(),0);assert.equal(new URL(page.url()).pathname,'/')
+ await approve.waitFor({timeout:15000});assert.equal(await page.locator('iframe').count(),0);assert.equal(new URL(page.url()).pathname,'/builder')
  let before=await project();assert.equal(before.versions.length,1);assert.equal(before.versions[0].site.buildPhase,'awaiting-clarification')
  const callCount=calls.length;await page.reload();await approve.waitFor();assert.equal(calls.length,callCount)
  await approve.click();try{await page.waitForURL('**/builder?project=*',{timeout:10000})}catch(e){console.log('approval page',await page.locator('body').innerText());const p=await project();console.log('project',p?.current,p?.versions?.length,p?.messages?.at(-1)?.reply,'errors',errors);throw e}
