@@ -1,4 +1,5 @@
 import { original, type Message, type Site, type Version } from './builderData'
+import { elementGraphReference } from './elementGraph'
 
 export type ProjectRecord = {
   id: string
@@ -10,6 +11,8 @@ export type ProjectRecord = {
   initialPrompt?: string
   /** Local initial chat has not handed off to the editor yet. */
   homePlanning?: boolean
+  /** Exact last acknowledged private cloud manifest, never imported from a backup. */
+  cloudRevision?: string
 }
 
 /** A neutral, non-renderable planning seed: no copied customer or sample facts. */
@@ -30,10 +33,9 @@ export function isEmptyPlanningProject(project: ProjectRecord): boolean {
     project.messages.length === 0 && !project.initialPrompt
 }
 
-const STORAGE_KEY = 'ourstudio.projects.v1'
-const ACTIVE_KEY = 'ourstudio.activeProject.v1'
-const MAX_SAVED_VERSIONS = 12
-const MAX_SAVED_MESSAGES = 30
+// v1 may contain historically mixed account data; leave it untouched and never auto-load.
+export const GUEST_STORAGE_KEY = 'ourstudio.guest.projects.v2'
+export const GUEST_ACTIVE_KEY = 'ourstudio.guest.activeProject.v2'
 
 export function createDefaultProject(name = 'Northline', seedSite: Site = original): ProjectRecord {
   const now = new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -41,34 +43,16 @@ export function createDefaultProject(name = 'Northline', seedSite: Site = origin
     id: `proj-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     name,
     updatedAt: now,
-    versions: [{ site: seedSite, label: 'Initial website', time: now }],
+    versions: [{ site: seedSite, label: 'Initial website', time: now, elementGraph: elementGraphReference() }],
     current: 0,
     messages: [],
   }
 }
 
-function compactProjects(projects: ProjectRecord[]): ProjectRecord[] {
-  return projects.map(proj => {
-    const start = Math.max(0, proj.versions.length - MAX_SAVED_VERSIONS)
-    const versions = proj.versions.slice(start)
-    const adjustedCurrent = Math.max(0, Math.min(versions.length - 1, proj.current - start))
-    const messages = proj.messages.slice(-MAX_SAVED_MESSAGES).map(msg => {
-      if (!msg.abChoices) return msg
-      return msg
-    })
-    return {
-      ...proj,
-      versions,
-      current: adjustedCurrent,
-      messages,
-    }
-  })
-}
-
 export function loadProjectsState(): { projects: ProjectRecord[]; activeId: string } {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    const savedActive = window.localStorage.getItem(ACTIVE_KEY)
+    const raw = window.localStorage.getItem(GUEST_STORAGE_KEY)
+    const savedActive = window.localStorage.getItem(GUEST_ACTIVE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as ProjectRecord[]
       if (Array.isArray(parsed) && parsed.length > 0 && parsed[0]?.versions?.length > 0) {
@@ -79,28 +63,54 @@ export function loadProjectsState(): { projects: ProjectRecord[]; activeId: stri
   } catch {
     // Corrupted or blocked storage — fall back to a fresh default project
   }
-  const initial = createBlankProject()
-  return { projects: [initial], activeId: initial.id }
+  return freshProjectsState()
 }
 
+export function freshProjectsState(): { projects: ProjectRecord[]; activeId: string } {
+  const project = createBlankProject()
+  return { projects: [project], activeId: project.id }
+}
+
+/** Private backup is explicit user-controlled transfer; no automatic account upload. */
+export function exportProjectBackup(project: ProjectRecord): string {
+  return JSON.stringify({ format: 'ourstudio-private-project-v1', project })
+}
+
+export function importProjectBackup(text: string, ownerScope = 'local-editor'): ProjectRecord {
+  if (text.length > 20_000_000) throw new Error('Project backup exceeds the import size limit.')
+  const wrapper = JSON.parse(text) as {format?: string; project?: ProjectRecord}
+  const p = wrapper.project
+  if (wrapper.format !== 'ourstudio-private-project-v1' || !p || typeof p.name !== 'string' ||
+    !Array.isArray(p.versions) || !p.versions.length || p.versions.length > 50 ||
+    !Array.isArray(p.messages) || p.messages.length > 100 || !Number.isSafeInteger(p.current) ||
+    p.current < 0 || p.current >= p.versions.length || p.versions.some(v =>
+      !v || typeof v.label !== 'string' || !v.site || typeof v.site.title !== 'string' ||
+      !Array.isArray(v.site.sections) || !Array.isArray(v.site.journeys) ||
+      !v.site.textOverrides || !v.site.styles || !v.site.mediaOverrides) ||
+    p.messages.some(m=>!m || typeof m.prompt !== 'string' || typeof m.reply !== 'string')) {
+      throw new Error('Invalid or unsupported private project backup.')
+  }
+  // A file cannot claim the former owner, ID or published state. The explicitly imported
+  // private preview metadata is rebound to this fresh workspace; it cannot authorize release.
+  const id=createBlankProject().id
+  const versions=p.versions.map(v=>{
+    const b=v.capabilityBindings
+    if(b && (b.schema!==1 || !Array.isArray(b.active) || !Array.isArray(b.archive) || b.active.some(item=>!item || typeof item.id!=='string' || !['store@1','booking@1','contact@1'].includes(item.recipe)) || b.archive.some(item=>!item?.binding || typeof item.binding.id!=='string' || !['store@1','booking@1','contact@1'].includes(item.binding.recipe)))) throw new Error('Invalid capability archive in private backup.')
+    return {site:v.site,label:v.label,time:v.time,elementGraph:elementGraphReference(),...(b?{capabilityBindings:{schema:1 as const,projectId:id,ownerScope,active:b.active,archive:b.archive}}:{})}
+  })
+  return { id, name: p.name.slice(0,100), updatedAt: new Date().toISOString(),
+    versions, current:p.current,
+    messages:p.messages, initialPrompt:typeof p.initialPrompt==='string'?p.initialPrompt:undefined, homePlanning:false }
+}
+
+/** Guest-only caller. Never silently prune or rewrite snapshots when quota is exceeded. */
 export function saveProjectsState(projects: ProjectRecord[], activeId: string): boolean {
   try {
-    const compacted = compactProjects(projects)
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(compacted))
-    window.localStorage.setItem(ACTIVE_KEY, activeId)
+    const withRecipe=projects.map(p=>({...p,versions:p.versions.map((v,i)=>i===p.current&&!v.elementGraph?{...v,elementGraph:elementGraphReference()}:v)}))
+    window.localStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify(withRecipe))
+    window.localStorage.setItem(GUEST_ACTIVE_KEY, activeId)
     return true
   } catch {
-    // Quota exceeded (e.g. large uploaded data-URL videos/images) — retry stripping heavy abChoices snapshots
-    try {
-      const slim = compactProjects(projects).map(proj => ({
-        ...proj,
-        messages: proj.messages.map(m => ({ ...m, abChoices: undefined })),
-      }))
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(slim))
-      window.localStorage.setItem(ACTIVE_KEY, activeId)
-      return true
-    } catch {
-      return false
-    }
+    return false
   }
 }

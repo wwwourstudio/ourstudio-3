@@ -67,6 +67,8 @@ export type BuilderHeaderProps = {
   onCreateProject: () => void
   onHome: () => void
   onOpenHistory: () => void
+  onExportPrivateBackup: () => void
+  onImportPrivateBackup?: (file: File) => void
   authUser: User | null
   accountOpen: boolean
   setAccountOpen: (updater: boolean | ((open: boolean) => boolean)) => void
@@ -98,6 +100,8 @@ export function BuilderHeader({
   onCreateProject,
   onHome,
   onOpenHistory,
+  onExportPrivateBackup,
+  onImportPrivateBackup,
   authUser,
   accountOpen,
   setAccountOpen,
@@ -292,6 +296,8 @@ export function BuilderHeader({
                   <span>Create new</span>
                 </button>
               </div>
+              <button type="button" onClick={onExportPrivateBackup} className="mt-1.5 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] text-muted hover:bg-raised hover:text-white">Export private project backup</button>
+              {onImportPrivateBackup && <label className="mt-1.5 flex cursor-pointer w-full rounded-lg px-2 py-1.5 text-[11px] text-muted hover:bg-raised hover:text-white">Import private project into this account<input type="file" accept=".json,application/json" className="sr-only" onChange={e=>{const f=e.target.files?.[0];if(f)onImportPrivateBackup(f);e.target.value=''}} /></label>}
               <button
                 type="button"
                 onClick={() => {

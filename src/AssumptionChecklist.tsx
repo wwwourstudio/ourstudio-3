@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Check, ChevronDown, ChevronLeft, PenLine } from 'lucide-react'
+import { submittedAnswerLabel } from './implementationPlanArtifact'
 
 export type AssumptionItem = {
   question: string
@@ -36,6 +37,7 @@ export function AssumptionChecklist({
   onShowMap?: (depNodeId?: string) => void
 }) {
   const [summaryOpen, setSummaryOpen] = useState(false)
+  const [submittedOpen, setSubmittedOpen] = useState(true)
   const [stepIdx, setStepIdx] = useState(() => {
     const firstOpen = items.findIndex(item => !item.answered?.trim())
     return firstOpen >= 0 ? firstOpen : 0
@@ -49,19 +51,38 @@ export function AssumptionChecklist({
 
   useEffect(() => {
     setOpenCustom(false)
-    setCustomDraft('')
-  }, [stepIdx])
+    const item = items[Math.max(0, Math.min(items.length - 1, stepIdx))]
+    setCustomDraft(item && item.options.length === 0 && item.answered !== 'Skipped' ? item.answered ?? '' : '')
+  }, [stepIdx, items[stepIdx]?.question])
 
   if (!items.length) return null
 
+  if (submitted) return (
+    <section aria-label="Submitted questionnaire" className="mt-3 rounded-xl border border-white/[0.09] bg-white/[0.025] p-3">
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" aria-expanded={submittedOpen} onClick={() => setSubmittedOpen(value => !value)} className="flex min-h-9 min-w-0 items-center gap-1.5 text-left text-[11px] font-medium text-muted hover:text-white focus-visible:outline-2 focus-visible:outline-white">
+          Asked {items.length} question{items.length === 1 ? '' : 's'} <ChevronDown aria-hidden="true" className={`size-3 shrink-0 ${submittedOpen ? 'rotate-180' : ''}`} />
+        </button>
+        {onEdit && <button type="button" disabled={disabled} onClick={onEdit} className="min-h-9 shrink-0 rounded-md px-2 text-[11px] font-medium text-white/85 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40">Edit answers</button>}
+      </div>
+      {submittedOpen && <dl className="space-y-3">
+        {items.map((item, index) => <div key={index} className="border-l-2 border-white/15 pl-3 break-words">
+          <dt className="text-[11px] leading-relaxed text-muted">{item.question}</dt>
+          <dd className="mt-1 whitespace-pre-wrap text-[12px] font-medium text-white/90">{submittedAnswerLabel(item.answered, !allowSkip)}</dd>
+        </div>)}
+      </dl>}
+    </section>
+  )
+
   const safeIdx = Math.max(0, Math.min(items.length - 1, stepIdx))
   const currentItem = items[safeIdx]
-  const resolvedCount = items.filter(item => Boolean(item.answered?.trim())).length
+  const directInput = currentItem.options.length === 0
+  const resolvedCount = items.filter(item => Boolean(item.answered?.trim()) && (allowSkip || item.answered !== 'Skipped')).length
   const allResolved = resolvedCount === items.length
   const isFirst = safeIdx === 0
   const isLast = safeIdx === items.length - 1
 
-  const isAnswered = Boolean(currentItem.answered?.trim())
+  const isAnswered = Boolean(currentItem.answered?.trim()) && (allowSkip || currentItem.answered !== 'Skipped')
   const isSkipped = currentItem.answered === 'Skipped'
   const presetMatched = currentItem.options.includes(currentItem.answered ?? '')
   const showCustomValue = isAnswered && !isSkipped && (currentItem.isCustom || !presetMatched)
@@ -89,7 +110,7 @@ export function AssumptionChecklist({
     if (!text) return
     onAnswer(safeIdx, text, true)
     setOpenCustom(false)
-    setCustomDraft('')
+    setCustomDraft(directInput && isLast ? text : '')
     if (!isLast) advanceFrom(safeIdx)
   }
 
@@ -126,14 +147,13 @@ export function AssumptionChecklist({
                   type="button"
                   aria-label={`Go to question ${i + 1}`}
                   onClick={() => setStepIdx(i)}
-                  className={`h-1.5 rounded-full transition-all duration-150 ${
-                    active
-                      ? 'w-3.5 bg-white'
-                      : done
-                        ? 'w-1.5 bg-white/45 hover:bg-white/70'
-                        : 'w-1.5 bg-white/15 hover:bg-white/35'
-                  }`}
-                />
+                  aria-current={active ? 'step' : undefined}
+                  className="grid size-6 shrink-0 place-items-center rounded"
+                >
+                  <span aria-hidden="true" className={`h-1.5 rounded-full transition-all duration-150 ${
+                    active ? 'w-3.5 bg-white' : done ? 'w-1.5 bg-white/45' : 'w-1.5 bg-white/15'
+                  }`} />
+                </button>
               )
             })}
           </div>
@@ -194,7 +214,7 @@ export function AssumptionChecklist({
                   )}
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
+                {!directInput && <div className="flex flex-wrap gap-1.5">
                   {currentItem.options.map((opt, optIdx) => {
                     const picked = currentItem.answered === opt && !showCustomValue
                     const isSuggested = recommendFirst && optIdx === 0
@@ -204,7 +224,7 @@ export function AssumptionChecklist({
                         type="button"
                         disabled={disabled}
                         onClick={() => handlePick(opt)}
-                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                        className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
                           picked
                             ? 'bg-white/[0.15] text-white ring-1 ring-white/25'
                             : isSuggested && !isAnswered
@@ -228,7 +248,7 @@ export function AssumptionChecklist({
                       setCustomDraft(showCustomValue ? currentItem.answered ?? '' : '')
                       setOpenCustom(prev => !prev)
                     }}
-                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                    className={`inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
                       openCustom || showCustomValue
                         ? 'bg-white/[0.14] text-white ring-1 ring-white/30'
                         : 'bg-transparent text-muted/80 ring-1 ring-white/[0.08] hover:bg-white/[0.08] hover:text-white'
@@ -237,18 +257,19 @@ export function AssumptionChecklist({
                     <PenLine className="size-3" />
                     <span>{showCustomValue ? currentItem.answered : 'Other'}</span>
                   </button>
-                </div>
+                </div>}
 
-                {openCustom && (
+                {(openCustom || directInput) && (
                   <div className="flex items-center gap-1.5 pt-0.5">
                     <input
                       type="text"
-                      autoFocus
+                      autoFocus={!directInput}
+                      aria-label="Your answer"
                       disabled={disabled}
                       value={customDraft}
                       onChange={e => setCustomDraft(e.target.value)}
                       onKeyDown={e => {
-                        if (e.key === 'Enter') {
+                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                           e.preventDefault()
                           saveCustom()
                         } else if (e.key === 'Escape') {
@@ -256,13 +277,13 @@ export function AssumptionChecklist({
                         }
                       }}
                       placeholder="Write your own answer…"
-                      className="min-w-0 flex-1 rounded-lg border border-line bg-shell px-2.5 py-1.5 text-[11px] text-white placeholder:text-muted/50 focus:border-white/45 focus:outline-none"
+                      className="min-w-0 min-h-10 flex-1 rounded-lg border border-line bg-shell px-2.5 py-1.5 text-[11px] text-white placeholder:text-muted/50 focus:border-white/45 focus:outline-none"
                     />
                     <button
                       type="button"
                       disabled={disabled || !customDraft.trim()}
                       onClick={saveCustom}
-                      className="shrink-0 rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-semibold text-black transition-opacity hover:bg-white/90 disabled:opacity-40"
+                      className="min-h-10 shrink-0 rounded-lg bg-white px-3 py-1.5 text-[11px] font-semibold text-black transition-opacity hover:bg-white/90 disabled:opacity-40"
                     >
                       Save
                     </button>
@@ -298,7 +319,7 @@ export function AssumptionChecklist({
                 type="button"
                 disabled={disabled}
                 onClick={onSubmit}
-                className="rounded-lg bg-white px-3 py-1 text-[11px] font-semibold text-black transition-opacity hover:bg-white/90 disabled:opacity-40"
+                className="min-h-9 rounded-lg bg-white px-3 py-1 text-xs font-semibold text-black transition-opacity hover:bg-white/90 disabled:opacity-40"
               >
                 {submitLabel}
               </button>

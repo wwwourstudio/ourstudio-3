@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { aiRouter } from './src/server/aiRoutes.ts';
+import { createReleaseRouter } from './src/server/releaseRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,6 +16,7 @@ async function startServer() {
   const app = express();
   // Dojo's current status-only boundary declines generation before parsing private bodies.
   app.use('/api/ai', aiRouter);
+  app.use('/api/release', createReleaseRouter());
   app.use('/api', express.json({ limit: '15mb' }));
   app.use('/api/*', (_req, res) => {
     res.status(404).json({ error: 'API route not found.' });

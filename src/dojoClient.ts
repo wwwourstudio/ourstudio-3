@@ -1,4 +1,4 @@
-import { encodePlanInput, readAdvisoryResponse } from './plannerContract.ts'
+import { encodePlanInputWithBinding, readAdvisoryResponse } from './plannerContract.ts'
 import { DOJO_UNAVAILABLE, isDojoOperation, readDojoStatus, unavailableOperation } from './dojoCapabilities.ts'
 import type { DojoStatus } from './dojoCapabilities.ts'
 
@@ -40,7 +40,7 @@ export async function requestDojoOperation(url: string, signal?: AbortSignal): P
 }
 
 /** Only the source-pinned advisory contract can receive a minimal typed request, never raw prompt or site. */
-export async function requestDojoPlan(payload: Parameters<typeof encodePlanInput>[0], signal?: AbortSignal): Promise<Response> {
+export async function requestDojoPlan(payload: Parameters<typeof encodePlanInputWithBinding>[0], signal?: AbortSignal): Promise<Response> {
   if (payload.intent !== 'new-site' || payload.phase === 'build') return requestDojoOperation('/api/ai/plan', signal)
   if (signal?.aborted) throw new DOMException('Request stopped.', 'AbortError')
   const controller = new AbortController()
@@ -51,12 +51,13 @@ export async function requestDojoPlan(payload: Parameters<typeof encodePlanInput
   try {
     const status = await discoverDojo(controller.signal)
     if (!status?.planAdvisory) return unavailable()
-    const input = await encodePlanInput(payload)
-    if (!input) return unavailable()
+    const binding = await encodePlanInputWithBinding(payload)
+    if (!binding) return unavailable()
+    const input=binding.input
     const res = await fetch('/api/ai/plan', {method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),signal:controller.signal})
     if(!res.ok) return unavailable()
     const result=readAdvisoryResponse(await res.json())
-    return result ? new Response(JSON.stringify(result),{status:200,headers:{'Content-Type':'application/json'}}) : unavailable()
+    return result ? new Response(JSON.stringify(result.stage==='planning-complete'?{...result,localBinding:binding}:result),{status:200,headers:{'Content-Type':'application/json'}}) : unavailable()
   } catch (e) {
     if(signal?.aborted) throw e
     return unavailable()

@@ -6,8 +6,9 @@ export const graphStages = ['scope', 'required-inputs', 'advisory-frontier', 'ge
 export type GraphStage = typeof graphStages[number]
 export type GraphStageStatus = 'pending' | 'working' | 'complete' | 'waiting' | 'unavailable'
 export type GraphTimelineSnapshot = {
-  state: 'working' | 'waiting' | 'plan-ready' | 'blocked' | 'stopped' | 'unverified'
+  state: 'working' | 'waiting' | 'plan-ready' | 'draft-ready' | 'blocked' | 'stopped' | 'unverified'
   steps: readonly GraphStageStatus[]
+  context?: 'capability-preview'
 }
 
 export function graphTimelinePending(): GraphTimelineSnapshot {
@@ -52,10 +53,16 @@ export function timelineFromPlanResponse(value: unknown): GraphTimelineSnapshot 
 /** Validate persisted projections without retaining unknown fields or stale motion. */
 export function readSavedTimeline(value: unknown): GraphTimelineSnapshot | null {
   if (!value || typeof value !== 'object') return null
-  const { state, steps } = value as GraphTimelineSnapshot
+  const { state, steps, context } = value as GraphTimelineSnapshot
   if (!Array.isArray(steps) || steps.length !== 4) return null
   const signature = steps.join(',')
   if (state === 'working') return graphTimelineBlocked('stopped')
+  if(context==='capability-preview'){
+    if(state==='waiting'&&signature==='complete,waiting,pending,unavailable')return {state,steps:[...steps],context}
+    if(state==='plan-ready'&&signature==='complete,complete,complete,unavailable')return {state,steps:[...steps],context}
+    return null
+  }
+  if (state === 'draft-ready' && signature === 'complete,complete,complete,complete') return {state,steps:['complete','complete','complete','complete']}
   if (state === 'plan-ready' && signature === 'complete,complete,complete,unavailable') return { state, steps: ['complete','complete','complete','unavailable'] }
   if (state === 'waiting' && ['waiting,pending,pending,unavailable','complete,waiting,pending,unavailable'].includes(signature)) {
     return { state, steps: [...steps] }

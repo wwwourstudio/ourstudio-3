@@ -27,4 +27,7 @@ test('actual production server entry serves the built app and Dojo status-only r
   const plan=await fetch(base+'/api/ai/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fixture:'original'})})
   assert.equal(plan.status,503)
   assert.equal((await plan.json()).execution,'none')
+  const publish=await fetch(base+'/api/release/publish',{method:'POST',headers:{'Content-Type':'application/json'},body:'not even JSON'})
+  assert.equal(publish.status,503)
+  assert.equal((await publish.json()).status,'unavailable')
 })

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Globe } from 'lucide-react'
 import { StudioLoader } from './components/StudioLoader'
-import { assets, documentFor } from './builderData'
 import { loadPublishedSite, type PublishedSiteRecord } from './cloudProjects'
 
 export function PublishedViewer({ slug }: { slug: string }) {
@@ -38,8 +37,6 @@ export function PublishedViewer({ slug }: { slug: string }) {
       active = false
     }
   }, [slug])
-
-  const imageUrls = assets.map(file => new URL(`${import.meta.env.BASE_URL}${file}`, window.location.href).href)
 
   if (loading || initialTransition) return <StudioLoader />
 
@@ -83,7 +80,7 @@ export function PublishedViewer({ slug }: { slug: string }) {
       <iframe
         title={`${record.title} published preview`}
         sandbox="allow-scripts"
-        srcDoc={documentFor(record.site, imageUrls, { exportMultiPage: true })}
+        srcDoc={record.html}
         className="min-h-0 flex-1 w-full bg-shell"
       />
     </div>

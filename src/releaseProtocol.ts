@@ -1,0 +1,22 @@
+/** Canonical JSON shared by browser and server. No client assertions are release receipts. */
+export function canonicalJson(value: unknown): string {
+  const sort = (x: unknown): unknown => {
+    if (Array.isArray(x)) return x.map(item => item === undefined ? null : sort(item))
+    if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([k, v]) => [k, sort(v)]))
+    return x
+  }
+  const result = JSON.stringify(sort(value))
+  if (typeof result !== 'string') throw new Error('Revision must be JSON.')
+  return result
+}
+
+export async function sha256(value: string): Promise<string> {
+  const hashed = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
+  return Array.from(new Uint8Array(hashed), b => b.toString(16).padStart(2, '0')).join('')
+}
+export function revisionDigest(projectId: string, index: number, site: unknown): Promise<string> {
+  return sha256(canonicalJson({ projectId, index, site }))
+}
+
+export const RELEASE_UNAVAILABLE = 'Live publishing is unavailable until an authenticated release authority, private revision store, qualification compiler, and hosting adapter are connected. HTML download is still available.'
+export const REQUIRED_RELEASE_WIDTHS = [320, 390, 768, 1440] as const

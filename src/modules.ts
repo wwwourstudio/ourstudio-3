@@ -850,7 +850,7 @@ export function renderModulePageHtml(
         const pid = `${prefix}-prod-${p.id}`
         const img = mediaSrc(`${pid}-img`, p.imageIndex)
         const priceLabel = `${storeData.currency}${p.price}`
-        return `<article data-el="${pid}" class="os-store-card" data-category="${escapeHtml(p.category)}" data-product-id="${escapeHtml(p.id)}" data-product-name="${escapeHtml(p.name)}" data-product-price="${p.price}" data-product-currency="${escapeHtml(storeData.currency)}" data-product-desc="${escapeHtml(p.description)}"${styleAttrFn(site.styles[pid])}>
+        return `<article data-el="${pid}" class="os-store-card" data-category="${escapeHtml(p.category)}" data-product-id="${escapeHtml(p.id)}" data-product-name="${escapeHtml(p.name)}" data-product-price="${p.price}" data-product-currency="${escapeHtml(storeData.currency)}" data-product-desc="${escapeHtml(p.description)}" data-in-stock="${p.inStock ? 'true' : 'false'}"${styleAttrFn(site.styles[pid])}>
           <div class="os-store-media">
             <img data-el="${pid}-img" src="${escapeHtml(img)}" alt="${escapeHtml(p.name)}">
             ${p.badge ? `<span class="os-store-badge">${escapeHtml(p.badge)}</span>` : ''}
@@ -863,14 +863,14 @@ export function renderModulePageHtml(
             <p data-el="${pid}-desc">${escapeHtml(txt(`${pid}-desc`, p.description))}</p>
             <div class="os-store-actions">
               <button type="button" class="os-mod-btn-ghost" data-store-detail="${escapeHtml(p.id)}">Details</button>
-              <button type="button" class="os-mod-btn" data-store-add="${escapeHtml(p.id)}">${storeData.checkoutMode === 'inquiry' ? 'Inquire' : 'Add to cart'}</button>
+              <button type="button" class="os-mod-btn" data-store-add="${escapeHtml(p.id)}"${p.inStock ? '' : ' disabled'}>${!p.inStock ? 'Out of stock' : storeData.checkoutMode === 'inquiry' ? 'Inquire' : 'Add to cart'}</button>
             </div>
           </div>
         </article>`
       })
       .join('')
 
-    return `<section data-el="section-${prefix}" class="os-mod-section" data-module-id="${escapeHtml(mod.id)}" data-module-type="store"${sectionStyle}>
+    return `<section data-el="section-${prefix}" class="os-mod-section" data-module-id="${escapeHtml(mod.id)}" data-module-type="store" data-checkout-mode="${storeData.checkoutMode}"${sectionStyle}>
       <div class="os-store-topbar">
         ${headHtml}
         <button type="button" class="os-cart-toggle" data-cart-open>Cart <span data-cart-count>0</span></button>
@@ -967,7 +967,7 @@ export function renderModulePageHtml(
           <div class="os-mod-filters" style="margin:6px 0 4px">${slotsHtml}</div>
           <label class="os-mod-field"><span>Your name</span><input type="text" required placeholder="Alex Rivera" data-book-name></label>
           <label class="os-mod-field"><span>Email</span><input type="email" required placeholder="alex@example.com" data-book-email></label>
-          <button type="submit" class="os-mod-btn" style="width:100%;justify-content:center">Confirm reservation</button>
+          <button type="submit" class="os-mod-btn" style="width:100%;justify-content:center">Preview reservation</button>
           <span class="os-mod-feedback" data-book-feedback></span>
         </form>
       </div>
@@ -1192,12 +1192,17 @@ export function getModulesPreviewCss(accent: string, ctaTextColor: string): stri
 }
 
 export const MODULES_PREVIEW_SCRIPT = `<script>(function(){
-  const cart = new Map();
-  function updateCartBadges(){
-    let total = 0; cart.forEach(item => total += item.qty);
-    document.querySelectorAll('[data-cart-count]').forEach(el => { el.textContent = String(total); });
+  const carts = new WeakMap();
+  function cartFor(section){
+    if (!carts.has(section)) carts.set(section,new Map());
+    return carts.get(section);
+  }
+  function updateCartBadges(section){
+    let total = 0; cartFor(section).forEach(item => total += item.qty);
+    section.querySelectorAll('[data-cart-count]').forEach(el => { el.textContent = String(total); });
   }
   function renderCart(drawer){
+    const cart = cartFor(drawer.closest('section'));
     const title = drawer.querySelector('[data-drawer-title]');
     const body = drawer.querySelector('[data-drawer-body]');
     if (!body) return;
@@ -1210,7 +1215,7 @@ export const MODULES_PREVIEW_SCRIPT = `<script>(function(){
       html += '<div class="os-cart-item"><div><strong>' + item.name.replace(/</g,'&lt;') + '</strong><div style="font-size:12px;opacity:.7">' + currency + item.price + ' each</div></div><div class="os-cart-qty"><button type="button" data-qty-dec="' + id + '">−</button><span>' + item.qty + '</span><button type="button" data-qty-inc="' + id + '">+</button></div></div>';
     });
     html += '<div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0"><strong>Subtotal</strong><strong>' + currency + subtotal + '</strong></div>';
-    html += '<button type="button" class="os-mod-btn" style="width:100%;justify-content:center" data-cart-checkout>Complete order</button>';
+    html += '<button type="button" class="os-mod-btn" style="width:100%;justify-content:center" data-cart-checkout>Preview checkout</button>';
     body.innerHTML = html;
   }
   document.addEventListener('click', function(e){
@@ -1228,7 +1233,16 @@ export const MODULES_PREVIEW_SCRIPT = `<script>(function(){
     }
     const addBtn = t.closest('[data-store-add]');
     if (addBtn) {
-      const card = addBtn.closest('.os-store-card');
+      const section = addBtn.closest('section');
+      if (!section) return;
+      const card = addBtn.closest('.os-store-card') || Array.from(section.querySelectorAll('.os-store-card')).find(c => c.getAttribute('data-product-id') === addBtn.getAttribute('data-store-add'));
+      if (!card || card.getAttribute('data-in-stock') !== 'true') return;
+      const drawer = section.querySelector('[data-store-drawer]');
+      if (section.getAttribute('data-checkout-mode') === 'inquiry') {
+        if (drawer) { drawer.querySelector('[data-drawer-body]').textContent = 'Preview only — inquiry delivery is not connected. No message was sent.'; drawer.hidden = false; }
+        return;
+      }
+      const cart = cartFor(section);
       const id = card.getAttribute('data-product-id');
       const prev = cart.get(id);
       cart.set(id, {
@@ -1237,8 +1251,7 @@ export const MODULES_PREVIEW_SCRIPT = `<script>(function(){
         currency: card.getAttribute('data-product-currency') || '$',
         qty: prev ? prev.qty + 1 : 1
       });
-      updateCartBadges();
-      const drawer = card.closest('section').querySelector('[data-store-drawer]');
+      updateCartBadges(section);
       if (drawer) { renderCart(drawer); drawer.hidden = false; }
       return;
     }
@@ -1250,7 +1263,7 @@ export const MODULES_PREVIEW_SCRIPT = `<script>(function(){
         const title = drawer.querySelector('[data-drawer-title]');
         const body = drawer.querySelector('[data-drawer-body]');
         if (title) title.textContent = card.getAttribute('data-product-name') || 'Product';
-        if (body) body.innerHTML = '<p style="line-height:1.6;margin:0 0 14px">' + (card.getAttribute('data-product-desc') || '').replace(/</g,'&lt;') + '</p><button type="button" class="os-mod-btn" data-store-add="' + card.getAttribute('data-product-id') + '">Add to cart · ' + (card.getAttribute('data-product-currency') || '$') + (card.getAttribute('data-product-price') || '0') + '</button>';
+        if (body) body.innerHTML = '<p style="line-height:1.6;margin:0 0 14px">' + (card.getAttribute('data-product-desc') || '').replace(/</g,'&lt;') + '</p><button type="button" class="os-mod-btn" data-store-add="' + card.getAttribute('data-product-id') + '"' + (card.getAttribute('data-in-stock') === 'true' ? '' : ' disabled') + '>' + (card.getAttribute('data-in-stock') !== 'true' ? 'Out of stock' : card.closest('section').getAttribute('data-checkout-mode') === 'inquiry' ? 'Inquire' : 'Add to cart') + ' · ' + (card.getAttribute('data-product-currency') || '$') + (card.getAttribute('data-product-price') || '0') + '</button>';
         drawer.hidden = false;
       }
       return;
@@ -1262,14 +1275,13 @@ export const MODULES_PREVIEW_SCRIPT = `<script>(function(){
       return;
     }
     const inc = t.closest('[data-qty-inc]');
-    if (inc) { const item = cart.get(inc.getAttribute('data-qty-inc')); if (item) { item.qty += 1; updateCartBadges(); renderCart(inc.closest('[data-store-drawer]')); } return; }
+    if (inc) { const section=inc.closest('section'); const cart=cartFor(section); const item = cart.get(inc.getAttribute('data-qty-inc')); if (item) { item.qty += 1; updateCartBadges(section); renderCart(inc.closest('[data-store-drawer]')); } return; }
     const dec = t.closest('[data-qty-dec]');
-    if (dec) { const key = dec.getAttribute('data-qty-dec'); const item = cart.get(key); if (item) { item.qty -= 1; if (item.qty <= 0) cart.delete(key); updateCartBadges(); renderCart(dec.closest('[data-store-drawer]')); } return; }
+    if (dec) { const section=dec.closest('section'); const cart=cartFor(section); const key = dec.getAttribute('data-qty-dec'); const item = cart.get(key); if (item) { item.qty -= 1; if (item.qty <= 0) cart.delete(key); updateCartBadges(section); renderCart(dec.closest('[data-store-drawer]')); } return; }
     const checkout = t.closest('[data-cart-checkout]');
     if (checkout) {
       const drawer = checkout.closest('[data-store-drawer]');
-      cart.clear(); updateCartBadges();
-      drawer.querySelector('[data-drawer-body]').innerHTML = '<p style="font-weight:700;margin:0">Order confirmed — thank you! A receipt summary has been recorded.</p>';
+      drawer.querySelector('[data-drawer-body]').innerHTML = '<p style="font-weight:700;margin:0">Preview only — checkout is not connected. No order or payment was made.</p>';
       return;
     }
     if (t.closest('[data-drawer-close]')) { t.closest('[data-store-drawer]').hidden = true; return; }
@@ -1339,7 +1351,7 @@ export const MODULES_PREVIEW_SCRIPT = `<script>(function(){
       e.preventDefault();
       const slot = f.querySelector('[data-book-slot].is-active');
       const date = f.querySelector('[data-book-date]').value;
-      f.querySelector('[data-book-feedback]').textContent = 'Reserved for ' + date + (slot ? ' at ' + slot.textContent : '') + '.';
+      f.querySelector('[data-book-feedback]').textContent = 'Preview only — no reservation was made for ' + date + (slot ? ' at ' + slot.textContent : '') + '.';
       f.reset();
     } else if (f.matches('[data-intake-form]')) {
       e.preventDefault();

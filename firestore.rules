@@ -95,36 +95,35 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
-    function isValidPublishedSite(data, slug) {
-      return data.keys().hasAll(['slug', 'ownerId', 'title', 'versionLabel', 'siteState', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['slug', 'ownerId', 'title', 'versionLabel', 'siteState', 'createdAt', 'updatedAt'])
-        && data.slug is string && data.slug == slug && isValidId(data.slug)
-        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
-        && data.versionLabel is string && data.versionLabel.size() <= 80
-        && isValidSiteState(data.siteState)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+    // A v2 manifest references immutable, private content-addressed snapshots.
+    function isV2Project(data) {
+      return data.keys().hasOnly(['schema', 'ownerId', 'name', 'manifest', 'revision', 'createdAt', 'updatedAt'])
+        && data.keys().hasAll(['schema', 'ownerId', 'name', 'manifest', 'revision', 'createdAt', 'updatedAt'])
+        && data.schema == 'private-project-v2'
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.manifest is string && data.manifest.size() <= 120000
+        && data.revision is string && data.revision.matches('^[a-f0-9]{64}$')
+        && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+    function isV2Snapshot(data, id) {
+      return data.keys().hasOnly(['ownerId', 'digest', 'kind', 'body', 'createdAt'])
+        && data.keys().hasAll(['ownerId', 'digest', 'kind', 'body', 'createdAt'])
+        && data.ownerId == request.auth.uid && data.digest == id
+        && id.matches('^[a-f0-9]{64}$') && data.kind in ['version', 'message']
+        && data.body is string && data.body.size() <= 800000
+        && data.createdAt == request.time;
+    }
+    function isProjectOwnerAfter(projectId) {
+      return isSignedIn()
+        && getAfter(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/projects/$(projectId)).data.schema == 'private-project-v2';
     }
 
+    // Legacy documents may contain private author plans and messages. No direct client read/write.
+    // New public releases are served by the qualified release authority, never author-state Firestore.
     match /published/{slug} {
-      allow get: if isValidId(slug);
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
-      allow create: if isVerifiedUser()
-        && isValidId(slug)
-        && isValidPublishedSite(incoming(), slug)
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser()
-        && isValidId(slug)
-        && existing().ownerId == request.auth.uid
-        && isValidPublishedSite(incoming(), slug)
-        && incoming().ownerId == existing().ownerId
-        && incoming().slug == existing().slug
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'versionLabel', 'siteState', 'updatedAt']);
-      allow delete: if isVerifiedUser() && isValidId(slug) && existing().ownerId == request.auth.uid;
+      allow read, write: if false;
     }
 
     match /users/{userId} {
@@ -152,60 +151,39 @@ service cloud.firestore {
       allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
       allow create: if isVerifiedUser()
         && isValidId(projectId)
-        && isValidProject(incoming())
+        && isV2Project(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isVerifiedUser()
         && isValidId(projectId)
         && existing().ownerId == request.auth.uid
-        && isValidProject(incoming())
+        && isV2Project(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'activePageId', 'currentVersion', 'versionCount', 'messageCount', 'siteState', 'updatedAt']);
+        && incoming().updatedAt == request.time;
       allow delete: if isVerifiedUser() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+
+      match /snapshots/{snapshotId} {
+        allow get: if isSignedIn() && isProjectOwner(projectId)
+          && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isSignedIn() && isProjectOwner(projectId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(projectId)
+          && isV2Snapshot(incoming(), snapshotId) && isProjectOwnerAfter(projectId);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && existing().ownerId == request.auth.uid && isProjectOwner(projectId);
+      }
 
       match /versions/{versionId} {
         allow get: if isValidId(projectId) && isValidId(versionId) && isSignedIn() && (resource == null || existing().ownerId == request.auth.uid) && isProjectOwner(projectId);
         allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isProjectOwner(projectId);
-        allow create: if isVerifiedUser()
-          && isValidId(projectId)
-          && isValidId(versionId)
-          && isValidProjectVersion(incoming())
-          && incoming().createdAt == request.time
-          && isProjectOwner(projectId);
-        allow update: if isVerifiedUser()
-          && isValidId(projectId)
-          && isValidId(versionId)
-          && existing().ownerId == request.auth.uid
-          && isValidProjectVersion(incoming())
-          && incoming().ownerId == existing().ownerId
-          && incoming().index == existing().index
-          && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'time', 'published', 'siteState'])
-          && isProjectOwner(projectId);
+        allow create, update: if false;
         allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(versionId) && existing().ownerId == request.auth.uid && isProjectOwner(projectId);
       }
 
       match /messages/{messageId} {
         allow get: if isValidId(projectId) && isValidId(messageId) && isSignedIn() && (resource == null || existing().ownerId == request.auth.uid) && isProjectOwner(projectId);
         allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isProjectOwner(projectId);
-        allow create: if isVerifiedUser()
-          && isValidId(projectId)
-          && isValidId(messageId)
-          && isValidProjectMessage(incoming())
-          && incoming().createdAt == request.time
-          && isProjectOwner(projectId);
-        allow update: if isVerifiedUser()
-          && isValidId(projectId)
-          && isValidId(messageId)
-          && existing().ownerId == request.auth.uid
-          && isValidProjectMessage(incoming())
-          && incoming().ownerId == existing().ownerId
-          && incoming().index == existing().index
-          && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['prompt', 'reply', 'target', 'followUps'])
-          && isProjectOwner(projectId);
+        allow create, update: if false;
         allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(messageId) && existing().ownerId == request.auth.uid && isProjectOwner(projectId);
       }
     }

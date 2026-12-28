@@ -1,3 +1,6 @@
+import { elementGraphReference } from './elementGraph'
+import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, verifyResponsiveSite, type ResponsiveEvidence } from './responsiveVerification'
+import { createLocalBuildPlan, compileApprovedGraph, repairApprovedGraphLeaf, GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
@@ -21,6 +24,7 @@ import {
   buildDependencyMap,
   findFailingLeafPath,
   fixDependencyNode,
+  requiresOwnerInput,
   type AccountDepContext,
   type AccountViewId,
 } from './dependencyMap'
@@ -47,8 +51,10 @@ import { LogoABCard } from './LogoABCard'
 import { type CustomLogoSpec, type LogoPairRequest } from './logoStudio'
 import { SiteBrandingCard, type BrandingTabId } from './SiteBrandingCard'
 import { attachModuleToSite, cascadeDeleteModule, classifyChatIntent, countModuleDependencies, type ModuleType } from './modules'
-import { createBlankProject, isEmptyPlanningProject, loadProjectsState, saveProjectsState, type ProjectRecord } from './projectStorage'
+import { createBlankProject, isEmptyPlanningProject, loadProjectsState, saveProjectsState, freshProjectsState, exportProjectBackup, importProjectBackup, type ProjectRecord } from './projectStorage'
 import { PlanReviewCard } from './PlanReviewCard'
+import { CapabilityInstallCard } from './components/CapabilityInstallCard'
+import { buildCapabilityPreview, removeCapabilityPreview, detectInstallRequest, capabilityReleaseBlockers, type CapabilityBindings, type InstallAnswers } from './capabilityInstallFlow'
 import { PreviewContextMenu, type ContextMenuMediaTab, type ContextMenuTab } from './PreviewContextMenu'
 import { PublishModal } from './PublishModal'
 import { ThinkingTodo, type TodoRunState } from './ThinkingTodo'
@@ -56,6 +62,8 @@ import { VisualABCard, type VisualPreset } from './VisualABCard'
 import { WaveguideBackground } from './WaveguideBackground'
 import { StudioHome } from './components/StudioHome'
 import { HomePlanningChat } from './components/HomePlanningChat'
+import { ImplementationPlanCard } from './components/ImplementationPlanCard'
+import { artifactFromAdvisoryResponse } from './implementationPlanArtifact'
 import { DependencyGraphTimeline } from './components/DependencyGraphTimeline'
 import { graphTimelinePending, graphTimelineBlocked, timelineFromPlanResponse, readSavedTimeline, type GraphTimelineSnapshot } from './dependencyTimeline'
 import { StudioLoader } from './components/StudioLoader'
@@ -169,8 +177,19 @@ function Assistant({ children, working = false, showLabel = false }: { children:
   </div>
 }
 
+/** The owner is the lifecycle boundary for every editor state, ref, async callback and cache. */
 export default function App() {
-  const [initialStore] = useState(() => loadProjectsState())
+  const [identity, setIdentity] = useState<User | null | undefined>(undefined)
+  const [authError, setAuthError] = useState(false)
+  useEffect(() => onAuthStateChanged(auth, user => { setAuthError(false); setIdentity(user) }, () => setAuthError(true)), [])
+  if (authError) return <main className="grid min-h-dvh place-items-center bg-shell text-sm text-ink" role="alert">Account identity could not be confirmed. Reload to retry.</main>
+  if (identity === undefined) return <StudioLoader />
+  return <WorkspaceApp key={identity ? 'owner:'+identity.uid : 'guest'} authUser={identity} />
+}
+
+function WorkspaceApp({ authUser }: { authUser: User | null }) {
+  const guest = authUser === null
+  const [initialStore] = useState(() => guest ? loadProjectsState() : freshProjectsState())
   const [projects, setProjects] = useState<ProjectRecord[]>(initialStore.projects)
   const [initialLocation] = useState(() => readWorkspaceLocation(window.location))
   const [workspaceView, setWorkspaceView] = useState<'home' | 'builder'>(() =>
@@ -196,16 +215,29 @@ export default function App() {
   const [versions, setVersions] = useState<Version[]>(activeProject.versions)
   const [current, setCurrent] = useState<number>(activeProject.current)
   const [messages, setMessages] = useState<Message[]>(activeProject.messages)
+  const localMessagesRef = useRef(messages)
+  localMessagesRef.current = messages
+  const localBuildLock = useRef(false)
+  const [localBuildBusy,setLocalBuildBusy] = useState(false)
+  const [localBuildError,setLocalBuildError] = useState('')
   const [prompt, setPrompt] = useState(() => activeProject.messages.length === 0 ? activeProject.initialPrompt ?? '' : '')
   const [device, setDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop')
   const [mobilePanel, setMobilePanel] = useState<'chat' | 'preview'>(() => activeProject.versions[activeProject.current]?.site.buildPhase === 'awaiting-clarification' ? 'chat' : 'preview')
   const [expanded, setExpanded] = useState(false)
+  const mobileChatToggle = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const small = window.matchMedia('(max-width:1023px)')
+    const update = () => { if (small.matches) { setExpanded(false); if (siteRef.current.buildPhase !== 'awaiting-clarification') setMobilePanel('preview') } }
+    update(); small.addEventListener('change', update)
+    return () => small.removeEventListener('change', update)
+  }, [])
   const [editMode, setEditMode] = useState(false)
   const [selectedItems, setSelectedItems] = useState<SelectedElement[]>([])
   const selected = selectedItems[selectedItems.length - 1] ?? null
   const [revision, setRevision] = useState(0)
   const [wavePulse, setWavePulse] = useState(0)
   const [notice, setNotice] = useState('')
+  const [backupError,setBackupError] = useState('')
   const [exporting, setExporting] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
@@ -217,7 +249,7 @@ export default function App() {
   const [abClickSpotlight, setAbClickSpotlight] = useState<{ label: string; ids: string[] } | null>(null)
   const [savedElementStyles, setSavedElementStyles] = useState<SavedElementStyle[]>(() => {
     try {
-      const raw = window.localStorage.getItem('ourstudio.savedElementStyles.v1')
+      const raw = guest ? window.localStorage.getItem('ourstudio.guest.savedElementStyles.v2') : null
       return raw ? (JSON.parse(raw) as SavedElementStyle[]) : []
     } catch {
       return []
@@ -252,10 +284,8 @@ export default function App() {
   const nextQueueIdRef = useRef(1)
   const [dynamicNextSteps, setDynamicNextSteps] = useState<FollowUpOption[] | null>(null)
   const [showUpgradePills, setShowUpgradePills] = useState(false)
-  const [authUser, setAuthUser] = useState<User | null>(null)
   const [authTick, setAuthTick] = useState(0)
-  const [authReady, setAuthReady] = useState(false)
-  const [cloudStatus, setCloudStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle')
+  const [cloudStatus, setCloudStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>(guest ? 'idle' : 'syncing')
   const accountDepContext = useMemo<AccountDepContext>(() => {
     void authTick
     const providerId = authUser?.providerData[0]?.providerId
@@ -286,6 +316,11 @@ export default function App() {
   const runTimersRef = useRef<number[]>([])
   const runIntervalRef = useRef<number | null>(null)
   const activeAbortRef = useRef<AbortController | null>(null)
+  useEffect(() => () => {
+    activeAbortRef.current?.abort()
+    runTimersRef.current.forEach(id=>window.clearTimeout(id))
+    if (runIntervalRef.current) window.clearInterval(runIntervalRef.current)
+  }, [])
   const activeRunMetaRef = useRef<{ prompt: string; target?: string; startedAt: number; retryAction?: RetryAction; steps: TodoStepItem[] } | null>(null)
   const prevMsgCountRef = useRef(0)
   const prevRunningRef = useRef(false)
@@ -440,7 +475,15 @@ export default function App() {
     })
   }
 
-  // Sync active project state into projects list and persist to localStorage
+  function persistGuestProjects(next: ProjectRecord[], id: string) {
+    if (!guest || auth.currentUser) return
+    if (!saveProjectsState(next, id)) setNotice('Local storage is full. Export a private project backup before closing.')
+  }
+  function persistGuestStyles(styles: SavedElementStyle[]) {
+    if (guest && !auth.currentUser) window.localStorage.setItem('ourstudio.guest.savedElementStyles.v2', JSON.stringify(styles))
+  }
+
+  // Sync active project state into the private workspace; persist locally only for guests
   useEffect(() => {
     setProjects(prev => {
       const next = prev.map(p =>
@@ -448,104 +491,84 @@ export default function App() {
           ? { ...p, versions, current, messages, updatedAt: formatTime() }
           : p,
       )
-      saveProjectsState(next, activeProjectId)
+      persistGuestProjects(next, activeProjectId)
       return next
     })
   }, [versions, current, messages, activeProjectId])
 
-  // Subscribe to Firebase Auth state and hydrate cloud projects on sign-in
+  // Each authenticated workspace starts empty and only hydrates its own server records.
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, user => {
-      setAuthUser(user)
-      setAuthReady(true)
-      if (!user) {
-        cloudHydratedRef.current = false
-        setCloudStatus('idle')
-        return
+    if (!authUser) return
+    let active = true
+    const sameOwner = () => active && auth.currentUser?.uid === authUser.uid
+    void (async () => {
+      try {
+        const remoteProjects = await loadCloudProjects(authUser)
+        if (!sameOwner()) return
+        const restored = remoteProjects.length ? remoteProjects : initialStore.projects
+        const route = readWorkspaceLocation(window.location)
+        const chosen = restored.find(p => p.id === route.projectId) ?? restored[0]
+        setProjects(restored)
+        setActiveProjectId(chosen.id)
+        setVersions(chosen.versions)
+        setCurrent(chosen.current)
+        setMessages(chosen.messages)
+        setPrompt(chosen.messages.length === 0 ? chosen.initialPrompt ?? '' : '')
+        setMobilePanel(chosen.versions[chosen.current]?.site.buildPhase === 'awaiting-clarification' ? 'chat' : 'preview')
+        if (route.view === 'builder') navigateWorkspace(chosen.id, true)
+        setRevision(r => r + 1)
+        cloudHydratedRef.current = true
+        setCloudStatus('synced')
+        await syncUserProfile(authUser, chosen.id)
+      } catch {
+        if (!sameOwner()) return
+        setCloudStatus('error')
+        setNotice('Could not load your private cloud projects. Reopen the app or sign out to edit local drafts.')
       }
-      cloudHydratedRef.current = false
-      setCloudStatus('syncing')
-      void (async () => {
-        try {
-          await syncUserProfile(user, activeProjectId)
-          const remoteProjects = await loadCloudProjects(user)
-          if (remoteProjects.length > 0) {
-            setProjects(remoteProjects)
-            const chosen = remoteProjects[0]
-            setActiveProjectId(chosen.id)
-            setVersions(chosen.versions)
-            setCurrent(Math.min(chosen.current, chosen.versions.length - 1))
-            setMessages(chosen.messages)
-            setRevision(r => r + 1)
-            saveProjectsState(remoteProjects, chosen.id)
-          } else {
-            const currentProj: ProjectRecord = {
-              id: activeProjectId,
-              name: activeProject.name,
-              updatedAt: formatTime(),
-              versions,
-              current,
-              messages,
-            }
-            try {
-              await saveCloudProject(user, currentProj)
-            } catch (firstErr) {
-              const msg = firstErr instanceof Error ? firstErr.message : String(firstErr)
-              if (/Missing or insufficient permissions/i.test(msg)) {
-                const uidPrefix = user.uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toLowerCase() || 'user'
-                const freshId = `proj-${uidPrefix}-${Date.now().toString(36)}`
-                const freshProj: ProjectRecord = { ...currentProj, id: freshId }
-                await saveCloudProject(user, freshProj)
-                await syncUserProfile(user, freshId)
-                const nextProjects = projects.map(p => (p.id === activeProjectId ? freshProj : p))
-                setProjects(nextProjects)
-                setActiveProjectId(freshId)
-                saveProjectsState(nextProjects, freshId)
-              } else {
-                throw firstErr
-              }
-            }
-          }
-          cloudHydratedRef.current = true
-          setCloudStatus('synced')
-        } catch (error) {
-          console.error('Cloud sync init failed:', error)
-          setCloudStatus('error')
-          setNotice('Could not sync projects to cloud. Check permissions or retry.')
-        }
-      })()
-    })
-    return unsubscribe
-  }, [])
-
-  // Debounced cloud sync when active project changes while signed in
-  useEffect(() => {
-    if (!authReady || !authUser || !cloudHydratedRef.current) return
-    if (cloudSaveTimerRef.current) window.clearTimeout(cloudSaveTimerRef.current)
-    cloudSaveTimerRef.current = window.setTimeout(() => {
-      const proj = projects.find(p => p.id === activeProjectId)
-      if (!proj) return
-      setCloudStatus('syncing')
-      void saveCloudProject(authUser, { ...proj, versions, current, messages })
-        .then(result => {
-          setCloudStatus('synced')
-          if (result.compressedCount > 0 && result.savedBytes > 0) {
-            const summary = `Auto-compressed ${result.compressedCount} image${result.compressedCount === 1 ? '' : 's'} for cloud sync (saved ${formatBytes(result.savedBytes)}).`
-            setNotice(summary)
-            addLog('warning', 'Cloud Sync', summary)
-          }
-        })
-        .catch(error => {
-          setCloudStatus('error')
-          const msg = error instanceof Error ? error.message : 'Cloud sync failed.'
-          setNotice(msg)
-          addLog('error', 'Cloud Sync', msg)
-        })
-    }, 1800)
+    })()
     return () => {
-      if (cloudSaveTimerRef.current) window.clearTimeout(cloudSaveTimerRef.current)
+      active=false
+      cloudHydratedRef.current=false
+      activeAbortRef.current?.abort()
+      runTimersRef.current.forEach(id=>window.clearTimeout(id))
+      if (runIntervalRef.current) window.clearInterval(runIntervalRef.current)
     }
-  }, [authReady, authUser, activeProjectId, versions, current, messages])
+  }, [authUser])
+
+  // Serialize autosaves to avoid stale writes winning over newer local revisions.
+  const cloudWrites = useRef<Promise<unknown>>(Promise.resolve())
+  const acknowledgedCloud = useRef(new Map<string,string>())
+  useEffect(() => {
+    if (!authUser || !cloudHydratedRef.current) return
+    let active=true
+    const sameOwner=()=>active && auth.currentUser?.uid===authUser.uid
+    cloudSaveTimerRef.current=window.setTimeout(() => {
+      const proj=projects.find(p=>p.id===activeProjectId)
+      if(!proj || !sameOwner()) return
+      const snapshot={...proj,versions,current,messages}
+      if(isEmptyPlanningProject(snapshot)) return
+      setCloudStatus('syncing')
+      cloudWrites.current=cloudWrites.current.catch(()=>{}).then(async()=>{
+        if(!sameOwner()) return
+        try {
+          const result=await saveCloudProject(authUser,{...snapshot,cloudRevision:acknowledgedCloud.current.get(snapshot.id)??snapshot.cloudRevision})
+          if(auth.currentUser?.uid!==authUser.uid)return
+          acknowledgedCloud.current.set(snapshot.id,result.revision)
+          setProjects(prev=>prev.map(p=>p.id===snapshot.id?{...p,cloudRevision:result.revision}:p))
+          if(sameOwner()) setCloudStatus('synced')
+        }catch(error){
+          if(!sameOwner()) return
+          setCloudStatus('error')
+          const msg=error instanceof Error?error.message:'Cloud sync failed.'
+          setNotice(msg); addLog('error','Cloud Sync',msg)
+        }
+      })
+    },1800)
+    return ()=>{
+      active=false
+      if(cloudSaveTimerRef.current)window.clearTimeout(cloudSaveTimerRef.current)
+    }
+  }, [authUser, activeProjectId, versions, current, messages, activeProject.name, activeProject.initialPrompt, activeProject.homePlanning])
 
   useEffect(() => {
     const onPointerDown = (event: MouseEvent) => {
@@ -679,6 +702,7 @@ export default function App() {
     const text = firstPrompt.trim()
     if (!text) return
     const name = 'Untitled project'
+    setLocalBuildError('')
     cancelProjectRun()
     const created = { ...createBlankProject(name, text), homePlanning: true }
     // Drop only unused empty placeholders, not actual customer projects.
@@ -703,7 +727,7 @@ export default function App() {
     setHoverPreviewSite(null)
     setProjectsOpen(false)
     setRevision(r => r + 1)
-    saveProjectsState(next, created.id)
+    persistGuestProjects(next, created.id)
     // Initial prompt stays in the home chat; no second request is triggered by routing.
     runPlanFlow('auto', 'new-site', text)
     setNotice(`Created ${created.name}.`)
@@ -716,12 +740,38 @@ export default function App() {
     createProject(firstPrompt)
   }
 
+  async function approveLocalGraphPlan(messageIndex: number) {
+    if(localBuildLock.current || activeRun || siteRef.current.buildPhase !== 'awaiting-clarification') return
+    const plan=messages[messageIndex]?.localBuildPlan
+    if(!plan || messageIndex!==messages.length-1 || plan.projectId!==activeProjectId || plan.baseVersion!==currentRef.current) {
+      setNotice('This plan is stale. Review the current required information first.');return
+    }
+    const projectId=activeProjectId,version=currentRef.current,baseSite=siteRef.current
+    localBuildLock.current=true;setLocalBuildBusy(true);setLocalBuildError('')
+    try {
+      const approved=await compileApprovedGraph(plan,{projectId,baseVersion:version,planSeal:plan.seal,explicit:true})
+      if(activeProjectIdRef.current!==projectId || currentRef.current!==version || JSON.stringify(siteRef.current)!==JSON.stringify(baseSite) || localMessagesRef.current.at(-1)?.localBuildPlan?.seal!==plan.seal) return
+      // Confirm the actual rendered editor dependency tree without invoking default-fill auto-repair.
+      const compiled=buildDependencyMap(approved.site)
+      // Browser geometry is checked only after this draft is mounted; any other error blocks the preview.
+      const structuralErrors = Object.values(compiled.nodeMap).some(node=>node.id!==RESPONSIVE_LEAF_ID && node.issues.some(issue=>issue.severity==='error'))
+      if(structuralErrors) throw new Error('The generated draft still has unresolved dependency errors.')
+      commitSite(approved.site,'Built approved website draft','Dojo','Verified bounded text-only dependency graph. No external generation or publication.')
+      setMessages(prev=>[...prev,{prompt:'Approve & Build',reply:'Your approved website draft is built and editable. It uses only the public details and visual direction you supplied; no stock media, bookings, payments or publication implied.',localBuildPlan:plan,localBuildReceipt:approved.receipt,versionIndex:versionsRef.current.length-1,dependencyTimeline:{state:'draft-ready',steps:['complete','complete','complete','complete']}}])
+      setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name:approved.site.title,homePlanning:false}:p))
+      setMobilePanel('preview');setSelectedItems([]);setEditMode(false)
+      navigateWorkspace(projectId)
+    } catch(e) {
+      if(activeProjectIdRef.current===projectId){const message=e instanceof Error?e.message:'The graph compiler could not verify this draft.';setNotice(message);setLocalBuildError(message)}
+    } finally {localBuildLock.current=false;setLocalBuildBusy(false)}
+  }
+
   function finishHomePlanning(openEditor: boolean) {
     if (!openEditor && activeRun) stopActiveRun()
     // Only the local handoff marker changes. Retain the project, exact initial prompt and answers.
     setProjects(prev => {
       const next = prev.map(p => p.id === activeProjectId ? { ...p, homePlanning: false } : p)
-      saveProjectsState(next, activeProjectId)
+      persistGuestProjects(next, activeProjectId)
       return next
     })
     setProjectsOpen(false)
@@ -740,11 +790,38 @@ export default function App() {
       proj.id === activeProjectId ? { ...proj, name: trimmed, updatedAt: new Date().toISOString() } : proj,
     )
     setProjects(next)
-    saveProjectsState(next, activeProjectId)
+    persistGuestProjects(next, activeProjectId)
     setRenamingActiveProject(false)
     setEditingProjectName('')
     setNotice(`Renamed site to ${trimmed}.`)
     addLog('info', 'Project', `Renamed active site to "${trimmed}".`, 'site-root')
+  }
+
+  function downloadPrivateBackup() {
+    const snapshot={...activeProject,versions,current,messages}
+    const url=URL.createObjectURL(new Blob([exportProjectBackup(snapshot)],{type:'application/json'}))
+    const link=document.createElement('a')
+    link.href=url; link.download=slugifyPage(activeProject.name)+'-private-project.json'; link.click()
+    window.setTimeout(()=>URL.revokeObjectURL(url),1000)
+  }
+
+  async function importPrivateBackup(file: File) {
+    if (!authUser || auth.currentUser?.uid!==authUser.uid || !cloudHydratedRef.current) return
+    setBackupError('')
+    try {
+      if(file.size>20_000_000) throw new Error('Project backup exceeds the import size limit.')
+      const project=importProjectBackup(await file.text(), authUser.uid)
+      if(auth.currentUser?.uid!==authUser.uid || !cloudHydratedRef.current) return
+      const saved=await saveCloudProject(authUser,project)
+      project.cloudRevision=saved.revision
+      acknowledgedCloud.current.set(project.id,saved.revision)
+      if(auth.currentUser?.uid!==authUser.uid || !cloudHydratedRef.current) return
+      cancelProjectRun()
+      setProjects(prev=>[project,...prev.filter(p=>!isEmptyPlanningProject(p))])
+      setActiveProjectId(project.id); setVersions(project.versions); setCurrent(project.current); setMessages(project.messages)
+      setSelectedItems([]);setEditMode(false);setEditDirty(false);setHoverPreviewSite(null);setRevision(r=>r+1)
+      navigateWorkspace(project.id);setNotice('Private project imported into this account.')
+    }catch(error){if(auth.currentUser?.uid===authUser.uid){const message=error instanceof Error?error.message:'Project import failed.';setNotice(message);setBackupError(message)}}
   }
 
   function deleteProject(projectId: string) {
@@ -763,7 +840,7 @@ export default function App() {
       setSelectedItems([])
       setRevision(r => r + 1)
     }
-    saveProjectsState(remaining, nextActive.id)
+    persistGuestProjects(remaining, nextActive.id)
     if (authUser) {
       void deleteCloudProject(authUser, projectId).catch(() => {
         setNotice('Deleted locally, could not delete from cloud.')
@@ -1053,9 +1130,16 @@ export default function App() {
 
   const [editDirty, setEditDirty] = useState(false)
 
-  function commitSite(nextSite: Site, label: string, source = 'Editor', logMessage?: string, depNodeId?: string) {
-    queuePixelWave(siteRef.current, nextSite)
-    const nextVersions = [...versionsRef.current, { site: nextSite, label, time: formatTime() }]
+  function commitSite(nextSite: Site, label: string, source = 'Editor', logMessage?: string, depNodeId?: string, capabilityBindings?: CapabilityBindings) {
+    const previousBindings = versionsRef.current[currentRef.current]?.capabilityBindings
+    const nextVersions = [...versionsRef.current, { site: nextSite, label, time: formatTime(), elementGraph: elementGraphReference(), ...((capabilityBindings ?? previousBindings) ? { capabilityBindings: capabilityBindings ?? previousBindings } : {}) }]
+    if(capabilityBindings){
+      // Local capability previews must not copy authenticated owner data into guest storage.
+      if(!guest || auth.currentUser) throw new Error('Local capability preview storage is not yet qualified for authenticated accounts. No changes were made.')
+      const persisted=saveProjectsState(projects.map(p=>p.id===activeProjectIdRef.current?{...p,versions:nextVersions,current:nextVersions.length-1,messages,updatedAt:new Date().toISOString()}:p),activeProjectIdRef.current)
+      if(!persisted)throw new Error('Local storage is full or unavailable. The capability has not changed; preserve the existing configuration before retrying.')
+    }
+    queuePixelWave(siteRef.current,nextSite)
     versionsRef.current = nextVersions
     currentRef.current = nextVersions.length - 1
     siteRef.current = nextSite
@@ -1109,6 +1193,10 @@ export default function App() {
     )
     if (selectedItemsRef.current.some(item => item.id === id)) {
       patchSelectedItem(id, prev => ({ ...prev, text }))
+    }
+    if(currentSite.sourceKind===GRAPH_RECIPE_VERSION&&(id==='about-body'||id==='footer-tagline')&&!text.trim()){
+      const next=buildDependencyMap(siteRef.current),node=Object.values(next.nodeMap).find(n=>n.elementId===id&&n.issues.some(i=>i.code==='EMPTY_COPY'))
+      if(node)addLog('error','Dojo dependency','Required owner-backed text is missing. Restore its approved value or provide a new answer.',node.id)
     }
   }
 
@@ -1625,6 +1713,22 @@ export default function App() {
     () => assets.map(file => new URL(`/${file.replace(/^\/+/, '')}`, window.location.origin).href),
     [assets],
   )
+  const layoutKey = useMemo(() => responsiveKey(site), [versions, current])
+  const [responsiveEvidence, setResponsiveEvidence] = useState<ResponsiveEvidence | null>(null)
+  const [responsiveRecheck, setResponsiveRecheck] = useState(0)
+  const responsiveEvidenceRef = useRef(responsiveEvidence)
+  responsiveEvidenceRef.current = responsiveEvidence
+  const layoutVerified = useMemo(() => validResponsiveEvidence(site, responsiveEvidence), [layoutKey, responsiveEvidence])
+  useEffect(() => {
+    if (!hasDraft || workspaceView !== 'builder' || routeLoading !== null) return
+    const abort = new AbortController()
+    const timer = window.setTimeout(() => {
+      void verifyResponsiveSite(siteRef.current, imageUrls, abort.signal).then(result => {
+        if (!abort.signal.aborted && result.key === responsiveKey(siteRef.current)) setResponsiveEvidence(result)
+      })
+    }, 180)
+    return () => { window.clearTimeout(timer); abort.abort() }
+  }, [layoutKey, hasDraft, workspaceView, routeLoading, imageUrls, responsiveRecheck])
   const previewSite = hoverPreviewSite ?? site
   const previewSrcDoc = useMemo(
     () =>
@@ -2140,7 +2244,7 @@ export default function App() {
     if (!cleaned) return
     setMessages(prev =>
       prev.map((m, idx) => {
-        if (idx !== msgIndex || !m.clarifyingQuestions) return m
+        if (idx !== msgIndex || !m.clarifyingQuestions) return m.localBuildPlan && !m.localBuildReceipt ? { ...m, localBuildPlan: undefined } : m
         return {
           ...m,
           clarifyingQuestions: m.clarifyingQuestions.map((q, qi) =>
@@ -2209,7 +2313,7 @@ export default function App() {
 
   function handleEditClarifyingQuestions(msgIndex: number) {
     setMessages(prev =>
-      prev.map((m, idx) => (idx === msgIndex ? { ...m, clarifySubmitted: false } : m)),
+      prev.map((m, idx) => (idx === msgIndex ? { ...m, clarifySubmitted: false } : m.localBuildPlan && !m.localBuildReceipt ? { ...m, localBuildPlan: undefined } : m)),
     )
   }
 
@@ -2344,7 +2448,7 @@ export default function App() {
   function openDepMapForNode(entry?: Pick<LogEntry, 'level' | 'depNodeId'>) {
     let targetNodeId = entry?.depNodeId
     if (!targetNodeId && (entry?.level === 'error' || entry?.level === 'warning')) {
-      const compiled = buildDependencyMap(siteRef.current)
+      const compiled = buildDependencyMap(siteRef.current, undefined, responsiveEvidenceRef.current)
       const failPath = findFailingLeafPath(compiled.root, entry.level === 'warning')
       targetNodeId = failPath ? failPath[failPath.length - 1] : 'site-root'
     }
@@ -2355,7 +2459,7 @@ export default function App() {
     setDrawerView('map')
   }
 
-  function handleQuickFixFromLog(entry: LogEntry) {
+  async function handleQuickFixFromLog(entry: LogEntry) {
     if (entry.depNodeId === DOJO_RUNTIME_NODE_ID) {
       setNotice(DOJO_UNAVAILABLE)
       openDepMapForNode(entry)
@@ -2365,11 +2469,34 @@ export default function App() {
       setNotice('Complete the plan before applying website repairs.')
       return
     }
-    const compiled = buildDependencyMap(siteRef.current)
+    const compiled = buildDependencyMap(siteRef.current, undefined, responsiveEvidenceRef.current)
     let targetNode = entry.depNodeId ? compiled.nodeMap[entry.depNodeId] : undefined
     if (!targetNode || targetNode.issues.length === 0) {
       const failPath = findFailingLeafPath(compiled.root, entry.level === 'warning')
       if (failPath) targetNode = compiled.nodeMap[failPath[failPath.length - 1]]
+    }
+    if (targetNode?.id === RESPONSIVE_LEAF_ID) { setResponsiveRecheck(n=>n+1); openDepMapForNode({level:'error',depNodeId:RESPONSIVE_LEAF_ID}); return }
+    if (targetNode && targetNode.issues.length > 0 && siteRef.current.sourceKind===GRAPH_RECIPE_VERSION) {
+      const leaf=targetNode.elementId
+      const message=[...messages].reverse().find(m=>m.localBuildPlan&&m.localBuildReceipt)
+      if((leaf!=='about-body'&&leaf!=='footer-tagline')||!message?.localBuildPlan||!message.localBuildReceipt){
+        setNotice('This dependency requires an explicit owner answer. No defaults were inserted.');return
+      }
+      const p=message.localBuildPlan,base=siteRef.current,version=currentRef.current
+      try{
+        const result=await repairApprovedGraphLeaf(base,p,{projectId:activeProjectId,baseVersion:p.baseVersion,planSeal:p.seal,explicit:true},leaf,message.localBuildReceipt)
+        if(activeProjectIdRef.current!==activeProjectId||currentRef.current!==version||JSON.stringify(siteRef.current)!==JSON.stringify(base))return
+        const after=buildDependencyMap(result.site)
+        if(after.nodeMap[targetNode.id]?.issues.length)throw new Error('The exact leaf remains unresolved.')
+        commitSite(result.site,'Restored approved '+targetNode.label,'Dojo','Rechecked only the exact graph-backed leaf and its affected scope.',targetNode.id)
+        setLogs(prev=>prev.filter(l=>!(l.level==='error'&&l.depNodeId===targetNode.id)))
+      }catch(e){setNotice(e instanceof Error?e.message:'The graph leaf remains blocked.')}
+      return
+    }
+    if (targetNode && requiresOwnerInput(targetNode)) {
+      setNotice('Owner input required. No default or sample data applied.')
+      openDepMapForNode({level:'error',depNodeId:targetNode.id})
+      return
     }
     if (targetNode && targetNode.issues.length > 0) {
       const { site: repaired, summary } = fixDependencyNode(siteRef.current, targetNode)
@@ -2387,6 +2514,10 @@ export default function App() {
         report.fixedNodeIds[0] ?? 'site-root',
       )
       setNotice(`Fixed ${report.fixesApplied.length} issue${report.fixesApplied.length === 1 ? '' : 's'}.`)
+    } else if (report.remainingErrorNodeId || report.remainingWarningNodeId) {
+      const depNodeId = report.remainingErrorNodeId ?? report.remainingWarningNodeId
+      setNotice('Remaining dependency requires verification or owner input; no change applied.')
+      openDepMapForNode({level:report.remainingErrorNodeId?'error':'warning',depNodeId})
     } else {
       setNotice('No auto-fixable compiler issues remain.')
       addLog('info', 'Quick Fix', 'Dependency map checked — no remaining compiler issues found.', 'site-root')
@@ -2529,14 +2660,20 @@ export default function App() {
         }
         const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
         const dependencyTimeline = timelineFromPlanResponse(planResult)
+        const implementationPlan = artifactFromAdvisoryResponse(planResult, originalPrompt, answeredAssumptions) ?? undefined
         if (planResult.stage === 'planning-complete') {
           if (dependencyTimeline.state !== 'plan-ready') throw new Error('Planner evidence is incomplete.')
-          // Bounded Axiom advisory evidence does not authorize generation.
+          // The advisory response itself cannot authorize generation; bind its exact local answers to the current blank draft.
+          const localBuildPlan = 'localBinding' in planResult && snapshotSite.buildPhase==='awaiting-clarification' && intent==='new-site'
+            ? await createLocalBuildPlan(activeProjectIdRef.current,currentRef.current,planResult.evidence,planResult.localBinding) : undefined
+          if(planAbort.signal.aborted || activeAbortRef.current!==planAbort) return
           setActiveRun(null)
           setMessages(prev => [...prev, {
             prompt: phase === 'review' ? 'Answers submitted' : originalPrompt,
-            reply: planResult.reply,
+            reply: planResult.reply + (localBuildPlan ? ' The explicit approval will use the '+localBuildPlan.paletteChoice+' visual direction and a real text-only draft.' : ''),
             dependencyTimeline,
+            implementationPlan,
+            localBuildPlan,
           }])
           return
         }
@@ -2558,6 +2695,7 @@ export default function App() {
               prompt: phase === 'review' ? 'Answers submitted' : originalPrompt,
               reply: planResult.reply,
               dependencyTimeline,
+              implementationPlan,
               clarifyAction: {
                 kind: intent,
                 originalPrompt,
@@ -2893,6 +3031,34 @@ export default function App() {
     input.current?.focus()
   }
 
+  function finishCapabilityQuestionnaire(index: number, answers: InstallAnswers): string | null {
+    const request = messages[index]?.capabilityInstall
+    if (!request || request.status !== 'pending' || request.projectId !== activeProjectIdRef.current || request.versionIndex !== currentRef.current || activeRun) return 'This request belongs to a different or edited project version. Start a fresh capability request.'
+    if(request.kind !== 'choose' && answers.kind !== request.kind) return 'Capability choice does not match this request.'
+    try {
+      const result = buildCapabilityPreview(siteRef.current, versionsRef.current[currentRef.current]?.capabilityBindings, authUser?.uid ?? 'local-editor', activeProjectIdRef.current, answers)
+      commitSite(result.site, result.label, 'Capability Registry', 'Local preview graph created with explicit owner inputs. External services are not connected.', 'site-root', result.bindings)
+      setMessages(prev => prev.map((m,i)=>i===index ? {...m,capabilityInstall:{...request,status:'complete'},dependencyTimeline:{context:'capability-preview',state:'plan-ready',steps:['complete','complete','complete','unavailable']},reply:result.label+' added. This is a local preview; production service connections still require qualification.'} : m))
+      setSelectedItems([])
+      setShowUpgradePills(false)
+      return null
+    } catch(err) { return err instanceof Error ? err.message : 'Capability did not compile.' }
+  }
+
+  function confirmCapabilityRemoval(index: number) {
+    const request=messages[index]?.capabilityRemove
+    if(!request||request.status!=='pending'||request.projectId!==activeProjectIdRef.current||request.versionIndex!==currentRef.current||activeRun) {
+      setNotice('This removal belongs to a different or edited project version. Start a new request.');return
+    }
+    try {
+      const existing=versionsRef.current[currentRef.current]?.capabilityBindings
+      if(!existing) throw new Error('No locally attached capability found.')
+      const result=removeCapabilityPreview(siteRef.current,existing,authUser?.uid??'local-editor',activeProjectIdRef.current,request.id,true)
+      commitSite(result.site,result.label,'Capability Registry','Removed preview dependency and retained local archive; no cloud data removed.','site-root',result.bindings)
+      setMessages(prev=>prev.map((m,i)=>i===index?{...m,capabilityRemove:{...request,status:'complete'},reply:'Preview removed. Its local data and related overrides remain archived; unrelated site elements are preserved.'}:m))
+    }catch(err){setNotice(err instanceof Error?err.message:'Removal could not be verified.')}
+  }
+
   function runPrompt(rawText: string, overrideItems?: SelectedElement[], options?: { autoApply?: boolean }) {
     const text = rawText.trim()
     if (!text) return
@@ -2924,6 +3090,26 @@ export default function App() {
 
     // Intercept modular lifecycle intents strictly inside Studio chat
     const intent = classifyChatIntent(text, snapshotSite, snapshotItems.length > 0)
+    const existingBindings = versionsRef.current[currentRef.current]?.capabilityBindings
+    if(intent.kind==='delete-module' && existingBindings?.active.some(b=>b.id===intent.module.id)){
+      const sameType=(snapshotSite.modules??[]).filter(m=>m.type===intent.module.type && existingBindings.active.some(b=>b.id===m.id))
+      if(sameType.length>1){
+        const exact=sameType.filter(m=>text.toLowerCase().includes(m.name.toLowerCase())||text.toLowerCase().includes(m.id.toLowerCase()))
+        if(exact.length!==1 || exact[0].id!==intent.module.id){setPrompt('');setMessages(prev=>[...prev,{prompt:text,reply:'Which exact capability should I remove? '+sameType.map(m=>m.name+' ('+m.id+')').join(', ')+'. Type its exact name or route.'}]);return}
+      }
+    }
+    const removalId = intent.kind==='delete-module' && existingBindings?.active.some(b=>b.id===intent.module.id)
+      ? intent.module.id
+      : snapshotItems.length===0 && /^\s*(?:please\s+)?(?:remove|delete|uninstall)\s+(?:the\s+)?contact(?:\s+link)?[.!]?\s*$/i.test(text) && existingBindings?.active.some(b=>b.id==='contact-link') ? 'contact-link' : null
+    if(removalId){
+      setPrompt('');setMessages(prev=>[...prev,{prompt:text,reply:'Confirm removal of this local preview capability and its dependent UI. The prior configuration will be archived; no business records or cloud data will be deleted.',capabilityRemove:{id:removalId,projectId:activeProjectIdRef.current,versionIndex:currentRef.current,status:'pending'}}]);return
+    }
+    const installKind=detectInstallRequest(text,snapshotItems.length>0)
+    if(installKind){
+      setPrompt('');setShowUpgradePills(false);setMobilePanel('chat')
+      setMessages(prev=>[...prev,{prompt:text,reply:'Dojo can assemble the verified local capability recipe after you answer the required questions. No production adapter is connected.',dependencyTimeline:{context:'capability-preview',state:'waiting',steps:['complete','waiting','pending','unavailable']},capabilityInstall:{kind:installKind,projectId:activeProjectIdRef.current,versionIndex:currentRef.current,status:'pending'}}]);return
+    }
+
     if (intent.kind === 'delete-module') {
       const undoIdx = current
       const { site: prunedSite, removedModule, removedDependencyCount } = cascadeDeleteModule(snapshotSite, intent.module.id)
@@ -3231,7 +3417,7 @@ export default function App() {
           setSavedElementStyles(prev => {
             const next = [...abEntries, ...prev].slice(0, 80)
             try {
-              window.localStorage.setItem('ourstudio.savedElementStyles.v1', JSON.stringify(next))
+              persistGuestStyles(next)
             } catch {
               // Ignore quota errors.
             }
@@ -3474,6 +3660,15 @@ export default function App() {
     return 'sparkle'
   }
 
+  if (authUser && !cloudHydratedRef.current) {
+    if (cloudStatus !== 'error') return <StudioLoader />
+    return <main className="grid min-h-dvh place-items-center bg-shell text-sm text-ink">
+      <div role="alert" className="space-y-3 text-center">
+        <p>Your private cloud workspace could not be loaded.</p>
+        <button type="button" onClick={()=>void signOutUser()} className="rounded-lg border px-3 py-2">Sign out to use local drafts</button>
+      </div>
+    </main>
+  }
   if (routeLoading !== null) return <StudioLoader brief />
 
   if (workspaceView === 'home') {
@@ -3482,6 +3677,8 @@ export default function App() {
     return <StudioHome
       onStart={startFromHome}
       onResume={resume ? () => switchProject(resume.id) : undefined}
+      onImport={authUser ? file=>void importPrivateBackup(file) : undefined}
+      importError={backupError}
       planning={activeProject.homePlanning && activeProject.initialPrompt ? (
         <HomePlanningChat
           initialPrompt={activeProject.initialPrompt}
@@ -3494,6 +3691,9 @@ export default function App() {
           onResumeRequest={() => runPlanFlow('auto', 'new-site', activeProject.initialPrompt!)}
           onStop={stopActiveRun}
           onOpenEditor={() => finishHomePlanning(true)}
+          onApproveBuild={approveLocalGraphPlan}
+          buildBusy={localBuildBusy}
+          buildError={localBuildError}
           onStartOver={() => finishHomePlanning(false)}
         />
       ) : undefined}
@@ -3520,6 +3720,8 @@ export default function App() {
       onCreateProject={() => finishHomePlanning(false)}
       onHome={() => navigateWorkspace()}
       onOpenHistory={() => setHistoryOpen(true)}
+      onExportPrivateBackup={downloadPrivateBackup}
+      onImportPrivateBackup={authUser ? file=>void importPrivateBackup(file) : undefined}
       authUser={authUser}
       accountOpen={accountOpen}
       setAccountOpen={setAccountOpen}
@@ -3527,6 +3729,8 @@ export default function App() {
       publishProgress={publishProgress}
       onOpenPublish={() => {
         if (!hasDraft) { setNotice('Complete planning and build a draft before publishing.'); return }
+        const capabilityBlockers=capabilityReleaseBlockers(versionsRef.current[currentRef.current]?.capabilityBindings,siteRef.current)
+        if(capabilityBlockers.length){setNotice(capabilityBlockers[0]);return}
         setPublishProgress('idle') // A new publish attempt starts from its idle state.
         setPublishTarget({ site, versionIndex: current })
         setPublishModalOpen(true)
@@ -3544,12 +3748,12 @@ export default function App() {
       }}
     />
 
-    <div className="flex shrink-0 gap-1 border-b border-line px-3 py-1 md:hidden" aria-label="Workspace panels">
-      {(['chat', 'preview'] as const).map(panel => <button type="button" key={panel} onClick={() => { setMobilePanel(panel); setExpanded(false) }} aria-pressed={mobilePanel === panel} className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg font-medium ${mobilePanel === panel ? 'bg-raised text-white' : 'text-muted'}`}><Icon name={panel === 'chat' ? 'sparkle' : 'monitor'} size={16} />{panel === 'chat' ? 'Studio chat' : 'Preview'}</button>)}
-    </div>
-
-    <main className={`grid min-h-0 flex-1 grid-cols-1 ${expanded ? '' : 'md:grid-cols-[minmax(300px,28fr)_minmax(0,72fr)]'}`}>
-      <aside aria-label="Studio chat" className={`${expanded ? 'hidden' : mobilePanel === 'chat' ? 'flex' : 'hidden md:flex'} min-h-0 min-w-0 flex-col bg-panel md:border-r md:border-line`}>
+    <main className={`os-studio-workspace grid min-h-0 flex-1 grid-cols-1 ${expanded ? 'os-studio-expanded' : ''} ${mobilePanel === 'chat' ? 'os-studio-chat-open' : ''}`}>
+      <aside id="studio-chat-dock" aria-label="Studio chat" onKeyDown={event => {
+        if (event.key === 'Escape' && !event.defaultPrevented && window.matchMedia('(max-width:1023px)').matches) {
+          setMobilePanel('preview'); mobileChatToggle.current?.focus()
+        }
+      }} className={`os-studio-chat ${expanded ? 'hidden' : mobilePanel === 'chat' ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-col bg-panel lg:border-r lg:border-line`}>
         <div ref={chat} className="min-h-0 flex-1 overflow-y-auto p-[15px] text-[12px]">
           <div role="log" aria-label="Conversation" className="space-y-5">
             {messages.length === 0 && !activeRun && (
@@ -3596,6 +3800,9 @@ export default function App() {
               )}
               <Assistant showLabel={!message.todo}>
                 <p className="leading-relaxed text-muted">{message.reply}</p>
+                {message.capabilityInstall?.status==='pending' && <CapabilityInstallCard key={i+'-'+message.capabilityInstall.kind} initialKind={message.capabilityInstall.kind} disabled={Boolean(activeRun)} onInstall={answers=>finishCapabilityQuestionnaire(i,answers)} onCancel={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.capabilityInstall?{...m,capabilityInstall:{...m.capabilityInstall,status:'cancelled'},dependencyTimeline:undefined,reply:'Capability request cancelled. No site changes made.'}:m))}/>}
+                {message.capabilityRemove?.status==='pending' && <div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={()=>confirmCapabilityRemoval(i)} className="rounded bg-white px-3 py-2 text-xs font-semibold text-black">Confirm remove preview</button><button type="button" className="rounded border border-line px-3 py-2 text-xs" onClick={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.capabilityRemove?{...m,capabilityRemove:{...m.capabilityRemove,status:'cancelled'},reply:'Removal cancelled. No site changes made.'}:m))}>Cancel</button></div>}
+
                 {message.logoTest && (
                   <LogoABCard
                     request={message.logoTest.request}
@@ -3696,6 +3903,10 @@ export default function App() {
                       Undo
                     </button>
                   </div>
+                )}
+                {message.implementationPlan && <ImplementationPlanCard artifact={message.implementationPlan} messageState={readSavedTimeline(message.dependencyTimeline)?.state ?? 'unverified'} />}
+                {message.localBuildPlan && !message.localBuildReceipt && i===messages.length-1 && !hasDraft && (
+                  <button type="button" disabled={Boolean(activeRun)||localBuildBusy} onClick={()=>void approveLocalGraphPlan(i)} className="mt-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black disabled:opacity-50">Approve &amp; Build</button>
                 )}
                 {message.planReview && (
                   <PlanReviewCard
@@ -3805,7 +4016,8 @@ export default function App() {
             )}
           </div>
         </div>
-        <div className="shrink-0 border-t border-white/[0.06] bg-panel p-[15px]">
+        <div className="os-studio-chat-controls shrink-0 border-t border-white/[0.06] bg-panel p-[15px]">
+          <div className="os-studio-tools-scroll">
           {logoStudioOpen && !selected && (
             <SiteBrandingCard
               site={site}
@@ -3937,7 +4149,7 @@ export default function App() {
                 setSavedElementStyles(prev => {
                   const next = [nextEntry, ...prev].slice(0, 80)
                   try {
-                    window.localStorage.setItem('ourstudio.savedElementStyles.v1', JSON.stringify(next))
+                    persistGuestStyles(next)
                   } catch {
                     // Ignore quota errors.
                   }
@@ -3952,7 +4164,7 @@ export default function App() {
                 setSavedElementStyles(prev => {
                   const next = prev.filter(x => x.id !== savedId)
                   try {
-                    window.localStorage.setItem('ourstudio.savedElementStyles.v1', JSON.stringify(next))
+                    persistGuestStyles(next)
                   } catch {
                     // Ignore quota errors.
                   }
@@ -4231,6 +4443,7 @@ export default function App() {
               </ul>
             </div>
           )}
+          </div>
           <form
             onSubmit={submit}
             onDragEnter={event => {
@@ -4442,7 +4655,7 @@ export default function App() {
         </div>
       </aside>
 
-      <section aria-label={drawerView === 'map' ? 'Compiler dependency map' : 'Live website preview'} className={`${mobilePanel === 'preview' || expanded ? 'flex' : 'hidden md:flex'} relative min-h-0 min-w-0 flex-col bg-shell`}>
+      <section aria-label={drawerView === 'map' ? 'Compiler dependency map' : 'Live website preview'} className="os-studio-preview relative flex min-h-0 min-w-0 flex-col bg-shell">
         <div className="relative min-h-0 flex-1 overflow-clip">
           <div
             aria-hidden={drawerView === 'map'}
@@ -4541,7 +4754,11 @@ export default function App() {
             <DependencyMapView
               key={`${isolatedDepNodeId ?? 'site-root'}-${mapFocusKey}`}
               site={site}
+              active={drawerView === 'map'}
               accountContext={accountDepContext}
+              responsiveEvidence={responsiveEvidence}
+              onRecheckResponsive={() => { setResponsiveEvidence(null); setResponsiveRecheck(n => n+1) }}
+              onRestoreApprovedLeaf={site.sourceKind===GRAPH_RECIPE_VERSION && messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)? (nodeId)=>handleQuickFixFromLog({id:0,level:'error',source:'Dependency Map',message:'Restore exact approved value',time:formatTime(),depNodeId:nodeId}) : undefined}
               initialFocusNodeId={isolatedDepNodeId}
               onBackToSite={() => setDrawerView('logs')}
               onApplySite={(nextSite, label, source, depNodeId) => {
@@ -4572,8 +4789,14 @@ export default function App() {
           onQuickFix={handleQuickFixFromLog}
           onShowMap={openDepMapForNode}
           currentVersionNumber={current + 1}
+          responsiveStatus={hasDraft ? layoutVerified ? 'verified' : responsiveEvidence?.key === layoutKey && responsiveEvidence.state === 'failed' ? 'failed' : 'pending' : undefined}
+          onShowResponsive={() => openDepMapForNode({level:layoutVerified ? 'info' : 'error',depNodeId:RESPONSIVE_LEAF_ID})}
         />
       </section>
+      {!expanded && <button ref={mobileChatToggle} type="button" aria-controls="studio-chat-dock" aria-expanded={mobilePanel === 'chat'} className="os-studio-chat-toggle lg:hidden" onClick={() => setMobilePanel(mobilePanel === 'chat' ? 'preview' : 'chat')}>
+        <Icon name="sparkle" size={17} /><span>{mobilePanel === 'chat' ? 'Collapse chat' : 'Open chat'}</span>
+        <span className="os-chat-toggle-caret" aria-hidden="true"><Icon name="chevron" size={16} /></span>
+      </button>}
     </main>
 
     <div
@@ -4652,6 +4875,8 @@ export default function App() {
                         disabled={version.site.buildPhase === 'awaiting-clarification'}
                         onClick={() => {
                           if (version.site.buildPhase === 'awaiting-clarification') return
+                          const capabilityBlockers=capabilityReleaseBlockers(version.capabilityBindings,version.site)
+                          if(capabilityBlockers.length){setNotice(capabilityBlockers[0]);return}
                           setPublishTarget({ site: version.site, versionIndex: index })
                           setPublishModalOpen(true)
                         }}
@@ -4671,8 +4896,12 @@ export default function App() {
     <PublishModal
       open={publishModalOpen}
       projectName={activeProject.name}
+      projectId={activeProject.id}
+      versionIndex={publishTarget?.versionIndex ?? current}
       versionLabel={`V${(publishTarget?.versionIndex ?? current) + 1}`}
       site={publishTarget?.site ?? site}
+      responsiveEvidence={responsiveEvidence}
+      capabilityBlockedReason={capabilityReleaseBlockers(versions[publishTarget?.versionIndex??current]?.capabilityBindings,publishTarget?.site??site)[0]}
       authUser={authUser}
       exporting={exporting}
       onClose={() => setPublishModalOpen(false)}
@@ -4691,11 +4920,11 @@ export default function App() {
         const target = JSON.stringify(normalizeSite(publishTarget?.site ?? site))
         setVersions(prev => prev.map((v, vi) => (vi === idx && JSON.stringify(normalizeSite(v.site)) === target ? { ...v, published: true } : v)))
         setNotice(`Published live link: /?preview=${slug}`)
-        addLog('info', 'Publish', `Published live Firestore preview link: ${url}`)
+        addLog('info', 'Publish', `Published verified release link: ${url}`)
       }}
       onUnpublished={slug => {
         setNotice(`Unpublished live link: /?preview=${slug}`)
-        addLog('info', 'Publish', `Unpublished live Firestore preview link: /?preview=${slug}`)
+        addLog('info', 'Publish', `Unpublished verified release link: /?preview=${slug}`)
       }}
     />
     <AuthModal

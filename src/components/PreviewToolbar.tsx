@@ -60,7 +60,7 @@ export function PreviewToolbar({
   onToggleExpanded,
 }: PreviewToolbarProps) {
   return (
-    <div className="relative z-30 flex shrink-0 items-center justify-between gap-1.5 border-b border-line bg-panel px-2.5 py-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:px-3">
+    <div className="os-preview-toolbar relative z-30 flex shrink-0 items-center justify-between gap-1.5 border-b border-line bg-panel px-2.5 py-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:px-3">
       <div className="flex min-w-0 items-center gap-1 justify-self-start">
         <button
           type="button"
@@ -266,7 +266,7 @@ export function PreviewToolbar({
           aria-label={expanded ? 'Exit expanded preview' : 'Expand preview'}
           title={expanded ? 'Exit expanded preview' : 'Expand preview'}
           aria-pressed={expanded}
-          className={`${minimalIcon} hidden md:inline-flex`}
+          className={`${minimalIcon} hidden lg:inline-flex`}
           onClick={onToggleExpanded}
         >
           <Icon name={expanded ? 'collapse' : 'expand'} size={16} />

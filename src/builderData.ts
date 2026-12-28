@@ -1,3 +1,4 @@
+import { RESPONSIVE_SITE_CSS } from './responsiveCss'
 import { getBrandingPreviewCss, type SiteBranding } from './branding'
 import { extractFontFamilyName, getGoogleFontImportRule } from './googleFonts'
 import { getLogoFont, renderSiteLogoHtml, type LogoPairRequest, type SiteLogo } from './logoStudio'
@@ -131,6 +132,7 @@ export type Site = {
   buildPhase?: SiteBuildPhase
   archetype?: SiteArchetype
   buildPlan?: PendingBuildPlan
+  sourceKind?: 'axiom.local-text-site.v1'
 }
 
 export type SelectedElement = {
@@ -145,7 +147,7 @@ export type SelectedElement = {
   mediaKind?: 'image' | 'video'
 }
 
-export type Version = { site: Site; label: string; time?: string; published?: boolean }
+export type Version = { site: Site; label: string; time?: string; published?: boolean; elementGraph?: import('./elementGraph').ElementGraphReference; capabilityBindings?: import('./capabilityInstallFlow').CapabilityBindings }
 export type VisualABTest = {
   targetId: string
   targetLabel: string
@@ -190,7 +192,12 @@ export type RetryAction =
   | { kind: 'expand-graph'; msgIndex: number; choice: 'A' | 'B' }
 
 export type Message = {
+  localBuildPlan?: import('./graphSiteCompiler').LocalBuildPlan
+  localBuildReceipt?: import('./graphSiteCompiler').LocalBuildReceipt
+  capabilityInstall?: import('./capabilityInstallFlow').InstallRequest
+  capabilityRemove?: { id: string; projectId: string; versionIndex: number; status: 'pending' | 'complete' | 'cancelled' }
   dependencyTimeline?: import('./dependencyTimeline').GraphTimelineSnapshot
+  implementationPlan?: import('./implementationPlanArtifact').ImplementationPlanArtifact
   prompt: string
   reply: string
   target?: string
@@ -460,7 +467,7 @@ export const original: Site = {
 
 export function normalizeSite(site: Site): Site {
   // A planning project deliberately has no business content.
-  if (site.buildPhase === 'awaiting-clarification') {
+  if (site.buildPhase === 'awaiting-clarification' || site.sourceKind === 'axiom.local-text-site.v1') {
     const pages: SitePage[] = Array.isArray(site.pages) && site.pages.length > 0
       ? site.pages.map(page => ({ ...page, sections: [...page.sections] }))
       : [{ id: 'home', name: 'Home', slug: 'home', sections: [] }]
@@ -638,7 +645,7 @@ function styleAttr(style?: ElementStyle, extra = ''): string {
   if (style?.borderRadius) parts.push(`border-radius:${style.borderRadius}`)
   if (style?.textAlign) parts.push(`text-align:${style.textAlign}`)
   if (style?.gridColumns) {
-    parts.push(`grid-template-columns:repeat(${style.gridColumns},minmax(0,1fr))`)
+    parts.push(`--os-grid-cols:${style.gridColumns}`)
   }
   if (style?.width) parts.push(`width:${style.width}`)
   if (style?.height) parts.push(`height:${style.height}`)
@@ -1794,7 +1801,7 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
         }
         if (msg.patch.borderRadius !== undefined) target.style.borderRadius = msg.patch.borderRadius;
         if (msg.patch.textAlign !== undefined) target.style.textAlign = msg.patch.textAlign;
-        if (msg.patch.gridColumns !== undefined) target.style.gridTemplateColumns = 'repeat(' + msg.patch.gridColumns + ',minmax(0,1fr))';
+        if (msg.patch.gridColumns !== undefined) target.style.setProperty('--os-grid-cols', msg.patch.gridColumns);
         schedulePos();
       }
     } else if (msg.type === 'os-preview-text' && msg.id && typeof msg.text === 'string') {
@@ -2168,9 +2175,10 @@ export function documentFor(
   const site = normalizeSite(rawSite)
   const pages = site.pages ?? defaultPages
   const activePage = getActivePage(site)
-  const txt = (id: string, fallback: string) => site.textOverrides[id] ?? fallback
+  const txt = (id: string, fallback: string) => site.textOverrides[id] ?? (site.sourceKind === 'axiom.local-text-site.v1' ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
   const media = (id: string, fallbackSrc: string, alt: string, className = '') => {
     const ov = site.mediaOverrides[id]
+    if (site.sourceKind === 'axiom.local-text-site.v1' && !ov?.src) return ''
     const src = ov?.src || fallbackSrc
     const cls = className ? ` class="${className}"` : ''
     if (ov?.kind === 'video') {
@@ -2332,7 +2340,7 @@ export function documentFor(
   ).join('\n  ')
   const headerBrandInner = site.logo
     ? renderSiteLogoHtml(site.logo, 'header')
-    : `<svg width="25" height="21" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 21 10-16 6 9 4-6 8 13H1Zm6-9 4 2 3-3"/></svg>${escapeHtml(txt('brand', 'NORTHLINE'))}`
+    : site.sourceKind === 'axiom.local-text-site.v1' ? escapeHtml(txt('brand', '')) : `<svg width="25" height="21" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 21 10-16 6 9 4-6 8 13H1Zm6-9 4 2 3-3"/></svg>${escapeHtml(txt('brand', 'NORTHLINE'))}`
   const footerBrandInner = site.logo
     ? renderSiteLogoHtml(site.logo, 'footer')
     : escapeHtml(txt('footer-brand', 'NORTHLINE'))
@@ -2365,7 +2373,7 @@ export function documentFor(
     : `<script>(function(){document.addEventListener('click',function(e){if(document.body.dataset.osEditing==='true')return;var raw=e.target;var node=raw&&raw.nodeType===1?raw:(raw&&raw.parentElement?raw.parentElement:null);if(!node||!node.closest)return;var pl=node.closest('[data-page-link]');if(pl){e.preventDefault();var pid=pl.getAttribute('data-page-link');if(pid)parent.postMessage({type:'os-navigate-page',pageId:pid},'*');return;}var a=node.closest('a[href]');if(!a)return;var href=a.getAttribute('href')||'';var lower=href.toLowerCase();if(a.hasAttribute('data-ext-link')||lower.indexOf('http://')===0||lower.indexOf('https://')===0||lower.indexOf('mailto:')===0||lower.indexOf('tel:')===0){return;}if(href.startsWith('#page-')){e.preventDefault();parent.postMessage({type:'os-navigate-page-slug',slug:href.slice(6)},'*');return;}if(href.startsWith('#')){var id=href.slice(1);if(id==='top'){e.preventDefault();window.scrollTo({top:0,behavior:'smooth'});return;}var target=document.getElementById(id);if(target){e.preventDefault();target.scrollIntoView({behavior:'smooth'});return;}e.preventDefault();parent.postMessage({type:'os-navigate-section',sectionId:id},'*');}},true);document.addEventListener('contextmenu',function(e){if(document.body.dataset.osEditing==='true')return;var raw=e.target;var node=raw&&raw.nodeType===1?raw:(raw&&raw.parentElement?raw.parentElement:null);var el=node&&node.closest?node.closest('[data-el]'):null;if(!el)return;var id=el.getAttribute('data-el');if(!id)return;e.preventDefault();parent.postMessage({type:'os-context-menu-browse',id:id,tag:(el.tagName||'div').toLowerCase(),label:el.getAttribute('data-label')||id,kind:(el.tagName==='IMG'||el.tagName==='VIDEO')?'media':(/^(H1|H2|H3|H4|P|A|BUTTON|SPAN|SMALL|STRONG|BLOCKQUOTE|SUMMARY)$/.test(el.tagName)?'text':'container'),text:(el.innerText||'').trim().slice(0,220),src:(el.getAttribute&&el.getAttribute('src'))||'',mediaKind:el.tagName==='VIDEO'?'video':(el.tagName==='IMG'?'image':undefined),clientX:e.clientX,clientY:e.clientY},'*');});})();</script>`
 
   // One canonical nav: the mobile control reveals the same links used on desktop.
-  const mobileNavScript = '<script>(function(){const button=document.getElementById("os-mobile-nav-toggle");const menu=document.getElementById("os-site-nav");if(!button||!menu)return;const small=matchMedia("(max-width:680px)");function setOpen(open){button.setAttribute("aria-expanded",String(open));menu.dataset.mobileOpen=String(open);}function close(focus){if(button.getAttribute("aria-expanded")!=="true")return;setOpen(false);if(focus)button.focus();}button.addEventListener("click",function(e){e.stopPropagation();setOpen(button.getAttribute("aria-expanded")!=="true");});button.addEventListener("pointerdown",e=>e.stopPropagation());menu.addEventListener("click",function(e){if(small.matches&&e.target.closest("a"))close(true);});document.addEventListener("keydown",function(e){if(e.key==="Escape"&&button.getAttribute("aria-expanded")==="true"){e.preventDefault();e.stopPropagation();close(true);}},true);document.addEventListener("pointerdown",function(e){if(!menu.contains(e.target)&&!button.contains(e.target))close(false);});small.addEventListener("change",function(){close(false);});})();</script>'
+  const mobileNavScript = '<script>(function(){const button=document.getElementById("os-mobile-nav-toggle");const menu=document.getElementById("os-site-nav");if(!button||!menu)return;const small=matchMedia("(max-width:920px)");function setOpen(open){button.setAttribute("aria-expanded",String(open));menu.dataset.mobileOpen=String(open);}function close(focus){if(button.getAttribute("aria-expanded")!=="true")return;setOpen(false);if(focus)button.focus();}button.addEventListener("click",function(e){e.stopPropagation();setOpen(button.getAttribute("aria-expanded")!=="true");});button.addEventListener("pointerdown",e=>e.stopPropagation());menu.addEventListener("click",function(e){if(small.matches&&e.target.closest("a"))close(true);});document.addEventListener("keydown",function(e){if(e.key==="Escape"&&button.getAttribute("aria-expanded")==="true"){e.preventDefault();e.stopPropagation();close(true);}},true);document.addEventListener("pointerdown",function(e){if(!menu.contains(e.target)&&!button.contains(e.target))close(false);});small.addEventListener("change",function(){close(false);});})();</script>'
 
   const safeSpotlightIds = (options?.abSpotlightIds ?? []).filter(id => /^[a-z0-9_-]+$/i.test(id))
   const isWholePageSpot = safeSpotlightIds.includes('body') || safeSpotlightIds.includes('main')
@@ -2384,7 +2392,7 @@ export function documentFor(
     : `@media(prefers-reduced-motion:reduce){body.os-ab-focus::after{animation:none!important}}`
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(txt('brand', 'Northline'))} — ${escapeHtml(activePage.name)}</title><style>
-  @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+  ${site.sourceKind === 'axiom.local-text-site.v1' ? '' : "@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');"}
   ${logoFontImport}
   ${elementFontImports}
   *{box-sizing:border-box}
@@ -2408,6 +2416,7 @@ export function documentFor(
   .hero{min-height:${site.compact ? 'clamp(340px,46vh,460px)' : 'clamp(440px,64vh,620px)'};position:relative;isolation:isolate;display:flex;align-items:flex-end;color:#fff;padding:clamp(48px,7vw,88px) clamp(20px,5vw,64px);background:#16201c}
   .hero-media,.hero:after{z-index:-1;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 55%}
   .hero:after{content:"";pointer-events:none;background:linear-gradient(90deg,rgba(8,14,11,.84),rgba(8,14,11,.46) 55%,rgba(8,14,11,.14)),linear-gradient(0deg,rgba(8,14,11,.62),transparent 62%)}
+  ${site.sourceKind === 'axiom.local-text-site.v1' && !site.mediaOverrides['hero-img'] ? '.hero:after{display:none}.hero{align-items:center}.hero-copy h1{max-width:24ch}.footer-inner{flex-wrap:wrap}.footer-inner [data-el=footer-tagline]{overflow-wrap:anywhere}.header-inner>.brand{white-space:normal;overflow-wrap:anywhere}' : ''}
   .hero-copy{position:relative;z-index:1;width:100%;max-width:1160px;margin:0 auto;display:flex;flex-direction:column;align-items:flex-start}
   .kicker{text-transform:uppercase;font-size:11.5px;font-weight:700;letter-spacing:.14em;color:${site.accent};display:inline-flex;align-items:center;gap:10px}
   .kicker:before{content:"";width:20px;height:1px;background:currentColor;opacity:.85}
@@ -2416,9 +2425,9 @@ export function documentFor(
   .cta{min-height:46px;display:inline-flex;align-items:center;gap:14px;margin-top:26px;padding:0 22px;background:${site.accent};color:${ctaTextColor};border-radius:8px;font-size:14px;font-weight:700;transition:transform 180ms cubic-bezier(.16,1,.3,1),filter 180ms ease}
   .cta:hover{transform:translateY(-1px);filter:brightness(1.04)}
   .arrow{font-size:16px;line-height:1}
-  main > section{padding:clamp(56px,7vw,92px) clamp(20px,5vw,64px);border-radius:0}
+  main > section,main > [data-export-page] > section{padding:clamp(56px,7vw,92px) clamp(20px,5vw,64px);border-radius:0}
   main > section:not([data-inset]),main > .hero:not([data-inset]),header:not([data-inset]),footer:not([data-inset]){border-radius:0!important}
-  main > section > *{max-width:1160px;margin-left:auto;margin-right:auto}
+  main > section > *,main > [data-export-page] > section > *{max-width:1160px;margin-left:auto;margin-right:auto}
   .section-label{font-size:11.5px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:color-mix(in srgb,currentColor 62%,transparent);margin-bottom:10px}
   .section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:clamp(24px,3.2vw,36px);flex-wrap:wrap}
   h2{font-size:clamp(28px,3.6vw,44px);letter-spacing:-.025em;line-height:1.12;font-weight:700;text-wrap:balance}
@@ -2554,7 +2563,9 @@ export function documentFor(
   ${spotlightCss}
   ${includeMotion ? MOTION_CSS : ''}
   @media(max-width:920px){.faq-layout{grid-template-columns:1fr;gap:28px}.faq-head{position:static}.plans,.quotes{grid-template-columns:1fr 1fr}}
-  @media(max-width:680px){.header-inner{gap:8px;flex-wrap:wrap;padding:10px 0}.header-inner>.brand{margin-right:auto;min-width:0;max-width:100%;flex-shrink:1;white-space:normal;overflow-wrap:anywhere}.header-inner>.header-cta{order:1;padding:0 10px;font-size:12px;min-height:44px;white-space:normal;text-align:center}.mobile-nav-toggle{display:inline-flex;order:2}.header-inner>nav{display:none!important;order:3;flex-basis:100%;flex-direction:column;align-items:stretch;gap:4px;padding:8px 0 4px;border-top:1px solid color-mix(in srgb,currentColor 18%,transparent)}.header-inner>nav[data-mobile-open="true"]{display:flex!important}.header-inner>nav a{justify-content:flex-start;min-height:44px;padding:0 8px;white-space:normal}.hero{min-height:390px}.cards,.plans,.quotes{grid-template-columns:1fr}.section-head{align-items:flex-start}.header-inner{min-height:64px}header{min-height:64px}}
+  @media(max-width:920px){.header-inner{gap:8px;flex-wrap:wrap;padding:10px 0}.header-inner>.brand{margin-right:auto;min-width:0;max-width:100%;flex-shrink:1;white-space:normal;overflow-wrap:anywhere}.header-inner>.header-cta{order:1;padding:0 10px;font-size:12px;min-height:44px;white-space:normal;text-align:center}.mobile-nav-toggle{display:inline-flex;order:2}.header-inner>nav{display:none!important;order:3;flex-basis:100%;flex-direction:column;align-items:stretch;gap:4px;padding:8px 0 4px;border-top:1px solid color-mix(in srgb,currentColor 18%,transparent)}.header-inner>nav[data-mobile-open="true"]{display:flex!important}.header-inner>nav a{justify-content:flex-start;min-height:44px;padding:0 8px;white-space:normal}.header-inner{min-height:64px}header{min-height:64px}}
+  @media(max-width:680px){.hero{min-height:390px}.section-head{align-items:flex-start}}
+  ${RESPONSIVE_SITE_CSS}
   </style></head><body data-el="body"${options?.editMode ? ' data-os-editing="true"' : ''}${hasSpotlight ? ' class="os-ab-focus"' : ''}${styleAttr(site.styles.body)}>
   <header data-el="header"${styleAttr(site.styles.header)}><div class="header-inner"><a data-el="brand" class="brand" ${linkAttrs('brand', `#page-${pages[0].slug}`, pages[0].id)}${styleAttr(site.styles.brand)}>${headerBrandInner}</a><nav id="os-site-nav" data-el="header-nav" aria-label="Website" data-mobile-open="false"${styleAttr(site.styles['header-nav'])}>${navLinksHtml}</nav><button type="button" class="mobile-nav-toggle" id="os-mobile-nav-toggle" aria-label="Website menu" aria-controls="os-site-nav" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button><a data-el="header-cta" class="header-cta" ${linkAttrs('header-cta', '#contact')}${styleAttr(site.styles['header-cta'])}>${escapeHtml(txt('header-cta', 'Find a trip'))} <span aria-hidden="true">&nbsp;↗</span></a></div></header>
   <main data-el="main"${styleAttr(site.styles.main)}>${mainContentHtml}</main><footer data-el="footer" id="contact"${styleAttr(site.styles.footer)}><div class="footer-inner"><strong data-el="footer-brand"${styleAttr(site.styles['footer-brand'])}>${footerBrandInner}</strong><span data-el="footer-tagline"${styleAttr(site.styles['footer-tagline'])}>${escapeHtml(txt('footer-tagline', 'Small groups. Wild places.'))}</span><a data-el="footer-top" ${linkAttrs('footer-top', '#top')}${styleAttr(site.styles['footer-top'])}>${escapeHtml(txt('footer-top', 'Back to top ↑'))}</a></div></footer>${mobileNavScript}${navScript}${hasModules ? MODULES_PREVIEW_SCRIPT : ''}${scrollRestoreScript}${spotlightScript}${includeMotion ? MOTION_SCRIPT : ''}${options?.exportMultiPage ? '' : pixelWaveScript(site.accent)}${options?.exportMultiPage ? '' : editScript(options?.selectedIds ?? (options?.selectedId ? [options.selectedId] : []), Boolean(options?.editMode))}</body></html>`
