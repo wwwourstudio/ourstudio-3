@@ -14,7 +14,12 @@ export function validateHomeAttachment(file: Pick<File,'name'|'type'|'size'>): s
 
 export type HomeSuggestion = { label: string; prompt: string; kind: 'prompt' | 'resume' }
 export function homeSuggestions(project?: ProjectRecord): HomeSuggestion[] {
-  if (!project) return []
+  if (!project) return [
+    {label:'Business site',prompt:'Build a website for my business',kind:'prompt'},
+    {label:'Online store',prompt:'Build an online store',kind:'prompt'},
+    {label:'Photography site',prompt:'Build a photography website',kind:'prompt'},
+    {label:'App',prompt:'Build a custom app',kind:'prompt'},
+  ]
   const version = project.versions[project.current]
   if (!version) return []
   const last = project.messages.at(-1)

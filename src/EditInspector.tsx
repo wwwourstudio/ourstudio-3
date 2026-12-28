@@ -858,9 +858,9 @@ export function EditInspector({
               value={styleState.fontFamily}
               defaultFamily={selected.tag === 'h1' || selected.tag === 'h2' ? site.branding?.displayFontName || 'Manrope' : site.branding?.bodyFontName || 'Manrope'}
               suggestKind={selected.tag === 'h1' || selected.tag === 'h2' || selected.tag === 'h3' ? 'display' : 'body'}
-              onPreviewFont={cssStack => onPreviewStyle(selected.id, { fontFamily: cssStack ?? undefined })}
-              onCommitFont={cssStack => onCommitStyle(selected.id, { fontFamily: cssStack }, selected.label)}
-              onResetFont={() => onCommitStyle(selected.id, { fontFamily: undefined }, selected.label)}
+              onPreviewFont={cssStack => onPreviewStyle(selected.id, { fontFamily: cssStack ?? undefined, fontSource: undefined })}
+              onCommitFont={cssStack => onCommitStyle(selected.id, { fontFamily: cssStack, fontSource: 'google-selected' }, selected.label)}
+              onResetFont={() => onCommitStyle(selected.id, { fontFamily: undefined, fontSource: undefined }, selected.label)}
             />
             <label className="flex items-center gap-3">
               <span className="w-12 shrink-0 text-[11px] text-muted/80">Size</span>
@@ -1088,9 +1088,9 @@ export function EditInspector({
                 value={styleState.fontFamily}
                 defaultFamily={site.branding?.bodyFontName || 'Manrope'}
                 suggestKind="body"
-                onPreviewFont={cssStack => onPreviewStyle(selected.id, { fontFamily: cssStack ?? undefined })}
-                onCommitFont={cssStack => onCommitStyle(selected.id, { fontFamily: cssStack }, selected.label)}
-                onResetFont={() => onCommitStyle(selected.id, { fontFamily: undefined }, selected.label)}
+                onPreviewFont={cssStack => onPreviewStyle(selected.id, { fontFamily: cssStack ?? undefined, fontSource: undefined })}
+                onCommitFont={cssStack => onCommitStyle(selected.id, { fontFamily: cssStack, fontSource: 'google-selected' }, selected.label)}
+                onResetFont={() => onCommitStyle(selected.id, { fontFamily: undefined, fontSource: undefined }, selected.label)}
               />
               <label className="flex items-center gap-3">
                 <span className="w-12 shrink-0 text-[11px] text-muted/80">Size</span>

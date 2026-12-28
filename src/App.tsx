@@ -887,6 +887,37 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     addLog('info', 'Project', `Renamed active site to "${trimmed}".`, 'site-root')
   }
 
+  // The index selector does not change the active editor. Rename its exact owner-scoped
+  // record; signed-in inactive projects must be saved explicitly, not by the active autosave.
+  async function renameHomeProject(projectId: string, rawName: string): Promise<void> {
+    const name=rawName.trim()
+    if(!name||name.length>100)throw new Error('Enter a site name up to 100 characters.')
+    if(activeRun||localBuildBusy)throw new Error('Wait for the current project action to finish.')
+    const project=projects.find(p=>p.id===projectId&&!isEmptyPlanningProject(p))
+    if(!project)throw new Error('This site is no longer in your workspace.')
+    if(name===project.name)return
+    const renamed={...project,name,updatedAt:new Date().toISOString(),
+      ...(projectId===activeProjectId?{versions,current,messages}:{})}
+    if(guest&&!auth.currentUser){
+      const next=projects.map(p=>p.id===projectId?renamed:p)
+      if(!saveProjectsState(next,activeProjectId))throw new Error('Local storage is full. The site name was not saved.')
+      setProjects(next)
+      return
+    }
+    if(!authUser||!verifiedAccountReady||!cloudHydratedRef.current||auth.currentUser?.uid!==authUser.uid)
+      throw new Error('Your private workspace is not ready. Reopen it before renaming.')
+    const owner=authUser.uid
+    const write=cloudWrites.current.catch(()=>{}).then(async()=>{
+      if(auth.currentUser?.uid!==owner||!cloudHydratedRef.current)throw new Error('Your private workspace changed. No rename was requested.')
+      const result=await saveCloudProject(authUser,{...renamed,cloudRevision:acknowledgedCloud.current.get(projectId)??renamed.cloudRevision})
+      if(auth.currentUser?.uid!==owner||!cloudHydratedRef.current)throw new Error('The workspace changed before the save could be displayed.')
+      acknowledgedCloud.current.set(projectId,result.revision)
+      setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name,updatedAt:renamed.updatedAt,cloudRevision:result.revision}:p))
+    })
+    cloudWrites.current=write
+    await write
+  }
+
   function downloadPrivateBackup() {
     const snapshot={...activeProject,versions,current,messages}
     const url=URL.createObjectURL(new Blob([exportProjectBackup(snapshot)],{type:'application/json'}))
@@ -3900,6 +3931,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       onStart={startFromHome}
       projects={projects.filter(p => !isEmptyPlanningProject(p))}
       onOpenProject={openHomeProject}
+      onRenameProject={renameHomeProject}
       onCreateNew={() => { setPendingAttachment(null); finishHomePlanning(false) }}
       authUser={authUser}
       getAdminToken={authUser?privateAdminToken:undefined}

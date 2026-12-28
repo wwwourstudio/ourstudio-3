@@ -19,6 +19,26 @@ try{for(const width of [1440,390,320]){
  const assertRecords=async()=>{const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')));assert.equal(stored.length,2);for(const item of fixtures){const found=stored.find(p=>p.id===item.id);assert(found);assert.deepEqual(found.messages,item.messages);assert.equal(found.versions.length,item.versions.length)};assert.equal(calls.filter(c=>c.method==='POST').length,0)}
  await page.goto(origin);await home.waitFor();await settle();await openMenu();assert.equal(await menu.getByText('Unrelated mixed account').count(),0);assert.equal(await menu.getByRole('button',{name:'Continue editing'}).count(),0);assert.equal(await menu.getByRole('button',{name:/^Open .* in editor$/}).count(),2);assert.equal(await menu.evaluate(e=>e.scrollWidth<=e.clientWidth),true)
  const a=await alpha.boundingBox(),b=await other.boundingBox();assert(a&&b&&a.width>=36&&b.width>=36&&Math.abs(a.x-b.x)<1);if(width<640)assert(a.width>=44);if(process.env.SCREENSHOT_DIR){await mkdir(process.env.SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:process.env.SCREENSHOT_DIR+'/site-arrows-'+width+'.png'})}
+ // Rename the selected non-active project, not the editor's persisted active project.
+ await menu.getByRole('button',{name:/^Beta booking/}).click();await openMenu()
+ await menu.getByRole('button',{name:'Rename active site'}).click()
+ const rename=menu.getByRole('textbox',{name:'Edit active site name'})
+ await rename.fill('Beta renamed')
+ await menu.getByRole('button',{name:'Save',exact:true}).click()
+ await menu.getByRole('button',{name:'Rename active site'}).waitFor()
+ assert.match(await chooser.textContent(),/Beta renamed/)
+ let records=await page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')))
+ assert.equal(records.find(p=>p.id==='site-1').name,'Beta renamed')
+ assert.equal(records.find(p=>p.id==='site-0').name,'Alpha shop')
+ assert.equal(await page.evaluate(()=>localStorage.getItem('ourstudio.guest.activeProject.v2')),'site-0')
+ assert.equal(new URL(page.url()).pathname,'/')
+ assert.equal(calls.filter(c=>c.method==='POST').length,0)
+ assert(await menu.evaluate(e=>e.scrollWidth<=e.clientWidth))
+ if(process.env.SCREENSHOT_DIR){await mkdir(process.env.SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:process.env.SCREENSHOT_DIR+'/index-menu-renamed-'+width+'.png'})}
+ await menu.getByRole('button',{name:'Rename active site'}).click();await rename.fill('Discarded');await menu.getByRole('button',{name:'Cancel rename'}).click()
+ assert.match(await chooser.textContent(),/Beta renamed/)
+ await menu.getByRole('button',{name:'Rename active site'}).click();await rename.fill('Beta booking');await menu.getByRole('button',{name:'Save',exact:true}).click();await menu.getByRole('button',{name:'Rename active site'}).waitFor()
+ await menu.getByRole('button',{name:'Create new'}).click();assert.match(await chooser.textContent(),/New site/);assert.equal((await page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')))).length,2);await openMenu()
  // Selecting a name only focuses the composer, never navigates or requests AI.
  await menu.getByRole('button',{name:/^Alpha shop/}).click();await home.waitFor();assert.equal(new URL(page.url()).pathname,'/');assert.match(await chooser.textContent(),/Alpha shop/);await home.fill('Unsent Alpha instruction');await page.getByRole('button',{name:'Add attachment',exact:true}).click();const [fileChooser]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('region',{name:'Attachment options'}).getByRole('button',{name:'Add files'}).click()]);await fileChooser.setFiles({name:'unsent.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB2sAAAAASUVORK5CYII=','base64')});await page.getByText('unsent.png',{exact:true}).waitFor();await openMenu();await other.focus();await page.keyboard.press('Enter');const confirm=menu.getByRole('group',{name:'Confirm opening without sending'});await confirm.waitFor();assert.equal(await confirm.getByRole('button',{name:'Cancel'}).evaluate(e=>e===document.activeElement),true);await confirm.getByRole('button',{name:'Cancel'}).click();assert.equal(await home.inputValue(),'Unsent Alpha instruction');assert(await page.getByText('unsent.png',{exact:true}).isVisible());assert.equal(new URL(page.url()).pathname,'/');await menu.getByRole('button',{name:/^Beta booking/}).click();assert.equal(await home.inputValue(),'');assert.match(await chooser.textContent(),/Beta booking/);await openMenu();await other.click();await confirm.waitFor();await page.evaluate(()=>window.__portalObserved=false);await confirm.getByRole('button',{name:'Open without sending'}).click();await page.waitForURL('**/builder?project=site-1');await settle();assert.equal(await page.getByRole('button',{name:'Beta booking site switcher'}).count(),1);assert(await page.evaluate(()=>window.__portalObserved));await assertRecords();
  // When no text or attachment is staged, a single arrow press opens a different exact saved project.

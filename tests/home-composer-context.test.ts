@@ -11,7 +11,8 @@ test('local attachment admission only permits bounded supported image/video type
   for(const x of [{name:'r.svg',type:'image/svg+xml',size:20},{name:'r.pdf',type:'application/pdf',size:20},{name:'r.png',type:'image/png',size:0},{name:'r.png',type:'image/png',size:HOME_MEDIA_LIMIT+1}])assert(validateHomeAttachment(x))
 })
 test('suggestions are selected-revision-specific and respect required inputs and blocked actions',()=>{
-  assert.deepEqual(homeSuggestions(),[])
+  assert.deepEqual(homeSuggestions().map(s=>s.label),['Business site','Online store','Photography site','App'])
+  assert(homeSuggestions().every(s=>s.kind==='prompt'&&s.prompt.length>0))
   const pending=createBlankProject('Synthetic')
   assert.equal(homeSuggestions(pending)[0].kind,'resume')
   pending.messages=[{prompt:'start',reply:'ask',clarifyingQuestions:[{question:'name?',options:[]}]}]

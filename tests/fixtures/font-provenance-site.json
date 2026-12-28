@@ -1,0 +1,78 @@
+{
+  "title": "Fresh services",
+  "subtitle": "Public supplied service description.",
+  "accent": "#1d4ed8",
+  "compact": false,
+  "about": true,
+  "sections": [
+    "hero",
+    "about"
+  ],
+  "heroOrder": [
+    "title",
+    "cta"
+  ],
+  "journeys": [],
+  "pricing": [],
+  "testimonials": [],
+  "faq": [],
+  "pages": [
+    {
+      "id": "home",
+      "name": "Home",
+      "slug": "home",
+      "sections": [
+        "hero",
+        "about"
+      ]
+    }
+  ],
+  "activePageId": "home",
+  "textOverrides": {
+    "brand": "Fresh services",
+    "footer-brand": "Fresh services",
+    "header-cta": "Contact",
+    "hero-title": "Fresh services",
+    "hero-cta": "View services",
+    "about-label": "SERVICES",
+    "about-title": "Services",
+    "about-body": "Public supplied service description.",
+    "footer-tagline": "Public contact example",
+    "footer-top": "Back to top \u2191"
+  },
+  "styles": {
+    "body": {
+      "color": "#102a43",
+      "backgroundColor": "#f8fafc"
+    },
+    "main": {
+      "color": "#102a43",
+      "backgroundColor": "#f8fafc"
+    },
+    "header": {
+      "color": "#ffffff",
+      "backgroundColor": "#123a5c"
+    },
+    "footer": {
+      "color": "#ffffff",
+      "backgroundColor": "#123a5c"
+    },
+    "section-hero": {
+      "backgroundColor": "#e7f0fa",
+      "color": "#102a43"
+    },
+    "section-about": {
+      "color": "#102a43",
+      "backgroundColor": "#f8fafc"
+    }
+  },
+  "mediaOverrides": {},
+  "linkOverrides": {
+    "hero-cta": "#about",
+    "header-cta": "#contact"
+  },
+  "modules": [],
+  "buildPhase": "compiled",
+  "archetype": "services",
+  "sourceKind": "axiom.local-text-site.v1"
+}
