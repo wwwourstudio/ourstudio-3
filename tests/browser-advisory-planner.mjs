@@ -1,6 +1,7 @@
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 import assert from 'node:assert/strict'
 import express from 'express'
+import { mkdir } from 'node:fs/promises'
 import { original } from '../src/builderData.ts'
 process.env.NODE_ENV='production'
 delete process.env.OURSTUDIO_AXIOM_PLAN_ONLY
@@ -54,6 +55,7 @@ try{
  await timeline('waiting').waitFor()
  assert.equal(calls.length,callCount)
  await question('Doctor or clinic website: What is the exact public business or practice name?').waitFor({timeout:15000})
+ if(process.env.SCREENSHOT_DIR){await mkdir(process.env.SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:process.env.SCREENSHOT_DIR+'/doctor-questionnaire.png'})}
  await custom('Example Clinic Synthetic')
  await question('Doctor or clinic website: What services may the public website describe? No patient details.').waitFor()
  await custom('Synthetic general wellness services')
@@ -63,6 +65,7 @@ try{
  await homeChat.getByRole('button',{name:/You decide the creative direction/}).last().click()
  await homeChat.getByRole('button',{name:'Continue planning',exact:true}).last().click()
  await timeline('plan-ready').waitFor({timeout:15000})
+ if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/doctor-advisory-ready.png'})
  assert.equal(new URL(page.url()).pathname,'/')
  assert.equal(await timeline('plan-ready').locator('[data-status="complete"]').count(),3)
  assert.equal(await timeline('plan-ready').locator('[data-stage="generation"][data-status="unavailable"]').count(),1)
@@ -102,7 +105,7 @@ try{
  // Reopen existing site with no duplicate planning request.
  await page.getByRole('button',{name:'Continue editing'}).click()
  await page.waitForURL('**/builder?project=*')
- await page.getByRole('button',{name:'Preview',exact:true}).click()
+ await page.getByRole('button',{name:'Collapse chat',exact:true}).click()
  await page.getByText('Your website will appear here',{exact:true}).waitFor()
  assert.equal(new URL(page.url()).searchParams.get('project'),homeProjectId)
  assert.equal(calls.length,readyCount)
@@ -140,7 +143,7 @@ try{
  const draft=await draftContext.newPage()
  draft.on('pageerror',e=>draftErrors.push(e.message))
  await draft.goto(base+'/builder?project=fixture-draft')
- await draft.frameLocator('iframe').getByRole('heading',{level:1}).waitFor()
+ await draft.frameLocator('iframe[title$="website preview"]').getByRole('heading',{level:1}).waitFor()
  const before=await draft.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.projects.v1'))[0].versions)
  await draft.getByRole('button',{name:'Capabilities',exact:true}).click()
  await draft.getByRole('button',{name:'Add Store module',exact:true}).click()

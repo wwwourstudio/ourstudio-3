@@ -54,7 +54,7 @@ try{
  assert.equal(calls.length,2)
  assert.equal(calls[1].phase,'build')
  assert(await page.locator('iframe').count()>0)
- await page.frameLocator('iframe').getByRole('heading',{name:'Juniper Bakery',exact:true}).waitFor()
+ await page.frameLocator('iframe[title$="website preview"]').getByRole('heading',{name:'Juniper Bakery',exact:true}).waitFor()
  assert.equal(await page.getByText('Your website will appear here',{exact:true}).count(),0)
  assert.equal(await page.getByRole('button',{name:'Edit',exact:true}).count(),1)
  assert.equal(errors.length,0,JSON.stringify(errors))

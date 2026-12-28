@@ -516,3 +516,30 @@
 @media (prefers-reduced-motion: reduce) {
   .os-studio-loader, .os-studio-loader svg path { animation: none !important; }
 }
+
+/* One continuous mobile/tablet workspace: preview remains visible while chat is open. */
+.os-studio-workspace{grid-template-rows:minmax(0,1fr) auto;min-width:0}
+.os-studio-workspace.os-studio-chat-open{grid-template-rows:minmax(120px,1fr) auto minmax(0,min(46dvh,440px))}
+.os-studio-preview{grid-row:1}
+.os-studio-chat{grid-row:3;border-top:1px solid var(--color-line)}
+.os-studio-chat-toggle{grid-row:2;display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:8px 16px;background:var(--color-panel);color:var(--color-ink);border-top:1px solid var(--color-line);font-size:13px;font-weight:600}
+.os-chat-toggle-caret{display:flex;transition:transform 150ms ease;transform:rotate(180deg)}
+.os-studio-chat-open .os-chat-toggle-caret{transform:none}
+.os-studio-expanded{grid-template-rows:minmax(0,1fr)!important}
+@media(min-width:1024px){
+  .os-studio-workspace:not(.os-studio-expanded){grid-template-columns:minmax(300px,28fr) minmax(0,72fr);grid-template-rows:minmax(0,1fr)}
+  .os-studio-chat{grid-row:1;grid-column:1;border-top:0}
+  .os-studio-preview{grid-row:1;grid-column:2}
+  .os-studio-expanded .os-studio-preview{grid-column:1}
+  .os-studio-chat-toggle{display:none}
+}
+/* Keep toolbar controls touchable without forcing a horizontal scrollbar. */
+@media(max-width:1023px){
+  .os-preview-toolbar{flex-wrap:wrap;row-gap:4px}
+  .os-preview-toolbar button{min-height:36px}
+  .os-preview-toolbar [role="group"] button{min-width:34px}
+}
+@media(max-width:359px){
+  .os-preview-toolbar{justify-content:space-between}
+  .os-preview-toolbar [role="group"]{margin-left:auto}
+}

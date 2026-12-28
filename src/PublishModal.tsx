@@ -1,3 +1,5 @@
+import { buildDependencyMap } from './dependencyMap'
+import { validResponsiveEvidence, type ResponsiveEvidence } from './responsiveVerification'
 import { useCallback, useEffect, useState } from 'react'
 import type { User } from 'firebase/auth'
 import { Check, Copy, Download, ExternalLink, Globe, Loader2, RefreshCw, Trash2, X } from 'lucide-react'
@@ -18,6 +20,7 @@ export function PublishModal({
   projectName,
   versionLabel,
   site,
+  responsiveEvidence,
   authUser,
   exporting,
   onClose,
@@ -31,6 +34,7 @@ export function PublishModal({
   projectName: string
   versionLabel: string
   site: Site
+  responsiveEvidence?: ResponsiveEvidence | null
   authUser: User | null
   exporting: boolean
   onClose: () => void
@@ -92,12 +96,17 @@ export function PublishModal({
   }, [open, tab, authUser, loadList])
 
   if (!open) return null
+  // Local snapshot release gate: no static or responsive success is inferred from UI state.
+  const responsiveVerified = validResponsiveEvidence(site, responsiveEvidence)
+  const releaseCompiled = responsiveVerified && buildDependencyMap(site, undefined, responsiveEvidence).compiled
+  const releaseBlock = !responsiveVerified ? 'Responsive layout must pass the rendered browser check for this exact version.' : !releaseCompiled ? 'This version has unresolved dependency errors. Fix them before publishing.' : ''
 
   const handlePublish = async (targetSlug?: string) => {
     if (!authUser) {
       setError('Sign in to publish a live shareable link.')
       return
     }
+    if (!releaseCompiled) { setError(releaseBlock); return }
     const chosenSlug = targetSlug ?? slug
     setPublishing(true)
     onProgress?.('publishing')
@@ -238,6 +247,7 @@ export function PublishModal({
                 Host a live read-only snapshot so anyone with the link can explore your multi-page site. Large images are auto-compressed before saving.
               </p>
 
+              {releaseBlock && <p role="status" className="mt-2 rounded-lg border border-amber-300/20 bg-amber-300/5 p-2 text-[11px] text-amber-200">{releaseBlock}</p>}
               {authUser ? (
                 <div className="mt-3 space-y-2.5">
                   <div>
@@ -258,14 +268,14 @@ export function PublishModal({
                   </div>
                   <button
                     type="button"
-                    disabled={publishing || !slug.trim()}
+                    disabled={publishing || !slug.trim() || !releaseCompiled}
                     onClick={() => void handlePublish()}
                     aria-busy={publishing}
                     className="relative isolate flex h-9 w-full items-center justify-center gap-2 overflow-hidden rounded-lg bg-white text-xs font-semibold text-black transition-colors hover:bg-white/90 disabled:opacity-70"
                   >
                     {publishing && <span aria-hidden="true" className="pointer-events-none absolute inset-0 animate-pulse bg-black/[0.05]" />}
                     {publishing ? <Loader2 className="size-3.5 animate-spin" /> : publishedUrl ? <Check className="size-3.5" /> : <Globe className="size-3.5" />}
-                    <span>{publishing ? 'Publishing…' : publishedUrl ? 'Update live link' : 'Publish live link'}</span>
+                    <span>{publishing ? 'Publishing…' : !releaseCompiled ? 'Compile required' : publishedUrl ? 'Update live link' : 'Publish live link'}</span>
                   </button>
                 </div>
               ) : (
@@ -326,7 +336,7 @@ export function PublishModal({
                   {authUser && (
                     <button
                       type="button"
-                      disabled={publishing}
+                      disabled={publishing || !releaseCompiled}
                       onClick={() => void handlePublish()}
                       className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-white px-2 text-[10px] font-semibold text-black hover:bg-white/90 disabled:opacity-50"
                     >
@@ -456,7 +466,7 @@ export function PublishModal({
                             </button>
                             <button
                               type="button"
-                              disabled={isBusy || publishing}
+                              disabled={isBusy || publishing || !releaseCompiled}
                               onClick={() => void handlePublish(item.slug)}
                               className="inline-flex h-7 items-center gap-1 rounded-md bg-white px-2.5 text-[10px] font-semibold text-black transition-colors hover:bg-white/90 disabled:opacity-50"
                             >

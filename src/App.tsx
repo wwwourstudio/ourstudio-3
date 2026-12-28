@@ -1,3 +1,4 @@
+import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, verifyResponsiveSite, type ResponsiveEvidence } from './responsiveVerification'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
@@ -21,6 +22,7 @@ import {
   buildDependencyMap,
   findFailingLeafPath,
   fixDependencyNode,
+  requiresOwnerInput,
   type AccountDepContext,
   type AccountViewId,
 } from './dependencyMap'
@@ -56,6 +58,8 @@ import { VisualABCard, type VisualPreset } from './VisualABCard'
 import { WaveguideBackground } from './WaveguideBackground'
 import { StudioHome } from './components/StudioHome'
 import { HomePlanningChat } from './components/HomePlanningChat'
+import { ImplementationPlanCard } from './components/ImplementationPlanCard'
+import { artifactFromAdvisoryResponse } from './implementationPlanArtifact'
 import { DependencyGraphTimeline } from './components/DependencyGraphTimeline'
 import { graphTimelinePending, graphTimelineBlocked, timelineFromPlanResponse, readSavedTimeline, type GraphTimelineSnapshot } from './dependencyTimeline'
 import { StudioLoader } from './components/StudioLoader'
@@ -200,6 +204,13 @@ export default function App() {
   const [device, setDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop')
   const [mobilePanel, setMobilePanel] = useState<'chat' | 'preview'>(() => activeProject.versions[activeProject.current]?.site.buildPhase === 'awaiting-clarification' ? 'chat' : 'preview')
   const [expanded, setExpanded] = useState(false)
+  const mobileChatToggle = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const small = window.matchMedia('(max-width:1023px)')
+    const update = () => { if (small.matches) { setExpanded(false); if (siteRef.current.buildPhase !== 'awaiting-clarification') setMobilePanel('preview') } }
+    update(); small.addEventListener('change', update)
+    return () => small.removeEventListener('change', update)
+  }, [])
   const [editMode, setEditMode] = useState(false)
   const [selectedItems, setSelectedItems] = useState<SelectedElement[]>([])
   const selected = selectedItems[selectedItems.length - 1] ?? null
@@ -1625,6 +1636,22 @@ export default function App() {
     () => assets.map(file => new URL(`/${file.replace(/^\/+/, '')}`, window.location.origin).href),
     [assets],
   )
+  const layoutKey = useMemo(() => responsiveKey(site), [versions, current])
+  const [responsiveEvidence, setResponsiveEvidence] = useState<ResponsiveEvidence | null>(null)
+  const [responsiveRecheck, setResponsiveRecheck] = useState(0)
+  const responsiveEvidenceRef = useRef(responsiveEvidence)
+  responsiveEvidenceRef.current = responsiveEvidence
+  const layoutVerified = useMemo(() => validResponsiveEvidence(site, responsiveEvidence), [layoutKey, responsiveEvidence])
+  useEffect(() => {
+    if (!hasDraft || workspaceView !== 'builder' || routeLoading !== null) return
+    const abort = new AbortController()
+    const timer = window.setTimeout(() => {
+      void verifyResponsiveSite(siteRef.current, imageUrls, abort.signal).then(result => {
+        if (!abort.signal.aborted && result.key === responsiveKey(siteRef.current)) setResponsiveEvidence(result)
+      })
+    }, 180)
+    return () => { window.clearTimeout(timer); abort.abort() }
+  }, [layoutKey, hasDraft, workspaceView, routeLoading, imageUrls, responsiveRecheck])
   const previewSite = hoverPreviewSite ?? site
   const previewSrcDoc = useMemo(
     () =>
@@ -2344,7 +2371,7 @@ export default function App() {
   function openDepMapForNode(entry?: Pick<LogEntry, 'level' | 'depNodeId'>) {
     let targetNodeId = entry?.depNodeId
     if (!targetNodeId && (entry?.level === 'error' || entry?.level === 'warning')) {
-      const compiled = buildDependencyMap(siteRef.current)
+      const compiled = buildDependencyMap(siteRef.current, undefined, responsiveEvidenceRef.current)
       const failPath = findFailingLeafPath(compiled.root, entry.level === 'warning')
       targetNodeId = failPath ? failPath[failPath.length - 1] : 'site-root'
     }
@@ -2365,11 +2392,17 @@ export default function App() {
       setNotice('Complete the plan before applying website repairs.')
       return
     }
-    const compiled = buildDependencyMap(siteRef.current)
+    const compiled = buildDependencyMap(siteRef.current, undefined, responsiveEvidenceRef.current)
     let targetNode = entry.depNodeId ? compiled.nodeMap[entry.depNodeId] : undefined
     if (!targetNode || targetNode.issues.length === 0) {
       const failPath = findFailingLeafPath(compiled.root, entry.level === 'warning')
       if (failPath) targetNode = compiled.nodeMap[failPath[failPath.length - 1]]
+    }
+    if (targetNode?.id === RESPONSIVE_LEAF_ID) { setResponsiveRecheck(n=>n+1); openDepMapForNode({level:'error',depNodeId:RESPONSIVE_LEAF_ID}); return }
+    if (targetNode && requiresOwnerInput(targetNode)) {
+      setNotice('Owner input required. No default or sample data applied.')
+      openDepMapForNode({level:'error',depNodeId:targetNode.id})
+      return
     }
     if (targetNode && targetNode.issues.length > 0) {
       const { site: repaired, summary } = fixDependencyNode(siteRef.current, targetNode)
@@ -2387,6 +2420,10 @@ export default function App() {
         report.fixedNodeIds[0] ?? 'site-root',
       )
       setNotice(`Fixed ${report.fixesApplied.length} issue${report.fixesApplied.length === 1 ? '' : 's'}.`)
+    } else if (report.remainingErrorNodeId || report.remainingWarningNodeId) {
+      const depNodeId = report.remainingErrorNodeId ?? report.remainingWarningNodeId
+      setNotice('Remaining dependency requires verification or owner input; no change applied.')
+      openDepMapForNode({level:report.remainingErrorNodeId?'error':'warning',depNodeId})
     } else {
       setNotice('No auto-fixable compiler issues remain.')
       addLog('info', 'Quick Fix', 'Dependency map checked — no remaining compiler issues found.', 'site-root')
@@ -2529,6 +2566,7 @@ export default function App() {
         }
         const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
         const dependencyTimeline = timelineFromPlanResponse(planResult)
+        const implementationPlan = artifactFromAdvisoryResponse(planResult, originalPrompt, answeredAssumptions) ?? undefined
         if (planResult.stage === 'planning-complete') {
           if (dependencyTimeline.state !== 'plan-ready') throw new Error('Planner evidence is incomplete.')
           // Bounded Axiom advisory evidence does not authorize generation.
@@ -2537,6 +2575,7 @@ export default function App() {
             prompt: phase === 'review' ? 'Answers submitted' : originalPrompt,
             reply: planResult.reply,
             dependencyTimeline,
+            implementationPlan,
           }])
           return
         }
@@ -2558,6 +2597,7 @@ export default function App() {
               prompt: phase === 'review' ? 'Answers submitted' : originalPrompt,
               reply: planResult.reply,
               dependencyTimeline,
+              implementationPlan,
               clarifyAction: {
                 kind: intent,
                 originalPrompt,
@@ -3544,12 +3584,12 @@ export default function App() {
       }}
     />
 
-    <div className="flex shrink-0 gap-1 border-b border-line px-3 py-1 md:hidden" aria-label="Workspace panels">
-      {(['chat', 'preview'] as const).map(panel => <button type="button" key={panel} onClick={() => { setMobilePanel(panel); setExpanded(false) }} aria-pressed={mobilePanel === panel} className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg font-medium ${mobilePanel === panel ? 'bg-raised text-white' : 'text-muted'}`}><Icon name={panel === 'chat' ? 'sparkle' : 'monitor'} size={16} />{panel === 'chat' ? 'Studio chat' : 'Preview'}</button>)}
-    </div>
-
-    <main className={`grid min-h-0 flex-1 grid-cols-1 ${expanded ? '' : 'md:grid-cols-[minmax(300px,28fr)_minmax(0,72fr)]'}`}>
-      <aside aria-label="Studio chat" className={`${expanded ? 'hidden' : mobilePanel === 'chat' ? 'flex' : 'hidden md:flex'} min-h-0 min-w-0 flex-col bg-panel md:border-r md:border-line`}>
+    <main className={`os-studio-workspace grid min-h-0 flex-1 grid-cols-1 ${expanded ? 'os-studio-expanded' : ''} ${mobilePanel === 'chat' ? 'os-studio-chat-open' : ''}`}>
+      <aside id="studio-chat-dock" aria-label="Studio chat" onKeyDown={event => {
+        if (event.key === 'Escape' && !event.defaultPrevented && window.matchMedia('(max-width:1023px)').matches) {
+          setMobilePanel('preview'); mobileChatToggle.current?.focus()
+        }
+      }} className={`os-studio-chat ${expanded ? 'hidden' : mobilePanel === 'chat' ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-col bg-panel lg:border-r lg:border-line`}>
         <div ref={chat} className="min-h-0 flex-1 overflow-y-auto p-[15px] text-[12px]">
           <div role="log" aria-label="Conversation" className="space-y-5">
             {messages.length === 0 && !activeRun && (
@@ -3697,6 +3737,7 @@ export default function App() {
                     </button>
                   </div>
                 )}
+                {message.implementationPlan && <ImplementationPlanCard artifact={message.implementationPlan} messageState={readSavedTimeline(message.dependencyTimeline)?.state ?? 'unverified'} />}
                 {message.planReview && (
                   <PlanReviewCard
                     plan={message.planReview}
@@ -4442,7 +4483,7 @@ export default function App() {
         </div>
       </aside>
 
-      <section aria-label={drawerView === 'map' ? 'Compiler dependency map' : 'Live website preview'} className={`${mobilePanel === 'preview' || expanded ? 'flex' : 'hidden md:flex'} relative min-h-0 min-w-0 flex-col bg-shell`}>
+      <section aria-label={drawerView === 'map' ? 'Compiler dependency map' : 'Live website preview'} className="os-studio-preview relative flex min-h-0 min-w-0 flex-col bg-shell">
         <div className="relative min-h-0 flex-1 overflow-clip">
           <div
             aria-hidden={drawerView === 'map'}
@@ -4541,7 +4582,10 @@ export default function App() {
             <DependencyMapView
               key={`${isolatedDepNodeId ?? 'site-root'}-${mapFocusKey}`}
               site={site}
+              active={drawerView === 'map'}
               accountContext={accountDepContext}
+              responsiveEvidence={responsiveEvidence}
+              onRecheckResponsive={() => { setResponsiveEvidence(null); setResponsiveRecheck(n => n+1) }}
               initialFocusNodeId={isolatedDepNodeId}
               onBackToSite={() => setDrawerView('logs')}
               onApplySite={(nextSite, label, source, depNodeId) => {
@@ -4572,8 +4616,14 @@ export default function App() {
           onQuickFix={handleQuickFixFromLog}
           onShowMap={openDepMapForNode}
           currentVersionNumber={current + 1}
+          responsiveStatus={hasDraft ? layoutVerified ? 'verified' : responsiveEvidence?.key === layoutKey && responsiveEvidence.state === 'failed' ? 'failed' : 'pending' : undefined}
+          onShowResponsive={() => openDepMapForNode({level:layoutVerified ? 'info' : 'error',depNodeId:RESPONSIVE_LEAF_ID})}
         />
       </section>
+      {!expanded && <button ref={mobileChatToggle} type="button" aria-controls="studio-chat-dock" aria-expanded={mobilePanel === 'chat'} className="os-studio-chat-toggle lg:hidden" onClick={() => setMobilePanel(mobilePanel === 'chat' ? 'preview' : 'chat')}>
+        <Icon name="sparkle" size={17} /><span>{mobilePanel === 'chat' ? 'Collapse chat' : 'Open chat'}</span>
+        <span className="os-chat-toggle-caret" aria-hidden="true"><Icon name="chevron" size={16} /></span>
+      </button>}
     </main>
 
     <div
@@ -4673,6 +4723,7 @@ export default function App() {
       projectName={activeProject.name}
       versionLabel={`V${(publishTarget?.versionIndex ?? current) + 1}`}
       site={publishTarget?.site ?? site}
+      responsiveEvidence={responsiveEvidence}
       authUser={authUser}
       exporting={exporting}
       onClose={() => setPublishModalOpen(false)}

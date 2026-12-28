@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Check, ChevronDown, ChevronLeft, PenLine } from 'lucide-react'
+import { submittedAnswerLabel } from './implementationPlanArtifact'
 
 export type AssumptionItem = {
   question: string
@@ -36,6 +37,7 @@ export function AssumptionChecklist({
   onShowMap?: (depNodeId?: string) => void
 }) {
   const [summaryOpen, setSummaryOpen] = useState(false)
+  const [submittedOpen, setSubmittedOpen] = useState(true)
   const [stepIdx, setStepIdx] = useState(() => {
     const firstOpen = items.findIndex(item => !item.answered?.trim())
     return firstOpen >= 0 ? firstOpen : 0
@@ -53,6 +55,23 @@ export function AssumptionChecklist({
   }, [stepIdx])
 
   if (!items.length) return null
+
+  if (submitted) return (
+    <section aria-label="Submitted questionnaire" className="mt-3 rounded-xl border border-white/[0.09] bg-white/[0.025] p-3">
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" aria-expanded={submittedOpen} onClick={() => setSubmittedOpen(value => !value)} className="flex min-h-9 min-w-0 items-center gap-1.5 text-left text-[11px] font-medium text-muted hover:text-white focus-visible:outline-2 focus-visible:outline-white">
+          Asked {items.length} question{items.length === 1 ? '' : 's'} <ChevronDown aria-hidden="true" className={`size-3 shrink-0 ${submittedOpen ? 'rotate-180' : ''}`} />
+        </button>
+        {onEdit && <button type="button" disabled={disabled} onClick={onEdit} className="min-h-9 shrink-0 rounded-md px-2 text-[11px] font-medium text-white/85 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40">Edit answers</button>}
+      </div>
+      {submittedOpen && <dl className="space-y-3">
+        {items.map((item, index) => <div key={index} className="border-l-2 border-white/15 pl-3 break-words">
+          <dt className="text-[11px] leading-relaxed text-muted">{item.question}</dt>
+          <dd className="mt-1 whitespace-pre-wrap text-[12px] font-medium text-white/90">{submittedAnswerLabel(item.answered, !allowSkip)}</dd>
+        </div>)}
+      </dl>}
+    </section>
+  )
 
   const safeIdx = Math.max(0, Math.min(items.length - 1, stepIdx))
   const currentItem = items[safeIdx]

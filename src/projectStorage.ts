@@ -1,4 +1,5 @@
 import { original, type Message, type Site, type Version } from './builderData'
+import { elementGraphReference } from './elementGraph'
 
 export type ProjectRecord = {
   id: string
@@ -41,7 +42,7 @@ export function createDefaultProject(name = 'Northline', seedSite: Site = origin
     id: `proj-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     name,
     updatedAt: now,
-    versions: [{ site: seedSite, label: 'Initial website', time: now }],
+    versions: [{ site: seedSite, label: 'Initial website', time: now, elementGraph: elementGraphReference() }],
     current: 0,
     messages: [],
   }
@@ -58,7 +59,7 @@ function compactProjects(projects: ProjectRecord[]): ProjectRecord[] {
     })
     return {
       ...proj,
-      versions,
+      versions: versions.map((version, i) => i === adjustedCurrent && !version.elementGraph ? { ...version, elementGraph: elementGraphReference() } : version),
       current: adjustedCurrent,
       messages,
     }

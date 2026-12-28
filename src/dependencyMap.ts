@@ -1,3 +1,4 @@
+import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, type ResponsiveEvidence } from './responsiveVerification'
 import {
   assets,
   defaultFaq,
@@ -259,6 +260,7 @@ export function buildDojoRuntimeDiagnostic(): DependencyCompileResult {
 export function buildDependencyMap(
   rawSite: Site,
   accountContext?: AccountDepContext,
+  responsiveEvidence?: ResponsiveEvidence | null,
 ): DependencyCompileResult {
   const site = normalizeSite(rawSite)
   const pages = site.pages ?? []
@@ -1452,13 +1454,30 @@ export function buildDependencyMap(
   }
 
   const moduleCount = (site.modules ?? []).length
+  const validLayout = validResponsiveEvidence(site, responsiveEvidence)
+  const matchingEvidence = responsiveEvidence?.key === responsiveKey(site) ? responsiveEvidence : null
+  const failedScreens = matchingEvidence?.screens.filter(screen => screen.issues.length) ?? []
+  const layoutIssues: DepIssue[] = validLayout ? [] : failedScreens.length
+    ? failedScreens.slice(0, 12).map(screen => ({
+        id: `responsive-${screen.page}-${screen.width}`,
+        severity: 'error', code: 'RESPONSIVE_GEOMETRY_FAIL',
+        message: `${screen.width}px · ${screen.page}: ${screen.issues.slice(0,5).map(issue => issue.kind + ' at ' + issue.element).join('; ')}.`,
+        fixLabel: 'Repair the affected layout and recheck',
+      }))
+    : [{ id: 'responsive-unverified', severity: 'error', code: 'RESPONSIVE_UNVERIFIED',
+        message: 'Rendered browser checks are required for all pages at 320, 390, 768, 1024 and 1440px. No exact current layout receipt is available.',
+        fixLabel: 'Run responsive browser check' }]
+  const layoutNode = finalizeNode({
+    id: RESPONSIVE_LEAF_ID, label: 'Responsive layout', sublabel: validLayout ? `${matchingEvidence?.screens.length} local browser checks passed` : 'Browser geometry must be verified',
+    kind: 'leaf', issues: layoutIssues, children: [],
+  })
   const root = finalizeNode({
     id: 'site-root',
     label: txt('brand', 'Northline Site'),
     sublabel: `App Core · Account & Auth · ${pages.length} page${pages.length === 1 ? '' : 's'}${moduleCount > 0 ? ` · ${moduleCount} module${moduleCount === 1 ? '' : 's'}` : ''}`,
     kind: 'site',
     issues: [],
-    children: [appCoreNode, accountNode, ...topLevelPageNodes],
+    children: [appCoreNode, accountNode, ...topLevelPageNodes, layoutNode],
   })
 
   const nodeMap: Record<string, DepNode> = {}
@@ -1516,8 +1535,14 @@ export function findFailingLeafPath(
 /**
  * Deterministic single-node repair used by the dependency map leaf fixer and bottom-up auto-verifier.
  */
+export function requiresOwnerInput(node: DepNode): boolean {
+  return node.issues.some(issue => ['EMPTY_COPY', 'MISSING_MEDIA', 'INVALID_MEDIA_URL', 'EMPTY_PAGE', 'INVALID_PRICE'].includes(issue.code))
+}
+
 export function fixDependencyNode(rawSite: Site, node: DepNode): { site: Site; summary: string } {
+  if (requiresOwnerInput(node)) return { site: rawSite, summary: 'Owner input required; no default or sample data applied' }
   const site = normalizeSite(rawSite)
+  if (node.id === RESPONSIVE_LEAF_ID) return { site, summary: 'Responsive browser evidence required; no unverified fix applied' }
   const nextStyles = { ...site.styles }
   const nextText = { ...site.textOverrides }
   const nextMedia = { ...site.mediaOverrides }
@@ -1559,21 +1584,6 @@ export function fixDependencyNode(rawSite: Site, node: DepNode): { site: Site; s
         nextStyles[node.elementId] = s
         fixes.push(`Clamped font size to ${clamped}px`)
       }
-    } else if (issue.code === 'EMPTY_COPY' && node.elementId) {
-      const el = node.elementId
-      if (el === 'hero-title') {
-        nextTitle = 'Go where you\nfeel alive.'
-        delete nextText[el]
-      } else if (el === 'hero-subtitle') {
-        nextSubtitle = 'Small-group adventures to wild places, led by people who know them best.'
-        delete nextText[el]
-      } else {
-        delete nextText[el]
-      }
-      fixes.push(`Restored default copy for ${node.label}`)
-    } else if ((issue.code === 'MISSING_MEDIA' || issue.code === 'INVALID_MEDIA_URL') && node.elementId) {
-      delete nextMedia[node.elementId]
-      fixes.push(`Restored bundled media on ${node.label}`)
     } else if (issue.code === 'EMPTY_SLUG' && node.pageId) {
       nextPages = nextPages.map(p => (p.id === node.pageId ? { ...p, slug: p.id.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'page' } : p))
       fixes.push('Generated valid page slug')
@@ -1589,23 +1599,6 @@ export function fixDependencyNode(rawSite: Site, node: DepNode): { site: Site; s
         return { ...p, slug }
       })
       fixes.push('Deduplicated page slugs')
-    } else if (issue.code === 'EMPTY_PAGE' && node.pageId) {
-      nextPages = nextPages.map(p => (p.id === node.pageId && p.sections.length === 0 ? { ...p, sections: ['hero' as SectionId] } : p))
-      fixes.push('Added Hero section to empty page')
-    } else if (issue.code === 'INVALID_PRICE' && node.elementId) {
-      const nextModules = (site.modules ?? []).map(mod => {
-        if (mod.data.kind !== 'store' || !node.elementId!.startsWith(`mod-${mod.id}-prod-`)) return mod
-        const prodId = node.elementId!.replace(`mod-${mod.id}-prod-`, '')
-        return {
-          ...mod,
-          data: {
-            ...mod.data,
-            products: mod.data.products.map(p => (p.id === prodId && (!Number.isFinite(p.price) || p.price <= 0) ? { ...p, price: 48 } : p)),
-          },
-        }
-      })
-      site.modules = nextModules
-      fixes.push('Set fallback product price')
     }
   }
 
@@ -1620,7 +1613,7 @@ export function fixDependencyNode(rawSite: Site, node: DepNode): { site: Site; s
       styles: nextStyles,
       mediaOverrides: nextMedia,
     },
-    summary: fixes.join(', ') || `Verified ${node.label}`,
+    summary: fixes.join(', ') || `No deterministic repair available for ${node.label}`,
   }
 }
 
@@ -1659,6 +1652,7 @@ function buildAssumptionFromNode(node: DepNode, summary?: string): DepMapAssumpt
   const firstIssue = node.issues[0]
   const rawMsg = firstIssue?.message ?? summary ?? `${node.label} needed an automatic default.`
   const detail = summary ? `${rawMsg} Auto-applied: ${summary}.` : rawMsg
+  if (requiresOwnerInput(node)) return { depNodeId: node.id, question: `What should be used for ${node.label}?`, detail: `${rawMsg} No placeholder applied.`, options: [] }
 
   if (/contrast/i.test(rawMsg)) {
     return {
@@ -1742,8 +1736,8 @@ export function autoCompileSite(rawSite: Site, maxPasses = 16): AutoCompileRepor
     }
     const leafId = failPath[failPath.length - 1]
     const leaf = compiled.nodeMap[leafId]
-    if (!leaf || leaf.issues.length === 0) {
-      if (leaf && !seenAssumptionNodes.has(leaf.id) && (compiled.errorCount > 0 || compiled.warningCount > 0)) {
+    if (!leaf || leaf.issues.length === 0 || leaf.id === RESPONSIVE_LEAF_ID || requiresOwnerInput(leaf)) {
+      if (leaf && leaf.id !== RESPONSIVE_LEAF_ID && !seenAssumptionNodes.has(leaf.id) && (compiled.errorCount > 0 || compiled.warningCount > 0)) {
         seenAssumptionNodes.add(leaf.id)
         assumptions.push(buildAssumptionFromNode(leaf))
       }
@@ -1773,7 +1767,7 @@ export function autoCompileSite(rawSite: Site, maxPasses = 16): AutoCompileRepor
   const remainingId = errPath ? errPath[errPath.length - 1] : warnPath ? warnPath[warnPath.length - 1] : undefined
   if (remainingId && !seenAssumptionNodes.has(remainingId)) {
     const remNode = finalCompiled.nodeMap[remainingId]
-    if (remNode) assumptions.push(buildAssumptionFromNode(remNode))
+    if (remNode && remNode.id !== RESPONSIVE_LEAF_ID) assumptions.push(buildAssumptionFromNode(remNode))
   }
   return {
     site: working,

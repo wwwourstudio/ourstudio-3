@@ -122,6 +122,7 @@ try {
   await logs.getByRole('button', { name: 'Inspect', exact: true }).click()
   await page.getByText('DOJO_RUNTIME_UNAVAILABLE', { exact: true }).first().waitFor()
   assert.equal(await page.getByRole('button', { name: 'AI Fix Leaf', exact: true }).count(), 0)
+  await page.getByText('Advanced', { exact: true }).click()
   await page.getByRole('button', { name: 'Check & Fix', exact: true }).click()
   assert.equal(calls.length, 1)
   assert.equal(await page.getByText('Connect a qualified private Dojo runtime before attempting a repair.', { exact: true }).isVisible(), true)

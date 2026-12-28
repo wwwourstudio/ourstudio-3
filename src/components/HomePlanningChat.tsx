@@ -2,6 +2,7 @@ import type { Message, RetryAction } from '../builderData'
 import { AssumptionChecklist } from '../AssumptionChecklist'
 import { graphTimelineBlocked, readSavedTimeline, type GraphTimelineSnapshot } from '../dependencyTimeline'
 import { DependencyGraphTimeline } from './DependencyGraphTimeline'
+import { ImplementationPlanCard } from './ImplementationPlanCard'
 
 export function HomePlanningChat({ initialPrompt, messages, current, onAnswer, onSubmitAnswers, onEditAnswers, onRetry, onResumeRequest, onStop, onOpenEditor, onStartOver }: {
   initialPrompt: string
@@ -28,6 +29,7 @@ export function HomePlanningChat({ initialPrompt, messages, current, onAnswer, o
         {messages.map((message, index) => (
           <div key={index} className="space-y-1.5 text-sm leading-relaxed text-white/80">
             {message.reply && <p>{message.reply}</p>}
+            {message.implementationPlan && <ImplementationPlanCard artifact={message.implementationPlan} messageState={readSavedTimeline(message.dependencyTimeline)?.state ?? 'unverified'} />}
             {message.clarifyingQuestions && message.clarifyingQuestions.length > 0 && (
               <AssumptionChecklist
                 key={index}
