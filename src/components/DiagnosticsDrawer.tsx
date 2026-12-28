@@ -1,0 +1,217 @@
+import type { LogEntry, LogFilter } from '../builderData'
+import { Icon } from './Icon'
+
+export type DiagnosticsDrawerProps = {
+  drawerOpen: boolean
+  setDrawerOpen: (open: boolean) => void
+  logFilter: LogFilter
+  setLogFilter: (filter: LogFilter) => void
+  onToggleFilter: (filter: LogFilter) => void
+  logs: LogEntry[]
+  visibleLogs: LogEntry[]
+  errorCount: number
+  warningCount: number
+  infoCount: number
+  onClearLogs: () => void
+  onQuickFix: (entry: LogEntry) => void
+  onShowMap: (entry: LogEntry) => void
+  currentVersionNumber: number
+}
+
+export function DiagnosticsDrawer({
+  drawerOpen,
+  setDrawerOpen,
+  logFilter,
+  setLogFilter,
+  onToggleFilter,
+  logs,
+  visibleLogs,
+  errorCount,
+  warningCount,
+  infoCount,
+  onClearLogs,
+  onQuickFix,
+  onShowMap,
+  currentVersionNumber,
+}: DiagnosticsDrawerProps) {
+  return (
+    <div className="shrink-0 border-t border-line bg-panel">
+      <div
+        aria-hidden={!drawerOpen}
+        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          drawerOpen ? 'grid-rows-[1fr] opacity-100' : 'pointer-events-none grid-rows-[0fr] opacity-0'
+        }`}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-shell px-3 py-1.5 sm:px-4">
+            <div role="tablist" aria-label="Filter diagnostics" className="flex items-center gap-1">
+              {([
+                { id: 'all', label: 'All', count: logs.length, dot: '' },
+                { id: 'error', label: 'Errors', count: errorCount, dot: 'bg-red-400' },
+                { id: 'warning', label: 'Warnings', count: warningCount, dot: 'bg-amber-400' },
+                { id: 'info', label: 'Info', count: infoCount, dot: 'bg-sky-400' },
+              ] as const).map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={logFilter === tab.id}
+                  onClick={() => setLogFilter(tab.id)}
+                  className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors ${
+                    logFilter === tab.id ? 'bg-raised text-white' : 'text-muted hover:bg-raised/60 hover:text-ink'
+                  }`}
+                >
+                  {tab.dot && <span aria-hidden="true" className={`size-1.5 rounded-full ${tab.dot}`} />}
+                  <span>{tab.label}</span>
+                  <span className="tabular-nums text-[11px] opacity-75">{tab.count}</span>
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={!logs.length}
+                onClick={onClearLogs}
+                title="Clear messages"
+                aria-label="Clear messages"
+                className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted transition-colors hover:bg-raised hover:text-white disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted"
+              >
+                <Icon name="trash" size={13} />
+                <span className="hidden sm:inline">Clear</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                title="Close panel"
+                aria-label="Close diagnostics panel"
+                className="inline-flex size-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-white"
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+          </div>
+          <div
+            role="log"
+            aria-label="Diagnostics messages"
+            className="max-h-52 min-h-24 divide-y divide-line/60 overflow-y-auto bg-shell/60 text-xs"
+          >
+            {visibleLogs.length === 0 ? (
+              <p className="px-4 py-6 text-center text-muted">
+                {logFilter === 'all' ? 'No diagnostics recorded yet.' : `No ${logFilter} messages recorded.`}
+              </p>
+            ) : (
+              visibleLogs.map(entry => {
+                const tone =
+                  entry.level === 'error'
+                    ? 'text-red-400'
+                    : entry.level === 'warning'
+                      ? 'text-amber-400'
+                      : 'text-sky-400'
+                return (
+                  <div key={entry.id} className="flex items-center gap-2.5 px-3 py-2 sm:px-4">
+                    <span className={`shrink-0 ${tone}`}>
+                      <Icon name={entry.level} size={14} />
+                    </span>
+                    <div className="min-w-0 flex-1 leading-relaxed text-ink">
+                      <span className="mr-2 font-medium text-muted">{entry.source}</span>
+                      <span className="wrap-break-word">{entry.message}</span>
+                    </div>
+                    {(entry.level === 'error' || entry.level === 'warning') && (
+                      <button
+                        type="button"
+                        onClick={() => onQuickFix(entry)}
+                        className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-white px-2 text-[11px] font-semibold text-black transition-colors hover:bg-white/90"
+                      >
+                        <Icon name="check" size={11} />
+                        <span>Fix</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onShowMap(entry)}
+                      className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-line bg-panel px-2 text-[11px] font-medium text-muted transition-colors hover:border-white/40 hover:text-white"
+                    >
+                      <Icon name="map" size={11} />
+                      <span>Show map</span>
+                    </button>
+                    <time className="shrink-0 tabular-nums text-[11px] text-muted">{entry.time}</time>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        </div>
+      </div>
+      <footer className="flex min-h-9 shrink-0 items-center justify-between gap-2 px-3 text-xs text-muted sm:px-4">
+        <div className="flex min-w-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onToggleFilter('error')}
+            aria-expanded={drawerOpen}
+            aria-label={`${errorCount} errors`}
+            title="Show errors"
+            className={`inline-flex h-7 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-raised ${
+              drawerOpen && logFilter === 'error'
+                ? 'bg-raised text-red-400'
+                : errorCount > 0
+                  ? 'text-red-400'
+                  : 'text-muted hover:text-ink'
+            }`}
+          >
+            <Icon name="error" size={14} />
+            <span className="tabular-nums">{errorCount}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onToggleFilter('warning')}
+            aria-expanded={drawerOpen}
+            aria-label={`${warningCount} warnings`}
+            title="Show warnings"
+            className={`inline-flex h-7 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-raised ${
+              drawerOpen && logFilter === 'warning'
+                ? 'bg-raised text-amber-400'
+                : warningCount > 0
+                  ? 'text-amber-400'
+                  : 'text-muted hover:text-ink'
+            }`}
+          >
+            <Icon name="warning" size={14} />
+            <span className="tabular-nums">{warningCount}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onToggleFilter('info')}
+            aria-expanded={drawerOpen}
+            aria-label={`${infoCount} info messages`}
+            title="Show info messages"
+            className={`inline-flex h-7 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-raised ${
+              drawerOpen && logFilter === 'info'
+                ? 'bg-raised text-sky-400'
+                : infoCount > 0
+                  ? 'text-sky-400'
+                  : 'text-muted hover:text-ink'
+            }`}
+          >
+            <Icon name="info" size={14} />
+            <span className="tabular-nums">{infoCount}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onToggleFilter(drawerOpen ? logFilter : 'all')}
+            aria-expanded={drawerOpen}
+            aria-label={drawerOpen ? 'Collapse diagnostics panel' : 'Expand diagnostics panel'}
+            title={drawerOpen ? 'Collapse panel' : 'Open errors, warnings & info'}
+            className="ml-0.5 inline-flex h-7 items-center justify-center rounded-md px-1.5 text-muted transition-colors hover:bg-raised hover:text-white"
+          >
+            <span className={`inline-flex transition-transform duration-200 ${drawerOpen ? '' : 'rotate-180'}`}>
+              <Icon name="chevron" size={14} />
+            </span>
+          </button>
+        </div>
+        <span className="truncate text-right">
+          Version {currentVersionNumber} <span aria-hidden="true">·</span> Local session
+        </span>
+      </footer>
+    </div>
+  )
+}

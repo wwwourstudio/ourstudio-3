@@ -14,11 +14,13 @@ import {
 import type { User } from 'firebase/auth'
 import { normalizeSite, type Message, type Site, type Version } from './builderData'
 import { OperationType, db, handleFirestoreError } from './firebase'
+import { compressSiteMedia, estimateBytes, FIRESTORE_HARD_SITE_BYTES, formatBytes } from './imageCompression'
 import type { ProjectRecord } from './projectStorage'
 
 const MAX_CLOUD_PROJECTS = 25
 const MAX_CLOUD_VERSIONS = 12
 const MAX_CLOUD_MESSAGES = 30
+const MAX_PUBLISHED_SITES = 25
 
 function safeId(raw: string): string {
   const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 100)
@@ -26,23 +28,45 @@ function safeId(raw: string): string {
 }
 
 /**
- * Strip base64 data URLs and logo data URLs before persisting to Firestore so
- * documents stay compact and well under Firestore's 1MB limit.
+ * Recursively strip undefined values so Firestore writes never fail on optional keys.
+ */
+function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map(item => stripUndefined(item)) as unknown as T
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefined(v)
+      }
+    }
+    return out as T
+  }
+  return value
+}
+
+/**
+ * Normalize and bound site state for Firestore (<= 24 top-level keys) while preserving
+ * branding, modules, links, and compressed inline images.
  */
 export function sanitizeSiteForCloud(rawSite: Site): Site {
   const site = normalizeSite(rawSite)
   const cleanMedia: Site['mediaOverrides'] = {}
   for (const [k, v] of Object.entries(site.mediaOverrides ?? {})) {
-    if (v && typeof v.src === 'string' && !v.src.startsWith('data:') && !v.src.startsWith('blob:')) {
+    if (!v || typeof v.src !== 'string' || v.src.startsWith('blob:')) continue
+    if (v.src.startsWith('data:image/')) {
+      cleanMedia[k] = { src: v.src, kind: 'image' }
+    } else if (!v.src.startsWith('data:')) {
       cleanMedia[k] = { src: v.src.slice(0, 500), kind: v.kind }
     }
   }
   const cleanLogo =
-    site.logo && site.logo.kind === 'upload' && site.logo.src?.startsWith('data:')
+    site.logo && site.logo.kind === 'upload' && site.logo.src?.startsWith('blob:')
       ? null
       : (site.logo ?? null)
 
-  return {
+  const sanitized: Site = {
     title: String(site.title || '').slice(0, 200),
     subtitle: String(site.subtitle || '').slice(0, 400),
     accent: String(site.accent || '#e6f66a').slice(0, 20),
@@ -60,6 +84,47 @@ export function sanitizeSiteForCloud(rawSite: Site): Site {
     styles: site.styles ?? {},
     mediaOverrides: cleanMedia,
     logo: cleanLogo,
+  }
+
+  if (site.linkOverrides && Object.keys(site.linkOverrides).length > 0) {
+    sanitized.linkOverrides = site.linkOverrides
+  }
+  if (site.branding) {
+    sanitized.branding = site.branding
+  }
+  if (site.modules && site.modules.length > 0) {
+    sanitized.modules = site.modules.slice(0, 12)
+  }
+  if (site.buildPhase) {
+    sanitized.buildPhase = site.buildPhase
+  }
+  if (site.archetype) {
+    sanitized.archetype = site.archetype
+  }
+  if (site.buildPlan) {
+    sanitized.buildPlan = site.buildPlan
+  }
+
+  return stripUndefined(sanitized)
+}
+
+async function prepareSiteForFirestore(rawSite: Site): Promise<{
+  site: Site
+  compressedCount: number
+  savedBytes: number
+}> {
+  const compressed = await compressSiteMedia(rawSite)
+  const sanitized = sanitizeSiteForCloud(compressed.site)
+  const bytes = estimateBytes(sanitized)
+  if (bytes > FIRESTORE_HARD_SITE_BYTES) {
+    throw new Error(
+      `Site media is still too large for cloud storage (${formatBytes(bytes)}, limit ${formatBytes(FIRESTORE_HARD_SITE_BYTES)}). Replace or remove a large inline image and try again.`,
+    )
+  }
+  return {
+    site: sanitized,
+    compressedCount: compressed.compressedCount,
+    savedBytes: compressed.savedBytes,
   }
 }
 
@@ -100,31 +165,58 @@ export async function syncUserProfile(user: User, activeProjectId?: string): Pro
   }
 }
 
-export async function saveCloudProject(user: User, project: ProjectRecord): Promise<void> {
+export type SaveCloudProjectResult = {
+  compressedCount: number
+  savedBytes: number
+}
+
+export async function saveCloudProject(user: User, project: ProjectRecord): Promise<SaveCloudProjectResult> {
   const pid = safeId(project.id)
   const projectPath = `projects/${pid}`
   const projectRef = doc(db, 'projects', pid)
 
   const currentIdx = Math.max(0, Math.min(project.versions.length - 1, project.current))
-  const activeSite = sanitizeSiteForCloud(project.versions[currentIdx]?.site ?? project.versions[0].site)
+  const preparedActive = await prepareSiteForFirestore(project.versions[currentIdx]?.site ?? project.versions[0].site)
+  const activeSite = preparedActive.site
   const boundedVersions = project.versions.slice(-MAX_CLOUD_VERSIONS)
   const boundedMessages = project.messages.slice(-MAX_CLOUD_MESSAGES)
 
+  let existingExists = false
+  let existingCreatedAt: unknown = undefined
   try {
     const existing = await getDoc(projectRef)
+    existingExists = existing.exists()
+    existingCreatedAt = existing.exists() ? existing.data()?.createdAt : undefined
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, projectPath)
+  }
+
+  const safeVersionCount = Math.max(1, Math.min(50, Math.floor(boundedVersions.length)))
+  const safeCurrentVersion = Math.max(
+    0,
+    Math.min(
+      safeVersionCount - 1,
+      Math.floor(currentIdx - Math.max(0, project.versions.length - MAX_CLOUD_VERSIONS)),
+    ),
+  )
+  const safeMessageCount = Math.max(0, Math.min(100, Math.floor(boundedMessages.length)))
+  const safeName = (String(project.name || 'Untitled').trim() || 'Untitled').slice(0, 100)
+  const safeActivePageId = (String(activeSite.activePageId || 'home').trim() || 'home').slice(0, 64)
+
+  try {
     await setDoc(projectRef, {
       ownerId: user.uid,
-      name: String(project.name || 'Untitled').slice(0, 100),
-      activePageId: activeSite.activePageId || 'home',
-      currentVersion: Math.max(0, Math.min(boundedVersions.length - 1, currentIdx - Math.max(0, project.versions.length - MAX_CLOUD_VERSIONS))),
-      versionCount: boundedVersions.length,
-      messageCount: boundedMessages.length,
+      name: safeName,
+      activePageId: safeActivePageId,
+      currentVersion: safeCurrentVersion,
+      versionCount: safeVersionCount,
+      messageCount: safeMessageCount,
       siteState: activeSite,
-      createdAt: existing.exists() ? existing.data()?.createdAt ?? serverTimestamp() : serverTimestamp(),
+      createdAt: existingExists && existingCreatedAt ? existingCreatedAt : serverTimestamp(),
       updatedAt: serverTimestamp(),
     })
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, projectPath)
+    handleFirestoreError(error, existingExists ? OperationType.UPDATE : OperationType.CREATE, projectPath)
   }
 
   // Save latest version snapshot in subcollection
@@ -134,6 +226,10 @@ export async function saveCloudProject(user: User, project: ProjectRecord): Prom
     const vId = `v-${vIdx}`
     const vPath = `projects/${pid}/versions/${vId}`
     const vRef = doc(db, 'projects', pid, 'versions', vId)
+    const preparedLatest =
+      latestV === project.versions[currentIdx]
+        ? preparedActive
+        : await prepareSiteForFirestore(latestV.site)
     try {
       const existingV = await getDoc(vRef)
       await setDoc(vRef, {
@@ -142,7 +238,7 @@ export async function saveCloudProject(user: User, project: ProjectRecord): Prom
         label: String(latestV.label || `Version ${vIdx + 1}`).slice(0, 140),
         time: String(latestV.time || '').slice(0, 32),
         published: Boolean(latestV.published),
-        siteState: sanitizeSiteForCloud(latestV.site),
+        siteState: preparedLatest.site,
         createdAt: existingV.exists() ? existingV.data()?.createdAt ?? serverTimestamp() : serverTimestamp(),
       })
     } catch (error) {
@@ -177,6 +273,11 @@ export async function saveCloudProject(user: User, project: ProjectRecord): Prom
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, mPath)
     }
+  }
+
+  return {
+    compressedCount: preparedActive.compressedCount,
+    savedBytes: preparedActive.savedBytes,
   }
 }
 
@@ -286,6 +387,14 @@ export type PublishedSiteRecord = {
   site: Site
 }
 
+export type PublishedSiteSummary = {
+  slug: string
+  title: string
+  versionLabel: string
+  updatedAtLabel: string
+  url: string
+}
+
 export function sanitizeSlug(raw: string): string {
   const cleaned = raw
     .toLowerCase()
@@ -301,11 +410,11 @@ export async function publishSiteToCloud(
   title: string,
   versionLabel: string,
   site: Site,
-): Promise<{ slug: string; url: string }> {
+): Promise<{ slug: string; url: string; compressedCount: number; savedBytes: number }> {
   const slug = sanitizeSlug(rawSlug)
   const path = `published/${slug}`
   const ref = doc(db, 'published', slug)
-  const sanitizedSite = sanitizeSiteForCloud(site)
+  const prepared = await prepareSiteForFirestore(site)
 
   try {
     const existing = await getDoc(ref)
@@ -317,19 +426,76 @@ export async function publishSiteToCloud(
       ownerId: user.uid,
       title: String(title || 'Published site').slice(0, 100),
       versionLabel: String(versionLabel || 'V1').slice(0, 80),
-      siteState: sanitizedSite,
+      siteState: prepared.site,
       createdAt: existing.exists() ? existing.data()?.createdAt ?? serverTimestamp() : serverTimestamp(),
       updatedAt: serverTimestamp(),
     })
   } catch (error) {
-    if (error instanceof Error && error.message.includes('already claimed')) {
+    if (error instanceof Error && (error.message.includes('already claimed') || error.message.includes('too large'))) {
       throw error
     }
     handleFirestoreError(error, OperationType.WRITE, path)
   }
 
   const url = `${window.location.origin}/?preview=${encodeURIComponent(slug)}`
-  return { slug, url }
+  return {
+    slug,
+    url,
+    compressedCount: prepared.compressedCount,
+    savedBytes: prepared.savedBytes,
+  }
+}
+
+export async function listPublishedSites(user: User): Promise<PublishedSiteSummary[]> {
+  const path = 'published'
+  try {
+    const q = query(
+      collection(db, path),
+      where('ownerId', '==', user.uid),
+      limit(MAX_PUBLISHED_SITES),
+    )
+    const snap = await getDocs(q)
+    const rows: Array<PublishedSiteSummary & { sortMs: number }> = snap.docs.map(docSnap => {
+      const data = docSnap.data()
+      const slug = String(data.slug || docSnap.id)
+      const updatedTs = data.updatedAt as { toDate?: () => Date } | undefined
+      const updatedDate = updatedTs && typeof updatedTs.toDate === 'function' ? updatedTs.toDate() : null
+      return {
+        slug,
+        title: String(data.title || 'Published site'),
+        versionLabel: String(data.versionLabel || 'Live'),
+        updatedAtLabel: updatedDate
+          ? updatedDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+          : 'Just now',
+        url: `${window.location.origin}/?preview=${encodeURIComponent(slug)}`,
+        sortMs: updatedDate ? updatedDate.getTime() : 0,
+      }
+    })
+    return rows
+      .sort((a, b) => b.sortMs - a.sortMs)
+      .map(({ sortMs: _sortMs, ...rest }) => rest)
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path)
+  }
+}
+
+export async function unpublishSiteFromCloud(user: User, rawSlug: string): Promise<void> {
+  const slug = sanitizeSlug(rawSlug)
+  const path = `published/${slug}`
+  const ref = doc(db, 'published', slug)
+  try {
+    const existing = await getDoc(ref)
+    if (!existing.exists()) return
+    if (existing.data()?.ownerId !== user.uid) {
+      throw new Error('You do not have permission to unpublish this link.')
+    }
+    await deleteDoc(ref)
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('permission to unpublish')) {
+      throw error
+    }
+    handleFirestoreError(error, OperationType.DELETE, path)
+  }
 }
 
 export async function loadPublishedSite(rawSlug: string): Promise<PublishedSiteRecord | null> {

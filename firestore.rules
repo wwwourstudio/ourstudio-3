@@ -109,7 +109,7 @@ service cloud.firestore {
 
     match /published/{slug} {
       allow get: if isValidId(slug);
-      allow list: if false;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
       allow create: if isVerifiedUser()
         && isValidId(slug)
         && isValidPublishedSite(incoming(), slug)
@@ -148,7 +148,7 @@ service cloud.firestore {
     }
 
     match /projects/{projectId} {
-      allow get: if isValidId(projectId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow get: if isValidId(projectId) && isSignedIn() && (resource == null || existing().ownerId == request.auth.uid);
       allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
       allow create: if isVerifiedUser()
         && isValidId(projectId)
@@ -166,7 +166,7 @@ service cloud.firestore {
       allow delete: if isVerifiedUser() && isValidId(projectId) && existing().ownerId == request.auth.uid;
 
       match /versions/{versionId} {
-        allow get: if isValidId(projectId) && isValidId(versionId) && isSignedIn() && existing().ownerId == request.auth.uid && isProjectOwner(projectId);
+        allow get: if isValidId(projectId) && isValidId(versionId) && isSignedIn() && (resource == null || existing().ownerId == request.auth.uid) && isProjectOwner(projectId);
         allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isProjectOwner(projectId);
         allow create: if isVerifiedUser()
           && isValidId(projectId)
@@ -188,7 +188,7 @@ service cloud.firestore {
       }
 
       match /messages/{messageId} {
-        allow get: if isValidId(projectId) && isValidId(messageId) && isSignedIn() && existing().ownerId == request.auth.uid && isProjectOwner(projectId);
+        allow get: if isValidId(projectId) && isValidId(messageId) && isSignedIn() && (resource == null || existing().ownerId == request.auth.uid) && isProjectOwner(projectId);
         allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isProjectOwner(projectId);
         allow create: if isVerifiedUser()
           && isValidId(projectId)

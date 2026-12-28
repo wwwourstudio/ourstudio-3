@@ -11,6 +11,7 @@ import {
   type Site,
   type SitePage,
 } from './builderData'
+import { countModuleDependencies, normalizeModule, type SiteModule } from './modules'
 
 export type DepStatus = 'ok' | 'warning' | 'error'
 
@@ -32,6 +33,18 @@ export type DepNodeKind =
   | 'theme'
   | 'asset'
 
+export type AccountViewId = 'signin' | 'signup' | 'reset' | 'verify' | 'profile' | 'security'
+
+export type AccountDepContext = {
+  signedIn: boolean
+  email?: string | null
+  displayName?: string | null
+  emailVerified?: boolean
+  providerLabel?: string
+  isPasswordUser?: boolean
+  cloudStatus?: 'idle' | 'syncing' | 'synced' | 'error'
+}
+
 export type DepNode = {
   id: string
   label: string
@@ -39,6 +52,7 @@ export type DepNode = {
   kind: DepNodeKind
   elementId?: string
   pageId?: string
+  accountRoute?: AccountViewId
   status: DepStatus
   ownStatus: DepStatus
   issues: DepIssue[]
@@ -228,7 +242,10 @@ function finalizeNode(
   }
 }
 
-export function buildDependencyMap(rawSite: Site): DependencyCompileResult {
+export function buildDependencyMap(
+  rawSite: Site,
+  accountContext?: AccountDepContext,
+): DependencyCompileResult {
   const site = normalizeSite(rawSite)
   const pages = site.pages ?? []
   const txt = (id: string, fallback: string) => site.textOverrides[id] ?? fallback
@@ -809,46 +826,307 @@ export function buildDependencyMap(rawSite: Site): DependencyCompileResult {
     }
   }
 
-  // Pages group node
-  const pagesGroupNode: DepNode = {
-    id: 'group-pages',
-    label: 'Site Pages',
-    sublabel: `${pages.length} ${pages.length === 1 ? 'page' : 'pages'}`,
-    kind: 'group',
-    status: 'ok',
-    ownStatus: 'ok',
-    issues: [],
-    issueCount: 0,
-    errorCount: 0,
-    warningCount: 0,
-    children: pages.map(page => ({
-      id: `page-${page.id}`,
-      label: page.name,
-      sublabel: `/${page.slug} · ${page.sections.length} ${page.sections.length === 1 ? 'section' : 'sections'}`,
-      kind: 'page' as const,
+  // Helper to build a deep nested dependency subtree for a module-backed top-level page
+  const buildModuleSubtree = (page: SitePage, rawMod: SiteModule): DepNode[] => {
+    const mod = normalizeModule(rawMod)
+    const prefix = `mod-${mod.id}`
+    const owned = mod.ownedKeys
+
+    const dataChildren: DepNode[] = []
+    if (mod.data.kind === 'store') {
+      for (const p of mod.data.products) {
+        const pid = `${prefix}-prod-${p.id}`
+        const issues: DepIssue[] = [
+          ...checkTextLeaf(`${pid}-name`, `${p.name} title`, txt(`${pid}-name`, p.name)),
+          ...(Number.isFinite(p.price) && p.price > 0
+            ? []
+            : [{ id: `${pid}-price-err`, severity: 'error' as const, code: 'INVALID_PRICE', message: `Product "${p.name}" has an invalid price.`, fixLabel: 'Set fallback price' }]),
+          ...checkStyleIssues(pid, site.styles[pid], '#e5e9da'),
+          ...checkMediaLeaf(site, `${pid}-img`, `${p.name} photo`),
+        ]
+        dataChildren.push({
+          id: `leaf-${page.id}-${pid}`,
+          label: txt(`${pid}-name`, p.name),
+          sublabel: `${mod.data.currency}${p.price} · ${p.category}`,
+          kind: 'card',
+          elementId: pid,
+          pageId: page.id,
+          status: 'ok',
+          ownStatus: 'ok',
+          issues,
+          issueCount: 0,
+          errorCount: 0,
+          warningCount: 0,
+          children: [],
+        })
+      }
+    } else if (mod.data.kind === 'blog') {
+      for (const post of mod.data.posts) {
+        const pid = `${prefix}-post-${post.id}`
+        dataChildren.push({
+          id: `leaf-${page.id}-${pid}`,
+          label: txt(`${pid}-title`, post.title).slice(0, 34),
+          sublabel: `${post.author} · ${post.category}`,
+          kind: 'card',
+          elementId: pid,
+          pageId: page.id,
+          status: 'ok',
+          ownStatus: 'ok',
+          issues: [
+            ...checkTextLeaf(`${pid}-title`, 'Article title', txt(`${pid}-title`, post.title)),
+            ...checkTextLeaf(`${pid}-excerpt`, 'Article excerpt', txt(`${pid}-excerpt`, post.excerpt)),
+            ...checkMediaLeaf(site, `${pid}-img`, `${post.title} cover`),
+          ],
+          issueCount: 0,
+          errorCount: 0,
+          warningCount: 0,
+          children: [],
+        })
+      }
+    } else if (mod.data.kind === 'booking') {
+      for (const svc of mod.data.services) {
+        const sid = `${prefix}-svc-${svc.id}`
+        dataChildren.push({
+          id: `leaf-${page.id}-${sid}`,
+          label: txt(`${sid}-name`, svc.name),
+          sublabel: `${svc.duration} · ${svc.price}`,
+          kind: 'card',
+          elementId: sid,
+          pageId: page.id,
+          status: 'ok',
+          ownStatus: 'ok',
+          issues: checkTextLeaf(`${sid}-name`, 'Service name', txt(`${sid}-name`, svc.name)),
+          issueCount: 0,
+          errorCount: 0,
+          warningCount: 0,
+          children: [],
+        })
+      }
+    } else if (mod.data.kind === 'services') {
+      for (const area of mod.data.practiceAreas) {
+        const aid = `${prefix}-area-${area.id}`
+        dataChildren.push({
+          id: `leaf-${page.id}-${aid}`,
+          label: txt(`${aid}-title`, area.title),
+          sublabel: `Lead: ${area.lead}`,
+          kind: 'card',
+          elementId: aid,
+          pageId: page.id,
+          status: 'ok',
+          ownStatus: 'ok',
+          issues: checkTextLeaf(`${aid}-summary`, `${area.title} summary`, txt(`${aid}-summary`, area.summary)),
+          issueCount: 0,
+          errorCount: 0,
+          warningCount: 0,
+          children: [],
+        })
+      }
+    } else if (mod.data.kind === 'app-workspace') {
+      for (const item of mod.data.items) {
+        const iid = `${prefix}-item-${item.id}`
+        dataChildren.push({
+          id: `leaf-${page.id}-${iid}`,
+          label: txt(`${iid}-title`, item.title),
+          sublabel: `${item.status} · ${item.tag}`,
+          kind: 'leaf',
+          elementId: iid,
+          pageId: page.id,
+          status: 'ok',
+          ownStatus: 'ok',
+          issues: checkTextLeaf(`${iid}-title`, 'Item title', txt(`${iid}-title`, item.title)),
+          issueCount: 0,
+          errorCount: 0,
+          warningCount: 0,
+          children: [],
+        })
+      }
+    } else if (mod.data.kind === 'pricing') {
+      for (const plan of mod.data.plans) {
+        const pid = `${prefix}-plan-${plan.id}`
+        dataChildren.push({
+          id: `leaf-${page.id}-${pid}`,
+          label: txt(`${pid}-name`, plan.name),
+          sublabel: `${txt(`${pid}-price`, plan.price)} · ${plan.cadence}`,
+          kind: 'card',
+          elementId: pid,
+          pageId: page.id,
+          status: 'ok',
+          ownStatus: 'ok',
+          issues: checkTextLeaf(`${pid}-price`, `${plan.name} price`, txt(`${pid}-price`, plan.price)),
+          issueCount: 0,
+          errorCount: 0,
+          warningCount: 0,
+          children: [],
+        })
+      }
+    } else if (mod.data.kind === 'faq') {
+      for (const faq of mod.data.items) {
+        const fid = `${prefix}-faq-${faq.id}`
+        dataChildren.push({
+          id: `leaf-${page.id}-${fid}`,
+          label: txt(`${fid}-q`, faq.question).slice(0, 32),
+          sublabel: txt(`${fid}-a`, faq.answer).slice(0, 32),
+          kind: 'leaf',
+          elementId: fid,
+          pageId: page.id,
+          status: 'ok',
+          ownStatus: 'ok',
+          issues: [
+            ...checkTextLeaf(`${fid}-q`, 'FAQ question', txt(`${fid}-q`, faq.question)),
+            ...checkTextLeaf(`${fid}-a`, 'FAQ answer', txt(`${fid}-a`, faq.answer)),
+          ],
+          issueCount: 0,
+          errorCount: 0,
+          warningCount: 0,
+          children: [],
+        })
+      }
+    } else {
+      dataChildren.push({
+        id: `leaf-${page.id}-newsletter-copy`,
+        label: 'Subscribe Copy',
+        sublabel: mod.data.cadence,
+        kind: 'leaf',
+        elementId: `${prefix}-heading`,
+        pageId: page.id,
+        status: 'ok',
+        ownStatus: 'ok',
+        issues: checkTextLeaf(`${prefix}-heading`, 'Newsletter heading', txt(`${prefix}-heading`, mod.data.heading)),
+        issueCount: 0,
+        errorCount: 0,
+        warningCount: 0,
+        children: [],
+      })
+    }
+
+    const viewNames: Record<SiteModule['type'], string[]> = {
+      store: ['Catalog & Categories', 'Product Detail View', 'Cart State & Drawer', 'Checkout Flow'],
+      blog: ['Articles Index & Filter', 'Article Reader View', 'Authors & Tags', 'Subscribe Form'],
+      booking: ['Service Selector', 'Date & Slot Grid', 'Reservation Confirmation'],
+      services: ['Practice Area Cards', 'Team Directory', 'Case Highlights', 'Client Intake Form'],
+      'app-workspace': ['Metrics Overview', 'Filterable Item List', 'Add & Toggle Controls', 'Onboarding Checklist'],
+      newsletter: ['Email Input', 'Submit Confirmation'],
+      pricing: ['Tier Grid', 'Feature Comparison'],
+      faq: ['Accordion List', 'Disclosure State'],
+    }
+
+    const dataNode: DepNode = {
+      id: `mod-data-${mod.id}`,
+      label: 'Data Layer',
+      sublabel: `${dataChildren.length} owned record${dataChildren.length === 1 ? '' : 's'}`,
+      kind: 'group',
       pageId: page.id,
-      status: 'ok' as const,
-      ownStatus: 'ok' as const,
-      issues: page.sections.length === 0
-        ? [{
-            id: `page-empty-${page.id}`,
-            severity: 'error' as const,
-            code: 'EMPTY_PAGE',
-            message: `Page "${page.name}" has no sections.`,
-            fixLabel: 'Add Hero section',
-          }]
+      status: 'ok',
+      ownStatus: 'ok',
+      issues: dataChildren.length === 0
+        ? [{ id: `${mod.id}-empty-data`, severity: 'error', code: 'EMPTY_MODULE_DATA', message: `${mod.name} has no data records.`, fixLabel: 'Restore default records' }]
         : [],
       issueCount: 0,
       errorCount: 0,
       warningCount: 0,
-      children: page.sections.map(sec => buildSectionNode(page, sec)),
-    })),
+      children: dataChildren,
+    }
+
+    const viewsNode: DepNode = {
+      id: `mod-views-${mod.id}`,
+      label: 'Views & Sub-Pages',
+      sublabel: `${viewNames[mod.type].length} interactive views`,
+      kind: 'group',
+      elementId: `section-${prefix}`,
+      pageId: page.id,
+      status: 'ok',
+      ownStatus: 'ok',
+      issues: [],
+      issueCount: 0,
+      errorCount: 0,
+      warningCount: 0,
+      children: viewNames[mod.type].map((v, idx) => ({
+        id: `leaf-view-${mod.id}-${idx}`,
+        label: v,
+        sublabel: `Mounted in /${page.slug}`,
+        kind: 'leaf' as const,
+        elementId: `section-${prefix}`,
+        pageId: page.id,
+        status: 'ok' as const,
+        ownStatus: 'ok' as const,
+        issues: [],
+        issueCount: 0,
+        errorCount: 0,
+        warningCount: 0,
+        children: [],
+      })),
+    }
+
+    const hooksNode: DepNode = {
+      id: `mod-hooks-${mod.id}`,
+      label: 'State & Hooks',
+      sublabel: `${mod.capabilities.length} runtime hook${mod.capabilities.length === 1 ? '' : 's'}`,
+      kind: 'group',
+      pageId: page.id,
+      status: 'ok',
+      ownStatus: 'ok',
+      issues: [],
+      issueCount: 0,
+      errorCount: 0,
+      warningCount: 0,
+      children: mod.capabilities.map(cap => ({
+        id: `leaf-hook-${mod.id}-${cap}`,
+        label: cap,
+        sublabel: 'Scoped runtime capability',
+        kind: 'leaf' as const,
+        pageId: page.id,
+        status: 'ok' as const,
+        ownStatus: 'ok' as const,
+        issues: [],
+        issueCount: 0,
+        errorCount: 0,
+        warningCount: 0,
+        children: [],
+      })),
+    }
+
+    const routeNode: DepNode = {
+      id: `mod-route-${mod.id}`,
+      label: 'Nav Route & Tokens',
+      sublabel: `#page-${page.slug} · ${owned.styleKeys.length} styles`,
+      kind: 'group',
+      elementId: `nav-page-${page.id}`,
+      pageId: page.id,
+      status: 'ok',
+      ownStatus: 'ok',
+      issues: [
+        ...(page.slug.trim() ? [] : [{ id: `slug-${page.id}`, severity: 'error' as const, code: 'EMPTY_SLUG', message: `${mod.name} route slug is empty.`, fixLabel: 'Generate valid slug' }]),
+        ...((slugCounts.get(page.slug) ?? 0) > 1 ? [{ id: `dup-${page.id}`, severity: 'error' as const, code: 'DUPLICATE_SLUG', message: `Duplicate route slug "/${page.slug}".`, fixLabel: 'Deduplicate slug' }] : []),
+        ...checkStyleIssues(`section-${prefix}`, site.styles[`section-${prefix}`], '#f3f3eb'),
+      ],
+      issueCount: 0,
+      errorCount: 0,
+      warningCount: 0,
+      children: [
+        {
+          id: `leaf-owned-manifest-${mod.id}`,
+          label: 'Ownership Manifest',
+          sublabel: `${countModuleDependencies(mod)} cascade-deletable deps`,
+          kind: 'leaf',
+          pageId: page.id,
+          status: 'ok',
+          ownStatus: 'ok',
+          issues: [],
+          issueCount: 0,
+          errorCount: 0,
+          warningCount: 0,
+          children: [],
+        },
+      ],
+    }
+
+    return [dataNode, viewsNode, hooksNode, routeNode]
   }
 
-  // Footer group node
+  // Footer group node (inside App Core)
   const footerNode: DepNode = {
     id: 'group-footer',
-    label: 'Footer',
+    label: 'Shared Footer',
     sublabel: txt('footer-tagline', 'Small groups. Wild places.'),
     kind: 'group',
     elementId: 'footer',
@@ -890,13 +1168,283 @@ export function buildDependencyMap(rawSite: Site): DependencyCompileResult {
     ],
   }
 
+  // Route registry node (inside App Core)
+  const routeRegistryNode: DepNode = {
+    id: 'group-routes',
+    label: 'Route Registry',
+    sublabel: `${pages.length} active route${pages.length === 1 ? '' : 's'}`,
+    kind: 'group',
+    status: 'ok',
+    ownStatus: 'ok',
+    issues: [],
+    issueCount: 0,
+    errorCount: 0,
+    warningCount: 0,
+    children: pages.map(p => ({
+      id: `leaf-route-${p.id}`,
+      label: `/${p.slug}`,
+      sublabel: p.moduleId ? `Module · ${p.name}` : `Page · ${p.name}`,
+      kind: 'leaf' as const,
+      pageId: p.id,
+      status: 'ok' as const,
+      ownStatus: 'ok' as const,
+      issues: [
+        ...(p.slug.trim() ? [] : [{ id: `rt-empty-${p.id}`, severity: 'error' as const, code: 'EMPTY_SLUG', message: `Page "${p.name}" has an empty route slug.`, fixLabel: 'Generate valid slug' }]),
+        ...((slugCounts.get(p.slug) ?? 0) > 1 ? [{ id: `rt-dup-${p.id}`, severity: 'error' as const, code: 'DUPLICATE_SLUG', message: `Duplicate route "/${p.slug}".`, fixLabel: 'Deduplicate slug' }] : []),
+      ],
+      issueCount: 0,
+      errorCount: 0,
+      warningCount: 0,
+      children: [],
+    })),
+  }
+
+  // Shared App Core node (direct sibling of every top-level page)
+  const appCoreNode: DepNode = {
+    id: 'group-app-core',
+    label: 'App Core',
+    sublabel: 'Theme · Nav · Footer · Routes',
+    kind: 'group',
+    status: 'ok',
+    ownStatus: 'ok',
+    issues: [],
+    issueCount: 0,
+    errorCount: 0,
+    warningCount: 0,
+    children: [brandGroupNode, headerNode, footerNode, routeRegistryNode],
+  }
+
+  const modulesById = new Map((site.modules ?? []).map(m => [m.id, m]))
+
+  // Top-level pages directly beneath root (NO intermediate "Site Pages" wrapper)
+  const topLevelPageNodes: DepNode[] = pages.map(page => {
+    const ownedModule = page.moduleId ? modulesById.get(page.moduleId) : undefined
+    if (ownedModule) {
+      const modChildren = buildModuleSubtree(page, ownedModule)
+      return {
+        id: `page-${page.id}`,
+        label: page.name,
+        sublabel: `/${page.slug} · ${countModuleDependencies(ownedModule)} deps`,
+        kind: 'page' as const,
+        elementId: `section-mod-${ownedModule.id}`,
+        pageId: page.id,
+        status: 'ok' as const,
+        ownStatus: 'ok' as const,
+        issues: [],
+        issueCount: 0,
+        errorCount: 0,
+        warningCount: 0,
+        children: modChildren,
+      }
+    }
+    return {
+      id: `page-${page.id}`,
+      label: page.name,
+      sublabel: `/${page.slug} · ${page.sections.length} ${page.sections.length === 1 ? 'section' : 'sections'}`,
+      kind: 'page' as const,
+      pageId: page.id,
+      status: 'ok' as const,
+      ownStatus: 'ok' as const,
+      issues: page.sections.length === 0
+        ? [{
+            id: `page-empty-${page.id}`,
+            severity: 'error' as const,
+            code: 'EMPTY_PAGE',
+            message: `Page "${page.name}" has no sections.`,
+            fixLabel: 'Add Hero section',
+          }]
+        : [],
+      issueCount: 0,
+      errorCount: 0,
+      warningCount: 0,
+      children: page.sections.map(sec => buildSectionNode(page, sec)),
+    }
+  })
+
+  // First-class Account & Auth branch directly inside the main dependency graph
+  const acctSignedIn = Boolean(accountContext?.signedIn)
+  const acctVerified = accountContext ? Boolean(accountContext.emailVerified) : true
+  const acctProvider = accountContext?.providerLabel || 'Google · GitHub · Email'
+  const acctCloudStatus = accountContext?.cloudStatus ?? 'idle'
+
+  const verifyIssues: DepIssue[] =
+    acctSignedIn && !acctVerified
+      ? [
+          {
+            id: 'acct-verify-pending',
+            severity: 'warning',
+            code: 'EMAIL_UNVERIFIED',
+            message: 'Email address is not verified yet — cloud sync is paused until verified.',
+            fixLabel: 'Open Verify Email page',
+          },
+        ]
+      : []
+
+  const syncIssues: DepIssue[] =
+    acctSignedIn && acctCloudStatus === 'error'
+      ? [
+          {
+            id: 'acct-cloud-sync-err',
+            severity: 'warning',
+            code: 'CLOUD_SYNC_ERROR',
+            message: 'Cloud project sync reported an error. Check your account verification or connection.',
+            fixLabel: 'Open Account settings',
+          },
+        ]
+      : []
+
+  const accountNode: DepNode = {
+    id: 'group-account',
+    label: 'Account & Auth',
+    sublabel: acctSignedIn
+      ? `${accountContext?.displayName || accountContext?.email || 'Signed in'} · ${acctVerified ? 'Verified' : 'Unverified'}`
+      : '8 pages · Sign in · Sign up · Security',
+    kind: 'group',
+    accountRoute: acctSignedIn ? 'profile' : 'signin',
+    status: 'ok',
+    ownStatus: 'ok',
+    issues: [],
+    issueCount: 0,
+    errorCount: 0,
+    warningCount: 0,
+    children: [
+      {
+        id: 'leaf-account-signin',
+        label: 'Sign In Page',
+        sublabel: '/account/signin · Email · Google · GitHub',
+        kind: 'leaf',
+        accountRoute: 'signin',
+        status: 'ok',
+        ownStatus: 'ok',
+        issues: [],
+        issueCount: 0,
+        errorCount: 0,
+        warningCount: 0,
+        children: [],
+      },
+      {
+        id: 'leaf-account-signup',
+        label: 'Sign Up Page',
+        sublabel: '/account/signup · Account creation & password meter',
+        kind: 'leaf',
+        accountRoute: 'signup',
+        status: 'ok',
+        ownStatus: 'ok',
+        issues: [],
+        issueCount: 0,
+        errorCount: 0,
+        warningCount: 0,
+        children: [],
+      },
+      {
+        id: 'leaf-account-reset',
+        label: 'Reset Password Page',
+        sublabel: '/account/reset · Email recovery flow',
+        kind: 'leaf',
+        accountRoute: 'reset',
+        status: 'ok',
+        ownStatus: 'ok',
+        issues: [],
+        issueCount: 0,
+        errorCount: 0,
+        warningCount: 0,
+        children: [],
+      },
+      {
+        id: 'leaf-account-verify',
+        label: 'Verify Email Page',
+        sublabel: acctSignedIn
+          ? acctVerified
+            ? '/account/verify · Email verified'
+            : '/account/verify · Verification pending'
+          : '/account/verify · Verification & resend',
+        kind: 'leaf',
+        accountRoute: 'verify',
+        status: 'ok',
+        ownStatus: 'ok',
+        issues: verifyIssues,
+        issueCount: 0,
+        errorCount: 0,
+        warningCount: 0,
+        children: [],
+      },
+      {
+        id: 'leaf-account-profile',
+        label: 'Profile Settings Page',
+        sublabel: acctSignedIn
+          ? `/account/profile · ${accountContext?.displayName || 'No display name set'}`
+          : '/account/profile · Display name & identity',
+        kind: 'leaf',
+        accountRoute: 'profile',
+        status: 'ok',
+        ownStatus: 'ok',
+        issues: [],
+        issueCount: 0,
+        errorCount: 0,
+        warningCount: 0,
+        children: [],
+      },
+      {
+        id: 'leaf-account-security',
+        label: 'Security & Password Page',
+        sublabel: '/account/security · Password, sign out & delete',
+        kind: 'leaf',
+        accountRoute: 'security',
+        status: 'ok',
+        ownStatus: 'ok',
+        issues: [],
+        issueCount: 0,
+        errorCount: 0,
+        warningCount: 0,
+        children: [],
+      },
+      {
+        id: 'leaf-account-providers',
+        label: 'OAuth Providers',
+        sublabel: acctSignedIn ? `Active: ${acctProvider}` : 'Google · GitHub · Email/Password',
+        kind: 'leaf',
+        accountRoute: acctSignedIn ? 'security' : 'signin',
+        status: 'ok',
+        ownStatus: 'ok',
+        issues: [],
+        issueCount: 0,
+        errorCount: 0,
+        warningCount: 0,
+        children: [],
+      },
+      {
+        id: 'leaf-account-session',
+        label: 'Session & Cloud Sync',
+        sublabel: !acctSignedIn
+          ? 'Local draft mode · Sign in to sync'
+          : acctCloudStatus === 'syncing'
+            ? 'Syncing projects to Firestore…'
+            : acctCloudStatus === 'synced'
+              ? 'Firestore cloud sync active'
+              : acctCloudStatus === 'error'
+                ? 'Cloud sync error'
+                : 'Authenticated session ready',
+        kind: 'leaf',
+        accountRoute: acctSignedIn ? 'profile' : 'signin',
+        status: 'ok',
+        ownStatus: 'ok',
+        issues: syncIssues,
+        issueCount: 0,
+        errorCount: 0,
+        warningCount: 0,
+        children: [],
+      },
+    ],
+  }
+
+  const moduleCount = (site.modules ?? []).length
   const root = finalizeNode({
     id: 'site-root',
     label: txt('brand', 'Northline Site'),
-    sublabel: `${pages.length} pages · ${pages.reduce((s, p) => s + p.sections.length, 0)} sections`,
+    sublabel: `App Core · Account & Auth · ${pages.length} page${pages.length === 1 ? '' : 's'}${moduleCount > 0 ? ` · ${moduleCount} module${moduleCount === 1 ? '' : 's'}` : ''}`,
     kind: 'site',
     issues: [],
-    children: [brandGroupNode, headerNode, pagesGroupNode, footerNode],
+    children: [appCoreNode, accountNode, ...topLevelPageNodes],
   })
 
   const nodeMap: Record<string, DepNode> = {}
@@ -1030,6 +1578,20 @@ export function fixDependencyNode(rawSite: Site, node: DepNode): { site: Site; s
     } else if (issue.code === 'EMPTY_PAGE' && node.pageId) {
       nextPages = nextPages.map(p => (p.id === node.pageId && p.sections.length === 0 ? { ...p, sections: ['hero' as SectionId] } : p))
       fixes.push('Added Hero section to empty page')
+    } else if (issue.code === 'INVALID_PRICE' && node.elementId) {
+      const nextModules = (site.modules ?? []).map(mod => {
+        if (mod.data.kind !== 'store' || !node.elementId!.startsWith(`mod-${mod.id}-prod-`)) return mod
+        const prodId = node.elementId!.replace(`mod-${mod.id}-prod-`, '')
+        return {
+          ...mod,
+          data: {
+            ...mod.data,
+            products: mod.data.products.map(p => (p.id === prodId && (!Number.isFinite(p.price) || p.price <= 0) ? { ...p, price: 48 } : p)),
+          },
+        }
+      })
+      site.modules = nextModules
+      fixes.push('Set fallback product price')
     }
   }
 

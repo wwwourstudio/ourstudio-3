@@ -1,13 +1,35 @@
 import { useEffect, useRef } from 'react'
 
+export type WaveMode = 'ambient' | 'active' | 'success'
+
 type WaveguideBackgroundProps = {
   pulseKey: number
+  mode?: WaveMode
+  interactive?: boolean
 }
 
-export function WaveguideBackground({ pulseKey }: WaveguideBackgroundProps) {
+type Ripple = {
+  x: number
+  y: number
+  start: number
+  strength: number
+}
+
+export function WaveguideBackground({
+  pulseKey,
+  mode = 'ambient',
+  interactive = true,
+}: WaveguideBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const pulseStartRef = useRef<number | null>(pulseKey > 0 ? performance.now() : null)
   const prevPulseKeyRef = useRef(pulseKey)
+  const modeRef = useRef<WaveMode>(mode)
+  const energyRef = useRef(mode === 'success' ? 1 : mode === 'active' ? 0.65 : 0)
+  const ripplesRef = useRef<Ripple[]>([])
+
+  useEffect(() => {
+    modeRef.current = mode
+  }, [mode])
 
   useEffect(() => {
     if (pulseKey !== prevPulseKeyRef.current) {
@@ -28,6 +50,7 @@ export function WaveguideBackground({ pulseKey }: WaveguideBackgroundProps) {
     let width = 0
     let height = 0
     let rafId = 0
+    let lastPointerSpawn = 0
 
     const resize = () => {
       const parent = canvas.parentElement
@@ -41,6 +64,21 @@ export function WaveguideBackground({ pulseKey }: WaveguideBackgroundProps) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     }
 
+    const onPointerMove = (event: PointerEvent) => {
+      if (!interactive || reducedMotion) return
+      const now = performance.now()
+      if (now - lastPointerSpawn < 95) return
+      const rect = canvas.getBoundingClientRect()
+      const x = event.clientX - rect.left
+      const y = event.clientY - rect.top
+      if (x < 0 || y < 0 || x > rect.width || y > rect.height) return
+      lastPointerSpawn = now
+      ripplesRef.current.push({ x, y, start: now, strength: 0.42 })
+      if (ripplesRef.current.length > 6) {
+        ripplesRef.current.shift()
+      }
+    }
+
     const drawFrame = (now: number) => {
       ctx.fillStyle = '#141414'
       ctx.fillRect(0, 0, width, height)
@@ -49,69 +87,133 @@ export function WaveguideBackground({ pulseKey }: WaveguideBackgroundProps) {
       const cy = height * 0.5
       const maxDist = Math.hypot(cx, cy) + spacing
 
-      // Compute transient generation burst (0..1)
+      // Smoothly ramp field energy based on auth workflow state
+      const targetEnergy =
+        modeRef.current === 'success' ? 1.0 : modeRef.current === 'active' ? 0.6 : 0.0
+      energyRef.current += (targetEnergy - energyRef.current) * 0.045
+      const energy = energyRef.current
+
+      // Multi-ring login / action shockwave burst
       let burst = 0
       let burstElapsed = 0
       if (pulseStartRef.current !== null && !reducedMotion) {
         burstElapsed = (now - pulseStartRef.current) / 1000
-        if (burstElapsed < 2.6) {
-          // Fast attack, smooth exponential decay
-          const attack = Math.min(1, burstElapsed / 0.18)
-          const decay = Math.exp(-burstElapsed * 1.15)
+        if (burstElapsed < 3.2) {
+          const attack = Math.min(1, burstElapsed / 0.14)
+          const decay = Math.exp(-burstElapsed * 0.92)
           burst = attack * decay
         } else {
           pulseStartRef.current = null
         }
       }
 
+      // Prune finished pointer wake ripples
+      if (ripplesRef.current.length > 0) {
+        ripplesRef.current = ripplesRef.current.filter(r => now - r.start < 1850)
+      }
+
       const t = now * 0.001
       const offsetX = (width % spacing) * 0.5
       const offsetY = (height % spacing) * 0.5
+      const speedScale = 1 + energy * 1.15
+
+      // Gently drifting secondary interference centers for organic silk waves
+      const src1x = cx + Math.sin(t * 0.34) * width * 0.28
+      const src1y = cy + Math.cos(t * 0.27) * height * 0.22
+      const src2x = cx - Math.cos(t * 0.29) * width * 0.26
+      const src2y = cy + Math.sin(t * 0.31) * height * 0.24
 
       for (let y = offsetY; y <= height; y += spacing) {
         const dy = y - cy
+        const dy1 = y - src1y
+        const dy2 = y - src2y
+
         for (let x = offsetX; x <= width; x += spacing) {
           const dx = x - cx
           const dist = Math.hypot(dx, dy)
 
           let intensity = 0
-          let shift = 0
+          let shiftX = 0
+          let shiftY = 0
 
           if (!reducedMotion) {
-            // Subtle continuous ambient waveguide ripple radiating outward
-            const ambientWave = Math.sin(dist * 0.042 - t * 1.65)
-            const ambientCrest = Math.pow(Math.max(0, ambientWave), 4)
-            intensity = ambientCrest * 0.28
+            // Layered interference wave field: radial center + drifting twin swells + diagonal silk shear
+            const centerWave = Math.sin(dist * 0.036 - t * 1.45 * speedScale)
+            const swellA = Math.sin(Math.hypot(x - src1x, dy1) * 0.029 - t * 1.1 * speedScale)
+            const swellB = Math.sin(Math.hypot(x - src2x, dy2) * 0.026 + t * 0.85 * speedScale)
+            const ribbon = Math.sin((x * 0.014 + y * 0.019) - t * 1.05 * speedScale)
 
-            // Energetic concentric waveguide pulses while generating layout
+            const field =
+              centerWave * 0.36 + swellA * 0.28 + swellB * 0.2 + ribbon * 0.28
+            const crest = Math.pow(Math.max(0, field * 0.72 + 0.28), 3.1)
+
+            intensity = crest * (0.34 + energy * 0.36)
+
+            // Subtle flowing wave displacement so particles visibly drift like silk
+            shiftX += Math.sin(y * 0.018 + t * 0.9 * speedScale) * (1.2 + energy * 1.4)
+            shiftY += Math.cos(x * 0.016 - t * 0.85 * speedScale) * (1.6 + energy * 1.8)
+
+            // Interactive cursor ripple wake
+            for (let i = 0; i < ripplesRef.current.length; i++) {
+              const rp = ripplesRef.current[i]
+              const age = (now - rp.start) / 1000
+              const rdx = x - rp.x
+              const rdy = y - rp.y
+              const rDist = Math.hypot(rdx, rdy)
+              const ring = age * 210
+              const sigma = 28 + age * 18
+              const env = Math.exp(-((rDist - ring) ** 2) / (2 * sigma * sigma))
+              const fade = Math.max(0, 1 - age / 1.85) * rp.strength
+              const wave = env * fade
+              intensity = Math.min(1, intensity + wave * 0.85)
+              if (rDist > 0.001) {
+                shiftX += (rdx / rDist) * wave * 3.8
+                shiftY += (rdy / rDist) * wave * 3.8
+              }
+            }
+
+            // Three-ring cascading harmonic burst on login / signup / success
             if (burst > 0.001) {
-              const speed = Math.max(360, maxDist * 0.72)
+              const speed = Math.max(390, maxDist * 0.76)
               const ring1 = burstElapsed * speed
-              const ring2 = (burstElapsed - 0.34) * speed
-              const sigma = 46 + burstElapsed * 24
+              const ring2 = (burstElapsed - 0.24) * speed
+              const ring3 = (burstElapsed - 0.48) * speed
+              const sigma = 44 + burstElapsed * 26
 
               const e1 = Math.exp(-((dist - ring1) ** 2) / (2 * sigma * sigma))
               const e2 =
-                burstElapsed > 0.34
-                  ? Math.exp(-((dist - ring2) ** 2) / (2 * (sigma * 0.85) ** 2)) * 0.72
+                burstElapsed > 0.24
+                  ? Math.exp(-((dist - ring2) ** 2) / (2 * (sigma * 0.88) ** 2)) * 0.78
                   : 0
-              const harmonic = Math.max(0, Math.sin(dist * 0.065 - burstElapsed * 9.5)) * 0.35
-              const burstWave = Math.min(1, e1 + e2 + harmonic * Math.max(e1, e2))
+              const e3 =
+                burstElapsed > 0.48
+                  ? Math.exp(-((dist - ring3) ** 2) / (2 * (sigma * 0.76) ** 2)) * 0.56
+                  : 0
+              const harmonic =
+                Math.max(0, Math.sin(dist * 0.07 - burstElapsed * 11.5)) * 0.36
+              const burstWave = Math.min(1, e1 + e2 + e3 + harmonic * Math.max(e1, e2, e3))
 
-              intensity = Math.min(1, intensity + burstWave * (0.55 + burst * 0.45))
-              shift = burstWave * burst * 2.2
+              intensity = Math.min(1, intensity + burstWave * (0.6 + burst * 0.45))
+              if (dist > 0.001) {
+                const push = burstWave * burst * (modeRef.current === 'success' ? 6.2 : 3.6)
+                shiftX += (dx / dist) * push
+                shiftY += (dy / dist) * push
+              }
             }
           }
 
-          const invDist = dist > 0.001 ? 1 / dist : 0
-          const px = x + dx * invDist * shift
-          const py = y + dy * invDist * shift
+          const px = x + shiftX
+          const py = y + shiftY
 
-          // Subtle edge vignette so the particle field recedes softly
-          const edgeFade = Math.max(0.55, 1 - (dist / maxDist) * 0.32)
-          const r = baseRadius + intensity * (1.2 + burst * 0.4)
-          const shade = Math.min(255, Math.round((98 + intensity * (142 + burst * 32)) * edgeFade))
-          const alpha = Math.min(0.95, (0.5 + intensity * 0.45) * edgeFade)
+          // Soft vignette so the particle field recedes gently toward the edges
+          const normDist = dist / maxDist
+          const edgeFade = Math.max(0.42, 1 - normDist * normDist * 0.42)
+          const r = baseRadius + intensity * (1.55 + burst * 0.55 + energy * 0.28)
+          const shade = Math.min(
+            255,
+            Math.round((86 + intensity * (158 + burst * 42 + energy * 20)) * edgeFade),
+          )
+          const alpha = Math.min(0.96, (0.38 + intensity * 0.58) * edgeFade)
 
           ctx.fillStyle = `rgba(${shade}, ${shade}, ${shade}, ${alpha.toFixed(3)})`
           ctx.beginPath()
@@ -135,16 +237,18 @@ export function WaveguideBackground({ pulseKey }: WaveguideBackgroundProps) {
     if (canvas.parentElement) {
       observer.observe(canvas.parentElement)
     }
+    window.addEventListener('pointermove', onPointerMove, { passive: true })
 
     drawFrame(performance.now())
 
     return () => {
       observer.disconnect()
+      window.removeEventListener('pointermove', onPointerMove)
       if (rafId) {
         window.cancelAnimationFrame(rafId)
       }
     }
-  }, [])
+  }, [interactive])
 
   return (
     <canvas

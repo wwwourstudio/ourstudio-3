@@ -13,7 +13,7 @@ const isProd = process.env.NODE_ENV === 'production';
 
 async function startServer() {
   const app = express();
-  app.use('/api', express.json({ limit: '1mb' }));
+  app.use('/api', express.json({ limit: '15mb' }));
   app.use('/api/ai', aiRouter);
   app.use('/api/*', (_req, res) => {
     res.status(404).json({ error: 'API route not found.' });
@@ -22,7 +22,7 @@ async function startServer() {
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);

@@ -1,5 +1,5 @@
-import type { ChangeEvent } from 'react'
-import { Check, RefreshCw, Upload } from 'lucide-react'
+import { useState, type ChangeEvent } from 'react'
+import { ABCardShell, ABMiniCardRow } from './ABCardShell'
 
 export type VisualPreset = {
   id: string
@@ -102,12 +102,11 @@ export function VisualABCard({
   imageUrls: string[]
   onChoose: (choice: 'A' | 'B', preset: VisualPreset) => void
   onShowMore: () => void
-  onPreview: (preset: VisualPreset | null) => void
+  onPreview?: (preset: VisualPreset | null) => void
   onUploadFile: (file: File) => void
 }) {
+  const [hovered, setHovered] = useState<'A' | 'B' | null>(null)
   const { a, b } = getVisualPair(batch)
-  const pairCount = Math.floor(VISUAL_PRESETS.length / 2)
-  const activePair = ((batch % pairCount) + pairCount) % pairCount + 1
 
   const handleFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -115,84 +114,77 @@ export function VisualABCard({
     if (file) onUploadFile(file)
   }
 
+  function enter(key: 'A' | 'B', preset: VisualPreset) {
+    setHovered(key)
+    onPreview?.(preset)
+  }
+
+  function leave() {
+    setHovered(null)
+    onPreview?.(null)
+  }
+
   return (
-    <div
-      className="mt-3 rounded-xl border border-line bg-shell p-2.5"
-      onMouseLeave={() => onPreview(null)}
-    >
-      <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
-        <div className="min-w-0">
-          <div className="truncate text-[11px] font-semibold text-white">
-            Visual A/B · {targetLabel}
-          </div>
-          <div className="text-[10px] text-muted/70">
-            Curated photography grades (pair {activePair}/{pairCount})
-          </div>
-        </div>
-        <label className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-line bg-panel px-2 text-[10px] font-medium text-muted transition-colors hover:border-white/30 hover:text-white">
-          <Upload className="size-3" />
-          <span>Upload</span>
+    <ABCardShell
+      title="Grades · A / B"
+      ariaLabel={`Choose visual look for ${targetLabel}`}
+      onLeavePreview={leave}
+      headerAction={
+        <label className="cursor-pointer rounded-md px-1.5 py-0.5 text-[10px] text-muted/75 transition-colors hover:bg-white/[0.08] hover:text-white">
+          Upload
           <input type="file" accept="image/*" onChange={handleFile} className="sr-only" />
         </label>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2">
-        {([
-          { key: 'A' as const, preset: a },
-          { key: 'B' as const, preset: b },
-        ]).map(({ key, preset }) => {
-          const isSelected = selected === key
-          const src = imageUrls[preset.assetIndex] ?? imageUrls[0]
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => onChoose(key, preset)}
-              className={`group flex flex-col overflow-hidden rounded-lg border text-left transition-colors ${
-                isSelected
-                  ? 'border-white bg-white/[0.08]'
-                  : 'border-line bg-panel hover:border-white/35'
-              }`}
-            >
-              <div className="relative aspect-[16/10] w-full overflow-hidden bg-black">
-                <img
-                  src={src}
-                  alt={preset.title}
-                  className="size-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
-                  style={{ filter: preset.filter }}
-                />
-                <span
-                  className={`absolute top-1.5 left-1.5 inline-flex size-5 items-center justify-center rounded text-[10px] font-bold ${
-                    isSelected ? 'bg-white text-black' : 'bg-black/75 text-white'
-                  }`}
-                >
-                  {isSelected ? <Check className="size-3" /> : key}
-                </span>
+      }
+      footerActions={
+        <button
+          type="button"
+          onClick={() => {
+            leave()
+            onShowMore()
+          }}
+          className="rounded-md px-1.5 py-0.5 text-[10px] text-muted/75 transition-colors hover:bg-white/[0.08] hover:text-white"
+        >
+          Next
+        </button>
+      }
+    >
+      {([
+        { key: 'A' as const, preset: a },
+        { key: 'B' as const, preset: b },
+      ]).map(({ key, preset }) => {
+        const src = imageUrls[preset.assetIndex] ?? imageUrls[0]
+        return (
+          <ABMiniCardRow
+            key={preset.id}
+            choice={key}
+            title={preset.title}
+            active={selected === key}
+            previewing={hovered === key}
+            visual={
+              <div className="h-8 w-full overflow-hidden">
+                {src ? (
+                  <img
+                    src={src}
+                    alt={preset.title}
+                    className="size-full object-cover"
+                    style={{ filter: preset.filter }}
+                  />
+                ) : (
+                  <div className="flex size-full items-center justify-center text-[9px] text-muted/40">
+                    —
+                  </div>
+                )}
               </div>
-              <div className="p-2">
-                <div className="truncate text-[11px] font-semibold text-white">
-                  {preset.title}
-                </div>
-                <div className="mt-0.5 truncate text-[10px] text-muted/75">
-                  {preset.summary}
-                </div>
-                <div className="mt-1.5 text-[10px] font-semibold text-ink/90 group-hover:text-white">
-                  {isSelected ? `Applied ${key}` : `Use ${key}`}
-                </div>
-              </div>
-            </button>
-          )
-        })}
-      </div>
-
-      <button
-        type="button"
-        onClick={onShowMore}
-        className="mt-2 flex h-7 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-panel text-[11px] font-medium text-muted transition-colors hover:border-white/30 hover:text-white"
-      >
-        <RefreshCw className="size-3" />
-        <span>Show more options</span>
-      </button>
-    </div>
+            }
+            onHoverStart={() => enter(key, preset)}
+            onHoverEnd={leave}
+            onSelect={() => {
+              leave()
+              onChoose(key, preset)
+            }}
+          />
+        )
+      })}
+    </ABCardShell>
   )
 }

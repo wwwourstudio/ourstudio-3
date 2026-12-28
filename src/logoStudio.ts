@@ -45,6 +45,43 @@ export type LogoMarkId =
 
 export type LogoLayout = 'inline' | 'badge' | 'minimal' | 'underline'
 
+export type LogoSvgStyle = 'geometric' | 'minimal' | 'emblem' | 'line'
+
+export type LogoSvgColorRole = 'accent' | 'text' | 'bg' | 'none'
+
+export type LogoSvgShape = {
+  tag: 'path' | 'circle' | 'rect' | 'line' | 'polyline' | 'polygon' | 'ellipse'
+  d?: string
+  cx?: number
+  cy?: number
+  r?: number
+  rx?: number
+  ry?: number
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+  x1?: number
+  y1?: number
+  x2?: number
+  y2?: number
+  points?: string
+  transform?: string
+  fillRole: LogoSvgColorRole
+  strokeRole: LogoSvgColorRole
+  strokeWidth?: number
+  strokeLinecap?: 'round' | 'butt' | 'square'
+  strokeLinejoin?: 'round' | 'miter' | 'bevel'
+  opacity?: number
+}
+
+export type LogoSvgConcept = {
+  name: string
+  subtitle: string
+  layout: LogoLayout
+  shapes: LogoSvgShape[]
+}
+
 export type CustomLogoSpec = {
   kind: 'custom'
   text: string
@@ -55,6 +92,8 @@ export type CustomLogoSpec = {
   layout: LogoLayout
   name: string
   subtitle: string
+  aiShapes?: LogoSvgShape[]
+  aiStyle?: LogoSvgStyle
 }
 
 export type UploadedLogoSpec = {
@@ -126,11 +165,110 @@ function escapeXml(value: string): string {
   return value.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!)
 }
 
-export function renderLogoMarkSvg(spec: CustomLogoSpec, size = 24): string {
+const SAFE_SVG_TAGS = new Set<LogoSvgShape['tag']>(['path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse'])
+const SAFE_COLOR_ROLES = new Set<LogoSvgColorRole>(['accent', 'text', 'bg', 'none'])
+
+function resolveColorRole(role: LogoSvgColorRole, accent: string, textColor: string, bgColor: string): string {
+  if (role === 'accent') return escapeXml(accent)
+  if (role === 'text') return escapeXml(textColor)
+  if (role === 'bg') return escapeXml(bgColor)
+  return 'none'
+}
+
+export function renderLogoShapesInner(
+  shapes: LogoSvgShape[],
+  accent: string,
+  textColor: string,
+  bgColor = '#0f0f10',
+): string {
+  const safeNum = (v: unknown, min: number, max: number): number | null =>
+    typeof v === 'number' && Number.isFinite(v) ? Number(Math.max(min, Math.min(max, v)).toFixed(2)) : null
+
+  return shapes
+    .slice(0, 12)
+    .map(shape => {
+      if (!shape || !SAFE_SVG_TAGS.has(shape.tag)) return ''
+      const fillRole = SAFE_COLOR_ROLES.has(shape.fillRole) ? shape.fillRole : 'none'
+      const strokeRole = SAFE_COLOR_ROLES.has(shape.strokeRole) ? shape.strokeRole : 'none'
+      if (fillRole === 'none' && strokeRole === 'none') return ''
+
+      const attrs: string[] = []
+      if (shape.tag === 'path') {
+        if (typeof shape.d !== 'string' || !/^[MmZzLlHhVvCcSsQqTtAa0-9.,+\-\s]+$/.test(shape.d.trim())) return ''
+        attrs.push(`d="${escapeXml(shape.d.trim().slice(0, 500))}"`)
+      } else if (shape.tag === 'circle') {
+        const cx = safeNum(shape.cx, -10, 38)
+        const cy = safeNum(shape.cy, -10, 38)
+        const r = safeNum(shape.r, 0.5, 20)
+        if (cx === null || cy === null || r === null) return ''
+        attrs.push(`cx="${cx}"`, `cy="${cy}"`, `r="${r}"`)
+      } else if (shape.tag === 'ellipse') {
+        const cx = safeNum(shape.cx, -10, 38)
+        const cy = safeNum(shape.cy, -10, 38)
+        const rx = safeNum(shape.rx, 0.5, 20)
+        const ry = safeNum(shape.ry, 0.5, 20)
+        if (cx === null || cy === null || rx === null || ry === null) return ''
+        attrs.push(`cx="${cx}"`, `cy="${cy}"`, `rx="${rx}"`, `ry="${ry}"`)
+      } else if (shape.tag === 'rect') {
+        const x = safeNum(shape.x, -6, 30)
+        const y = safeNum(shape.y, -6, 30)
+        const width = safeNum(shape.width, 0.5, 28)
+        const height = safeNum(shape.height, 0.5, 28)
+        if (x === null || y === null || width === null || height === null) return ''
+        attrs.push(`x="${x}"`, `y="${y}"`, `width="${width}"`, `height="${height}"`)
+        const rx = safeNum(shape.rx, 0, 14)
+        const ry = safeNum(shape.ry, 0, 14)
+        if (rx !== null) attrs.push(`rx="${rx}"`)
+        if (ry !== null) attrs.push(`ry="${ry}"`)
+      } else if (shape.tag === 'line') {
+        const x1 = safeNum(shape.x1, -6, 34)
+        const y1 = safeNum(shape.y1, -6, 34)
+        const x2 = safeNum(shape.x2, -6, 34)
+        const y2 = safeNum(shape.y2, -6, 34)
+        if (x1 === null || y1 === null || x2 === null || y2 === null) return ''
+        attrs.push(`x1="${x1}"`, `y1="${y1}"`, `x2="${x2}"`, `y2="${y2}"`)
+      } else if (shape.tag === 'polyline' || shape.tag === 'polygon') {
+        if (typeof shape.points !== 'string' || !/^[0-9.,+\-\s]+$/.test(shape.points.trim())) return ''
+        attrs.push(`points="${escapeXml(shape.points.trim().slice(0, 300))}"`)
+      }
+
+      if (typeof shape.transform === 'string' && /^(?:(?:rotate|translate|scale)\([0-9.,+\-\s]+\)\s*)+$/.test(shape.transform.trim())) {
+        attrs.push(`transform="${escapeXml(shape.transform.trim().slice(0, 80))}"`)
+      }
+
+      attrs.push(`fill="${resolveColorRole(fillRole, accent, textColor, bgColor)}"`)
+      if (strokeRole !== 'none') {
+        attrs.push(`stroke="${resolveColorRole(strokeRole, accent, textColor, bgColor)}"`)
+        const sw = safeNum(shape.strokeWidth, 0.6, 4) ?? 1.9
+        attrs.push(`stroke-width="${sw}"`)
+        if (shape.strokeLinecap === 'round' || shape.strokeLinecap === 'butt' || shape.strokeLinecap === 'square') {
+          attrs.push(`stroke-linecap="${shape.strokeLinecap}"`)
+        }
+        if (shape.strokeLinejoin === 'round' || shape.strokeLinejoin === 'miter' || shape.strokeLinejoin === 'bevel') {
+          attrs.push(`stroke-linejoin="${shape.strokeLinejoin}"`)
+        }
+      }
+      const opacity = safeNum(shape.opacity, 0.15, 1)
+      if (opacity !== null && opacity < 1) {
+        attrs.push(`opacity="${opacity}"`)
+      }
+
+      return `<${shape.tag} ${attrs.join(' ')}/>`
+    })
+    .filter(Boolean)
+    .join('')
+}
+
+export function renderLogoMarkSvg(spec: CustomLogoSpec, size = 24, bgColor = '#0f0f10'): string {
   const a = escapeXml(spec.accent)
   const t = escapeXml(spec.textColor)
   const initial = escapeXml((spec.text.trim()[0] || 'N').toUpperCase())
   const common = `width="${size}" height="${size}" viewBox="0 0 28 28" fill="none" aria-hidden="true"`
+
+  if (Array.isArray(spec.aiShapes) && spec.aiShapes.length > 0) {
+    const inner = renderLogoShapesInner(spec.aiShapes, spec.accent, spec.textColor, bgColor)
+    if (inner) return `<svg ${common}>${inner}</svg>`
+  }
 
   switch (spec.mark) {
     case 'alpine':

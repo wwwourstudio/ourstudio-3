@@ -48,7 +48,7 @@ export function LogoStudioPanel({
     <div className="mb-2.5 overflow-hidden rounded-2xl bg-white/[0.04]">
       <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-[12px] font-semibold text-white">Logo Studio</span>
+          <span className="truncate text-[12px] font-semibold text-white">Brand Kit</span>
           {currentLogo && (
             <span className="shrink-0 rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-medium text-white/80">
               {currentLogo.kind === 'upload' ? 'Uploaded' : currentLogo.name}
@@ -69,7 +69,7 @@ export function LogoStudioPanel({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Logo Studio"
+            aria-label="Close Brand Kit"
             className="inline-flex size-7 items-center justify-center rounded-lg text-muted/80 transition-colors hover:bg-white/[0.08] hover:text-white"
           >
             <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -140,7 +140,7 @@ export function LogoStudioPanel({
                   onClick={() => setFont(opt.id)}
                   style={{ fontFamily: opt.family }}
                   className={`h-7 truncate rounded-lg px-2 text-[11px] font-semibold transition-colors ${
-                    active ? 'bg-white text-black' : 'bg-white/[0.05] text-muted/85 hover:bg-white/[0.1] hover:text-white'
+                    active ? 'bg-white/[0.14] text-white ring-1 ring-white/25' : 'bg-white/[0.05] text-muted/85 hover:bg-white/[0.1] hover:text-white'
                   }`}
                 >
                   {opt.label}
@@ -215,7 +215,7 @@ export function LogoStudioPanel({
         <button
           type="button"
           onClick={() => onGeneratePair({ text: text.trim() || 'NORTHLINE', font, accent, textColor })}
-          className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-white text-[11px] font-semibold text-black transition-colors hover:bg-white/90"
+          className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-white/[0.14] text-[11px] font-medium text-white ring-1 ring-white/25 transition-colors hover:bg-white/[0.2]"
         >
           Show 2 A/B logos in chat
         </button>

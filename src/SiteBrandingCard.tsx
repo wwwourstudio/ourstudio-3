@@ -1,0 +1,1113 @@
+import { useRef, useState } from 'react'
+import { Download, Loader2, RefreshCw, RotateCcw, Sparkles, Upload, X } from 'lucide-react'
+import { requestAiLogoSvg } from './aiClient'
+import {
+  applyPaletteToSite,
+  BRAND_FONTS,
+  BRAND_PALETTES,
+  contrastGrade,
+  contrastRatio,
+  getButtonRadiusCss,
+  getCardRadiusCss,
+  pickReadableText,
+  type BrandFontId,
+  type ButtonShape,
+  type ButtonStyle,
+  type RadiusScale,
+} from './branding'
+import type { Site } from './builderData'
+import { GoogleFontPicker } from './GoogleFontPicker'
+import {
+  downloadLogoPng,
+  downloadLogoSvg,
+  getLogoFont,
+  LOGO_COLORS,
+  LOGO_FONTS,
+  renderLogoMarkSvg,
+  type CustomLogoSpec,
+  type LogoFontId,
+  type LogoPairRequest,
+  type LogoSvgConcept,
+  type LogoSvgStyle,
+  type SiteLogo,
+} from './logoStudio'
+
+export type BrandingTabId = 'logo' | 'colors' | 'fonts' | 'buttons' | 'layout'
+
+type SiteBrandingCardProps = {
+  site: Site
+  initialTab?: BrandingTabId
+  onPreviewSite: (next: Site | null) => void
+  onCommitSite: (next: Site, label: string, detail?: string) => void
+  onGenerateLogoPair: (request: LogoPairRequest) => void
+  onUploadLogo: (file: File) => void
+  onResetLogo: () => void
+  onExportStatus?: (msg: string) => void
+  onClose: () => void
+}
+
+const TABS: Array<{ id: BrandingTabId; label: string }> = [
+  { id: 'logo', label: 'Logo' },
+  { id: 'colors', label: 'Colors' },
+  { id: 'fonts', label: 'Fonts' },
+  { id: 'buttons', label: 'Buttons' },
+  { id: 'layout', label: 'Style' },
+]
+
+const SVG_STYLES: Array<{ id: LogoSvgStyle; label: string }> = [
+  { id: 'geometric', label: 'Geometric' },
+  { id: 'minimal', label: 'Minimal' },
+  { id: 'emblem', label: 'Emblem' },
+  { id: 'line', label: 'Line' },
+]
+
+export function SiteBrandingCard({
+  site,
+  initialTab = 'logo',
+  onPreviewSite,
+  onCommitSite,
+  onGenerateLogoPair,
+  onUploadLogo,
+  onResetLogo,
+  onExportStatus,
+  onClose,
+}: SiteBrandingCardProps) {
+  const [tab, setTab] = useState<BrandingTabId>(initialTab)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const currentLogo: SiteLogo | null = site.logo ?? null
+
+  const [logoText, setLogoText] = useState(
+    currentLogo?.kind === 'custom' ? currentLogo.text : site.textOverrides.brand || 'NORTHLINE',
+  )
+  const [logoFont, setLogoFont] = useState<LogoFontId>(
+    currentLogo?.kind === 'custom' ? currentLogo.font : 'manrope',
+  )
+  const [logoAccent, setLogoAccent] = useState(
+    currentLogo?.kind === 'custom' ? currentLogo.accent : site.accent || '#e6f66a',
+  )
+  const [logoTextColor, setLogoTextColor] = useState(
+    currentLogo?.kind === 'custom' ? currentLogo.textColor : '#ffffff',
+  )
+
+  const [svgPrompt, setSvgPrompt] = useState('')
+  const [svgStyle, setSvgStyle] = useState<LogoSvgStyle>('geometric')
+  const [svgLoading, setSvgLoading] = useState(false)
+  const [svgError, setSvgError] = useState<string | null>(null)
+  const [svgConcepts, setSvgConcepts] = useState<LogoSvgConcept[]>([])
+
+  const headerBg = site.styles.header?.backgroundColor || '#111512'
+  const bodyBg = site.styles.body?.backgroundColor || '#f3f3eb'
+  const bodyText = site.styles.body?.color || '#1d221c'
+  const accent = site.accent || '#e6f66a'
+  const activeDisplayFont: BrandFontId = site.branding?.displayFont ?? 'manrope'
+  const activeBtnShape: ButtonShape = site.branding?.buttonShape ?? 'rounded'
+  const activeBtnStyle: ButtonStyle = site.branding?.buttonStyle ?? 'solid'
+  const activeRadius: RadiusScale = site.branding?.radiusScale ?? 'soft'
+  const ctaText = pickReadableText(accent)
+  const bodyContrast = contrastRatio(bodyBg, bodyText)
+  const bodyGrade = contrastGrade(bodyContrast)
+  const activeLogoFontObj = getLogoFont(logoFont)
+
+  const commitBranding = (
+    patch: NonNullable<Site['branding']>,
+    label: string,
+    detail?: string,
+  ) => {
+    onPreviewSite(null)
+    onCommitSite(
+      {
+        ...site,
+        branding: {
+          ...(site.branding ?? {}),
+          ...patch,
+        },
+      },
+      label,
+      detail,
+    )
+  }
+
+  const buildSpecFromConcept = (concept: LogoSvgConcept): CustomLogoSpec => ({
+    kind: 'custom',
+    text: logoText.trim() || site.textOverrides.brand || 'NORTHLINE',
+    font: logoFont,
+    accent: logoAccent,
+    textColor: logoTextColor,
+    mark: 'alpine',
+    layout: concept.layout,
+    name: concept.name,
+    subtitle: concept.subtitle,
+    aiShapes: concept.shapes,
+    aiStyle: svgStyle,
+  })
+
+  const syncCustomLogoField = (patch: Partial<CustomLogoSpec>) => {
+    if (currentLogo?.kind !== 'custom') return
+    const nextLogo: CustomLogoSpec = { ...currentLogo, ...patch }
+    onCommitSite({ ...site, logo: nextLogo }, 'Updated Brand Kit logo')
+  }
+
+  const handleGenerateSvgConcepts = async () => {
+    const cleanPrompt = svgPrompt.trim() || `${logoText.trim() || site.title || 'modern studio'} ${svgStyle} icon mark`
+    setSvgLoading(true)
+    setSvgError(null)
+    try {
+      const result = await requestAiLogoSvg({
+        prompt: cleanPrompt,
+        brandName: logoText.trim() || site.textOverrides.brand || 'NORTHLINE',
+        style: svgStyle,
+      })
+      setSvgConcepts(result.concepts)
+    } catch (error) {
+      setSvgError(error instanceof Error ? error.message : 'Could not design SVG marks right now.')
+    } finally {
+      setSvgLoading(false)
+    }
+  }
+
+  const previewLogoSpec: CustomLogoSpec | null =
+    currentLogo?.kind === 'custom'
+      ? {
+          ...currentLogo,
+          text: logoText.trim() || currentLogo.text,
+          font: logoFont,
+          accent: logoAccent,
+          textColor: logoTextColor,
+        }
+      : null
+
+  return (
+    <div
+      className="os-fade-up mb-2.5 overflow-hidden rounded-2xl bg-white/[0.03] ring-1 ring-white/[0.09]"
+      onMouseLeave={() => onPreviewSite(null)}
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-3 py-2">
+        <div className="flex min-w-0 items-center gap-2 text-[11px]">
+          <span className="truncate font-semibold text-white/95">Brand Kit</span>
+          <span aria-hidden="true" className="text-muted/35">
+            ·
+          </span>
+          <span className="truncate text-[10px] text-muted/70">All pages</span>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {site.branding && (
+            <button
+              type="button"
+              onClick={() => {
+                onPreviewSite(null)
+                onCommitSite({ ...site, branding: undefined }, 'Reset Brand Kit', 'Restored default typography, buttons, and corners.')
+              }}
+              title="Reset Brand Kit styles"
+              className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[10px] font-medium text-muted/75 transition-colors hover:bg-white/[0.08] hover:text-white"
+            >
+              <RotateCcw className="size-3" />
+              <span>Reset</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              onPreviewSite(null)
+              onClose()
+            }}
+            aria-label="Close Brand Kit"
+            className="inline-flex size-6 items-center justify-center rounded-md text-muted/80 transition-colors hover:bg-white/[0.08] hover:text-white"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      </div>
+
+      <div
+        role="tablist"
+        aria-label="Brand Kit sections"
+        className="flex items-center gap-1 border-b border-white/[0.06] px-2.5 py-1.5"
+      >
+        {TABS.map(t => {
+          const active = tab === t.id
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setTab(t.id)}
+              className={`flex-1 whitespace-nowrap rounded-lg px-2 py-1 text-[10.5px] font-medium transition-colors duration-150 ${
+                active
+                  ? 'bg-white/[0.14] text-white ring-1 ring-white/25'
+                  : 'text-muted/70 hover:bg-white/[0.05] hover:text-white/90'
+              }`}
+            >
+              {t.label}
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="max-h-[420px] space-y-3 overflow-y-auto p-3 pb-3.5 text-[11px]">
+        {tab === 'logo' && (
+          <>
+            <div
+              className="flex h-16 w-full items-center justify-center rounded-xl px-4 ring-1 ring-white/[0.08]"
+              style={{ backgroundColor: headerBg }}
+            >
+              {currentLogo?.kind === 'upload' ? (
+                <img
+                  src={currentLogo.src}
+                  alt={currentLogo.text || currentLogo.fileName || logoText}
+                  referrerPolicy="no-referrer"
+                  className="max-h-9 max-w-[180px] object-contain"
+                />
+              ) : previewLogoSpec ? (
+                <div className="inline-flex max-w-full items-center gap-2.5">
+                  <span
+                    className="shrink-0 leading-none"
+                    dangerouslySetInnerHTML={{ __html: renderLogoMarkSvg(previewLogoSpec, 24, headerBg) }}
+                  />
+                  <span
+                    className="truncate text-[14px] leading-none"
+                    style={{
+                      fontFamily: activeLogoFontObj.family,
+                      fontWeight: activeLogoFontObj.weight,
+                      letterSpacing: activeLogoFontObj.letterSpacing,
+                      color: previewLogoSpec.textColor,
+                    }}
+                  >
+                    {previewLogoSpec.text}
+                  </span>
+                </div>
+              ) : (
+                <span
+                  className="truncate text-[14px] leading-none"
+                  style={{
+                    fontFamily: activeLogoFontObj.family,
+                    fontWeight: activeLogoFontObj.weight,
+                    letterSpacing: activeLogoFontObj.letterSpacing,
+                    color: logoTextColor,
+                  }}
+                >
+                  {logoText.trim() || site.textOverrides.brand || 'NORTHLINE'}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-lg bg-white/[0.05] px-2.5 text-[10.5px] font-medium text-white/90 ring-1 ring-white/[0.08] transition-colors hover:bg-white/[0.1]"
+              >
+                <Upload className="size-3" />
+                <span>Upload logo</span>
+              </button>
+              {currentLogo && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadLogoSvg(currentLogo)
+                      onExportStatus?.('Downloaded logo SVG.')
+                    }}
+                    className="inline-flex h-7 items-center gap-1 rounded-lg bg-white/[0.05] px-2 text-[10px] font-medium text-white/85 ring-1 ring-white/[0.08] transition-colors hover:bg-white/[0.11]"
+                  >
+                    <Download className="size-3" />
+                    <span>SVG</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void downloadLogoPng(currentLogo)
+                        .then(() => onExportStatus?.('Downloaded logo PNG (3x).'))
+                        .catch(() => onExportStatus?.('Could not export PNG. Try SVG instead.'))
+                    }}
+                    className="inline-flex h-7 items-center rounded-lg bg-white/[0.05] px-2 text-[10px] font-medium text-white/85 ring-1 ring-white/[0.08] transition-colors hover:bg-white/[0.11]"
+                  >
+                    PNG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onResetLogo}
+                    className="inline-flex h-7 items-center rounded-lg px-2 text-[10px] font-medium text-muted/70 transition-colors hover:bg-white/[0.07] hover:text-amber-300"
+                  >
+                    Reset
+                  </button>
+                </>
+              )}
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*,.svg"
+                aria-label="Upload custom logo"
+                className="hidden"
+                onChange={e => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  if (file) onUploadLogo(file)
+                }}
+              />
+            </div>
+
+            <div className="space-y-2.5">
+              <label className="block space-y-1">
+                <span className="text-[10px] font-medium text-muted/70">Wordmark text</span>
+                <input
+                  type="text"
+                  value={logoText}
+                  maxLength={24}
+                  onChange={e => setLogoText(e.target.value)}
+                  onBlur={() => {
+                    const clean = logoText.trim()
+                    if (currentLogo?.kind === 'custom' && clean && clean !== currentLogo.text) {
+                      syncCustomLogoField({ text: clean })
+                    }
+                  }}
+                  placeholder="NORTHLINE"
+                  aria-label="Logo brand text"
+                  className="h-8 w-full rounded-lg bg-white/[0.04] px-2.5 text-[11.5px] font-medium tracking-wide text-white outline-none ring-1 ring-white/[0.07] transition-colors placeholder:text-muted/40 focus-visible:bg-white/[0.07] focus-visible:ring-white/25"
+                />
+              </label>
+
+              <div className="grid grid-cols-3 gap-1">
+                {LOGO_FONTS.map(opt => {
+                  const active = logoFont === opt.id
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setLogoFont(opt.id)
+                        syncCustomLogoField({ font: opt.id })
+                      }}
+                      style={{ fontFamily: opt.family }}
+                      className={`h-7 truncate rounded-lg px-2 text-[10.5px] font-semibold transition-colors ${
+                        active
+                          ? 'bg-white/[0.14] text-white ring-1 ring-white/25'
+                          : 'bg-white/[0.04] text-muted/80 hover:bg-white/[0.08] hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <div className="flex items-center gap-1.5">
+                  {LOGO_COLORS.slice(0, 6).map(swatch => {
+                    const active = logoAccent.toLowerCase() === swatch.toLowerCase()
+                    return (
+                      <button
+                        key={swatch}
+                        type="button"
+                        aria-label={`Set logo mark color ${swatch}`}
+                        onClick={() => {
+                          setLogoAccent(swatch)
+                          syncCustomLogoField({ accent: swatch })
+                        }}
+                        className={`size-4.5 rounded-full transition-transform hover:scale-110 ${
+                          active
+                            ? 'ring-2 ring-white/80 ring-offset-2 ring-offset-panel'
+                            : 'ring-1 ring-white/15'
+                        }`}
+                        style={{ backgroundColor: swatch }}
+                      />
+                    )
+                  })}
+                </div>
+                <div className="inline-flex items-center gap-1">
+                  {(['#ffffff', '#e6f66a', '#09090b'] as const).map(col => (
+                    <button
+                      key={col}
+                      type="button"
+                      aria-label={`Set logo text color ${col}`}
+                      onClick={() => {
+                        setLogoTextColor(col)
+                        syncCustomLogoField({ textColor: col })
+                      }}
+                      className={`size-4 rounded-sm transition-transform hover:scale-105 ${
+                        logoTextColor.toLowerCase() === col ? 'ring-2 ring-white/80' : 'ring-1 ring-white/20'
+                      }`}
+                      style={{ backgroundColor: col }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-white/[0.06] pt-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[10.5px] font-medium text-white/90">
+                  <Sparkles className="size-3 text-muted/80" />
+                  <span>AI vector logo mark</span>
+                </span>
+                {svgConcepts.length > 0 && !svgLoading && (
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerateSvgConcepts()}
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-muted/75 transition-colors hover:bg-white/[0.07] hover:text-white"
+                  >
+                    <RefreshCw className="size-2.5" />
+                    <span>Regenerate</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={svgPrompt}
+                  maxLength={180}
+                  onChange={e => setSvgPrompt(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && !svgLoading) {
+                      e.preventDefault()
+                      void handleGenerateSvgConcepts()
+                    }
+                  }}
+                  placeholder="e.g. minimal twin peak & rising sun"
+                  aria-label="Describe vector SVG logo mark"
+                  className="h-8 min-w-0 flex-1 rounded-lg bg-white/[0.04] px-2.5 text-[11px] text-white outline-none ring-1 ring-white/[0.07] transition-colors placeholder:text-muted/40 focus-visible:bg-white/[0.07] focus-visible:ring-white/25"
+                />
+                <button
+                  type="button"
+                  disabled={svgLoading}
+                  onClick={() => void handleGenerateSvgConcepts()}
+                  className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-white/[0.14] px-2.5 text-[10.5px] font-medium text-white ring-1 ring-white/25 transition-colors hover:bg-white/[0.2] disabled:opacity-55"
+                >
+                  {svgLoading ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="size-3" />
+                  )}
+                  <span>{svgLoading ? 'Designing' : 'Generate SVG'}</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1">
+                {SVG_STYLES.map(opt => {
+                  const active = svgStyle === opt.id
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSvgStyle(opt.id)}
+                      className={`flex-1 rounded-md px-1.5 py-1 text-[10px] font-medium transition-colors ${
+                        active
+                          ? 'bg-white/[0.14] text-white ring-1 ring-white/25'
+                          : 'bg-white/[0.03] text-muted/75 hover:bg-white/[0.07] hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
+              </div>
+
+              {svgError && (
+                <div
+                  role="alert"
+                  className="flex items-start justify-between gap-2 rounded-lg bg-red-500/10 px-2.5 py-2 text-[10px] text-red-200 ring-1 ring-red-400/25"
+                >
+                  <span className="min-w-0 leading-relaxed">{svgError}</span>
+                  <button
+                    type="button"
+                    disabled={svgLoading}
+                    onClick={() => void handleGenerateSvgConcepts()}
+                    className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-white px-2 text-[10px] font-semibold text-black transition-colors hover:bg-white/90 disabled:opacity-50"
+                  >
+                    <RefreshCw className="size-2.5" />
+                    <span>Retry</span>
+                  </button>
+                </div>
+              )}
+
+              {svgLoading && (
+                <div className="grid grid-cols-2 gap-1.5">
+                  {[0, 1].map(i => (
+                    <div
+                      key={i}
+                      className="flex h-[74px] flex-col items-center justify-center gap-1.5 rounded-xl bg-white/[0.03] ring-1 ring-white/[0.08]"
+                    >
+                      <div className="size-6 animate-pulse rounded-full bg-white/[0.09]" />
+                      <div className="h-2 w-16 animate-pulse rounded bg-white/[0.07]" />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {!svgLoading && svgConcepts.length > 0 && (
+                <div className="grid grid-cols-2 gap-1.5">
+                  {svgConcepts.map(concept => {
+                    const spec = buildSpecFromConcept(concept)
+                    const isApplied =
+                      currentLogo?.kind === 'custom' &&
+                      currentLogo.name === concept.name &&
+                      Boolean(currentLogo.aiShapes?.length)
+                    return (
+                      <button
+                        key={concept.name}
+                        type="button"
+                        onMouseEnter={() => onPreviewSite({ ...site, logo: spec })}
+                        onFocus={() => onPreviewSite({ ...site, logo: spec })}
+                        onBlur={() => onPreviewSite(null)}
+                        onClick={() => {
+                          onPreviewSite(null)
+                          onCommitSite(
+                            { ...site, logo: spec },
+                            `Logo: ${concept.name}`,
+                            concept.subtitle,
+                          )
+                          onExportStatus?.(`Applied vector logo: ${concept.name}`)
+                        }}
+                        className={`flex flex-col items-center gap-2 rounded-xl px-2.5 py-2.5 text-center transition-colors ${
+                          isApplied
+                            ? 'bg-white/[0.12] ring-1 ring-white/25'
+                            : 'bg-white/[0.03] ring-1 ring-white/[0.07] hover:bg-white/[0.07] hover:ring-white/[0.16]'
+                        }`}
+                      >
+                        <div
+                          className="flex h-10 w-full items-center justify-center gap-2 rounded-lg px-2 ring-1 ring-white/[0.06]"
+                          style={{ backgroundColor: headerBg }}
+                        >
+                          <span
+                            className="shrink-0 leading-none"
+                            dangerouslySetInnerHTML={{ __html: renderLogoMarkSvg(spec, 22, headerBg) }}
+                          />
+                          <span
+                            className="truncate text-[10.5px] leading-none"
+                            style={{
+                              fontFamily: activeLogoFontObj.family,
+                              fontWeight: activeLogoFontObj.weight,
+                              color: spec.textColor,
+                            }}
+                          >
+                            {spec.text}
+                          </span>
+                        </div>
+                        <div className="min-w-0 max-w-full">
+                          <div className="truncate text-[10.5px] font-medium text-white/95">
+                            {concept.name}
+                          </div>
+                          <div className="truncate text-[9.5px] text-muted/65">
+                            {isApplied ? 'Active' : concept.subtitle}
+                          </div>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                onGenerateLogoPair({
+                  text: logoText.trim() || 'NORTHLINE',
+                  font: logoFont,
+                  accent: logoAccent,
+                  textColor: logoTextColor,
+                })
+              }
+              className="flex h-7 w-full items-center justify-center rounded-lg bg-white/[0.04] text-[10.5px] font-medium text-muted/85 ring-1 ring-white/[0.07] transition-colors hover:bg-white/[0.09] hover:text-white"
+            >
+              Compare 2 preset logos in chat
+            </button>
+          </>
+        )}
+
+        {tab === 'colors' && (
+          <>
+            <div className="space-y-1.5">
+              {BRAND_PALETTES.map(palette => {
+                const active =
+                  site.branding?.paletteId === palette.id ||
+                  (bodyBg.toLowerCase() === palette.bodyBg.toLowerCase() &&
+                    accent.toLowerCase() === palette.accent.toLowerCase())
+                return (
+                  <button
+                    key={palette.id}
+                    type="button"
+                    onMouseEnter={() => onPreviewSite(applyPaletteToSite(site, palette))}
+                    onFocus={() => onPreviewSite(applyPaletteToSite(site, palette))}
+                    onBlur={() => onPreviewSite(null)}
+                    onClick={() => {
+                      const next = applyPaletteToSite(site, palette)
+                      onPreviewSite(null)
+                      onCommitSite(next, `Palette: ${palette.name}`, palette.summary)
+                    }}
+                    className={`flex w-full items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left transition-colors ${
+                      active
+                        ? 'bg-white/[0.12] text-white ring-1 ring-white/25'
+                        : 'bg-white/[0.03] text-muted ring-1 ring-white/[0.06] hover:bg-white/[0.07] hover:text-white'
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex h-5 w-12 shrink-0 overflow-hidden rounded-md ring-1 ring-white/15"
+                      >
+                        <span className="h-full w-1/3" style={{ backgroundColor: palette.bodyBg }} />
+                        <span className="h-full w-1/3" style={{ backgroundColor: palette.headerBg }} />
+                        <span className="h-full w-1/3" style={{ backgroundColor: palette.accent }} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-[11px] font-medium text-white/95">
+                          {palette.name}
+                        </span>
+                        <span className="block truncate text-[10px] text-muted/65">
+                          {palette.summary}
+                        </span>
+                      </span>
+                    </div>
+                    <span className="shrink-0 text-[10px] font-medium text-muted/70">
+                      {active ? 'Active' : 'Apply'}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5">
+              <div className="flex items-center gap-3">
+                {[
+                  {
+                    label: 'Canvas',
+                    value: bodyBg,
+                    onChange: (val: string) =>
+                      onCommitSite(
+                        {
+                          ...site,
+                          styles: {
+                            ...site.styles,
+                            body: { ...(site.styles.body ?? {}), backgroundColor: val, color: pickReadableText(val) },
+                          },
+                        },
+                        'Updated canvas color',
+                      ),
+                  },
+                  {
+                    label: 'Header',
+                    value: headerBg,
+                    onChange: (val: string) =>
+                      onCommitSite(
+                        {
+                          ...site,
+                          styles: {
+                            ...site.styles,
+                            header: { ...(site.styles.header ?? {}), backgroundColor: val, color: pickReadableText(val) },
+                            footer: { ...(site.styles.footer ?? {}), backgroundColor: val, color: pickReadableText(val) },
+                          },
+                        },
+                        'Updated header color',
+                      ),
+                  },
+                  {
+                    label: 'Accent',
+                    value: accent,
+                    onChange: (val: string) => onCommitSite({ ...site, accent: val }, 'Updated accent color'),
+                  },
+                ].map(item => (
+                  <label key={item.label} className="inline-flex cursor-pointer items-center gap-1.5 text-[10px] text-muted/80">
+                    <input
+                      type="color"
+                      value={/^#[\da-f]{6}$/i.test(item.value) ? item.value : '#e6f66a'}
+                      onChange={e => item.onChange(e.target.value)}
+                      aria-label={`Custom ${item.label.toLowerCase()} color`}
+                      className="size-4 cursor-pointer rounded border-0 bg-transparent p-0"
+                    />
+                    <span>{item.label}</span>
+                  </label>
+                ))}
+              </div>
+              <span className="shrink-0 text-[10px] tabular-nums text-muted/70">
+                Contrast {bodyContrast.toFixed(1)}:1 · {bodyGrade}
+              </span>
+            </div>
+          </>
+        )}
+
+        {tab === 'fonts' && (
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-medium uppercase tracking-wider text-muted/60">
+                Suggested pairings
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {BRAND_FONTS.map(font => {
+                  const active =
+                    !site.branding?.displayFontName &&
+                    !site.branding?.bodyFontName &&
+                    activeDisplayFont === font.id
+                  return (
+                    <button
+                      key={font.id}
+                      type="button"
+                      onMouseEnter={() =>
+                        onPreviewSite({
+                          ...site,
+                          branding: {
+                            ...(site.branding ?? {}),
+                            displayFont: font.id,
+                            displayFontName: undefined,
+                            bodyFontName: undefined,
+                          },
+                        })
+                      }
+                      onFocus={() =>
+                        onPreviewSite({
+                          ...site,
+                          branding: {
+                            ...(site.branding ?? {}),
+                            displayFont: font.id,
+                            displayFontName: undefined,
+                            bodyFontName: undefined,
+                          },
+                        })
+                      }
+                      onBlur={() => onPreviewSite(null)}
+                      onClick={() =>
+                        commitBranding(
+                          {
+                            displayFont: font.id,
+                            displayFontName: undefined,
+                            bodyFontName: undefined,
+                          },
+                          `Typography: ${font.label}`,
+                          font.pairing,
+                        )
+                      }
+                      className={`rounded-xl px-2.5 py-2 text-left transition-colors ${
+                        active
+                          ? 'bg-white/[0.12] text-white ring-1 ring-white/25'
+                          : 'bg-white/[0.03] text-muted ring-1 ring-white/[0.06] hover:bg-white/[0.07] hover:text-white'
+                      }`}
+                    >
+                      <div
+                        className="truncate text-[13.5px] leading-tight font-bold text-white/95"
+                        style={{ fontFamily: font.displayFamily }}
+                      >
+                        Aa · {font.label}
+                      </div>
+                      <div className="mt-0.5 truncate text-[9.5px] text-muted/65">
+                        {font.pairing.split('·')[1]?.trim() || 'Pairing'}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-white/[0.06] pt-2.5">
+              <GoogleFontPicker
+                label="Heading font (Google Fonts)"
+                value={site.branding?.displayFontName}
+                defaultFamily={BRAND_FONTS.find(f => f.id === activeDisplayFont)?.label || 'Manrope'}
+                suggestKind="display"
+                onPreviewFont={(_, family) => {
+                  if (!family) {
+                    onPreviewSite(null)
+                    return
+                  }
+                  onPreviewSite({
+                    ...site,
+                    branding: { ...(site.branding ?? {}), displayFontName: family },
+                  })
+                }}
+                onCommitFont={(_, family) =>
+                  commitBranding({ displayFontName: family }, `Heading font: ${family}`)
+                }
+                onResetFont={() =>
+                  commitBranding({ displayFontName: undefined }, 'Reset heading font')
+                }
+              />
+
+              <GoogleFontPicker
+                label="Body font (Google Fonts)"
+                value={site.branding?.bodyFontName}
+                defaultFamily="Manrope"
+                suggestKind="body"
+                onPreviewFont={(_, family) => {
+                  if (!family) {
+                    onPreviewSite(null)
+                    return
+                  }
+                  onPreviewSite({
+                    ...site,
+                    branding: { ...(site.branding ?? {}), bodyFontName: family },
+                  })
+                }}
+                onCommitFont={(_, family) =>
+                  commitBranding({ bodyFontName: family }, `Body font: ${family}`)
+                }
+                onResetFont={() =>
+                  commitBranding({ bodyFontName: undefined }, 'Reset body font')
+                }
+              />
+
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <label className="flex flex-1 items-center gap-2.5">
+                  <span className="shrink-0 text-[10.5px] text-muted/75">Size</span>
+                  <input
+                    type="range"
+                    min={0.85}
+                    max={1.3}
+                    step={0.05}
+                    value={site.branding?.displayScale ?? 1}
+                    onInput={e => {
+                      const scale = Number((e.target as HTMLInputElement).value)
+                      onPreviewSite({
+                        ...site,
+                        branding: { ...(site.branding ?? {}), displayScale: scale },
+                      })
+                    }}
+                    onMouseUp={e => {
+                      const scale = Number((e.target as HTMLInputElement).value)
+                      commitBranding({ displayScale: scale }, `Heading scale: ${Math.round(scale * 100)}%`)
+                    }}
+                    onTouchEnd={e => {
+                      const scale = Number((e.target as HTMLInputElement).value)
+                      commitBranding({ displayScale: scale }, `Heading scale: ${Math.round(scale * 100)}%`)
+                    }}
+                    className="h-1 flex-1 cursor-pointer accent-white"
+                  />
+                  <span className="w-8 shrink-0 text-right font-mono text-[10px] tabular-nums text-muted">
+                    {Math.round((site.branding?.displayScale ?? 1) * 100)}%
+                  </span>
+                </label>
+                <div className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-white/[0.04] p-0.5 ring-1 ring-white/[0.06]">
+                  {([
+                    { italic: false, label: 'Norm', cls: '' },
+                    { italic: true, label: 'Ital', cls: 'italic' },
+                  ]).map(opt => {
+                    const active = Boolean(site.branding?.displayItalic) === opt.italic
+                    return (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          commitBranding(
+                            { displayItalic: opt.italic },
+                            `Heading style: ${opt.italic ? 'Italic' : 'Normal'}`,
+                          )
+                        }
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors ${opt.cls} ${
+                          active
+                            ? 'bg-white/[0.14] text-white ring-1 ring-white/25'
+                            : 'text-muted/75 hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'buttons' && (
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <div className="text-[10.5px] text-muted/75">Button shape</div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {([
+                  { id: 'sharp' as const, label: 'Sharp' },
+                  { id: 'rounded' as const, label: 'Rounded' },
+                  { id: 'pill' as const, label: 'Pill' },
+                ]).map(opt => {
+                  const active = activeBtnShape === opt.id
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onMouseEnter={() =>
+                        onPreviewSite({
+                          ...site,
+                          branding: { ...(site.branding ?? {}), buttonShape: opt.id },
+                        })
+                      }
+                      onFocus={() =>
+                        onPreviewSite({
+                          ...site,
+                          branding: { ...(site.branding ?? {}), buttonShape: opt.id },
+                        })
+                      }
+                      onBlur={() => onPreviewSite(null)}
+                      onClick={() =>
+                        commitBranding({ buttonShape: opt.id }, `Buttons: ${opt.label}`)
+                      }
+                      className={`flex flex-col items-center gap-2 rounded-xl p-2.5 transition-colors ${
+                        active
+                          ? 'bg-white/[0.12] ring-1 ring-white/25'
+                          : 'bg-white/[0.03] ring-1 ring-white/[0.06] hover:bg-white/[0.07]'
+                      }`}
+                    >
+                      <span
+                        className="inline-flex h-6 items-center px-3 text-[9.5px] font-bold"
+                        style={{
+                          backgroundColor: accent,
+                          color: ctaText,
+                          borderRadius: getButtonRadiusCss(opt.id),
+                        }}
+                      >
+                        CTA
+                      </span>
+                      <span className="text-[10px] font-medium text-white/85">{opt.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[10.5px] text-muted/75">Button style</div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {([
+                  { id: 'solid' as const, label: 'Solid' },
+                  { id: 'outline' as const, label: 'Outline' },
+                  { id: 'contrast' as const, label: 'Contrast' },
+                ]).map(opt => {
+                  const active = activeBtnStyle === opt.id
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onMouseEnter={() =>
+                        onPreviewSite({
+                          ...site,
+                          branding: { ...(site.branding ?? {}), buttonStyle: opt.id },
+                        })
+                      }
+                      onFocus={() =>
+                        onPreviewSite({
+                          ...site,
+                          branding: { ...(site.branding ?? {}), buttonStyle: opt.id },
+                        })
+                      }
+                      onBlur={() => onPreviewSite(null)}
+                      onClick={() =>
+                        commitBranding({ buttonStyle: opt.id }, `Button style: ${opt.label}`)
+                      }
+                      className={`flex flex-col items-center gap-2 rounded-xl p-2.5 transition-colors ${
+                        active
+                          ? 'bg-white/[0.12] ring-1 ring-white/25'
+                          : 'bg-white/[0.03] ring-1 ring-white/[0.06] hover:bg-white/[0.07]'
+                      }`}
+                    >
+                      <span
+                        className="inline-flex h-6 items-center px-3 text-[9.5px] font-bold"
+                        style={{
+                          borderRadius: getButtonRadiusCss(activeBtnShape),
+                          ...(opt.id === 'outline'
+                            ? {
+                                backgroundColor: 'transparent',
+                                color: accent,
+                                border: `1.5px solid ${accent}`,
+                              }
+                            : opt.id === 'contrast'
+                              ? { backgroundColor: '#f5f7f0', color: '#111512' }
+                              : { backgroundColor: accent, color: ctaText }),
+                        }}
+                      >
+                        CTA
+                      </span>
+                      <span className="text-[10px] font-medium text-white/85">{opt.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'layout' && (
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <div className="text-[10.5px] text-muted/75">Card & panel corners</div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {([
+                  { id: 'sharp' as const, label: 'Sharp' },
+                  { id: 'soft' as const, label: 'Soft' },
+                  { id: 'plush' as const, label: 'Plush' },
+                ]).map(opt => {
+                  const active = activeRadius === opt.id
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onMouseEnter={() =>
+                        onPreviewSite({
+                          ...site,
+                          branding: { ...(site.branding ?? {}), radiusScale: opt.id },
+                        })
+                      }
+                      onFocus={() =>
+                        onPreviewSite({
+                          ...site,
+                          branding: { ...(site.branding ?? {}), radiusScale: opt.id },
+                        })
+                      }
+                      onBlur={() => onPreviewSite(null)}
+                      onClick={() =>
+                        commitBranding({ radiusScale: opt.id }, `Corners: ${opt.label}`)
+                      }
+                      className={`flex flex-col items-center gap-2 rounded-xl p-2.5 transition-colors ${
+                        active
+                          ? 'bg-white/[0.12] ring-1 ring-white/25'
+                          : 'bg-white/[0.03] ring-1 ring-white/[0.06] hover:bg-white/[0.07]'
+                      }`}
+                    >
+                      <span
+                        className="h-6 w-12 border border-white/30 bg-white/[0.08]"
+                        style={{ borderRadius: getCardRadiusCss(opt.id) }}
+                      />
+                      <span className="text-[10px] font-medium text-white/85">{opt.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[10.5px] text-muted/75">Hero & section density</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {([
+                  { compact: false, label: 'Airy', desc: 'Open vertical rhythm' },
+                  { compact: true, label: 'Compact', desc: 'Tighter above the fold' },
+                ]).map(opt => {
+                  const active = Boolean(site.compact) === opt.compact
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onMouseEnter={() => onPreviewSite({ ...site, compact: opt.compact })}
+                      onFocus={() => onPreviewSite({ ...site, compact: opt.compact })}
+                      onBlur={() => onPreviewSite(null)}
+                      onClick={() => {
+                        onPreviewSite(null)
+                        onCommitSite({ ...site, compact: opt.compact }, `Spacing: ${opt.label}`, opt.desc)
+                      }}
+                      className={`rounded-xl px-3 py-2 text-left transition-colors ${
+                        active
+                          ? 'bg-white/[0.12] text-white ring-1 ring-white/25'
+                          : 'bg-white/[0.03] text-muted ring-1 ring-white/[0.06] hover:bg-white/[0.07] hover:text-white'
+                      }`}
+                    >
+                      <div className="text-[11px] font-medium text-white/95">{opt.label}</div>
+                      <div className="text-[10px] text-muted/65">{opt.desc}</div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

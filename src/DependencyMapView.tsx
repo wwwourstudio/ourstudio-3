@@ -21,6 +21,8 @@ import {
   findFailingLeafPath,
   fixDependencyNode,
   getNodeAncestors,
+  type AccountDepContext,
+  type AccountViewId,
   type DepNode,
   type DepStatus,
 } from './dependencyMap'
@@ -74,9 +76,25 @@ type TraceState = {
 
 function describeNodeRole(node: DepNode): string {
   const id = (node.elementId ?? node.id).toLowerCase()
-  if (node.kind === 'site') return 'Root compiler graph for theme, routes, pages, and footer.'
+  if (node.kind === 'site') return 'Root graph branching into App Core, Account & Auth, and each top-level page.'
+  if (node.id === 'group-app-core') return 'Shared site shell: brand theme, nav sync, footer, and route registry.'
+  if (node.id === 'group-account') return 'All account pages, login/signup flows, email verification, providers, and sync state.'
+  if (node.id === 'leaf-account-signin') return 'Email/password, Google, and GitHub sign-in screen with wave burst feedback.'
+  if (node.id === 'leaf-account-signup') return 'Account creation page with live password strength meter and verification dispatch.'
+  if (node.id === 'leaf-account-reset') return 'Self-service password recovery email flow.'
+  if (node.id === 'leaf-account-verify') return 'Checks email verification status and resends confirmation links.'
+  if (node.id === 'leaf-account-profile') return 'Edits display name and shows linked identity metadata.'
+  if (node.id === 'leaf-account-security') return 'Manages linked providers, password changes, sign out, and account deletion.'
+  if (node.id === 'leaf-account-providers') return 'Tracks Google, GitHub, and Email/Password Firebase Auth providers.'
+  if (node.id === 'leaf-account-session') return 'Monitors authenticated session and Firestore cloud project sync.'
+  if (node.id === 'group-routes') return 'Validates active URL slugs and prevents duplicate or dangling routes.'
+  if (node.id.startsWith('mod-data-')) return 'Owns domain data records (products, posts, services, or items) for this module.'
+  if (node.id.startsWith('mod-views-')) return 'Interactive sub-views and drawers mounted inside this module page.'
+  if (node.id.startsWith('mod-hooks-')) return 'Client-side state hooks and validation capabilities owned by this module.'
+  if (node.id.startsWith('mod-route-')) return 'Route slug, scoped style tokens, and cascade-delete ownership manifest.'
+  if (node.id.startsWith('leaf-owned-manifest-')) return 'Tracks every dependency pruned atomically if this module is deleted.'
   if (node.kind === 'theme') return 'Controls global palette, accent contrast, and brand identity.'
-  if (node.kind === 'page') return 'Renders this linked route and its ordered section stack.'
+  if (node.kind === 'page') return 'Top-level page or self-contained module owning its full nested graph.'
   if (node.kind === 'section') return 'Groups layout grid, styles, and child content leaves for this band.'
   if (node.kind === 'card') return 'Displays a repeatable card item with media, title, and metadata.'
   if (node.kind === 'asset') return 'Loads and validates the image or video source for this slot.'
@@ -111,20 +129,24 @@ function getFailureSummary(node: DepNode): string | null {
 
 export function DependencyMapView({
   site,
+  accountContext,
   initialFocusNodeId,
   onBackToSite,
   onApplySite,
   onInspectElement,
+  onOpenAccountView,
   onLog,
 }: {
   site: Site
+  accountContext?: AccountDepContext
   initialFocusNodeId?: string | null
   onBackToSite?: () => void
   onApplySite: (nextSite: Site, label: string, source?: string, depNodeId?: string) => void
   onInspectElement: (elementId: string, pageId?: string) => void
+  onOpenAccountView?: (view: AccountViewId) => void
   onLog: (level: 'error' | 'warning' | 'info', source: string, message: string, depNodeId?: string) => void
 }) {
-  const tree = useMemo(() => buildDependencyMap(site), [site])
+  const tree = useMemo(() => buildDependencyMap(site, accountContext), [site, accountContext])
   const [focusId, setFocusId] = useState<string>('site-root')
   const [selectedNodeId, setSelectedNodeId] = useState<string>('site-root')
   const [aiFixingNodeId, setAiFixingNodeId] = useState<string | null>(null)
@@ -379,12 +401,14 @@ export function DependencyMapView({
       const leafId = failPath[failPath.length - 1]
       const leaf = compiled.nodeMap[leafId]
       const parentId = compiled.parentMap[leafId]
-      if (!leaf || leaf.issues.length === 0) {
+      if (!leaf || leaf.issues.length === 0 || leaf.accountRoute) {
         onApplySite(workingSite, `Fixed ${count} dependency issues`, 'Dependency Map')
         setTrace({
           running: false,
           direction: 'idle',
-          message: 'Manual review needed on remaining node.',
+          message: leaf?.accountRoute
+            ? `Action needed in ${leaf.label} — open the account page to resolve.`
+            : 'Manual review needed on remaining node.',
           activePath: failPath,
           focusedId: leafId,
           fixesApplied: count,
@@ -859,6 +883,16 @@ export function DependencyMapView({
                 >
                   <Layers className="size-3.5" />
                   <span>Open sub-map</span>
+                </button>
+              )}
+              {selectedNode.accountRoute && onOpenAccountView && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAccountView(selectedNode.accountRoute!)}
+                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-white text-[11px] font-semibold text-black hover:bg-white/90"
+                >
+                  <ArrowUpRight className="size-3.5" />
+                  <span>Open account page</span>
                 </button>
               )}
               {selectedNode.elementId && (

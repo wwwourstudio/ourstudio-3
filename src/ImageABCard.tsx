@@ -1,5 +1,5 @@
-import { Check, RefreshCw, Sparkles, Upload } from 'lucide-react'
-import type { ChangeEvent } from 'react'
+import { useState, type ChangeEvent } from 'react'
+import { ABCardShell, ABMiniCardRow } from './ABCardShell'
 
 export type AiImageOption = {
   title: string
@@ -34,125 +34,109 @@ export function ImageABCard({
   onShowMore: () => void
   onRetry: () => void
   onFallbackCurated: () => void
-  onPreview: (option: AiImageOption | null) => void
+  onPreview?: (option: AiImageOption | null) => void
   onUploadFile: (file: File) => void
 }) {
+  const [hovered, setHovered] = useState<'A' | 'B' | null>(null)
+
   const handleFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (file) onUploadFile(file)
   }
 
+  function enter(key: 'A' | 'B', opt: AiImageOption) {
+    setHovered(key)
+    onPreview?.(opt)
+  }
+
+  function leave() {
+    setHovered(null)
+    onPreview?.(null)
+  }
+
   return (
-    <div
-      className="mt-3 rounded-xl border border-line bg-shell p-2.5"
-      onMouseLeave={() => onPreview(null)}
-    >
-      <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 truncate text-[11px] font-semibold text-white">
-            <Sparkles className="size-3 shrink-0 text-white" />
-            <span className="truncate">AI Image A/B · {state.targetLabel}</span>
-          </div>
-          <div className="truncate text-[10px] text-muted/70">
-            Batch {state.batch + 1} · {state.aspectRatio}
-          </div>
-        </div>
-        <label className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-line bg-panel px-2 text-[10px] font-medium text-muted transition-colors hover:border-white/30 hover:text-white">
-          <Upload className="size-3" />
-          <span>Upload</span>
+    <ABCardShell
+      title={state.loading ? 'Images · Generating…' : 'Images · A / B'}
+      ariaLabel={`Choose image for ${state.targetLabel}`}
+      onLeavePreview={leave}
+      headerAction={
+        <label className="cursor-pointer rounded-md px-1.5 py-0.5 text-[10px] text-muted/75 transition-colors hover:bg-white/[0.08] hover:text-white">
+          Upload
           <input type="file" accept="image/*" onChange={handleFile} className="sr-only" />
         </label>
-      </div>
-
+      }
+      footerActions={
+        !state.loading && state.a && state.b ? (
+          <button
+            type="button"
+            onClick={() => {
+              leave()
+              onShowMore()
+            }}
+            className="rounded-md px-1.5 py-0.5 text-[10px] text-muted/75 transition-colors hover:bg-white/[0.08] hover:text-white"
+          >
+            New 2
+          </button>
+        ) : undefined
+      }
+    >
       {state.loading ? (
-        <div className="grid grid-cols-2 gap-2">
-          {['A', 'B'].map(key => (
-            <div key={key} className="overflow-hidden rounded-lg border border-line bg-panel">
-              <div className="flex aspect-[16/10] w-full animate-pulse items-center justify-center bg-white/[0.04] text-[10px] text-muted/70">
-                Generating {key}…
-              </div>
-              <div className="space-y-1.5 p-2">
-                <div className="h-2.5 w-2/3 animate-pulse rounded bg-white/[0.08]" />
-                <div className="h-2 w-1/2 animate-pulse rounded bg-white/[0.05]" />
-              </div>
+        <>
+          {(['A', 'B'] as const).map(key => (
+            <div key={key} className="flex items-center gap-2.5 py-2 text-[12px]">
+              <span className="inline-flex size-4 shrink-0 animate-pulse rounded-full ring-1 ring-white/20" />
+              <div className="h-8 w-12 shrink-0 animate-pulse rounded-lg bg-white/[0.06]" />
+              <span className="min-w-0 flex-1 text-muted/60">Generating {key}…</span>
+              <span className="shrink-0 text-[10px] text-muted/45">{key}</span>
             </div>
           ))}
-        </div>
+        </>
       ) : state.error ? (
-        <div className="rounded-lg border border-amber-400/30 bg-amber-400/[0.08] p-2.5 text-[11px] leading-relaxed text-amber-100">
+        <div className="py-2.5 text-[11px] text-muted/85">
           <p>{state.error}</p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-2 flex gap-1.5">
             <button
               type="button"
               onClick={onRetry}
-              className="rounded-md bg-white px-2.5 py-1 text-[10px] font-semibold text-black hover:bg-white/90"
+              className="rounded-md bg-white/[0.12] px-2.5 py-1 text-[10px] font-medium text-white hover:bg-white/[0.18]"
             >
-              Retry AI generation
+              Retry
             </button>
             <button
               type="button"
               onClick={onFallbackCurated}
-              className="rounded-md border border-line bg-panel px-2.5 py-1 text-[10px] font-medium text-white hover:border-white/35"
+              className="rounded-md px-2.5 py-1 text-[10px] text-muted/80 ring-1 ring-white/[0.12] hover:text-white"
             >
-              Use curated visual A/B
+              Grades
             </button>
           </div>
         </div>
       ) : state.a && state.b ? (
-        <>
-          <div className="grid grid-cols-2 gap-2">
-            {([
-              { key: 'A' as const, opt: state.a },
-              { key: 'B' as const, opt: state.b },
-            ]).map(({ key, opt }) => {
-              const isSelected = state.selected === key
-              return (
-                <button
-                  key={`${state.batch}-${key}`}
-                  type="button"
-                  onClick={() => onChoose(key, opt)}
-                  className={`group flex flex-col overflow-hidden rounded-lg border text-left transition-colors ${
-                    isSelected
-                      ? 'border-white bg-white/[0.08]'
-                      : 'border-line bg-panel hover:border-white/35'
-                  }`}
-                >
-                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-black">
-                    <img
-                      src={opt.src}
-                      alt={opt.title}
-                      className="size-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
-                    />
-                    <span
-                      className={`absolute top-1.5 left-1.5 inline-flex size-5 items-center justify-center rounded text-[10px] font-bold ${
-                        isSelected ? 'bg-white text-black' : 'bg-black/75 text-white'
-                      }`}
-                    >
-                      {isSelected ? <Check className="size-3" /> : key}
-                    </span>
-                  </div>
-                  <div className="p-2">
-                    <div className="truncate text-[11px] font-semibold text-white">{opt.title}</div>
-                    <div className="mt-0.5 line-clamp-1 text-[10px] text-muted/75">{opt.prompt}</div>
-                    <div className="mt-1.5 text-[10px] font-semibold text-ink/90 group-hover:text-white">
-                      {isSelected ? `Applied ${key}` : `Use ${key}`}
-                    </div>
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-          <button
-            type="button"
-            onClick={onShowMore}
-            className="mt-2 flex h-7 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-panel text-[11px] font-medium text-muted transition-colors hover:border-white/30 hover:text-white"
-          >
-            <RefreshCw className="size-3" />
-            <span>Show more (generate 2 new)</span>
-          </button>
-        </>
+        ([
+          { key: 'A' as const, opt: state.a },
+          { key: 'B' as const, opt: state.b },
+        ]).map(({ key, opt }) => (
+          <ABMiniCardRow
+            key={`${state.batch}-${key}`}
+            choice={key}
+            title={opt.title}
+            active={state.selected === key}
+            previewing={hovered === key}
+            visual={
+              <div className="h-8 w-full overflow-hidden">
+                <img src={opt.src} alt={opt.title} className="size-full object-cover" />
+              </div>
+            }
+            onHoverStart={() => enter(key, opt)}
+            onHoverEnd={leave}
+            onSelect={() => {
+              leave()
+              onChoose(key, opt)
+            }}
+          />
+        ))
       ) : null}
-    </div>
+    </ABCardShell>
   )
 }

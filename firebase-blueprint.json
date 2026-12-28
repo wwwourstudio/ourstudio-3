@@ -212,7 +212,7 @@
     },
     "/published/{slug}": {
       "schema": { "$ref": "#/entities/PublishedSite" },
-      "description": "Public read-by-slug live preview snapshots owned by their publisher (list disabled)."
+      "description": "Public read-by-slug live preview snapshots owned by their publisher (owner-scoped list enabled)."
     }
   }
 }
