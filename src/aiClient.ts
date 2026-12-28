@@ -1,3 +1,4 @@
+import { requestDojoOperation } from './dojoClient'
 import {
   normalizeSite,
   type ElementStyle,
@@ -223,57 +224,8 @@ export function applyAiPatch(rawSite: Site, patch: AiSitePatch): Site {
   }
 }
 
-async function fetchWithAbort(url: string, body: unknown, signal?: AbortSignal, timeoutMs = 50000): Promise<Response> {
-  const controller = new AbortController()
-  let timedOut = false
-  const timer = window.setTimeout(() => {
-    timedOut = true
-    controller.abort()
-  }, timeoutMs)
-  const onExternalAbort = () => controller.abort()
-  if (signal) {
-    if (signal.aborted) {
-      window.clearTimeout(timer)
-      throw new DOMException('Request stopped.', 'AbortError')
-    }
-    signal.addEventListener('abort', onExternalAbort, { once: true })
-  }
-  try {
-    return await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    })
-  } catch (err) {
-    if (timedOut) {
-      throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s. Please try again.`)
-    }
-    if (signal?.aborted) throw err
-    // Single quick retry on transient connection blip (e.g., server reload)
-    if (err instanceof TypeError && /failed to fetch|networkerror/i.test(err.message)) {
-      await new Promise(resolve => window.setTimeout(resolve, 450))
-      if (signal?.aborted) throw new DOMException('Request stopped.', 'AbortError')
-      try {
-        return await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-          signal: controller.signal,
-        })
-      } catch (retryErr) {
-        if (timedOut) {
-          throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s. Please try again.`)
-        }
-        if (signal?.aborted) throw retryErr
-        throw new Error('Could not reach the studio server. Please wait a moment and click Retry.')
-      }
-    }
-    throw err
-  } finally {
-    window.clearTimeout(timer)
-    if (signal) signal.removeEventListener('abort', onExternalAbort)
-  }
+async function fetchWithAbort(url: string, _body: unknown, signal?: AbortSignal, _timeoutMs?: number): Promise<Response> {
+  return requestDojoOperation(url, signal)
 }
 
 export async function requestAiEdit(payload: {
@@ -336,11 +288,7 @@ export async function requestAiNextSteps(payload: {
   activePageId: string
   lastPrompt: string
 }): Promise<FollowUpOption[]> {
-  const res = await fetch('/api/ai/next-steps', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+  const res = await requestDojoOperation('/api/ai/next-steps')
   if (!res.ok) {
     return []
   }
@@ -360,11 +308,7 @@ export async function requestAiImages(payload: {
   aspectRatio: '16:9' | '4:3' | '1:1'
   batch: number
 }): Promise<AiImagePairResponse> {
-  const res = await fetch('/api/ai/images', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+  const res = await requestDojoOperation('/api/ai/images')
   const data = (await res.json().catch(() => ({}))) as Partial<AiImagePairResponse> & { error?: string }
   if (!res.ok) {
     throw new Error(data.error || `Image generation failed (${res.status}).`)
@@ -380,11 +324,7 @@ export async function requestAiSingleImage(payload: {
   aspectRatio: '16:9' | '4:3' | '1:1' | '3:2' | '3:4' | '9:16'
   style?: string
 }): Promise<{ src: string; aspectRatio: string }> {
-  const res = await fetch('/api/ai/media/image', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+  const res = await requestDojoOperation('/api/ai/media/image')
   const data = (await res.json().catch(() => ({}))) as { src?: string; aspectRatio?: string; error?: string }
   if (!res.ok) {
     throw new Error(data.error || `Image generation failed (${res.status}).`)
@@ -401,11 +341,7 @@ export async function requestAiEditImage(payload: {
   prompt: string
   aspectRatio?: '16:9' | '4:3' | '1:1' | '3:2' | '3:4' | '9:16'
 }): Promise<{ src: string }> {
-  const res = await fetch('/api/ai/media/edit', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+  const res = await requestDojoOperation('/api/ai/media/edit')
   const data = (await res.json().catch(() => ({}))) as { src?: string; error?: string }
   if (!res.ok) {
     throw new Error(data.error || `Image edit failed (${res.status}).`)
@@ -421,11 +357,7 @@ export async function requestAiLogoSvg(payload: {
   brandName: string
   style: import('./logoStudio').LogoSvgStyle
 }): Promise<{ concepts: import('./logoStudio').LogoSvgConcept[] }> {
-  const res = await fetch('/api/ai/logo-svg', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+  const res = await requestDojoOperation('/api/ai/logo-svg')
   const data = (await res.json().catch(() => ({}))) as {
     concepts?: import('./logoStudio').LogoSvgConcept[]
     error?: string
@@ -457,11 +389,7 @@ export async function requestAiLeafFix(payload: {
   }
   issues: Array<{ code: string; severity: string; message: string }>
 }): Promise<AiLeafFixResponse> {
-  const res = await fetch('/api/ai/fix-leaf', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+  const res = await requestDojoOperation('/api/ai/fix-leaf')
   const data = (await res.json().catch(() => ({}))) as Partial<AiLeafFixResponse> & { error?: string }
   if (!res.ok) {
     throw new Error(data.error || `AI leaf fix failed (${res.status}).`)
