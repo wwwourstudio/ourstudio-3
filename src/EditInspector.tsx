@@ -81,6 +81,7 @@ const SCROLL_OPTIONS: Array<{ label: string; value: ScrollAnimationType }> = [
   { label: 'Slide', value: 'slide-left' },
   { label: 'Parallax', value: 'parallax' },
   { label: 'Genie scroll', value: 'genie-scroll' },
+  { label: 'Scroll video', value: 'scroll-video' },
 ]
 
 const HOVER_OPTIONS: Array<{ label: string; value: HoverEffectType }> = [
@@ -1854,7 +1855,7 @@ export function EditInspector({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-muted/80">Scroll animation</span>
-                {animState.scroll && animState.scroll !== 'none' && animState.scroll !== 'parallax' && animState.scroll !== 'genie-scroll' && (
+                {animState.scroll && animState.scroll !== 'none' && animState.scroll !== 'parallax' && animState.scroll !== 'genie-scroll' && animState.scroll !== 'scroll-video' && (
                   <div className="inline-flex items-center gap-0.5 rounded-md bg-white/[0.04] p-0.5">
                     {(['in-out', 'once'] as const).map(mode => (
                       <button
@@ -1873,14 +1874,14 @@ export function EditInspector({
                 )}
               </div>
               <div className="flex flex-wrap gap-1">
-                {SCROLL_OPTIONS.filter(opt=>opt.value!=='genie-scroll'||(selected.kind==='media'&&selected.mediaKind!=='video')||selected.id==='section-hero').map(opt => {
+                {SCROLL_OPTIONS.filter(opt=>opt.value==='genie-scroll'?((selected.kind==='media'&&selected.mediaKind!=='video')||(selected.id==='section-hero'&&site.mediaOverrides['hero-img']?.kind!=='video')):opt.value==='scroll-video'?((selected.kind==='media'&&selected.mediaKind==='video')||(selected.id==='section-hero'&&site.mediaOverrides['hero-img']?.kind==='video')):true).map(opt => {
                   const active = (animState.scroll || 'none') === opt.value
                   return (
                     <button
                       key={opt.value}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => updateAnim({ scroll: opt.value, scrollMode: opt.value==='genie-scroll'?'in-out':animState.scrollMode || 'in-out' }, opt.value !== 'none'&&opt.value!=='genie-scroll')}
+                      onClick={() => updateAnim({ scroll: opt.value, scrollMode: (opt.value==='genie-scroll'||opt.value==='scroll-video')?'in-out':animState.scrollMode || 'in-out' }, opt.value !== 'none'&&opt.value!=='genie-scroll'&&opt.value!=='scroll-video')}
                       className={chipClass(active)}
                     >
                       {opt.label}

@@ -16,6 +16,7 @@ import {
 } from './modules'
 import { MOTION_CSS, MOTION_SCRIPT } from './motionRuntime'
 import { GENIE_SCROLL_CSS, GENIE_SCROLL_SCRIPT } from './genieScrollEffect'
+import { SCROLL_VIDEO_SCRIPT } from './scrollVideoEffect'
 
 export type SectionId = 'hero' | 'journeys' | 'about' | 'pricing' | 'testimonials' | 'faq'
 export type HeroBlockId = 'kicker' | 'title' | 'subtitle' | 'cta'
@@ -62,7 +63,7 @@ export type SitePage = {
   moduleId?: string
 }
 
-export type ScrollAnimationType = 'none' | 'fade-up' | 'fade-in' | 'zoom-in' | 'slide-left' | 'parallax' | 'genie-scroll'
+export type ScrollAnimationType = 'none' | 'fade-up' | 'fade-in' | 'zoom-in' | 'slide-left' | 'parallax' | 'genie-scroll' | 'scroll-video'
 export type ScrollBehavior = 'in-out' | 'once'
 export type HoverEffectType = 'none' | 'lift' | 'scale' | 'glow' | 'tilt' | 'shimmer'
 export type ShaderType = 'none' | 'wave' | 'water' | 'ripple' | 'aurora'
@@ -108,6 +109,7 @@ export type ElementStyle = {
 export type MediaOverride = {
   src: string
   kind: 'image' | 'video'
+  poster?: string
 }
 
 export type Site = {
@@ -2187,7 +2189,9 @@ export function documentFor(
     const src = ov?.src || fallbackSrc
     const cls = className ? ` class="${className}"` : ''
     if (ov?.kind === 'video') {
-      return `<video data-el="${id}" src="${escapeHtml(src)}"${cls}${styleAttr(site.styles[id])} autoplay muted loop playsinline aria-label="${escapeHtml(alt)}"></video>`
+      const scrub=site.styles[id]?.animation?.scroll==='scroll-video'||(id==='hero-img'&&site.styles['section-hero']?.animation?.scroll==='scroll-video')
+      const poster=ov.poster&&/^(?:data:image\/(?:png|jpeg|webp);base64,|https?:\/\/|\/)/i.test(ov.poster)?` poster="${escapeHtml(ov.poster)}"`:''
+      return `<video data-el="${id}" src="${escapeHtml(src)}"${cls}${styleAttr(site.styles[id])}${poster} ${scrub?'muted playsinline preload="metadata"':'autoplay muted loop playsinline'} aria-label="${escapeHtml(alt)}"></video>`
     }
     return `<img data-el="${id}" src="${escapeHtml(src)}" alt="${escapeHtml(alt)}"${cls}${styleAttr(site.styles[id])}>`
   }
@@ -2575,7 +2579,7 @@ export function documentFor(
   ${hiddenElementCss(site, pages, activePage.id, Boolean(options?.exportMultiPage))}
   </style></head><body data-el="body"${options?.editMode ? ' data-os-editing="true"' : ''}${hasSpotlight ? ' class="os-ab-focus"' : ''}${styleAttr(site.styles.body)}>
   <header data-el="header"${styleAttr(site.styles.header)}><div class="header-inner"><a data-el="brand" class="brand" ${linkAttrs('brand', `#page-${pages[0].slug}`, pages[0].id)}${styleAttr(site.styles.brand)}>${headerBrandInner}</a><nav id="os-site-nav" data-el="header-nav" aria-label="Website" data-mobile-open="false"${styleAttr(site.styles['header-nav'])}>${navLinksHtml}</nav><button type="button" class="mobile-nav-toggle" id="os-mobile-nav-toggle" aria-label="Website menu" aria-controls="os-site-nav" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button><a data-el="header-cta" class="header-cta" ${linkAttrs('header-cta', '#contact')}${styleAttr(site.styles['header-cta'])}>${escapeHtml(txt('header-cta', 'Find a trip'))} <span aria-hidden="true">&nbsp;↗</span></a></div></header>
-  <main data-el="main"${styleAttr(site.styles.main)}>${mainContentHtml}</main><footer data-el="footer" id="contact"${styleAttr(site.styles.footer)}><div class="footer-inner"><strong data-el="footer-brand"${styleAttr(site.styles['footer-brand'])}>${footerBrandInner}</strong><span data-el="footer-tagline"${styleAttr(site.styles['footer-tagline'])}>${escapeHtml(txt('footer-tagline', 'Small groups. Wild places.'))}</span><a data-el="footer-top" ${linkAttrs('footer-top', '#top')}${styleAttr(site.styles['footer-top'])}>${escapeHtml(txt('footer-top', 'Back to top ↑'))}</a></div></footer>${mobileNavScript}${navScript}${hasModules ? MODULES_PREVIEW_SCRIPT : ''}${scrollRestoreScript}${spotlightScript}${includeMotion ? MOTION_SCRIPT+GENIE_SCROLL_SCRIPT : ''}${options?.exportMultiPage ? '' : pixelWaveScript(site.accent)}${options?.exportMultiPage ? '' : editScript(options?.selectedIds ?? (options?.selectedId ? [options.selectedId] : []), Boolean(options?.editMode))}</body></html>`
+  <main data-el="main"${styleAttr(site.styles.main)}>${mainContentHtml}</main><footer data-el="footer" id="contact"${styleAttr(site.styles.footer)}><div class="footer-inner"><strong data-el="footer-brand"${styleAttr(site.styles['footer-brand'])}>${footerBrandInner}</strong><span data-el="footer-tagline"${styleAttr(site.styles['footer-tagline'])}>${escapeHtml(txt('footer-tagline', 'Small groups. Wild places.'))}</span><a data-el="footer-top" ${linkAttrs('footer-top', '#top')}${styleAttr(site.styles['footer-top'])}>${escapeHtml(txt('footer-top', 'Back to top ↑'))}</a></div></footer>${mobileNavScript}${navScript}${hasModules ? MODULES_PREVIEW_SCRIPT : ''}${scrollRestoreScript}${spotlightScript}${includeMotion ? MOTION_SCRIPT+GENIE_SCROLL_SCRIPT+SCROLL_VIDEO_SCRIPT : ''}${options?.exportMultiPage ? '' : pixelWaveScript(site.accent)}${options?.exportMultiPage ? '' : editScript(options?.selectedIds ?? (options?.selectedId ? [options.selectedId] : []), Boolean(options?.editMode))}</body></html>`
 }
 
 export function reorderArray<T>(list: T[], fromIndex: number, toIndex: number, position: 'before' | 'after' = 'before'): T[] {

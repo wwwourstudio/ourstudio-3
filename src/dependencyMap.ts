@@ -1,5 +1,6 @@
 import {deriveBrandKit} from './brandKit'
 import {GENIE_SCROLL_RECIPE} from './genieScrollEffect'
+import {SCROLL_VIDEO_RECIPE} from './scrollVideoEffect'
 import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, type ResponsiveEvidence } from './responsiveVerification'
 import {
   assets,
@@ -1493,13 +1494,19 @@ export function buildDependencyMap(
     return finalizeNode({id:'leaf-genie-'+id,label:'Genie scroll · '+id,sublabel:GENIE_SCROLL_RECIPE+' · native scroll · static fallback; runtime not measured',kind:'leaf',elementId:id,issues:known?[]:[{id:'genie-source-'+id,severity:'warning',code:'GENIE_SOURCE_UNAVAILABLE',message:'Select an existing rendered image for this optional effect. No media is invented.',fixLabel:'Review selected image'}],children:[]})
   })
   const motionNode=motionLeaves.length?finalizeNode({id:'group-genie-motion',label:'Scroll effects',sublabel:'Optional reusable image effect recipes',kind:'group',issues:[],children:motionLeaves}):null
+  const videoLeaves=Object.entries(site.styles).filter(([,style])=>style.animation?.scroll==='scroll-video').map(([id])=>{
+    const mediaId=id==='section-hero'?'hero-img':id,asset=site.mediaOverrides[mediaId]
+    const targetExists=mediaId==='hero-img'?pages.some(p=>p.sections.includes('hero')):(site.journeys??[]).some(j=>mediaId==='card-'+j.id+'-img')&&pages.some(p=>p.sections.includes('journeys'))
+    return finalizeNode({id:'leaf-scroll-video-'+id,label:'Scroll video · '+id,sublabel:SCROLL_VIDEO_RECIPE+' · muted native playhead · runtime/seam not measured',kind:'leaf',elementId:id,issues:targetExists&&asset?.kind==='video'&&asset.src?[]:[{id:'scroll-video-source-'+id,severity:'warning',code:'SCROLL_VIDEO_SOURCE_UNAVAILABLE',message:'Choose an existing approved video source. No video or poster is invented.',fixLabel:'Review selected video'}],children:[]})
+  })
+  const videoNode=videoLeaves.length?finalizeNode({id:'group-scroll-video',label:'Scroll video',sublabel:'Optional reusable video playhead recipes',kind:'group',issues:[],children:videoLeaves}):null
   const root = finalizeNode({
     id: 'site-root',
     label: txt('brand', 'Northline Site'),
     sublabel: `App Core · Account & Auth · ${pages.length} page${pages.length === 1 ? '' : 's'}${moduleCount > 0 ? ` · ${moduleCount} module${moduleCount === 1 ? '' : 's'}` : ''}`,
     kind: 'site',
     issues: [],
-    children: [appCoreNode, accountNode, ...topLevelPageNodes, ...(motionNode?[motionNode]:[]), layoutNode],
+    children: [appCoreNode, accountNode, ...topLevelPageNodes, ...(motionNode?[motionNode]:[]), ...(videoNode?[videoNode]:[]), layoutNode],
   })
 
   const nodeMap: Record<string, DepNode> = {}
