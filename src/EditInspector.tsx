@@ -80,6 +80,7 @@ const SCROLL_OPTIONS: Array<{ label: string; value: ScrollAnimationType }> = [
   { label: 'Zoom in', value: 'zoom-in' },
   { label: 'Slide', value: 'slide-left' },
   { label: 'Parallax', value: 'parallax' },
+  { label: 'Genie scroll', value: 'genie-scroll' },
 ]
 
 const HOVER_OPTIONS: Array<{ label: string; value: HoverEffectType }> = [
@@ -1853,7 +1854,7 @@ export function EditInspector({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-muted/80">Scroll animation</span>
-                {animState.scroll && animState.scroll !== 'none' && animState.scroll !== 'parallax' && (
+                {animState.scroll && animState.scroll !== 'none' && animState.scroll !== 'parallax' && animState.scroll !== 'genie-scroll' && (
                   <div className="inline-flex items-center gap-0.5 rounded-md bg-white/[0.04] p-0.5">
                     {(['in-out', 'once'] as const).map(mode => (
                       <button
@@ -1872,14 +1873,14 @@ export function EditInspector({
                 )}
               </div>
               <div className="flex flex-wrap gap-1">
-                {SCROLL_OPTIONS.map(opt => {
+                {SCROLL_OPTIONS.filter(opt=>opt.value!=='genie-scroll'||(selected.kind==='media'&&selected.mediaKind!=='video')||selected.id==='section-hero').map(opt => {
                   const active = (animState.scroll || 'none') === opt.value
                   return (
                     <button
                       key={opt.value}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => updateAnim({ scroll: opt.value, scrollMode: animState.scrollMode || 'in-out' }, opt.value !== 'none')}
+                      onClick={() => updateAnim({ scroll: opt.value, scrollMode: opt.value==='genie-scroll'?'in-out':animState.scrollMode || 'in-out' }, opt.value !== 'none'&&opt.value!=='genie-scroll')}
                       className={chipClass(active)}
                     >
                       {opt.label}

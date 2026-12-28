@@ -43,6 +43,10 @@ try {
   await page.getByRole('button',{name:'Show map'}).first().click()
   const map=page.locator('[data-dependency-map="true"]')
   await map.getByText('Dependency Map',{exact:true}).waitFor()
+  // A diagnostic may now focus its exact failing leaf. Root inventory is reached via the actual hierarchy.
+  await map.getByRole('navigation',{name:'Dependency map hierarchy'}).getByRole('button').first().click()
+  const closeDetails=map.getByRole('button',{name:'Close dependency details'})
+  if(await closeDetails.isVisible())await closeDetails.click()
   await map.getByText(/Rendered element graph ·/).waitFor()
   return map
  }
