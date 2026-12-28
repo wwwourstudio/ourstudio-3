@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { createPortal } from 'react-dom'
 
-export function ComposerAttachmentButton({accept='image/*,video/*',onChange,label='Attach image or video',disabled=false,onMenuOpenChange}: {
-  accept?:string;onChange:(event:ChangeEvent<HTMLInputElement>)=>boolean;label?:string;disabled?:boolean;onMenuOpenChange?:(open:boolean)=>void
+export function ComposerAttachmentButton({accept='image/*,video/*',onChange,label='Attach image or video',disabled=false,onMenuOpenChange,signedIn=false,onSignIn}: {
+  accept?:string;onChange:(event:ChangeEvent<HTMLInputElement>)=>boolean;label?:string;disabled?:boolean;onMenuOpenChange?:(open:boolean)=>void;signedIn?:boolean;onSignIn?:()=>void
 }) {
   const [open,setOpen]=useState(false)
   const [picking,setPicking]=useState(false)
@@ -59,11 +59,13 @@ export function ComposerAttachmentButton({accept='image/*,video/*',onChange,labe
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 12v6M9 15h6"/></svg>
         Add files
       </button>
-      <button type="button" disabled className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-white/40" title="Repository connection unavailable">
+      {signedIn?<button type="button" disabled className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-white/40" title="Repository connection unavailable">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 17h16M8 3v14M11 8h5"/></svg>
         Connect GitHub
-      </button>
-      <p className="px-2.5 pb-2 text-[10px] leading-snug text-white/50">Repository access is not configured. GitHub account sign-in does not connect repositories.</p>
+      </button>:onSignIn?<button type="button" onClick={()=>{trigger.current?.focus();setOpen(false);onSignIn()}} className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-white/85 hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-white">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 17h16M8 3v14M11 8h5"/></svg>
+        Sign in with GitHub
+      </button>:null}
     </div>,document.body)}
   </>
 }

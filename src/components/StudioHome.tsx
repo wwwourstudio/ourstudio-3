@@ -1,7 +1,8 @@
 import {PromptAssistActions} from './PromptAssistActions'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type DragEvent, type ReactNode } from 'react'
 import type { User } from 'firebase/auth'
 import { WaveguideBackground } from '../WaveguideBackground'
+import { AnimatedSiteMenu } from './AnimatedSiteMenu'
 import { BrandLogo } from './BrandLogo'
 import { Icon } from './Icon'
 import { AccountSettingsMenu } from './AccountSettingsMenu'
@@ -12,7 +13,7 @@ import { HOME_MEDIA_ACCEPT, homeSuggestions, validateHomeAttachment, homePlaceho
 import { listPublishedSites, type PublishedSiteSummary } from '../releaseClient'
 import type { ProjectRecord } from '../projectStorage'
 
-export function StudioHome({ onStart, planning, onImport, importError, projects, onOpenProject, onRenameProject, onCreateNew, authUser, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin, cloudStatus='idle' }: {
+export function StudioHome({ onStart, planning, onImport, importError, projects, onOpenProject, onRenameProject, onCreateNew, authUser, canViewPublished=false, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin, cloudStatus='idle' }: {
   onStart: (prompt: string, attachment?: File) => void
   onResume?: () => void
   planning?: ReactNode
@@ -23,6 +24,7 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
   onRenameProject:(id:string,name:string)=>Promise<void>
   onCreateNew:()=>void
   authUser:User|null
+  canViewPublished?:boolean
   onOpenAccount:(view?:AccountViewId)=>void
   getAdminToken?:()=>Promise<string>
   onOpenPrivateAdmin?:()=>void
@@ -41,6 +43,7 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
   const [attachmentMenuOpen,setAttachmentMenuOpen]=useState(false)
   const [attachment,setAttachment]=useState<{scope:string;file:File}|null>(null)
   const [attachmentError,setAttachmentError]=useState('')
+  const [fileDragging,setFileDragging]=useState(false)
   const [menuOpen,setMenuOpen]=useState(false)
   const [rename,setRename]=useState<{id:string;name:string}|null>(null)
   const [renaming,setRenaming]=useState(false)
@@ -76,8 +79,13 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
     const confirmation=menu.current?.querySelector<HTMLButtonElement>('[data-open-cancel]')
     confirmation?.focus()
   },[pendingOpenId])
+  function openGuestAccount(){
+    if(renaming)return
+    menuTrigger.current?.focus();closeMenu();onOpenAccount('signin')
+  }
   function createNew() {
     if (busy||renaming) return
+    if(!authUser){openGuestAccount();return}
     select('');setValues(prev=>({...prev,'':''}));onCreateNew()
   }
   function attach(file:File) {
@@ -86,6 +94,35 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
     if(problem){setAttachmentError(problem);setAttachment(null);return false}
     setAttachment({scope,file});return true
   }
+  // Only real file drags are accepted. Text/URL drags retain native behavior.
+  function hasFiles(event:DragEvent<HTMLElement>){return Array.from(event.dataTransfer.types).includes('Files')}
+  function overFiles(event:DragEvent<HTMLElement>){
+    if(!hasFiles(event))return
+    event.preventDefault()
+    event.dataTransfer.dropEffect=busy||planning?'none':'copy'
+    if(!busy&&!planning)setFileDragging(true)
+  }
+  function leaveFiles(event:DragEvent<HTMLElement>){
+    if(!hasFiles(event))return
+    const rect=event.currentTarget.getBoundingClientRect()
+    if(event.clientX<=rect.left||event.clientX>=rect.right||event.clientY<=rect.top||event.clientY>=rect.bottom)setFileDragging(false)
+  }
+  function dropFiles(event:DragEvent<HTMLElement>){
+    if(!hasFiles(event))return
+    event.preventDefault()
+    setFileDragging(false)
+    if(busy||planning)return
+    setFocusInside(true)
+    if(event.dataTransfer.files.length!==1){setAttachmentError('Choose one image or video at a time.')}
+    else attach(event.dataTransfer.files[0])
+    input.current?.focus()
+  }
+  useEffect(()=>{
+    const clear=()=>setFileDragging(false)
+    window.addEventListener('dragend',clear)
+    window.addEventListener('blur',clear)
+    return()=>{window.removeEventListener('dragend',clear);window.removeEventListener('blur',clear)}
+  },[])
   useEffect(()=>{
     if(!menuOpen)return
     const outside=(event:PointerEvent)=>{if(!menu.current?.contains(event.target as Node))closeMenu()}
@@ -95,12 +132,12 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
     return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',key)}
   },[menuOpen,renaming])
   useEffect(()=>{
-    if(!liveOpen||!menuOpen||!authUser){setLiveLinks([]);setLiveState('idle');return}
+    if(!liveOpen||!menuOpen||!authUser||!canViewPublished){setLiveLinks([]);setLiveState('idle');return}
     let active=true
     setLiveState('loading');setLiveLinks([])
     void listPublishedSites(authUser).then(rows=>{if(active){setLiveLinks(rows);setLiveState('ready')}}).catch(()=>{if(active)setLiveState('error')})
     return()=>{active=false}
-  },[liveOpen,menuOpen,authUser])
+  },[liveOpen,menuOpen,authUser,canViewPublished])
   async function saveRename(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
     if(renaming||!rename||rename.id!==selected?.id)return
@@ -124,7 +161,7 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
   const compactAction='flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-white/75 hover:bg-white/[0.07] hover:text-white focus-visible:outline focus-visible:outline-white'
   function contextRequest(text:string){if(selected&&!renaming){onOpenProject(selected.id,text,staged);setValue('');setAttachment(null);closeMenu()}}
   return (
-    <main className="relative isolate flex min-h-dvh items-center justify-center overflow-x-clip bg-shell px-4 py-6 sm:px-5 sm:py-12 text-ink">
+    <main data-home-file-dragging={fileDragging?"true":"false"} onDragEnter={overFiles} onDragOver={overFiles} onDragLeave={leaveFiles} onDrop={dropFiles} className="relative isolate flex min-h-dvh items-center justify-center overflow-x-clip bg-shell px-4 py-6 sm:px-5 sm:py-12 text-ink">
       <WaveguideBackground pulseKey={0} mode="ambient" interactive />
       <div className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6"><AccountSettingsMenu accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} onOpenAccount={onOpenAccount} onSignIn={()=>onOpenAccount('signin')} onSignOut={onSignOut}/></div>
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(20,20,20,0.18)_0%,rgba(10,10,12,0.74)_100%)]" aria-hidden="true" />
@@ -133,7 +170,7 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
         {planning ?? <div className="w-full space-y-3" data-composer-expanded={expanded?'true':'false'}
           onFocusCapture={event=>{if(event.target instanceof HTMLElement&&event.target.closest('form'))setFocusInside(true)}}
           onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setFocusInside(false)}}>
-          <form onSubmit={submit} data-home-composer-state={busy?"pending":expanded?"expanded":"idle"} className={`os-home-composer relative isolate flex w-full min-w-0 overflow-hidden rounded-2xl border border-white/15 bg-[#181818]/95 shadow-[0_20px_70px_#0007] transition-colors focus-within:border-white/40 ${expanded?"flex-col p-2 sm:p-3":"flex-row items-center gap-1 p-1 sm:p-1.5"}`}>
+          <form onSubmit={submit} data-home-composer-state={busy?"pending":expanded?"expanded":"idle"} className={`os-home-composer relative isolate flex w-full min-w-0 overflow-hidden rounded-2xl border border-white/15 bg-[#181818]/95 shadow-[0_20px_70px_#0007] transition-colors focus-within:border-white/40 ${fileDragging?"ring-1 ring-white/50":""} ${expanded?"flex-col p-2 sm:p-3":"flex-row items-center gap-1 p-1 sm:p-1.5"}`}>
             {expanded&&suggestions.length>0&&<div className="os-home-pill-fold" data-pills-visible={showSuggestions?"true":"false"} inert={!showSuggestions} aria-hidden={!showSuggestions}><div className="min-h-0 overflow-hidden"><div aria-label="Suggested next actions" className="flex min-w-0 flex-wrap gap-1.5 px-1 pb-2">{suggestions.map(s=><button key={s.label} type="button" onClick={()=>{if(s.kind==='resume'&&selected)openSavedProject(selected.id);else{setValue(s.prompt);input.current?.focus()}}} className="min-h-8 max-w-full rounded-full border border-white/10 bg-[#181818]/60 px-2.5 text-xs text-white/65 hover:border-white/30 hover:text-white focus-visible:outline focus-visible:outline-white sm:px-3">{s.label}</button>)}</div></div></div>}
             {staged&&<div className="flex min-w-0 items-center gap-2 border-b border-white/10 px-2 py-2 text-xs"><span className="min-w-0 flex-1 truncate">{staged.name}</span><span className="shrink-0 text-white/50">Local</span><button type="button" onClick={()=>setAttachment(null)} aria-label={`Remove ${staged.name}`} className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-white/10">×</button></div>}
             <label htmlFor="studio-first-prompt" className="sr-only">What would you like to build?</label>
@@ -148,7 +185,7 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
             </div>
             {!expanded&&<SendStopButton running={false} canSend={false} onStop={()=>{}}/>}
             {expanded&&<div className="flex min-w-0 items-center justify-between gap-2">
-              <ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={e=>{const f=e.target.files?.[0];e.target.value='';return f?attach(f):false}} onMenuOpenChange={setAttachmentMenuOpen}/>
+              <ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={e=>{const f=e.target.files?.[0];e.target.value='';return f?attach(f):false}} onMenuOpenChange={setAttachmentMenuOpen} signedIn={Boolean(authUser)} onSignIn={()=>onOpenAccount('signin')}/>
               <SendStopButton running={false} canSend={Boolean(value.trim()||selected&&staged)} onStop={()=>{}}/>
             </div>}
             {expanded&&value.trim()&&<div className="px-2"><PromptAssistActions hasText={Boolean(value.trim())}/></div>}
@@ -159,7 +196,7 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
             <button ref={menuTrigger} type="button" aria-label="Choose site" aria-expanded={menuOpen} aria-controls="index-project-menu" onClick={()=>{if(menuOpen)closeMenu();else setMenuOpen(true)}} className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.025] px-2.5 text-xs font-medium text-white/65 hover:bg-white/[0.05] hover:text-white focus-visible:outline focus-visible:outline-white">
               <span className="max-w-[60vw] truncate">{selected?.name??'New site'}</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 9 6 6 6-6"/></svg>
             </button>
-            {menuOpen&&<section id="index-project-menu" aria-label="Projects" className="absolute left-0 top-full z-30 mt-1.5 max-h-[min(46dvh,360px)] w-[min(100%,300px)] overflow-y-auto overscroll-contain rounded-xl border border-white/12 bg-[#191919] p-1.5 shadow-[0_12px_40px_#0008]">
+            <AnimatedSiteMenu open={menuOpen} id="index-project-menu" label="Projects" onEscape={()=>{closeMenu();menuTrigger.current?.focus()}} className="absolute left-0 top-full z-30 mt-1.5 max-h-[min(46dvh,360px)] w-[min(100%,300px)] overflow-y-auto overscroll-contain rounded-xl border border-white/12 bg-[#191919] p-1.5 shadow-[0_12px_40px_#0008]">
               {selected&&<div className="mb-2 border-b border-white/[0.06] pb-2">
                 <div className="mb-1 flex items-center justify-between px-1"><span className="text-[10px] font-semibold uppercase tracking-wider text-muted/75">Active site</span><span className="text-[10px] text-muted/60 tabular-nums">V{selected.current+1}</span></div>
                 {rename?.id===selected.id?<form onSubmit={saveRename} className="flex min-w-0 items-center gap-1.5">
@@ -180,12 +217,13 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
               {projects.length>0&&<div className="my-1 border-t border-white/10"/>}
               <button type="button" onClick={createNew} disabled={busy||renaming} className={compactAction}><span aria-hidden="true">+</span> Create new</button>
               {selected&&<><button type="button" onClick={()=>contextRequest('Show recent changes')} className={compactAction}>Recent changes</button><button type="button" onClick={()=>contextRequest('What needs verification?')} className={compactAction}>Needs verification?</button></>}
-              <button type="button" aria-expanded={liveOpen} onClick={()=>setLiveOpen(v=>!v)} className={compactAction}>Published links <span aria-hidden="true" className="ml-auto">{liveOpen?'−':'+'}</span></button>
-              {liveOpen&&<div aria-label="Published site links" className="space-y-1 rounded-md bg-white/[0.03] px-2.5 py-2 text-[11px] leading-relaxed text-white/60">
-                {!authUser?<p>Sign in in the editor to view your owned live links.</p>:liveState==='loading'?<p role="status">Checking owned live links…</p>:liveState==='error'?<p role="status">Live links are unavailable.</p>:liveLinks.length===0?<p>No confirmed live links.</p>:liveLinks.map(link=><a key={link.slug} className="block min-h-9 break-words py-2 hover:text-white" href={link.url} target="_blank" rel="noreferrer">{link.title} · {link.versionLabel} ↗</a>)}
+              {!authUser&&<button type="button" onClick={openGuestAccount} disabled={renaming} className={compactAction}>Sign up / Sign in</button>}
+              {canViewPublished&&authUser&&<button type="button" aria-expanded={liveOpen} onClick={()=>setLiveOpen(v=>!v)} className={compactAction}>Published links <span aria-hidden="true" className="ml-auto">{liveOpen?'−':'+'}</span></button>}
+              {canViewPublished&&authUser&&liveOpen&&<div aria-label="Published site links" className="space-y-1 rounded-md bg-white/[0.03] px-2.5 py-2 text-[11px] leading-relaxed text-white/60">
+                {liveState==='loading'?<p role="status">Checking owned live links…</p>:liveState==='error'?<p role="status">Live links are unavailable.</p>:liveLinks.length===0?<p>No confirmed live links.</p>:liveLinks.map(link=><a key={link.slug} className="block min-h-9 break-words py-2 hover:text-white" href={link.url} target="_blank" rel="noreferrer">{link.title} · {link.versionLabel} ↗</a>)}
               </div>}
               {onImport&&<label className={compactAction+' cursor-pointer'}>Import private project<input type="file" accept=".json,application/json" className="sr-only" onChange={e=>{const f=e.target.files?.[0];if(f)onImport(f);e.target.value='';closeMenu()}}/></label>}
-            </section>}
+            </AnimatedSiteMenu>
           </div>
 
         </div>}
