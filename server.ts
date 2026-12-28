@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import fs from 'fs';
+import { createServer as createHttpServer } from 'node:http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { aiRouter } from './src/server/aiRoutes.ts';
@@ -28,11 +29,19 @@ async function startServer() {
 
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
+    // Vite 8 keeps its development transport even when HMR is disabled.
+    // Share the HTTP listener so managed preview proxies need only one port;
+    // the injected client selects the current page's host, scheme and port.
+    const httpServer = createHttpServer(app);
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
+      server: { middlewareMode: true, hmr: false, ws: { server: httpServer } },
       appType: 'spa',
     });
     app.use(vite.middlewares);
+    httpServer.listen(PORT, '0.0.0.0', () => {
+      console.log(`OurStudio Builder listening on http://0.0.0.0:${PORT}`);
+    });
+    return;
   } else {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
