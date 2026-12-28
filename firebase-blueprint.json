@@ -1,0 +1,218 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Owner-only user profile metadata for OurStudio Builder (no email PII stored in Firestore).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "activeProjectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "photoURL", "activeProjectId", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Owner-scoped website builder project document holding metadata and the active site state map.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "activePageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "currentVersion": {
+          "type": "integer"
+        },
+        "versionCount": {
+          "type": "integer"
+        },
+        "messageCount": {
+          "type": "integer"
+        },
+        "siteState": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "activePageId", "currentVersion", "versionCount", "messageCount", "siteState", "createdAt", "updatedAt"]
+    },
+    "ProjectVersion": {
+      "title": "ProjectVersion",
+      "description": "Saved version snapshot subcollection document owned by the parent project owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "siteState": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "index", "label", "time", "published", "siteState", "createdAt"]
+    },
+    "ProjectMessage": {
+      "title": "ProjectMessage",
+      "description": "Chat turn record subcollection document owned by the parent project owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "prompt": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "reply": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "target": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "followUps": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "index", "prompt", "reply", "target", "followUps", "createdAt"]
+    },
+    "PublishedSite": {
+      "title": "PublishedSite",
+      "description": "Publicly readable published website snapshot with owner-restricted writes and no PII.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "versionLabel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "siteState": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["slug", "ownerId", "title", "versionLabel", "siteState", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner-only user profile document."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Owner-scoped website builder projects."
+    },
+    "/projects/{projectId}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/ProjectVersion" },
+      "description": "Version snapshots scoped to the parent project owner."
+    },
+    "/projects/{projectId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ProjectMessage" },
+      "description": "Conversation messages scoped to the parent project owner."
+    },
+    "/published/{slug}": {
+      "schema": { "$ref": "#/entities/PublishedSite" },
+      "description": "Public read-by-slug live preview snapshots owned by their publisher (list disabled)."
+    }
+  }
+}

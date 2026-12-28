@@ -1,0 +1,6 @@
+{
+  "name": "OurStudio Builder",
+  "description": "An interactive visual website builder for creating, refining, editing, and publishing bold responsive websites in real time.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

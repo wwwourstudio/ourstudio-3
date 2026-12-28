@@ -1,0 +1,884 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowUpRight,
+  CheckCircle2,
+  ChevronRight,
+  GitBranch,
+  Layers,
+  Loader2,
+  Play,
+  RotateCcw,
+  ShieldAlert,
+  Sparkles,
+  Wrench,
+  XCircle,
+} from 'lucide-react'
+import { applyAiPatch, requestAiLeafFix } from './aiClient'
+import {
+  buildDependencyMap,
+  findFailingLeafPath,
+  fixDependencyNode,
+  getNodeAncestors,
+  type DepNode,
+  type DepStatus,
+} from './dependencyMap'
+import type { Site } from './builderData'
+
+function statusTone(status: DepStatus) {
+  if (status === 'error') {
+    return {
+      border: 'border-red-500/60',
+      bg: 'bg-red-500/10',
+      text: 'text-red-300',
+      dot: 'bg-red-400',
+      stroke: '#f87171',
+      label: 'Error',
+    }
+  }
+  if (status === 'warning') {
+    return {
+      border: 'border-amber-400/55',
+      bg: 'bg-amber-400/10',
+      text: 'text-amber-200',
+      dot: 'bg-amber-400',
+      stroke: '#fbbf24',
+      label: 'Warning',
+    }
+  }
+  return {
+    border: 'border-emerald-400/40',
+    bg: 'bg-emerald-400/[0.08]',
+    text: 'text-emerald-200',
+    dot: 'bg-emerald-400',
+    stroke: '#34d399',
+    label: 'Compiled',
+  }
+}
+
+function StatusIcon({ status, className = 'size-3.5' }: { status: DepStatus; className?: string }) {
+  if (status === 'error') return <XCircle className={`${className} text-red-400 shrink-0`} />
+  if (status === 'warning') return <AlertTriangle className={`${className} text-amber-400 shrink-0`} />
+  return <CheckCircle2 className={`${className} text-emerald-400 shrink-0`} />
+}
+
+type TraceState = {
+  running: boolean
+  direction: 'down' | 'up' | 'idle'
+  message: string
+  activePath: string[]
+  focusedId: string | null
+  fixesApplied: number
+}
+
+function describeNodeRole(node: DepNode): string {
+  const id = (node.elementId ?? node.id).toLowerCase()
+  if (node.kind === 'site') return 'Root compiler graph for theme, routes, pages, and footer.'
+  if (node.kind === 'theme') return 'Controls global palette, accent contrast, and brand identity.'
+  if (node.kind === 'page') return 'Renders this linked route and its ordered section stack.'
+  if (node.kind === 'section') return 'Groups layout grid, styles, and child content leaves for this band.'
+  if (node.kind === 'card') return 'Displays a repeatable card item with media, title, and metadata.'
+  if (node.kind === 'asset') return 'Loads and validates the image or video source for this slot.'
+  if (node.kind === 'group') return 'Organizes related child dependencies inside this branch.'
+  if (id.includes('accent')) return 'Sets primary button & highlight color and checks text readability.'
+  if (id.includes('logo') || id.includes('brand')) return 'Renders brand wordmark or custom SVG logo in site chrome.'
+  if (id.includes('slug')) return 'Defines the unique URL hash slug for page navigation.'
+  if (id.includes('cta')) return 'Renders the primary action button and checks label/contrast.'
+  if (id.includes('title') || id.includes('heading')) return 'Displays headline copy and validates readable typography.'
+  if (id.includes('subtitle') || id.includes('intro')) return 'Displays supporting summary copy beneath the headline.'
+  if (id.includes('price')) return 'Displays pricing rate figure and validates it is not empty.'
+  if (id.includes('quote')) return 'Renders testimonial quote copy inside this card.'
+  if (id.includes('faq') || id.includes('answer')) return 'Renders FAQ question/answer disclosure content.'
+  if (id.includes('style') || id.includes('color')) return 'Applies custom style overrides and checks WCAG contrast.'
+  if (id.includes('footer')) return 'Renders bottom site footer metadata and return-to-top link.'
+  return 'Validates content, styling, and render safety for this leaf.'
+}
+
+function getFailureSummary(node: DepNode): string | null {
+  if (node.issues.length > 0) {
+    const extra = node.issues.length > 1 ? ` (+${node.issues.length - 1} more)` : ''
+    return `${node.issues[0].message}${extra}`
+  }
+  for (const child of node.children) {
+    if (child.status !== 'ok') {
+      const sub = getFailureSummary(child)
+      if (sub) return child.issues.length > 0 ? `${child.label}: ${sub}` : sub
+    }
+  }
+  return null
+}
+
+export function DependencyMapView({
+  site,
+  initialFocusNodeId,
+  onBackToSite,
+  onApplySite,
+  onInspectElement,
+  onLog,
+}: {
+  site: Site
+  initialFocusNodeId?: string | null
+  onBackToSite?: () => void
+  onApplySite: (nextSite: Site, label: string, source?: string, depNodeId?: string) => void
+  onInspectElement: (elementId: string, pageId?: string) => void
+  onLog: (level: 'error' | 'warning' | 'info', source: string, message: string, depNodeId?: string) => void
+}) {
+  const tree = useMemo(() => buildDependencyMap(site), [site])
+  const [focusId, setFocusId] = useState<string>('site-root')
+  const [selectedNodeId, setSelectedNodeId] = useState<string>('site-root')
+  const [aiFixingNodeId, setAiFixingNodeId] = useState<string | null>(null)
+  const [trace, setTrace] = useState<TraceState>({
+    running: false,
+    direction: 'idle',
+    message: '',
+    activePath: [],
+    focusedId: null,
+    fixesApplied: 0,
+  })
+  const timersRef = useRef<number[]>([])
+
+  // Isolate dependency map immediately when opened from a specific Error / Warning / Info log entry
+  useEffect(() => {
+    if (!initialFocusNodeId) return
+    const target = tree.nodeMap[initialFocusNodeId]
+    if (!target) return
+    const parentId = target.children.length > 0 ? target.id : (tree.parentMap[target.id] ?? 'site-root')
+    setFocusId(parentId)
+    setSelectedNodeId(target.id)
+    const ancestors = getNodeAncestors(tree.parentMap, target.id)
+    setTrace({
+      running: false,
+      direction: target.status === 'ok' ? 'up' : 'down',
+      message: target.issues[0]
+        ? `Isolated ${target.label}: ${target.issues[0].message}`
+        : `Isolated dependency map for ${target.label}.`,
+      activePath: ancestors,
+      focusedId: target.id,
+      fixesApplied: 0,
+    })
+  }, [initialFocusNodeId])
+
+  // Keep focus/selection valid if pages/sections are removed
+  useEffect(() => {
+    if (!tree.nodeMap[focusId]) {
+      setFocusId('site-root')
+    }
+    if (!tree.nodeMap[selectedNodeId]) {
+      setSelectedNodeId(tree.nodeMap[focusId] ? focusId : 'site-root')
+    }
+  }, [tree, focusId, selectedNodeId])
+
+  useEffect(() => {
+    return () => {
+      timersRef.current.forEach(t => window.clearTimeout(t))
+      timersRef.current = []
+    }
+  }, [])
+
+  const focusNode: DepNode = tree.nodeMap[focusId] ?? tree.root
+  const selectedNode: DepNode = tree.nodeMap[selectedNodeId] ?? focusNode
+  const breadcrumbs = getNodeAncestors(tree.parentMap, focusNode.id)
+    .map(id => tree.nodeMap[id])
+    .filter(Boolean)
+
+  function clearTimers() {
+    timersRef.current.forEach(t => window.clearTimeout(t))
+    timersRef.current = []
+  }
+
+  function drillInto(node: DepNode) {
+    setSelectedNodeId(node.id)
+    if (node.children.length > 0) {
+      setFocusId(node.id)
+    }
+  }
+
+  function handleFixLeaf(node: DepNode) {
+    if (node.issues.length === 0) return
+    const { site: repaired, summary } = fixDependencyNode(site, node)
+    onApplySite(repaired, `Fixed ${node.label}`, 'Dependency Map', node.id)
+    onLog('info', 'Dependency Map', `Fixed ${node.label}: ${summary}.`, node.id)
+
+    // Walk back up automatically if parent now compiles cleanly
+    const recompiled = buildDependencyMap(repaired)
+    const ancestors = getNodeAncestors(recompiled.parentMap, node.id).reverse()
+    const cleanAncestor = ancestors.find(aid => recompiled.nodeMap[aid]?.status === 'ok')
+    setTrace({
+      running: false,
+      direction: 'up',
+      message: cleanAncestor
+        ? `Fixed ${node.label} — verified clean up to ${recompiled.nodeMap[cleanAncestor]?.label}.`
+        : `Fixed ${node.label}: ${summary}.`,
+      activePath: cleanAncestor ? getNodeAncestors(recompiled.parentMap, node.id) : [],
+      focusedId: node.id,
+      fixesApplied: trace.fixesApplied + 1,
+    })
+
+    // If this sub-map is now completely green, step up to parent
+    const currentParentId = recompiled.parentMap[node.id]
+    if (currentParentId && recompiled.nodeMap[currentParentId]?.status === 'ok') {
+      const nextParent = recompiled.parentMap[currentParentId]
+      if (nextParent) {
+        setFocusId(nextParent)
+      }
+    }
+  }
+
+  async function handleAiFixLeaf(node: DepNode) {
+    if (aiFixingNodeId) return
+    setAiFixingNodeId(node.id)
+    setTrace({
+      running: true,
+      direction: 'down',
+      message: `Asking Gemini AI to fix "${node.label}"…`,
+      activePath: getNodeAncestors(tree.parentMap, node.id),
+      focusedId: node.id,
+      fixesApplied: trace.fixesApplied,
+    })
+    try {
+      const result = await requestAiLeafFix({
+        site,
+        node: {
+          id: node.id,
+          label: node.label,
+          kind: node.kind,
+          elementId: node.elementId,
+          pageId: node.pageId,
+        },
+        issues: node.issues.map(i => ({
+          code: i.code,
+          severity: i.severity,
+          message: i.message,
+        })),
+      })
+      const patched = applyAiPatch(site, result.patch)
+      const recompiled = buildDependencyMap(patched)
+      const updatedNode = recompiled.nodeMap[node.id]
+      const statusText = updatedNode?.status === 'ok' ? 'Verified clean!' : `${updatedNode?.issueCount ?? 0} issue(s) remaining.`
+      onApplySite(patched, `AI fixed ${node.label}`, 'Dependency Map AI', node.id)
+      onLog('info', 'AI Leaf Fix', `${node.label}: ${result.explanation} (${statusText})`, node.id)
+      setTrace({
+        running: false,
+        direction: updatedNode?.status === 'ok' ? 'up' : 'down',
+        message: `AI fix: ${result.explanation} ${statusText}`,
+        activePath: getNodeAncestors(recompiled.parentMap, node.id),
+        focusedId: node.id,
+        fixesApplied: trace.fixesApplied + 1,
+      })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'AI leaf fix failed.'
+      onLog('error', 'AI Leaf Fix', msg, node.id)
+      setTrace({
+        running: false,
+        direction: 'down',
+        message: msg,
+        activePath: getNodeAncestors(tree.parentMap, node.id),
+        focusedId: node.id,
+        fixesApplied: trace.fixesApplied,
+      })
+    } finally {
+      setAiFixingNodeId(null)
+    }
+  }
+
+  /**
+   * Automatic recursive drill-down compiler & bottom-up verifier.
+   * 1. Finds the deepest failing leaf (errors first, then warnings).
+   * 2. Steps DOWN each dependency map level visibly so the user watches the exact sub-map open.
+   * 3. If autoFix is enabled, fixes the leaf, re-compiles, and walks UP until green (or drills into next failing leaf).
+   */
+  function runCompileTrace(autoFix: boolean) {
+    clearTimers()
+    const initialPath = findFailingLeafPath(tree.root, autoFix) ?? findFailingLeafPath(tree.root, true)
+    if (!initialPath || initialPath.length === 0) {
+      setFocusId('site-root')
+      setSelectedNodeId('site-root')
+      setTrace({
+        running: false,
+        direction: 'up',
+        message: 'All dependency maps compiled cleanly (0 errors, 0 warnings).',
+        activePath: ['site-root'],
+        focusedId: 'site-root',
+        fixesApplied: 0,
+      })
+      onLog('info', 'Dependency Map', 'Full dependency map compiled cleanly.')
+      return
+    }
+
+    let step = 0
+    const stepDown = () => {
+      const id = initialPath[step]
+      const node = tree.nodeMap[id]
+      if (!node) return
+      const isLast = step === initialPath.length - 1
+      setSelectedNodeId(id)
+      if (!isLast && node.children.length > 0) {
+        setFocusId(id)
+      } else {
+        const parent = tree.parentMap[id]
+        if (parent) setFocusId(parent)
+      }
+      setTrace({
+        running: true,
+        direction: 'down',
+        message: isLast
+          ? `Found failing leaf: ${node.label}${node.issues[0] ? ` — ${node.issues[0].message}` : ''}`
+          : `Opening sub-map: ${node.label} (${node.errorCount} err, ${node.warningCount} warn)…`,
+        activePath: initialPath.slice(0, step + 1),
+        focusedId: id,
+        fixesApplied: 0,
+      })
+
+      if (!isLast) {
+        step += 1
+        timersRef.current.push(window.setTimeout(stepDown, 420))
+      } else if (!autoFix) {
+        setTrace(prev => ({ ...prev, running: false }))
+        onLog('warning', 'Dependency Map', `Located issue in leaf "${node.label}".`)
+      } else {
+        // Fix leaf, re-compile, and walk back up checking every level!
+        timersRef.current.push(window.setTimeout(() => runAutoFixLoop(site, 0), 500))
+      }
+    }
+
+    const runAutoFixLoop = (workingSite: Site, count: number) => {
+      const compiled = buildDependencyMap(workingSite)
+      const failPath = findFailingLeafPath(compiled.root, true)
+      if (!failPath) {
+        onApplySite(workingSite, count > 0 ? `Auto-fixed ${count} dependency ${count === 1 ? 'issue' : 'issues'}` : 'Verified dependency map', 'Dependency Map')
+        setFocusId('site-root')
+        setSelectedNodeId('site-root')
+        setTrace({
+          running: false,
+          direction: 'up',
+          message: count > 0
+            ? `Fixed ${count} leaf ${count === 1 ? 'issue' : 'issues'} — walked back up & compiled cleanly.`
+            : 'Dependency map compiled cleanly.',
+          activePath: ['site-root'],
+          focusedId: 'site-root',
+          fixesApplied: count,
+        })
+        onLog('info', 'Dependency Map', `Verified bottom-up after ${count} leaf ${count === 1 ? 'fix' : 'fixes'}.`)
+        return
+      }
+
+      if (count >= 20) {
+        onApplySite(workingSite, `Fixed ${count} dependency issues`, 'Dependency Map')
+        setTrace({
+          running: false,
+          direction: 'idle',
+          message: `Stopped after ${count} automatic fixes. Review remaining leaf issues.`,
+          activePath: failPath,
+          focusedId: failPath[failPath.length - 1],
+          fixesApplied: count,
+        })
+        return
+      }
+
+      const leafId = failPath[failPath.length - 1]
+      const leaf = compiled.nodeMap[leafId]
+      const parentId = compiled.parentMap[leafId]
+      if (!leaf || leaf.issues.length === 0) {
+        onApplySite(workingSite, `Fixed ${count} dependency issues`, 'Dependency Map')
+        setTrace({
+          running: false,
+          direction: 'idle',
+          message: 'Manual review needed on remaining node.',
+          activePath: failPath,
+          focusedId: leafId,
+          fixesApplied: count,
+        })
+        return
+      }
+
+      if (parentId) setFocusId(parentId)
+      setSelectedNodeId(leafId)
+      const { site: nextSite, summary } = fixDependencyNode(workingSite, leaf)
+      setTrace({
+        running: true,
+        direction: 'up',
+        message: `Fixed ${leaf.label} (${summary}). Re-compiling upward…`,
+        activePath: failPath,
+        focusedId: leafId,
+        fixesApplied: count + 1,
+      })
+
+      timersRef.current.push(window.setTimeout(() => runAutoFixLoop(nextSite, count + 1), 460))
+    }
+
+    stepDown()
+  }
+
+  function injectDemoCheckError() {
+    const nextStyles = { ...site.styles }
+    nextStyles['hero-title'] = {
+      ...(nextStyles['hero-title'] ?? {}),
+      color: '#202e29',
+      backgroundColor: '#202e29',
+    }
+    onApplySite(
+      { ...site, styles: nextStyles },
+      'Simulated contrast error on Hero Headline',
+      'Dependency Map',
+    )
+    setTrace({
+      running: false,
+      direction: 'idle',
+      message: 'Injected low-contrast leaf error on Hero Headline — click Check & Fix to watch the map trace down.',
+      activePath: [],
+      focusedId: null,
+      fixesApplied: 0,
+    })
+  }
+
+  const rootTone = statusTone(focusNode.status)
+  const visibleChildren = focusNode.children
+
+  return (
+    <div className="os-fade-in relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-shell shadow-[0_12px_45px_#0007]">
+      {/* Top toolbar */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-panel px-3 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          {onBackToSite && (
+            <button
+              type="button"
+              onClick={onBackToSite}
+              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-white px-2.5 text-[11px] font-semibold text-black transition-colors hover:bg-white/90"
+            >
+              <ArrowLeft className="size-3" />
+              <span>Back to site</span>
+            </button>
+          )}
+          <GitBranch className="size-4 shrink-0 text-white" />
+          <span className="text-xs font-semibold text-white">Dependency Map</span>
+          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+            tree.errorCount > 0
+              ? 'bg-red-500/15 text-red-300'
+              : tree.warningCount > 0
+                ? 'bg-amber-400/15 text-amber-200'
+                : 'bg-emerald-400/15 text-emerald-200'
+          }`}>
+            <span className={`size-1.5 rounded-full ${
+              tree.errorCount > 0 ? 'bg-red-400' : tree.warningCount > 0 ? 'bg-amber-400' : 'bg-emerald-400'
+            }`} />
+            {tree.errorCount > 0
+              ? `${tree.errorCount} ${tree.errorCount === 1 ? 'error' : 'errors'}`
+              : tree.warningCount > 0
+                ? `${tree.warningCount} ${tree.warningCount === 1 ? 'warning' : 'warnings'}`
+                : 'All green'}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {tree.errorCount === 0 && tree.warningCount === 0 && (
+            <button
+              type="button"
+              onClick={injectDemoCheckError}
+              title="Test automatic drill-down by introducing a contrast error on Hero Headline"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-shell px-2 text-[10px] font-medium text-muted transition-colors hover:border-white/30 hover:text-white"
+            >
+              <ShieldAlert className="size-3" />
+              <span className="hidden sm:inline">Test Error</span>
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={trace.running}
+            onClick={() => runCompileTrace(false)}
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] font-medium text-ink transition-colors hover:border-white/30 hover:text-white disabled:opacity-50"
+          >
+            <Play className="size-3" />
+            <span>Trace</span>
+          </button>
+          <button
+            type="button"
+            disabled={trace.running}
+            onClick={() => runCompileTrace(true)}
+            className="inline-flex h-7 items-center gap-1 rounded-md bg-white px-2.5 text-[11px] font-semibold text-black transition-colors hover:bg-white/90 disabled:opacity-50"
+          >
+            <Sparkles className="size-3" />
+            <span>{trace.running ? 'Compiling…' : 'Check & Fix'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Breadcrumb bar */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line/70 bg-shell/90 px-3 py-1.5">
+        <nav aria-label="Dependency map hierarchy" className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {breadcrumbs.map((crumb, idx) => {
+            const isLast = idx === breadcrumbs.length - 1
+            return (
+              <div key={crumb.id} className="flex shrink-0 items-center gap-1">
+                {idx > 0 && <ChevronRight className="size-3 text-muted/45" />}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFocusId(crumb.id)
+                    setSelectedNodeId(crumb.id)
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] transition-colors ${
+                    isLast ? 'bg-white/[0.1] font-semibold text-white' : 'text-muted hover:bg-white/[0.06] hover:text-white'
+                  }`}
+                >
+                  <StatusIcon status={crumb.status} className="size-3" />
+                  <span>{crumb.label}</span>
+                </button>
+              </div>
+            )
+          })}
+        </nav>
+        {focusId !== 'site-root' && (
+          <button
+            type="button"
+            onClick={() => {
+              const parentId = tree.parentMap[focusId] || 'site-root'
+              setFocusId(parentId)
+              setSelectedNodeId(parentId)
+            }}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-muted transition-colors hover:bg-white/[0.08] hover:text-white"
+          >
+            <RotateCcw className="size-3" />
+            <span>Up one level</span>
+          </button>
+        )}
+      </div>
+
+      {/* Live compiler trace banner */}
+      {trace.message && (
+        <div
+          className={`flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px] ${
+            trace.direction === 'down'
+              ? 'border-red-500/30 bg-red-500/10 text-red-200'
+              : 'border-emerald-400/25 bg-emerald-400/10 text-emerald-200'
+          }`}
+        >
+          <span className="truncate font-medium">{trace.message}</span>
+          {trace.direction === 'down' && !trace.running && selectedNode.issues.length > 0 && (
+            <button
+              type="button"
+              onClick={() => handleFixLeaf(selectedNode)}
+              className="shrink-0 rounded bg-white px-2 py-0.5 text-[10px] font-semibold text-black hover:bg-white/90"
+            >
+              Fix leaf
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Main nested mindmap canvas + right inspector */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[1fr_256px]">
+        {/* Mindmap hierarchy area */}
+        <div key={focusId} className="os-fade-up relative min-h-0 overflow-auto p-4 sm:p-6">
+          {/* Root of current dependency map */}
+          <div className="flex flex-col items-center">
+            <button
+              type="button"
+              onClick={() => setSelectedNodeId(focusNode.id)}
+              className={`group relative flex min-w-[220px] max-w-[340px] flex-col items-center rounded-2xl border-2 px-5 py-3.5 text-center transition-all ${rootTone.border} ${rootTone.bg} ${
+                selectedNodeId === focusNode.id ? 'ring-2 ring-white/40' : 'hover:border-white/50'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <StatusIcon status={focusNode.status} className="size-4" />
+                <span className="text-[10px] font-bold tracking-wider text-muted uppercase">
+                  {focusNode.kind} map
+                </span>
+              </div>
+              <div className="mt-1 text-sm font-bold text-white">{focusNode.label}</div>
+              <div className="mt-0.5 text-[11px] text-muted/80">{focusNode.sublabel}</div>
+              <div className="mt-2 flex items-center gap-2 text-[10px]">
+                <span className="rounded-full bg-black/35 px-2 py-0.5 text-emerald-300 tabular-nums">
+                  {focusNode.children.filter(c => c.status === 'ok').length} ok
+                </span>
+                {focusNode.errorCount > 0 && (
+                  <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-red-300 tabular-nums">
+                    {focusNode.errorCount} err
+                  </span>
+                )}
+                {focusNode.warningCount > 0 && (
+                  <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-amber-200 tabular-nums">
+                    {focusNode.warningCount} warn
+                  </span>
+                )}
+              </div>
+            </button>
+
+            {/* Vertical trunk + horizontal SVG connector down to smaller child maps */}
+            {visibleChildren.length > 0 && (
+              <>
+                <div className="h-7 w-px bg-white/20" />
+                <div className="relative w-full max-w-4xl">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {visibleChildren.map(child => {
+                      const tone = statusTone(child.status)
+                      const isSelected = selectedNodeId === child.id
+                      const isOnTrace = trace.activePath.includes(child.id)
+                      const hasSubMap = child.children.length > 0
+                      return (
+                        <div key={child.id} className="relative flex flex-col">
+                          {/* Connector pill line on top */}
+                          <div className="mx-auto mb-1 h-2.5 w-px" style={{ backgroundColor: isOnTrace ? tone.stroke : 'rgba(255,255,255,0.18)' }} />
+                          <button
+                            type="button"
+                            onClick={() => setSelectedNodeId(child.id)}
+                            onDoubleClick={() => drillInto(child)}
+                            className={`flex flex-1 flex-col rounded-xl border p-3 text-left transition-all ${tone.border} ${
+                              isSelected
+                                ? 'bg-white/[0.09] ring-1 ring-white/45'
+                                : 'bg-panel/90 hover:bg-panel hover:border-white/35'
+                            } ${isOnTrace ? 'shadow-[0_0_24px_rgba(248,113,113,0.22)]' : ''}`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <StatusIcon status={child.status} />
+                                <span className="truncate text-xs font-semibold text-white">
+                                  {child.label}
+                                </span>
+                              </div>
+                              <span className="shrink-0 rounded bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-muted uppercase">
+                                {child.kind}
+                              </span>
+                            </div>
+                            <p className="mt-1 line-clamp-1 text-[11px] text-muted/75">
+                              {child.sublabel}
+                            </p>
+                            <p className="mt-1.5 text-[10px] leading-snug text-muted/65">
+                              <span className="font-semibold text-white/75">Does: </span>
+                              {describeNodeRole(child)}
+                            </p>
+                            {child.status !== 'ok' && (() => {
+                              const reason = getFailureSummary(child)
+                              if (!reason) return null
+                              return (
+                                <div
+                                  className={`mt-2 rounded-lg border px-2 py-1.5 text-[10px] leading-snug ${
+                                    child.status === 'error'
+                                      ? 'border-red-500/35 bg-red-500/10 text-red-200'
+                                      : 'border-amber-400/35 bg-amber-400/10 text-amber-100'
+                                  }`}
+                                >
+                                  <span className="font-semibold">
+                                    {child.status === 'error' ? 'Failing: ' : 'Warning: '}
+                                  </span>
+                                  <span>{reason}</span>
+                                </div>
+                              )
+                            })()}
+
+                            {/* Embedded mini sub-map preview below each node */}
+                            {hasSubMap && (
+                              <div className="mt-2.5 rounded-lg border border-line/70 bg-shell/80 p-2">
+                                <div className="mb-1.5 flex items-center justify-between text-[9px] font-semibold tracking-wide text-muted/70 uppercase">
+                                  <span className="inline-flex items-center gap-1">
+                                    <Layers className="size-2.5" />
+                                    Sub-map ({child.children.length})
+                                  </span>
+                                  <span className={tone.text}>
+                                    {child.status === 'ok' ? 'Ready' : `${child.issueCount} issue${child.issueCount === 1 ? '' : 's'}`}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap gap-1">
+                                  {child.children.slice(0, 6).map(grand => {
+                                    const gTone = statusTone(grand.status)
+                                    return (
+                                      <span
+                                        key={grand.id}
+                                        className={`inline-flex max-w-[120px] items-center gap-1 rounded px-1.5 py-0.5 text-[9px] ${gTone.bg} ${gTone.text}`}
+                                      >
+                                        <span className={`size-1.5 shrink-0 rounded-full ${gTone.dot}`} />
+                                        <span className="truncate">{grand.label}</span>
+                                      </span>
+                                    )
+                                  })}
+                                  {child.children.length > 6 && (
+                                    <span className="rounded bg-white/[0.05] px-1.5 py-0.5 text-[9px] text-muted">
+                                      +{child.children.length - 6}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Action row */}
+                            <div className="mt-2.5 flex items-center justify-between gap-2 pt-1 text-[10px]">
+                              {hasSubMap ? (
+                                <span
+                                  onClick={e => {
+                                    e.stopPropagation()
+                                    drillInto(child)
+                                  }}
+                                  className="inline-flex cursor-pointer items-center gap-1 font-semibold text-white hover:underline"
+                                >
+                                  Open sub-map
+                                  <ChevronRight className="size-3" />
+                                </span>
+                              ) : (
+                                <span className={tone.text}>
+                                  {child.issues.length > 0
+                                    ? `${child.issues.length} ${child.issues.length === 1 ? 'issue' : 'issues'}`
+                                    : 'Leaf verified'}
+                                </span>
+                              )}
+                              {child.issues.length > 0 && (
+                                <span
+                                  onClick={e => {
+                                    e.stopPropagation()
+                                    handleFixLeaf(child)
+                                  }}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded bg-white/10 px-1.5 py-0.5 font-semibold text-white hover:bg-white hover:text-black"
+                                >
+                                  <Wrench className="size-2.5" />
+                                  Fix
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Selected node inspector panel */}
+        <aside className="flex min-h-0 flex-col border-t border-line bg-panel lg:border-t-0 lg:border-l">
+          <div className="border-b border-line px-3.5 py-2.5">
+            <div className="flex items-center gap-1.5">
+              <StatusIcon status={selectedNode.status} />
+              <span className="truncate text-xs font-semibold text-white">{selectedNode.label}</span>
+            </div>
+            <div className="mt-0.5 text-[10px] text-muted/75 uppercase tracking-wide">
+              {selectedNode.kind} · {statusTone(selectedNode.status).label}
+            </div>
+          </div>
+
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5 text-[11px]">
+            <div>
+              <div className="text-[10px] font-semibold tracking-wider text-muted/70 uppercase">Summary</div>
+              <p className="mt-1 leading-relaxed text-ink/90">{selectedNode.sublabel}</p>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              <div className="rounded-lg border border-line bg-shell p-2 text-center">
+                <div className="text-sm font-bold text-white tabular-nums">{selectedNode.children.length}</div>
+                <div className="text-[9px] text-muted uppercase">Child</div>
+              </div>
+              <div className="rounded-lg border border-line bg-shell p-2 text-center">
+                <div className={`text-sm font-bold tabular-nums ${selectedNode.errorCount > 0 ? 'text-red-400' : 'text-emerald-400'}`}>
+                  {selectedNode.errorCount}
+                </div>
+                <div className="text-[9px] text-muted uppercase">Errors</div>
+              </div>
+              <div className="rounded-lg border border-line bg-shell p-2 text-center">
+                <div className={`text-sm font-bold tabular-nums ${selectedNode.warningCount > 0 ? 'text-amber-300' : 'text-muted'}`}>
+                  {selectedNode.warningCount}
+                </div>
+                <div className="text-[9px] text-muted uppercase">Warns</div>
+              </div>
+            </div>
+
+            {selectedNode.issues.length > 0 ? (
+              <div className="space-y-2">
+                <div className="text-[10px] font-semibold tracking-wider text-muted/70 uppercase">
+                  Direct issues
+                </div>
+                {selectedNode.issues.map(issue => (
+                  <div
+                    key={issue.id}
+                    className={`rounded-lg border p-2.5 ${
+                      issue.severity === 'error'
+                        ? 'border-red-500/40 bg-red-500/10'
+                        : 'border-amber-400/35 bg-amber-400/10'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide">
+                      <span className={issue.severity === 'error' ? 'text-red-300' : 'text-amber-200'}>
+                        {issue.code}
+                      </span>
+                    </div>
+                    <p className="mt-1 leading-relaxed text-ink">{issue.message}</p>
+                  </div>
+                ))}
+                <div className="flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    disabled={Boolean(aiFixingNodeId)}
+                    onClick={() => void handleAiFixLeaf(selectedNode)}
+                    className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-white text-[11px] font-semibold text-black hover:bg-white/90 disabled:opacity-60"
+                  >
+                    {aiFixingNodeId === selectedNode.id ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="size-3.5" />
+                    )}
+                    <span>{aiFixingNodeId === selectedNode.id ? 'AI fixing…' : 'AI Fix Leaf'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(aiFixingNodeId)}
+                    onClick={() => handleFixLeaf(selectedNode)}
+                    className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-white text-[11px] font-semibold text-black hover:bg-white/90 disabled:opacity-60"
+                  >
+                    <Wrench className="size-3.5" />
+                    <span>Quick fix</span>
+                  </button>
+                </div>
+              </div>
+            ) : selectedNode.errorCount > 0 || selectedNode.warningCount > 0 ? (
+              <div className="rounded-lg border border-amber-400/30 bg-amber-400/[0.08] p-2.5 text-amber-100">
+                <p className="leading-relaxed">
+                  Issue originates inside a lower-level dependency map. Open the sub-map or run <strong>Check &amp; Fix</strong> to locate the exact leaf.
+                </p>
+                {selectedNode.children.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => drillInto(selectedNode)}
+                    className="mt-2 inline-flex items-center gap-1 rounded bg-white/15 px-2 py-1 text-[10px] font-semibold text-white hover:bg-white/25"
+                  >
+                    <span>Open sub-map</span>
+                    <ChevronRight className="size-3" />
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-lg border border-emerald-400/25 bg-emerald-400/[0.07] p-2.5 text-emerald-200">
+                This dependency node and all child leaves compiled cleanly.
+              </div>
+            )}
+
+            <div className="space-y-1.5 pt-1">
+              {selectedNode.children.length > 0 && selectedNode.id !== focusNode.id && (
+                <button
+                  type="button"
+                  onClick={() => drillInto(selectedNode)}
+                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-shell text-[11px] font-medium text-white hover:border-white/35"
+                >
+                  <Layers className="size-3.5" />
+                  <span>Open sub-map</span>
+                </button>
+              )}
+              {selectedNode.elementId && (
+                <button
+                  type="button"
+                  onClick={() => onInspectElement(selectedNode.elementId!, selectedNode.pageId)}
+                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-shell text-[11px] font-medium text-muted hover:border-white/35 hover:text-white"
+                >
+                  <ArrowUpRight className="size-3.5" />
+                  <span>Edit in preview</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="border-t border-line px-3.5 py-2 text-[10px] text-muted/70 tabular-nums">
+            {tree.okCount}/{tree.totalNodes} nodes green
+          </div>
+        </aside>
+      </div>
+    </div>
+  )
+}
