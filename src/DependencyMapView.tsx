@@ -18,6 +18,7 @@ import {
 import { applyAiPatch, requestAiLeafFix } from './aiClient'
 import {
   buildDependencyMap,
+  buildDojoRuntimeDiagnostic,
   findFailingLeafPath,
   fixDependencyNode,
   getNodeAncestors,
@@ -27,6 +28,7 @@ import {
   type DepStatus,
 } from './dependencyMap'
 import type { Site } from './builderData'
+import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE } from './dojoCapabilities'
 
 function statusTone(status: DepStatus) {
   if (status === 'error') {
@@ -146,7 +148,8 @@ export function DependencyMapView({
   onOpenAccountView?: (view: AccountViewId) => void
   onLog: (level: 'error' | 'warning' | 'info', source: string, message: string, depNodeId?: string) => void
 }) {
-  const tree = useMemo(() => buildDependencyMap(site, accountContext), [site, accountContext])
+  const runtimeBlocked = initialFocusNodeId === DOJO_RUNTIME_NODE_ID
+  const tree = useMemo(() => runtimeBlocked ? buildDojoRuntimeDiagnostic() : buildDependencyMap(site, accountContext), [site, accountContext, runtimeBlocked])
   const [focusId, setFocusId] = useState<string>('site-root')
   const [selectedNodeId, setSelectedNodeId] = useState<string>('site-root')
   const [aiFixingNodeId, setAiFixingNodeId] = useState<string | null>(null)
@@ -217,7 +220,7 @@ export function DependencyMapView({
   }
 
   function handleFixLeaf(node: DepNode) {
-    if (node.issues.length === 0) return
+    if (runtimeBlocked || node.issues.length === 0) return
     const { site: repaired, summary } = fixDependencyNode(site, node)
     onApplySite(repaired, `Fixed ${node.label}`, 'Dependency Map', node.id)
     onLog('info', 'Dependency Map', `Fixed ${node.label}: ${summary}.`, node.id)
@@ -248,7 +251,7 @@ export function DependencyMapView({
   }
 
   async function handleAiFixLeaf(node: DepNode) {
-    if (aiFixingNodeId) return
+    if (runtimeBlocked || aiFixingNodeId) return
     setAiFixingNodeId(node.id)
     setTrace({
       running: true,
@@ -312,6 +315,11 @@ export function DependencyMapView({
    */
   function runCompileTrace(autoFix: boolean) {
     clearTimers()
+    if (runtimeBlocked) {
+      setSelectedNodeId(DOJO_RUNTIME_NODE_ID)
+      setTrace({ running: false, direction: 'down', message: DOJO_UNAVAILABLE, activePath: ['site-root', DOJO_RUNTIME_NODE_ID], focusedId: DOJO_RUNTIME_NODE_ID, fixesApplied: 0 })
+      return
+    }
     const initialPath = findFailingLeafPath(tree.root, autoFix) ?? findFailingLeafPath(tree.root, true)
     if (!initialPath || initialPath.length === 0) {
       setFocusId('site-root')
@@ -578,7 +586,7 @@ export function DependencyMapView({
           }`}
         >
           <span className="truncate font-medium">{trace.message}</span>
-          {trace.direction === 'down' && !trace.running && selectedNode.issues.length > 0 && (
+          {!runtimeBlocked && trace.direction === 'down' && !trace.running && selectedNode.issues.length > 0 && (
             <button
               type="button"
               onClick={() => handleFixLeaf(selectedNode)}
@@ -744,7 +752,7 @@ export function DependencyMapView({
                                     : 'Leaf verified'}
                                 </span>
                               )}
-                              {child.issues.length > 0 && (
+                              {!runtimeBlocked && child.issues.length > 0 && (
                                 <span
                                   onClick={e => {
                                     e.stopPropagation()
@@ -827,7 +835,7 @@ export function DependencyMapView({
                     <p className="mt-1 leading-relaxed text-ink">{issue.message}</p>
                   </div>
                 ))}
-                <div className="flex flex-col gap-1.5">
+                {runtimeBlocked ? <p className="text-muted">Connect a qualified private Dojo runtime before attempting a repair.</p> : <div className="flex flex-col gap-1.5">
                   <button
                     type="button"
                     disabled={Boolean(aiFixingNodeId)}
@@ -850,7 +858,7 @@ export function DependencyMapView({
                     <Wrench className="size-3.5" />
                     <span>Quick fix</span>
                   </button>
-                </div>
+                </div>}
               </div>
             ) : selectedNode.errorCount > 0 || selectedNode.warningCount > 0 ? (
               <div className="rounded-lg border border-amber-400/30 bg-amber-400/[0.08] p-2.5 text-amber-100">

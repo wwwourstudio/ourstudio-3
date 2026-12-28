@@ -24,6 +24,7 @@ export function PublishModal({
   onSignIn,
   onDownloadHtml,
   onPublished,
+  onProgress,
   onUnpublished,
 }: {
   open: boolean
@@ -36,6 +37,7 @@ export function PublishModal({
   onSignIn: () => Promise<void>
   onDownloadHtml: () => Promise<void>
   onPublished: (slug: string, url: string) => void
+  onProgress?: (phase: 'idle' | 'publishing' | 'confirmed') => void
   onUnpublished?: (slug: string) => void
 }) {
   const defaultSlug = sanitizeSlug(`${projectName}-${versionLabel}`)
@@ -76,6 +78,7 @@ export function PublishModal({
       setError('')
       setNotice('')
       setCopiedSlug(null)
+      setPublishedUrl('')
       if (authUser) {
         void loadList()
       }
@@ -97,6 +100,7 @@ export function PublishModal({
     }
     const chosenSlug = targetSlug ?? slug
     setPublishing(true)
+    onProgress?.('publishing')
     if (targetSlug) setBusySlug(targetSlug)
     setError('')
     setNotice('')
@@ -110,8 +114,10 @@ export function PublishModal({
         setNotice(`Updated /?preview=${result.slug} with ${versionLabel}.`)
       }
       onPublished(result.slug, result.url)
+      onProgress?.('confirmed')
       void loadList()
     } catch (err) {
+      onProgress?.('idle')
       const msg = err instanceof Error ? err.message : 'Could not publish live preview link.'
       if (tab === 'published') {
         setListError(msg)
@@ -254,9 +260,11 @@ export function PublishModal({
                     type="button"
                     disabled={publishing || !slug.trim()}
                     onClick={() => void handlePublish()}
-                    className="flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-white text-xs font-semibold text-black transition-colors hover:bg-white/90 disabled:opacity-50"
+                    aria-busy={publishing}
+                    className="relative isolate flex h-9 w-full items-center justify-center gap-2 overflow-hidden rounded-lg bg-white text-xs font-semibold text-black transition-colors hover:bg-white/90 disabled:opacity-70"
                   >
-                    {publishing ? <Loader2 className="size-3.5 animate-spin" /> : <Globe className="size-3.5" />}
+                    {publishing && <span aria-hidden="true" className="pointer-events-none absolute inset-0 animate-pulse bg-black/[0.05]" />}
+                    {publishing ? <Loader2 className="size-3.5 animate-spin" /> : publishedUrl ? <Check className="size-3.5" /> : <Globe className="size-3.5" />}
                     <span>{publishing ? 'Publishing…' : publishedUrl ? 'Update live link' : 'Publish live link'}</span>
                   </button>
                 </div>
