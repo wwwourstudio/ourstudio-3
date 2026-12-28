@@ -1,3 +1,7 @@
+import {draftRepairQuestion,resolveRepairQuestion,applyRepairAnswer,validRepairAnswer,type RepairQuestionBinding} from './repairQuestion'
+import {canRequestOwnerAnswer} from './dependencyMap'
+import {deriveProjectChecklist,type ChecklistItem} from './projectChecklist'
+import {ProjectChecklistCard} from './components/ProjectChecklistCard'
 import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './components/DomainChoicePanel'
 import {detectReleaseChatAction,validReleaseChatAction} from './releaseChatAction'
 import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
@@ -19,7 +23,6 @@ import {
   requestAiEdit,
   requestAiExpandGraph,
   requestAiImages,
-  requestAiNextSteps,
   requestAiPlan,
   slugifyPage,
 } from './aiClient'
@@ -54,7 +57,6 @@ import {
   getFollowUpsForLogoChoice,
   getFollowUpsForLogoTest,
   getFollowUpsForLogoUpload,
-  getPageSuggestions,
   UPGRADE_SUGGESTIONS,
   type FollowUpOption,
 } from './followUps'
@@ -248,6 +250,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const [localBuildBusy,setLocalBuildBusy] = useState(false)
   const [localBuildError,setLocalBuildError] = useState('')
   const [prompt, setPrompt] = useState(() => activeProject.messages.length === 0 ? activeProject.initialPrompt ?? '' : '')
+  const repairDraftRef=useRef<RepairQuestionBinding|null>(null)
+  const attemptedAutomaticRepairs=useRef(new Set<string>())
   const [device, setDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop')
   const [mobilePanel, setMobilePanel] = useState<'chat' | 'preview'>(() => activeProject.versions[activeProject.current]?.site.buildPhase === 'awaiting-clarification' ? 'chat' : 'preview')
   const [expanded, setExpanded] = useState(false)
@@ -310,6 +314,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const [authModalOpen, setAuthModalOpen] = useState(Boolean(authUser&&!authUser.emailVerified))
   const [authModalView, setAuthModalView] = useState<AccountViewId>(authUser&&!authUser.emailVerified?'verify':'signin')
   const [publishModalOpen, setPublishModalOpen] = useState(false)
+  const [publishConnectionsOpen,setPublishConnectionsOpen]=useState(false)
   const [domainDraftRecord,setDomainDraftRecord]=useState<{scope:string;draft:DomainFormDraft}|null>(null)
   const domainScope=(index:number)=>JSON.stringify([authUser?.uid??null,activeProjectId,index])
   const domainDraftAt=(index:number)=>domainDraftRecord?.scope===domainScope(index)?domainDraftRecord.draft:initialDomainDraft()
@@ -337,7 +342,6 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   useEffect(()=>{queueDispatchLock.current=false},[promptQueue,activeProjectId])
 
   const nextQueueIdRef = useRef(1)
-  const [dynamicNextSteps, setDynamicNextSteps] = useState<FollowUpOption[] | null>(null)
   const [showUpgradePills, setShowUpgradePills] = useState(false)
   const [authTick, setAuthTick] = useState(0)
   const [cloudStatus, setCloudStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>(guest ? 'idle' : 'syncing')
@@ -694,6 +698,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
 
   function cancelProjectRun() {
+    repairDraftRef.current=null
     homeHandoffRef.current=null
     setPendingAttachment(null)
     activeAbortRef.current?.abort()
@@ -934,16 +939,6 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     setNotice(`Deleted ${target?.name ?? 'project'}.`)
   }
 
-  function refreshNextSteps(nextSite: Site, lastPrompt = '') {
-    void requestAiNextSteps({
-      site: nextSite,
-      activePageId: nextSite.activePageId || 'home',
-      lastPrompt,
-    }).then(steps => {
-      if (steps.length > 0) setDynamicNextSteps(steps)
-    })
-  }
-
   function switchSitePage(pageId: string) {
     const currentSite = normalizeSite(siteRef.current)
     const target = (currentSite.pages ?? []).find(p => p.id === pageId)
@@ -964,11 +959,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     setVersions(nextVersions)
     setSelectedItems([])
     setPagesOpen(false)
-    setDynamicNextSteps(null)
     lastScrollYRef.current = 0
     setRevision(r => r + 1)
     setNotice(`Viewing ${target.name} page.`)
-    refreshNextSteps(nextSite, `Switched to ${target.name} page`)
   }
 
   function createSitePage() {
@@ -994,7 +987,6 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     setNewPageName('')
     setPagesOpen(false)
     commitSite(nextSite, `Added ${newPage.name} page`, 'Pages', `Created linked page "${newPage.name}".`)
-    refreshNextSteps(nextSite, `Added ${newPage.name} page`)
   }
 
   function deleteSitePage(pageId: string) {
@@ -1257,6 +1249,29 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     setNotice(label)
     if (editModeRef.current) setEditDirty(true)
     addLog('info', source, logMessage || `${label} (V${nextVersions.length}).`, depNodeId)
+  }
+
+  function commitVerifiedLocalRepair(base:Site,next:Site,label:string,nodeIds:string[]):boolean{
+    if(!guest||auth.currentUser||activeProjectIdRef.current!==activeProjectId||JSON.stringify(siteRef.current)!==JSON.stringify(base)){setNotice('Private repair storage or revision is unavailable. No change applied.');return false}
+    const after=buildDependencyMap(next)
+    if(nodeIds.some(id=>after.nodeMap[id]?.issues.length!==0)){setNotice('The exact leaf is still unresolved. No change applied.');return false}
+    const previous=versionsRef.current[currentRef.current]?.capabilityBindings
+    const nextVersions=[...versionsRef.current,{site:next,label,time:formatTime(),elementGraph:elementGraphReference(),...(previous?{capabilityBindings:previous}:{})}]
+    const pending=projects.map(p=>p.id===activeProjectId?{...p,versions:nextVersions,current:nextVersions.length-1,messages,updatedAt:new Date().toISOString()}:p)
+    if(!saveProjectsState(pending,activeProjectId)){setNotice('Private storage unavailable. No verified repair was committed.');return false}
+    const saved=loadProjectsState().projects.find(p=>p.id===activeProjectId)
+    if(saved?.current!==nextVersions.length-1||JSON.stringify(saved.versions[saved.current]?.site)!==JSON.stringify(next)){setNotice('Exact private repair readback unavailable. Review the saved project.');return false}
+    commitSite(next,label,'Dojo local repair','Exact local leaf checks and private revision readback passed; browser and service evidence remain separate.',nodeIds[0])
+    setLogs(prev=>prev.filter(l=>!(l.depNodeId&&nodeIds.includes(l.depNodeId)&&(l.level==='error'||l.level==='warning'))))
+    return true
+  }
+
+  function prefillOwnerRepair(nodeId:string){
+    if(activeRun||localBuildBusy){setNotice('Wait for the current request before answering this leaf.');return}
+    const binding=draftRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,nodeId)
+    if(!binding){setNotice('This dependency requires separate verification or provider connection.');return}
+    if(prompt.trim()&&prompt!==repairDraftRef.current?.prompt){setNotice('Your current unsent prompt is preserved. Clear or send it before opening this fix.');return}
+    repairDraftRef.current=binding;setPrompt(binding.prompt);setDrawerView('logs');setDrawerOpen(false);setMobilePanel('chat');setSelectedItems([]);input.current?.focus()
   }
 
   function updateElementStyle(id: string, patch: Partial<ElementStyle>, label: string) {
@@ -1841,6 +1856,48 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }, 180)
     return () => { window.clearTimeout(timer); abort.abort() }
   }, [layoutKey, hasDraft, workspaceView, routeLoading, imageUrls, responsiveRecheck])
+  const checklistGraph = useMemo(()=>hasDraft?buildDependencyMap(site,undefined,responsiveEvidence):undefined,[versions,current,hasDraft,responsiveEvidence])
+  const checklist = useMemo(()=>deriveProjectChecklist({
+    projectId:activeProjectId,revision:current,site,version:versions[current],messages,
+    graph:checklistGraph,running:Boolean(activeRun)||localBuildBusy,
+  }),[activeProjectId,current,versions,messages,checklistGraph,Boolean(activeRun),localBuildBusy])
+  function openChecklistItem(item:ChecklistItem) {
+    if(activeRun||localBuildBusy||activeProjectIdRef.current!==checklist.projectId||currentRef.current!==checklist.revision||!checklist.items.some(x=>x.key===item.key))return
+    const action=item.action
+    if(!action)return
+    if(action.kind==='message'){
+      setMobilePanel('chat');setMemoryExpanded(true)
+      window.requestAnimationFrame(()=>document.getElementById('studio-chat-message-'+action.index)?.scrollIntoView({block:'start'}))
+    } else if(action.kind==='composer'){setMobilePanel('chat');input.current?.focus()}
+    else if(action.kind==='map'){openDepMapForNode({level:'error',depNodeId:action.nodeId})}
+    else if(action.kind==='responsive'){setResponsiveRecheck(n=>n+1);openDepMapForNode({level:'error',depNodeId:RESPONSIVE_LEAF_ID})}
+    else if(action.kind==='review-release'){
+      // Review only. The existing slideout and explicit release gate own actual publication.
+      openCurrentReleaseReview()
+    }
+  }
+  useEffect(()=>{
+    if(!guest||auth.currentUser||!hasDraft||workspaceView!=='builder'||routeLoading!==null||activeRun||localBuildBusy||editMode||hoverPreviewSite||repairDraftRef.current)return
+    const latest=messages.at(-1)
+    if(latest&&(latest.clarifyingQuestions?.length&&!latest.clarifySubmitted||latest.capabilityInstall?.status==='pending'||latest.capabilityRemove?.status==='pending'||latest.planReview?.status==='pending'||latest.localBuildPlan&&!latest.localBuildReceipt))return
+    const base=siteRef.current,initial=buildDependencyMap(base)
+    const signature=activeProjectId+':'+current+':'+Object.values(initial.nodeMap).filter(n=>n.issues.length).map(n=>n.id+':'+n.issues.map(i=>i.id+':'+i.code).join(',')).join('|')
+    if(attemptedAutomaticRepairs.current.has(signature))return
+    if(attemptedAutomaticRepairs.current.size>=1000)return // bounded session; explicit review beyond budget
+    attemptedAutomaticRepairs.current.add(signature)
+    const report=autoCompileSite(base)
+    if(report.fixedNodeIds.length)commitVerifiedLocalRepair(base,report.site,'Verified local repair ('+report.fixedNodeIds.length+' leaves)',report.fixedNodeIds)
+  },[activeProjectId,current,hasDraft,workspaceView,routeLoading,activeRun,localBuildBusy,editMode,hoverPreviewSite,messages])
+  useEffect(()=>{
+    if(!hasDraft)return
+    const currentGraph=buildDependencyMap(site)
+    const staticRows=Object.values(currentGraph.nodeMap).filter(n=>n.id!==RESPONSIVE_LEAF_ID&&!n.accountRoute).flatMap(n=>n.issues.map(issue=>({level:issue.severity,depNodeId:n.id,message:issue.message})))
+    setLogs(prev=>{
+      const rest=prev.filter(l=>l.source!=='Dependency validation')
+      const added=staticRows.filter(row=>!rest.some(l=>l.depNodeId===row.depNodeId&&l.level===row.level)).map(row=>({...row,source:'Dependency validation',id:nextLogId.current++,time:formatTime()}))
+      return [...added,...rest].slice(0,100)
+    })
+  },[activeProjectId,current,hasDraft])
   const previewSite = hoverPreviewSite ?? site
   const previewSrcDoc = useMemo(
     () =>
@@ -2375,6 +2432,17 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       setNotice('Please answer every question before generating the plan.')
       return
     }
+    if(msg.repairQuestion){
+      const base=siteRef.current,binding=msg.repairQuestion
+      const resolved=resolveRepairQuestion(base,activeProjectIdRef.current,currentRef.current,binding)
+      if(!resolved){setNotice('This dependency changed. Open the current fix again.');return}
+      const answer=questions[0].answered!.trim()
+      if(!validRepairAnswer(answer)){setNotice('Provide the exact required value; an unknown or skipped answer cannot satisfy this dependency.');return}
+      const candidate=applyRepairAnswer(base,activeProjectIdRef.current,currentRef.current,binding,answer)
+      if(candidate&&!commitVerifiedLocalRepair(base,candidate,'Applied exact owner answer',[binding.nodeId]))return
+      setMessages(prev=>prev.map((m,i)=>i===msgIndex?{...m,clarifySubmitted:true,reply:candidate?'Exact owner answer applied and the local leaf rechecked.':'Your answer is recorded. This dependency still needs a qualified operation; no site change was made.'}:m))
+      return
+    }
     const answers = questions.map(q => ({ question: q.question, answer: q.answered!.trim() }))
     setMessages(prev =>
       prev.map((m, idx) => (idx === msgIndex ? { ...m, clarifySubmitted: true } : m)),
@@ -2592,7 +2660,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       const leaf=targetNode.elementId
       const message=[...messages].reverse().find(m=>m.localBuildPlan&&m.localBuildReceipt)
       if((leaf!=='about-body'&&leaf!=='footer-tagline')||!message?.localBuildPlan||!message.localBuildReceipt){
-        setNotice('This dependency requires an explicit owner answer. No defaults were inserted.');return
+        if(canRequestOwnerAnswer(targetNode))prefillOwnerRepair(targetNode.id);else setNotice('This dependency requires separate verification; no defaults inserted.');return
       }
       const p=message.localBuildPlan,base=siteRef.current,version=currentRef.current
       try{
@@ -2600,32 +2668,24 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         if(activeProjectIdRef.current!==activeProjectId||currentRef.current!==version||JSON.stringify(siteRef.current)!==JSON.stringify(base))return
         const after=buildDependencyMap(result.site)
         if(after.nodeMap[targetNode.id]?.issues.length)throw new Error('The exact leaf remains unresolved.')
-        commitSite(result.site,'Restored approved '+targetNode.label,'Dojo','Rechecked only the exact graph-backed leaf and its affected scope.',targetNode.id)
-        setLogs(prev=>prev.filter(l=>!(l.level==='error'&&l.depNodeId===targetNode.id)))
+        commitVerifiedLocalRepair(base,result.site,'Restored approved '+targetNode.label,[targetNode.id])
       }catch(e){setNotice(e instanceof Error?e.message:'The graph leaf remains blocked.')}
       return
     }
     if (targetNode && requiresOwnerInput(targetNode)) {
-      setNotice('Owner input required. No default or sample data applied.')
-      openDepMapForNode({level:'error',depNodeId:targetNode.id})
+      prefillOwnerRepair(targetNode.id)
       return
     }
     if (targetNode && targetNode.issues.length > 0) {
-      const { site: repaired, summary } = fixDependencyNode(siteRef.current, targetNode)
-      commitSite(repaired, `Fixed ${targetNode.label}`, 'Quick Fix', `${targetNode.label}: ${summary}`, targetNode.id)
-      setNotice(`Fixed ${targetNode.label}: ${summary}`)
+      const base=siteRef.current,{site:repaired}=fixDependencyNode(base,targetNode)
+      if(repaired!==base)commitVerifiedLocalRepair(base,repaired,'Verified local repair: '+targetNode.label,[targetNode.id])
+      else if(canRequestOwnerAnswer(targetNode))prefillOwnerRepair(targetNode.id)
+      else setNotice('No qualified local repair; dependency remains blocked.')
       return
     }
     const report = autoCompileSite(siteRef.current)
     if (report.fixesApplied.length > 0) {
-      commitSite(
-        report.site,
-        `Auto-fixed ${report.fixesApplied.length} issue${report.fixesApplied.length === 1 ? '' : 's'}`,
-        'Quick Fix',
-        report.fixesApplied.join('; '),
-        report.fixedNodeIds[0] ?? 'site-root',
-      )
-      setNotice(`Fixed ${report.fixesApplied.length} issue${report.fixesApplied.length === 1 ? '' : 's'}.`)
+      commitVerifiedLocalRepair(siteRef.current,report.site,'Verified local repair ('+report.fixedNodeIds.length+' leaves)',report.fixedNodeIds)
     } else if (report.remainingErrorNodeId || report.remainingWarningNodeId) {
       const depNodeId = report.remainingErrorNodeId ?? report.remainingWarningNodeId
       setNotice('Remaining dependency requires verification or owner input; no change applied.')
@@ -3173,6 +3233,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
 
   function enqueuePrompt(rawText:string,items=selectedItems){
     if(!rawText.trim())return
+    if(repairDraftRef.current){setNotice('Finish scoped repair prompt first.');return}
     if(pendingAttachment){setNotice('Place or remove the attachment before queuing a text draft.');return}
     if(promptQueue.length>=MAX_QUEUED_PROMPTS){setNotice('Queue full. Send or remove a draft first.');return}
     try {
@@ -3183,6 +3244,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
 
   function openCurrentReleaseReview(){
+    setPublishConnectionsOpen(false)
     if(siteRef.current.buildPhase==='awaiting-clarification'){setNotice('Complete planning and build a draft before publishing.');return}
     const blockers=capabilityReleaseBlockers(versionsRef.current[currentRef.current]?.capabilityBindings,siteRef.current)
     if(blockers.length){setNotice(blockers[0]);return}
@@ -3194,6 +3256,16 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const text = rawText.trim()
     if (!text) return
 
+    const repairDraft=repairDraftRef.current
+    if(repairDraft){
+      if(activeRun||localBuildBusy){setNotice('Wait for the current request before submitting this leaf.');return}
+      if(text!==repairDraft.prompt){setNotice('Scoped repair prompt changed. Reopen the exact fix to answer that leaf.');repairDraftRef.current=null;return}
+      const resolved=resolveRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,repairDraft)
+      if(!resolved){setNotice('This leaf or revision changed. Open its current fix again.');repairDraftRef.current=null;return}
+      setPrompt('');repairDraftRef.current=null
+      setMessages(prev=>[...prev,{prompt:text,reply:'This exact dependency requires your answer. No assumed value has been applied.',repairQuestion:repairDraft,clarifyingQuestions:[{question:resolved.question.question,options:[],depNodeId:resolved.node.id,detail:resolved.question.detail}]}])
+      return
+    }
     const snapshotItems = overrideItems ? [...overrideItems] : [...selectedItems]
     const snapshotSite = siteRef.current
 
@@ -3499,9 +3571,6 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           setEditDirty(false)
           setSelectedItems([])
         }
-        if (aiResult.followUps.length > 0) {
-          setDynamicNextSteps(aiResult.followUps)
-        }
         setShowUpgradePills(false)
 
         const compileThoughts =
@@ -3675,13 +3744,13 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   useEffect(()=>{
     if(queueStoppedByError(messages))pausePromptQueue(true)
   },[latestQueueMessage,activeProjectId])
-  const queueQuestion=queueQuestionBlock(messages)
+  const queueQuestion=repairDraftRef.current?'Finish scoped repair prompt first.':queueQuestionBlock(messages)
   const queueHidden=Boolean(selected && toolsOpen)||logoStudioOpen
   const queueBlock=promptQueue.length?queueDispatchBlock(promptQueue[0],queueScope,current,Boolean(activeRun||localBuildBusy),queuePaused,queueQuestion):null
   function sendQueuedPrompt(){
     const next=promptQueue[0]
     if(!next||queueDispatchLock.current||queueHidden||activeProjectIdRef.current!==next.projectId||(auth.currentUser?.uid??'local-editor')!==next.ownerScope)return
-    const blocked=queueDispatchBlock(next,queueScope,currentRef.current,Boolean(activeRun||localBuildBusy),queuePaused,queueQuestionBlock(messages))
+    const blocked=queueDispatchBlock(next,queueScope,currentRef.current,Boolean(activeRun||localBuildBusy),queuePaused,repairDraftRef.current?'Finish scoped repair prompt first.':queueQuestionBlock(messages))
     if(blocked){setNotice(blocked);return}
     queueDispatchLock.current=true
     setPromptQueue(prev=>prev.filter(item=>item.id!==next.id))
@@ -3800,22 +3869,6 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const hasSelectedOverrides = selected
     ? Boolean(site.styles[selected.id] || site.textOverrides[selected.id] || site.mediaOverrides[selected.id])
     : false
-  const latestFollowUps: FollowUpOption[] = (() => {
-    const pageSugs = getPageSuggestions(site)
-    if (dynamicNextSteps && dynamicNextSteps.length > 0) {
-      const merged = [...pageSugs]
-      const seen = new Set(merged.map(m => m.label))
-      for (const d of dynamicNextSteps) {
-        if (!seen.has(d.label)) {
-          seen.add(d.label)
-          merged.push(d)
-        }
-      }
-      return merged.slice(0, 5)
-    }
-    return pageSugs
-  })()
-
   function getFollowUpIcon(option: FollowUpOption): keyof typeof icons {
     if (option.action === 'open-logo' || option.action === 'upload-logo') return 'sparkle'
     const text = `${option.label} ${option.prompt}`.toLowerCase()
@@ -3897,6 +3950,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       publishProgress={publishProgress}
       publishCompletion={publishCompletion}
       onOpenPublish={openCurrentReleaseReview}
+      onOpenSiteConnections={()=>{setPublishProgress('idle');setPublishCompletion(0);setPublishTarget({site:siteRef.current,versionIndex:currentRef.current});setPublishConnectionsOpen(true);setPublishModalOpen(true)}}
       getAdminToken={authUser?privateAdminToken:undefined}
       onOpenPrivateAdmin={openPrivateAdmin}
       onOpenAccount={view => openAuthModal(view)}
@@ -3928,7 +3982,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             {hasDraft&&!logoStudioOpen&&<BrandKitSummary site={site} onOpen={()=>{setBrandingTab('colors');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
             {guest&&hasDraft&&!isEmptyPlanningProject(activeProject)&&<div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] px-2.5 py-2 text-[11px] text-muted" role="note"><span className="min-w-0 flex-1">Guest draft stays on this device.</span><button type="button" className="rounded-md px-1.5 py-1 font-medium text-white/80 hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-white" onClick={()=>openAuthModal('signin')}>Sign in to save your work</button></div>}
             {conversationMemory && <PrivateChatMemoryCard memory={conversationMemory} open={memoryExpanded} onToggle={()=>setMemoryExpanded(v=>!v)}/> }
-            {messages.map((message, i) => conversationMemory&&!memoryExpanded&&i<conversationMemory.artifact.recent.start?null:<div key={i} className="space-y-4">
+            {messages.map((message, i) => conversationMemory&&!memoryExpanded&&i<conversationMemory.artifact.recent.start?null:<div key={i} id={'studio-chat-message-'+i} className="space-y-4">
               <div className="ml-7 space-y-1">
                 {message.target && (
                   <div className="inline-flex items-center gap-1 rounded-md border border-line bg-shell px-2 py-0.5 text-[10px] font-medium text-muted">
@@ -4095,9 +4149,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                     disabled={Boolean(activeRun)}
                     submitted={Boolean(message.clarifySubmitted)}
                     headingLabel={message.clarifyAction ? 'Answer before drafting your plan' : undefined}
-                    submitLabel="Generate Plan"
-                    allowSkip={!message.clarifyAction}
-                    recommendFirst={!message.clarifyAction}
+                    submitLabel={message.repairQuestion?"Submit answer":"Generate Plan"}
+                    allowSkip={!message.clarifyAction&&!message.repairQuestion}
+                    recommendFirst={!message.clarifyAction&&!message.repairQuestion}
                     onAnswer={(qi, opt, isCustom) => handleAnswerClarifyingQuestion(i, qi, opt, isCustom)}
                     onSubmit={() => handleSubmitClarifyingQuestions(i)}
                     onEdit={() => handleEditClarifyingQuestions(i)}
@@ -4167,6 +4221,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 )}
               </Assistant>
             </div>)}
+            {!activeRun && <ProjectChecklistCard key={activeProjectId} checklist={checklist} onAction={openChecklistItem} disabled={localBuildBusy}/>}
             {activeRun && (
               <div className="space-y-4">
                 <div className="ml-7 space-y-1">
@@ -4382,7 +4437,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             let activeSuggestions: SuggestionChip[]
 
             if (!selected) {
-              const sourceList = (showUpgradePills ? UPGRADE_SUGGESTIONS : latestFollowUps).filter(
+              const sourceList = (showUpgradePills ? UPGRADE_SUGGESTIONS : []).filter(
                 opt => opt.action !== 'open-logo' && opt.action !== 'upload-logo',
               )
               activeSuggestions = sourceList.map(opt => ({
@@ -4774,14 +4829,14 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 rows={1}
                 className="field-sizing-content max-h-32 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-[13px] leading-5 text-white placeholder:text-muted/50 focus-visible:outline-none"
               />
-              {prompt.trim()&&!queueHidden&&<button type="button" aria-label="Queue draft" title="Keep as unsent draft" onClick={()=>enqueuePrompt(prompt)} className="min-h-9 shrink-0 rounded-md border border-white/10 px-2 text-[11px] text-muted hover:text-white">Queue</button>}
+              {prompt.trim()&&!queueHidden&&<button type="button" aria-label="Queue draft" disabled={Boolean(repairDraftRef.current)} title={repairDraftRef.current?'Finish scoped repair prompt first.':'Keep as unsent draft'} onClick={()=>enqueuePrompt(prompt)} className="min-h-9 shrink-0 rounded-md border border-white/10 px-2 text-[11px] text-muted hover:text-white">Queue</button>}
               <SendStopButton
                 running={Boolean(activeRun)}
                 canSend={Boolean(prompt.trim())}
                 onStop={stopActiveRun}
               />
             </div>
-            {!queueHidden&&prompt.trim()&&<div className="px-2 pb-1"><PromptAssistActions hasText={Boolean(prompt.trim())}/></div>}
+            {repairDraftRef.current?<div className="px-2 pb-1"><button type="button" onClick={()=>{repairDraftRef.current=null;setPrompt('');setNotice('Scoped repair canceled. No dependency changed.')}} className="min-h-8 rounded-md px-2 text-xs text-muted hover:text-white focus-visible:outline focus-visible:outline-white">Cancel scoped repair</button></div>:!queueHidden&&prompt.trim()&&<div className="px-2 pb-1"><PromptAssistActions hasText={Boolean(prompt.trim())}/></div>}
           </form>
         </div>
       </aside>
@@ -4891,6 +4946,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               accountContext={accountDepContext}
               responsiveEvidence={responsiveEvidence}
               onRecheckResponsive={() => { setResponsiveEvidence(null); setResponsiveRecheck(n => n+1) }}
+              onRequestOwnerInput={prefillOwnerRepair}
+              onApplyVerifiedRepair={(next,label,ids)=>commitVerifiedLocalRepair(site,next,label,ids)}
               onRestoreApprovedLeaf={site.sourceKind===GRAPH_RECIPE_VERSION && messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)? (nodeId)=>handleQuickFixFromLog({id:0,level:'error',source:'Dependency Map',message:'Restore exact approved value',time:formatTime(),depNodeId:nodeId}) : undefined}
               initialFocusNodeId={isolatedDepNodeId}
               onBackToSite={() => setDrawerView('logs')}
@@ -4920,6 +4977,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           infoCount={infoCount}
           onClearLogs={() => setLogs([])}
           onQuickFix={handleQuickFixFromLog}
+          canAskOwnerInput={entry=>Boolean(entry.depNodeId&&buildDependencyMap(siteRef.current).nodeMap[entry.depNodeId]&&canRequestOwnerAnswer(buildDependencyMap(siteRef.current).nodeMap[entry.depNodeId]))}
+          onAskOwnerInput={entry=>{if(entry.depNodeId)prefillOwnerRepair(entry.depNodeId)}}
+
           onShowMap={openDepMapForNode}
           currentVersionNumber={current + 1}
           responsiveStatus={hasDraft ? layoutVerified ? 'verified' : responsiveEvidence?.key === layoutKey && responsiveEvidence.state === 'failed' ? 'failed' : 'pending' : undefined}
@@ -5010,6 +5070,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                           if (version.site.buildPhase === 'awaiting-clarification') return
                           const capabilityBlockers=capabilityReleaseBlockers(version.capabilityBindings,version.site)
                           if(capabilityBlockers.length){setNotice(capabilityBlockers[0]);return}
+                          setPublishConnectionsOpen(false)
                           setPublishTarget({ site: version.site, versionIndex: index })
                           setPublishModalOpen(true)
                         }}
@@ -5028,6 +5089,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     </aside>
     <PublishModal
       open={publishModalOpen}
+      startInConnections={publishConnectionsOpen}
+      returnFocus={()=>projectsRef.current?.querySelector<HTMLElement>('button[aria-label$="site switcher"]')??null}
       projectName={activeProject.name}
       projectId={activeProject.id}
       versionIndex={publishTarget?.versionIndex ?? current}
@@ -5041,7 +5104,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       capabilityBlockedReason={capabilityReleaseBlockers(versions[publishTarget?.versionIndex??current]?.capabilityBindings,publishTarget?.site??site)[0]}
       authUser={authUser}
       exporting={exporting}
-      onClose={() => setPublishModalOpen(false)}
+      onClose={() => {setPublishModalOpen(false);setPublishConnectionsOpen(false)}}
       onSignIn={async () => {
         setAuthModalOpen(true)
       }}

@@ -20,6 +20,8 @@ import {startReview, reviewed, requested, received, readback, blocked, fraction,
 
 export function PublishModal({
   open,
+  startInConnections=false,
+  returnFocus,
   projectName,
   projectId,
   versionIndex,
@@ -41,6 +43,8 @@ export function PublishModal({
   onUnpublished,
 }: {
   open: boolean
+  startInConnections?:boolean
+  returnFocus?:()=>HTMLElement|null
   projectName: string
   projectId: string
   versionIndex: number
@@ -67,12 +71,13 @@ export function PublishModal({
   const [authorityStatus,setAuthorityStatus]=useState<'checking'|'available'|'unavailable'>('checking')
   const [workflow,setWorkflow]=useState<ReleaseProgress|null>(null)
   const dlg=useRef<HTMLDialogElement>(null)
+  const connectionsDetails=useRef<HTMLDetailsElement>(null)
   const attempt=useRef(0),working=useRef(false),chosen=useRef('')
   useEffect(()=>{
     if(!open)return
     const el=dlg.current,previous=document.activeElement as HTMLElement|null
     if(el&&!el.open)el.showModal()
-    return ()=>{if(el?.open)el.close();if(previous?.isConnected)previous.focus({preventScroll:true})}
+    return ()=>{if(el?.open)el.close();const target=previous?.isConnected&&previous!==document.body?previous:returnFocus?.();target?.focus({preventScroll:true})}
   },[open])
   useEffect(()=>{
     attempt.current++;working.current=false;setWorkflow(null);setPublishing(false)
@@ -94,6 +99,7 @@ export function PublishModal({
     }
   }
   useEffect(()=>{if(open&&!exporting&&dlg.current?.open&&!dlg.current.contains(document.activeElement))dlg.current.querySelector<HTMLElement>('button:not(:disabled)')?.focus()},[open,exporting])
+  useEffect(()=>{if(open&&connectionsDetails.current)connectionsDetails.current.open=startInConnections},[open,startInConnections])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [publishedUrl, setPublishedUrl] = useState('')
@@ -208,10 +214,10 @@ export function PublishModal({
   }
 
   return (
-    <dialog ref={dlg} aria-label="Publish site" onKeyDown={keepFocus} onCancel={event=>{event.preventDefault();close()}} onClick={event=>{if(event.target===event.currentTarget)close()}} className="os-release-slide fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-dvh w-full max-w-sm rounded-none border-l border-white/10 bg-[#191919] text-white backdrop:bg-black/65 open:flex open:flex-col">
+    <dialog ref={dlg} aria-label={startInConnections?'Site connections':'Publish site'} onKeyDown={keepFocus} onCancel={event=>{event.preventDefault();close()}} onClick={event=>{if(event.target===event.currentTarget)close()}} className="os-release-slide fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-dvh w-full max-w-sm rounded-none border-l border-white/10 bg-[#191919] text-white backdrop:bg-black/65 open:flex open:flex-col">
       <div className="flex min-h-0 w-full flex-1 flex-col">
         <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-4">
-          <div className="flex items-center gap-2"><Globe className="size-4 text-white"/><h2 className="text-sm font-semibold">Publish {versionLabel}</h2></div>
+          <div className="flex items-center gap-2"><Globe className="size-4 text-white"/><h2 className="text-sm font-semibold">{startInConnections?'Site connections':'Publish '+versionLabel}</h2></div>
           <button type="button" onClick={close} disabled={working.current} aria-label="Close publish dialog" className="inline-flex size-8 items-center justify-center rounded-lg text-white/55 hover:bg-white/[.08] hover:text-white"><X className="size-4"/></button>
         </header>
         {workflow?<ReleaseProgressPanel state={workflow} onBack={()=>setWorkflow(null)} onPublish={()=>void publishExact(workflow,attempt.current)} onRetry={()=>void review(chosen.current,true)}/>:<>
@@ -225,10 +231,11 @@ export function PublishModal({
               </p>
               {releaseBlock&&<p className="text-xs leading-relaxed text-amber-200">{releaseBlock}</p>}
             </section>
-            <details className="border-y border-white/10 py-2">
+            <details ref={connectionsDetails} className="border-y border-white/10 py-2">
               <summary className="cursor-pointer py-2 text-xs text-white/75">Connections & checks</summary>
               <div className="space-y-3 pb-2 text-[11px] text-white/60">
-                <p>Hosting and any required database or repository connections must be verified by the release authority. Sign-in alone does not verify them.</p>
+                <p>Connections apply only to {projectName}. Sign-in alone does not verify a provider.</p>
+                <dl className="grid grid-cols-[1fr_auto] gap-y-2 border-b border-white/10 pb-3"><dt>Hosting</dt><dd>Unverified</dd><dt>Domain</dt><dd>Optional · unverified</dd><dt>GitHub</dt><dd>Unverified</dd><dt>Database</dt><dd>Unverified</dd><dt>Other connections</dt><dd>Unverified</dd></dl>
                 <dl className="grid grid-cols-[1fr_auto] gap-y-2"><dt>Dependencies</dt><dd>{releaseCompiled?'Checked':'Pending'}</dd><dt>Responsive evidence</dt><dd>{responsiveVerified?'Checked':'Pending'}</dd><dt>Owner</dt><dd>{authUser?'Signed in':'Sign in required'}</dd><dt>Release authority</dt><dd>{authorityStatus==='available'?'Available':authorityStatus==='checking'?'Checking':'Unavailable'}</dd></dl>
                 {authUser&&<label className="block">Preview slug<input id="publish-slug" type="text" value={slug} onChange={e=>setSlug(e.target.value)} className="mt-1 min-h-9 w-full rounded-md bg-black/25 px-2 text-xs text-white ring-1 ring-white/10"/></label>}
                 <button type="button" disabled={exporting} onClick={()=>void onDownloadHtml()} className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-xs text-white/70 hover:bg-white/[.08]"><Download className="size-3.5"/>{exporting?'Preparing…':'Download'}</button>

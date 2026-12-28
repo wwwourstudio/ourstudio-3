@@ -27,15 +27,12 @@ export function homeSuggestions(project?: ProjectRecord): HomeSuggestion[] {
   if (last?.capabilityInstall?.status === 'pending') return [{label:'Continue capability setup',prompt:'',kind:'resume'}]
   if (last?.capabilityRemove?.status === 'pending') return [{label:'Review capability removal',prompt:'',kind:'resume'}]
   const site=version.site
-  const modules=new Set(site.modules?.map(m=>m.type))
-  const bound=new Set(version.capabilityBindings?.active.map(b=>b.recipe))
+  const blockers=capabilityReleaseBlockers(version.capabilityBindings,site)
   const out:HomeSuggestion[]=[]
   if (last?.todo?.failed || timeline?.state==='blocked') out.push({label:'Review the last blocked change',prompt:'',kind:'resume'})
-  if (modules.has('store')) out.push({label:'Review store preview',prompt:'Review the existing store preview and its unresolved checkout requirements.',kind:'prompt'})
-  if (modules.has('booking')) out.push({label:'Review booking preview',prompt:'Review the existing booking preview and its unresolved booking requirements.',kind:'prompt'})
-  if (!bound.has('contact@1')) out.push({label:'Add a contact link',prompt:'Add contact',kind:'prompt'})
-  if (site.sections.includes('pricing')) out.push({label:'Review pricing layout',prompt:'Review the pricing layout on desktop and mobile.',kind:'prompt'})
-  if (site.sections.includes('hero') && !site.mediaOverrides['hero-img'] && version.site.title) out.push({label:'Review hero media',prompt:'Review the hero media and its responsive layout.',kind:'prompt'})
+  if (blockers.some(x=>x.startsWith('Store'))) out.push({label:'Review store preview',prompt:'Review the existing store preview and its unresolved checkout requirements.',kind:'prompt'})
+  if (blockers.some(x=>x.startsWith('Booking'))) out.push({label:'Review booking preview',prompt:'Review the existing booking preview and its unresolved booking requirements.',kind:'prompt'})
+  if (blockers.some(x=>x.startsWith('Contact'))) out.push({label:'Review contact preview',prompt:'Review the existing contact preview and its unresolved delivery requirements.',kind:'prompt'})
   if (!out.length) out.push({label:'Open the current draft',prompt:'',kind:'resume'})
   return out.slice(0,3)
 }
@@ -45,6 +42,12 @@ export function answerHomeContext(project:ProjectRecord, prompt:string):string|n
   const text=prompt.trim().toLowerCase().replace(/[?.!]+$/,'')
   const version=project.versions[project.current]
   if(!version)return null
+  const scopedPreview = text.match(/^review the existing (store|booking|contact) preview and its unresolved (checkout|booking|delivery) requirements$/)
+  if(scopedPreview){
+    const category=scopedPreview[1]
+    const blockers=capabilityReleaseBlockers(version.capabilityBindings,version.site).filter(reason=>reason.toLowerCase().startsWith(category))
+    return blockers.length ? blockers.join(' ')+' No live service action was performed.' : 'No matching unresolved service preview is recorded for this revision.'
+  }
   if(text==='show recent changes'||text==='what changed last'){
     const history=project.versions.slice(0,project.current+1).slice(-3).map((v,i)=>v.label)
     const last=project.messages.at(-1)

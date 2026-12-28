@@ -142,7 +142,7 @@ try {
   assert.equal(await page.getByText('A neighborhood bakery website', { exact: true }).isVisible(), true)
   await page.getByRole('button', { name: 'OurStudio home' }).click()
   await input.waitFor()
-  await page.getByRole('textbox',{name:'What would you like to build?'}).focus();await page.getByRole('button',{name:'Choose site'}).click();await page.getByRole('button', { name: 'Continue editing' }).click()
+  await page.getByRole('textbox',{name:'What would you like to build?'}).focus();await page.getByRole('button',{name:'Choose site'}).click();await page.getByRole('button', { name: /^Open .* in editor$/ }).click()
   await loader.waitFor({ timeout: 5000 })
   await failure.waitFor()
   assert.equal(calls.length, 1)

@@ -53,7 +53,7 @@ try {
    return {context,page,errors,outbound,calls,assetSeen,finishAsset,bundleSeen,finishBundle}
  }
  const open=async(page)=>{
-   await page.waitForFunction(()=>document.querySelector('.os-route-target')?.inert===false);await page.getByRole('textbox',{name:'What would you like to build?'}).click();await page.getByRole('button',{name:'Choose site'}).click();await page.getByRole('button',{name:'Continue editing'}).click()
+   await page.waitForFunction(()=>document.querySelector('.os-route-target')?.inert===false);await page.getByRole('textbox',{name:'What would you like to build?'}).click();await page.getByRole('button',{name:'Choose site'}).click();await page.getByRole('button',{name:/^Open .* in editor$/}).click()
    await page.waitForURL('**/builder?project=*')
  }
  const loading=(page)=>page.locator('[data-portal-phase="loading"]')

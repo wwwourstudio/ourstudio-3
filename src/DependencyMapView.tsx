@@ -18,7 +18,7 @@ import {
   Wrench,
   XCircle,
 } from 'lucide-react'
-import { applyAiPatch, requestAiLeafFix } from './aiClient'
+import { autoCompileSite,canRequestOwnerAnswer } from './dependencyMap'
 import {
   buildDependencyMap,
   buildDojoRuntimeDiagnostic,
@@ -143,6 +143,8 @@ export function DependencyMapView({
   responsiveEvidence,
   onRecheckResponsive,
   onRestoreApprovedLeaf,
+  onRequestOwnerInput,
+  onApplyVerifiedRepair,
   initialFocusNodeId,
   onBackToSite,
   onApplySite,
@@ -156,6 +158,8 @@ export function DependencyMapView({
   responsiveEvidence?: ResponsiveEvidence | null
   onRecheckResponsive?: () => void
   onRestoreApprovedLeaf?: (nodeId: string) => Promise<void>
+  onRequestOwnerInput?: (nodeId:string)=>void
+  onApplyVerifiedRepair?: (site:Site,label:string,nodeIds:string[])=>boolean
   initialFocusNodeId?: string | null
   onBackToSite?: () => void
   onApplySite: (nextSite: Site, label: string, source?: string, depNodeId?: string) => void
@@ -185,7 +189,6 @@ export function DependencyMapView({
   const [focusId, setFocusId] = useState<string>('site-root')
   const [selectedNodeId, setSelectedNodeId] = useState<string>('site-root')
   const [inspectorOpen, setInspectorOpen] = useState(Boolean(initialFocusNodeId && initialFocusNodeId !== 'site-root'))
-  const [aiFixingNodeId, setAiFixingNodeId] = useState<string | null>(null)
   const [trace, setTrace] = useState<TraceState>({
     running: false,
     direction: 'idle',
@@ -258,97 +261,17 @@ export function DependencyMapView({
     }
   }
 
-  function handleFixLeaf(node: DepNode) {
-    if (node.id === RESPONSIVE_LEAF_ID) { onRecheckResponsive?.(); return }
-    if (runtimeBlocked || node.issues.length === 0) return
-    if (generated) { setSelectedNodeId(node.id); setInspectorOpen(true); if(onRestoreApprovedLeaf && (node.elementId==='about-body'||node.elementId==='footer-tagline')) void onRestoreApprovedLeaf(node.id); return }
-    if (requiresOwnerInput(node)) { setSelectedNodeId(node.id); setInspectorOpen(true); setTrace({running:false,direction:'down',message:'Owner input required for this leaf. No default or sample content applied.',activePath:getNodeAncestors(tree.parentMap,node.id),focusedId:node.id,fixesApplied:0}); return }
-    const { site: repaired, summary } = fixDependencyNode(site, node)
-    if(JSON.stringify(repaired)===JSON.stringify(site)){setTrace({running:false,direction:'down',message:'No verified repair was applied. Review this exact dependency.',activePath:getNodeAncestors(tree.parentMap,node.id),focusedId:node.id,fixesApplied:0});return}
-    onApplySite(repaired, `Fixed ${node.label}`, 'Dependency Map', node.id)
-    onLog('info', 'Dependency Map', `Fixed ${node.label}: ${summary}.`, node.id)
-
-    // Walk back up automatically if parent now compiles cleanly
-    const recompiled = buildDependencyMap(repaired)
-    const ancestors = getNodeAncestors(recompiled.parentMap, node.id).reverse()
-    const cleanAncestor = ancestors.find(aid => recompiled.nodeMap[aid]?.status === 'ok')
-    setTrace({
-      running: false,
-      direction: 'up',
-      message: cleanAncestor
-        ? `Fixed ${node.label} — verified clean up to ${recompiled.nodeMap[cleanAncestor]?.label}.`
-        : `Fixed ${node.label}: ${summary}.`,
-      activePath: cleanAncestor ? getNodeAncestors(recompiled.parentMap, node.id) : [],
-      focusedId: node.id,
-      fixesApplied: trace.fixesApplied + 1,
-    })
-
-    // If this sub-map is now completely green, step up to parent
-    const currentParentId = recompiled.parentMap[node.id]
-    if (currentParentId && recompiled.nodeMap[currentParentId]?.status === 'ok') {
-      const nextParent = recompiled.parentMap[currentParentId]
-      if (nextParent) {
-        setFocusId(nextParent)
-      }
+  function handleFixLeaf(node:DepNode){
+    if(node.id===RESPONSIVE_LEAF_ID){onRecheckResponsive?.();return}
+    if(runtimeBlocked||!node.issues.length)return
+    const result=fixDependencyNode(site,node)
+    if(result.site!==site&&onApplyVerifiedRepair?.(result.site,'Verified local repair: '+node.label,[node.id])){
+      setTrace({running:false,direction:'up',message:result.summary,activePath:getNodeAncestors(tree.parentMap,node.id),focusedId:node.id,fixesApplied:trace.fixesApplied+1});return
     }
-  }
-
-  async function handleAiFixLeaf(node: DepNode) {
-    if (node.id === RESPONSIVE_LEAF_ID) { onRecheckResponsive?.(); return }
-    if (runtimeBlocked || generated || aiFixingNodeId || requiresOwnerInput(node)) return
-    setAiFixingNodeId(node.id)
-    setTrace({
-      running: true,
-      direction: 'down',
-      message: `Checking whether Dojo can fix "${node.label}"…`,
-      activePath: getNodeAncestors(tree.parentMap, node.id),
-      focusedId: node.id,
-      fixesApplied: trace.fixesApplied,
-    })
-    try {
-      const result = await requestAiLeafFix({
-        site,
-        node: {
-          id: node.id,
-          label: node.label,
-          kind: node.kind,
-          elementId: node.elementId,
-          pageId: node.pageId,
-        },
-        issues: node.issues.map(i => ({
-          code: i.code,
-          severity: i.severity,
-          message: i.message,
-        })),
-      })
-      const patched = applyAiPatch(site, result.patch)
-      const recompiled = buildDependencyMap(patched)
-      const updatedNode = recompiled.nodeMap[node.id]
-      const statusText = updatedNode?.status === 'ok' ? 'Verified clean!' : `${updatedNode?.issueCount ?? 0} issue(s) remaining.`
-      onApplySite(patched, `AI fixed ${node.label}`, 'Dependency Map AI', node.id)
-      onLog('info', 'AI Leaf Fix', `${node.label}: ${result.explanation} (${statusText})`, node.id)
-      setTrace({
-        running: false,
-        direction: updatedNode?.status === 'ok' ? 'up' : 'down',
-        message: `AI fix: ${result.explanation} ${statusText}`,
-        activePath: getNodeAncestors(recompiled.parentMap, node.id),
-        focusedId: node.id,
-        fixesApplied: trace.fixesApplied + 1,
-      })
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'AI leaf fix failed.'
-      onLog('error', 'AI Leaf Fix', msg, node.id)
-      setTrace({
-        running: false,
-        direction: 'down',
-        message: msg,
-        activePath: getNodeAncestors(tree.parentMap, node.id),
-        focusedId: node.id,
-        fixesApplied: trace.fixesApplied,
-      })
-    } finally {
-      setAiFixingNodeId(null)
-    }
+    if(generated&&onRestoreApprovedLeaf&&(node.elementId==='about-body'||node.elementId==='footer-tagline')){void onRestoreApprovedLeaf(node.id);return}
+    setSelectedNodeId(node.id);setInspectorOpen(true)
+    if(canRequestOwnerAnswer(node))onRequestOwnerInput?.(node.id)
+    else setTrace({running:false,direction:'down',message:'No qualified local repair. The leaf remains blocked.',activePath:getNodeAncestors(tree.parentMap,node.id),focusedId:node.id,fixesApplied:0})
   }
 
   /**
@@ -358,13 +281,21 @@ export function DependencyMapView({
    * 3. If autoFix is enabled, fixes the leaf, re-compiles, and walks UP until green (or drills into next failing leaf).
    */
   function runCompileTrace(autoFix: boolean) {
-    // Generated drafts use receipt-bound restoration, never the legacy default repair loop.
-    autoFix = autoFix && !generated
     clearTimers()
     if (runtimeBlocked) {
       setSelectedNodeId(DOJO_RUNTIME_NODE_ID)
       setInspectorOpen(true)
       setTrace({ running: false, direction: 'down', message: DOJO_UNAVAILABLE, activePath: ['site-root', DOJO_RUNTIME_NODE_ID], focusedId: DOJO_RUNTIME_NODE_ID, fixesApplied: 0 })
+      return
+    }
+    if(autoFix){
+      const report=autoCompileSite(site),ids=report.fixedNodeIds
+      const saved=ids.length?Boolean(onApplyVerifiedRepair?.(report.site,'Verified local repair ('+ids.length+' leaves)',ids)):false
+      const compiled=saved?report.compiled:tree
+      const remaining=report.remainingErrorNodeId??report.remainingWarningNodeId
+      if(remaining&&compiled.nodeMap[remaining]){setSelectedNodeId(remaining);setFocusId(compiled.parentMap[remaining]??'site-root');setInspectorOpen(true)}
+      setTrace({running:false,direction:saved?'up':'down',message:saved?'Verified '+ids.length+' local leaves. Remaining browser or owner checks are separate.':'No new qualified local repairs. Review unresolved leaves.',activePath:remaining?getNodeAncestors(compiled.parentMap,remaining):['site-root'],focusedId:remaining??'site-root',fixesApplied:saved?ids.length:0})
+      if(remaining===RESPONSIVE_LEAF_ID)onRecheckResponsive?.()
       return
     }
     const initialPath = findFailingLeafPath(tree.root, autoFix) ?? findFailingLeafPath(tree.root, true)
@@ -417,94 +348,11 @@ export function DependencyMapView({
       if (!isLast) {
         step += 1
         timersRef.current.push(window.setTimeout(stepDown, 420))
-      } else if (!autoFix) {
-        setInspectorOpen(true)
-        setTrace(prev => ({ ...prev, running: false }))
-        onLog('warning', 'Dependency Map', `Located issue in leaf "${node.label}".`)
       } else {
-        // Fix leaf, re-compile, and walk back up checking every level!
-        timersRef.current.push(window.setTimeout(() => runAutoFixLoop(site, 0), 500))
+        setInspectorOpen(true)
+        setTrace(prev=>({...prev,running:false}))
+        onLog('warning','Dependency Map','Located issue in leaf "'+node.label+'".')
       }
-    }
-
-    const runAutoFixLoop = (workingSite: Site, count: number) => {
-      const compiled = buildDependencyMap(workingSite)
-      const failPath = findFailingLeafPath(compiled.root, true)
-      if (!failPath) {
-        onApplySite(workingSite, count > 0 ? `Auto-fixed ${count} dependency ${count === 1 ? 'issue' : 'issues'}` : 'Verified dependency map', 'Dependency Map')
-        setFocusId('site-root')
-        setSelectedNodeId('site-root')
-        setTrace({
-          running: false,
-          direction: 'up',
-          message: count > 0
-            ? `Fixed ${count} leaf ${count === 1 ? 'issue' : 'issues'} — walked back up and static checks passed; release evidence still separate.`
-            : 'Static dependency checks passed; release evidence still separate.',
-          activePath: ['site-root'],
-          focusedId: 'site-root',
-          fixesApplied: count,
-        })
-        onLog('info', 'Dependency Map', `Verified bottom-up after ${count} leaf ${count === 1 ? 'fix' : 'fixes'}.`)
-        return
-      }
-
-      if (count >= 20) {
-        onApplySite(workingSite, `Fixed ${count} dependency issues`, 'Dependency Map')
-        setTrace({
-          running: false,
-          direction: 'idle',
-          message: `Stopped after ${count} automatic fixes. Review remaining leaf issues.`,
-          activePath: failPath,
-          focusedId: failPath[failPath.length - 1],
-          fixesApplied: count,
-        })
-        return
-      }
-
-      const leafId = failPath[failPath.length - 1]
-      const leaf = compiled.nodeMap[leafId]
-      const parentId = compiled.parentMap[leafId]
-      if (leaf?.id === RESPONSIVE_LEAF_ID) {
-        setTrace({running:false,direction:'idle',message:'Responsive layout requires a real browser check; no synthetic fix was applied.',activePath:failPath,focusedId:leafId,fixesApplied:count})
-        if (count > 0) onApplySite(workingSite, `Fixed ${count} dependency issues; responsive check pending`, 'Dependency Map')
-        onRecheckResponsive?.()
-        return
-      }
-      if (leaf && requiresOwnerInput(leaf)) {
-        setTrace({running:false,direction:'down',message:'Owner input required. No default or sample content applied.',activePath:failPath,focusedId:leafId,fixesApplied:count})
-        setSelectedNodeId(leafId);setInspectorOpen(true)
-        if(count>0)onApplySite(workingSite,`Fixed ${count} dependency issues; owner input pending`,'Dependency Map')
-        return
-      }
-      if (!leaf || leaf.issues.length === 0 || leaf.accountRoute) {
-        onApplySite(workingSite, `Fixed ${count} dependency issues`, 'Dependency Map')
-        setTrace({
-          running: false,
-          direction: 'idle',
-          message: leaf?.accountRoute
-            ? `Action needed in ${leaf.label} — open the account page to resolve.`
-            : 'Manual review needed on remaining node.',
-          activePath: failPath,
-          focusedId: leafId,
-          fixesApplied: count,
-        })
-        return
-      }
-
-      if (parentId) setFocusId(parentId)
-      setSelectedNodeId(leafId)
-      const { site: nextSite, summary } = fixDependencyNode(workingSite, leaf)
-      if(JSON.stringify(nextSite)===JSON.stringify(workingSite)){setTrace({running:false,direction:'down',message:'No verified repair was applied. Review this exact dependency.',activePath:failPath,focusedId:leafId,fixesApplied:count});setInspectorOpen(true);if(count>0)onApplySite(workingSite,`Fixed ${count} dependency issues; remaining leaf blocked`,'Dependency Map');return}
-      setTrace({
-        running: true,
-        direction: 'up',
-        message: `Fixed ${leaf.label} (${summary}). Re-compiling upward…`,
-        activePath: failPath,
-        focusedId: leafId,
-        fixesApplied: count + 1,
-      })
-
-      timersRef.current.push(window.setTimeout(() => runAutoFixLoop(nextSite, count + 1), 460))
     }
 
     stepDown()
@@ -857,29 +705,11 @@ export function DependencyMapView({
                     <p className="mt-1 leading-relaxed text-ink">{issue.message}</p>
                   </div>
                 ))}
-                {runtimeBlocked ? <p className="text-muted">Connect a qualified private Dojo runtime before attempting a repair.</p> : selectedNode.id === RESPONSIVE_LEAF_ID ? <button type="button" className="rounded-lg border border-line p-2 text-ink" onClick={onRecheckResponsive}>Recheck rendered layout</button> : generated ? onRestoreApprovedLeaf && (selectedNode.elementId==='about-body'||selectedNode.elementId==='footer-tagline') ? <button type="button" className="rounded-lg bg-white px-3 py-2 font-semibold text-black" onClick={()=>handleFixLeaf(selectedNode)}>Restore approved value</button> : <p className="text-amber-200">This graph leaf needs exact owner input or an independently verified repair. No sample values will be substituted.</p> : requiresOwnerInput(selectedNode) ? <p className="text-amber-200">Owner input required. Edit this exact element or provide the missing value; no sample values assumed.</p> : <div className="flex flex-col gap-1.5">
-                  <button
-                    type="button"
-                    disabled={Boolean(aiFixingNodeId)}
-                    onClick={() => void handleAiFixLeaf(selectedNode)}
-                    className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-white text-[11px] font-semibold text-black hover:bg-white/90 disabled:opacity-60"
-                  >
-                    {aiFixingNodeId === selectedNode.id ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Sparkles className="size-3.5" />
-                    )}
-                    <span>{aiFixingNodeId === selectedNode.id ? 'AI fixing…' : 'AI Fix Leaf'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={Boolean(aiFixingNodeId)}
-                    onClick={() => handleFixLeaf(selectedNode)}
-                    className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-white text-[11px] font-semibold text-black hover:bg-white/90 disabled:opacity-60"
-                  >
-                    <Wrench className="size-3.5" />
-                    <span>Quick fix</span>
-                  </button>
+                {runtimeBlocked?<p className="text-muted">Connect a qualified private Dojo runtime before attempting a repair.</p>:selectedNode.id===RESPONSIVE_LEAF_ID?<button type="button" className="rounded-lg border border-line p-2 text-ink" onClick={onRecheckResponsive}>Recheck rendered layout</button>:<div className="flex flex-col gap-2">
+                  {canRequestOwnerAnswer(selectedNode)&&<button type="button" className="rounded-lg border border-line px-3 py-2 text-white" onClick={()=>onRequestOwnerInput?.(selectedNode.id)}>Answer in chat</button>}
+                  {generated&&onRestoreApprovedLeaf&&(selectedNode.elementId==='about-body'||selectedNode.elementId==='footer-tagline')&&<button type="button" className="rounded-lg bg-white px-3 py-2 text-black" onClick={()=>handleFixLeaf(selectedNode)}>Restore approved value</button>}
+                  {!canRequestOwnerAnswer(selectedNode)&&<p className="text-amber-200">No qualified local repair. Separate verification or connection required.</p>}
+                  <button type="button" className="rounded-lg border border-line px-3 py-2 text-white" onClick={()=>handleFixLeaf(selectedNode)}>Check local repair</button>
                 </div>}
               </div>
             ) : selectedNode.errorCount > 0 || selectedNode.warningCount > 0 ? (

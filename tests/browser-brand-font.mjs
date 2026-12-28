@@ -36,7 +36,7 @@ try{
  const indexStyle=await measure(page.getByText('OurStudio',{exact:true}).first())
  if(process.env.SCREENSHOT_DIR){await mkdir(process.env.SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:process.env.SCREENSHOT_DIR+'/brand-home.png'})}
  assert(assets.some(a=>a.status===200&&/font|octet-stream/i.test(a.type)),JSON.stringify(assets))
- await home.focus();await page.getByRole('button',{name:'Choose site'}).click();await page.getByRole('button',{name:'Continue editing'}).click()
+ await home.focus();await page.getByRole('button',{name:'Choose site'}).click();await page.getByRole('button',{name:/^Open .* in editor$/}).click()
  await page.waitForURL('**/builder?project=font-qa')
  const logo=page.getByRole('button',{name:'OurStudio home'}).getByText('OurStudio',{exact:true});await logo.waitFor()
  const builderStyle=await measure(logo)

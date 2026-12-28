@@ -1546,86 +1546,44 @@ export function findFailingLeafPath(
  * Deterministic single-node repair used by the dependency map leaf fixer and bottom-up auto-verifier.
  */
 export function requiresOwnerInput(node: DepNode): boolean {
-  return node.issues.some(issue => ['EMPTY_COPY', 'MISSING_MEDIA', 'INVALID_MEDIA_URL', 'EMPTY_PAGE', 'INVALID_PRICE', 'BRAND_KIT_INPUT'].includes(issue.code))
+  return node.issues.some(issue => ['EMPTY_COPY', 'MISSING_MEDIA', 'INVALID_MEDIA_URL', 'EMPTY_PAGE', 'INVALID_PRICE', 'BRAND_KIT_INPUT', 'INVALID_ACCENT', 'ACCENT_CONTRAST', 'INVALID_COLOR', 'INVALID_BG', 'EMPTY_SLUG', 'DUPLICATE_SLUG'].includes(issue.code))
 }
 
-export function fixDependencyNode(rawSite: Site, node: DepNode): { site: Site; summary: string } {
-  if (requiresOwnerInput(node)) return { site: rawSite, summary: 'Owner input required; no default or sample data applied' }
-  const site = normalizeSite(rawSite)
-  if (node.id === RESPONSIVE_LEAF_ID) return { site, summary: 'Responsive browser evidence required; no unverified fix applied' }
-  if (site.sourceKind === 'axiom.local-text-site.v1') return {site,summary:'Requires exact approved graph-backed input; no default copy or stock media substituted.'}
-  const nextStyles = { ...site.styles }
-  const nextText = { ...site.textOverrides }
-  const nextMedia = { ...site.mediaOverrides }
-  let nextAccent = site.accent
-  let nextTitle = site.title
-  let nextSubtitle = site.subtitle
-  let nextPages = (site.pages ?? []).map(p => ({ ...p, sections: [...p.sections] }))
-  const fixes: string[] = []
+/** Only registered deterministic local scalar repairs; no facts, colors with unknown backgrounds,
+ * URLs, routes, media, integrations or credentials are invented. Verify exact leaf and all static issues. */
+export function fixDependencyNode(rawSite:Site,node:DepNode):{site:Site;summary:string}{
+ const before=buildDependencyMap(rawSite),actual=before.nodeMap[node.id]
+ const denied={site:rawSite,summary:'No independently verified local repair; owner input or verification required.'}
+ if(requiresOwnerInput(node)||actual&&requiresOwnerInput(actual))return {site:rawSite,summary:'Owner input required; no default or sample data applied.'}
+ if(!actual||!actual.elementId||actual.accountRoute||actual.id===RESPONSIVE_LEAF_ID||requiresOwnerInput(actual))return denied
+ const id=actual.elementId,style=rawSite.styles[id]
+ if(!style||!actual.issues.length)return denied
+ const next={...style},fixes:string[]=[]
+ for(const issue of actual.issues){
+   if(issue.code==='FONT_SIZE_BOUNDS'){
+     const px=style.fontSize?.match(/^(\d+(?:\.\d+)?)px$/i)
+     if(!px||!Number.isFinite(Number(px[1])))return denied
+     next.fontSize=String(Math.max(10,Math.min(180,Number(px[1]))))+'px'
+     fixes.push('Bound explicit font size to the registered range')
+   }else if(issue.code==='CONTRAST_FAIL'||issue.code==='CONTRAST_LOW'){
+     // Both explicit solid colors are required; no inferred background or imagery.
+     if(!style.color||!style.backgroundColor||!isValidHex(style.color)||!isValidHex(style.backgroundColor))return denied
+     const bg=style.backgroundColor,a=contrastRatio('#000000',bg),b=contrastRatio('#ffffff',bg)
+     if(a===null||b===null||Math.max(a,b)<4.5)return denied
+     next.color=a>=b?'#000000':'#ffffff'
+     fixes.push('Verified explicit declared contrast at 4.5:1 or better')
+   }else return denied
+ }
+ if(!fixes.length||JSON.stringify(style)===JSON.stringify(next))return denied
+ const candidate={...rawSite,styles:{...rawSite.styles,[id]:next}},after=buildDependencyMap(candidate)
+ if(after.nodeMap[node.id]?.issues.length!==0)return denied
+ const oldIssues=new Set(Object.values(before.nodeMap).flatMap(n=>n.issues.map(i=>n.id+':'+i.id+':'+i.code)))
+ if(Object.values(after.nodeMap).some(n=>n.issues.some(i=>!oldIssues.has(n.id+':'+i.id+':'+i.code))))return denied
+ return {site:candidate,summary:fixes.join('; ')+'; static check passed, browser evidence remains separate.'}
+}
 
-  for (const issue of node.issues) {
-    if (issue.code === 'INVALID_ACCENT') {
-      nextAccent = '#e6f66a'
-      fixes.push('Reset accent to #e6f66a')
-    } else if (issue.code === 'ACCENT_CONTRAST') {
-      nextAccent = '#e6f66a'
-      fixes.push('Tuned accent contrast')
-    } else if (issue.code === 'INVALID_COLOR' && node.elementId) {
-      const s = { ...(nextStyles[node.elementId] ?? {}) }
-      delete s.color
-      nextStyles[node.elementId] = s
-      fixes.push('Removed invalid color')
-    } else if (issue.code === 'INVALID_BG' && node.elementId) {
-      const s = { ...(nextStyles[node.elementId] ?? {}) }
-      delete s.backgroundColor
-      nextStyles[node.elementId] = s
-      fixes.push('Removed invalid background')
-    } else if ((issue.code === 'CONTRAST_FAIL' || issue.code === 'CONTRAST_LOW') && node.elementId) {
-      const s = { ...(nextStyles[node.elementId] ?? {}) }
-      const bg = s.backgroundColor || (node.elementId.startsWith('hero') ? '#202e29' : node.elementId.includes('header') || node.elementId.includes('footer') || node.elementId.startsWith('nav-') ? '#151a16' : '#f3f3eb')
-      s.color = getReadableTextColor(bg)
-      nextStyles[node.elementId] = s
-      fixes.push(`Set readable text color ${s.color}`)
-    } else if (issue.code === 'FONT_SIZE_BOUNDS' && node.elementId) {
-      const s = { ...(nextStyles[node.elementId] ?? {}) }
-      const pxMatch = s.fontSize?.match(/^(\d+(?:\.\d+)?)px$/i)
-      if (pxMatch) {
-        const clamped = Math.max(12, Math.min(96, Math.round(Number(pxMatch[1]))))
-        s.fontSize = `${clamped}px`
-        nextStyles[node.elementId] = s
-        fixes.push(`Clamped font size to ${clamped}px`)
-      }
-    } else if (issue.code === 'EMPTY_SLUG' && node.pageId) {
-      nextPages = nextPages.map(p => (p.id === node.pageId ? { ...p, slug: p.id.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'page' } : p))
-      fixes.push('Generated valid page slug')
-    } else if (issue.code === 'DUPLICATE_SLUG' && node.pageId) {
-      const used = new Set<string>()
-      nextPages = nextPages.map(p => {
-        let slug = p.slug
-        let suffix = 2
-        while (used.has(slug)) {
-          slug = `${p.slug}-${suffix++}`
-        }
-        used.add(slug)
-        return { ...p, slug }
-      })
-      fixes.push('Deduplicated page slugs')
-    }
-  }
-
-  return {
-    site: {
-      ...site,
-      title: nextTitle,
-      subtitle: nextSubtitle,
-      accent: nextAccent,
-      pages: nextPages,
-      textOverrides: nextText,
-      styles: nextStyles,
-      mediaOverrides: nextMedia,
-    },
-    summary: fixes.join(', ') || `No deterministic repair available for ${node.label}`,
-  }
+export function canRequestOwnerAnswer(node:DepNode):boolean{
+ return Boolean(node.issues.length&&!node.accountRoute&&node.id!==RESPONSIVE_LEAF_ID&&node.id!==DOJO_RUNTIME_NODE_ID&&node.kind!=='group'&&node.kind!=='site'&&node.issues.every(i=>['EMPTY_COPY','MISSING_MEDIA','INVALID_MEDIA_URL','EMPTY_PAGE','INVALID_PRICE','BRAND_KIT_INPUT','INVALID_ACCENT','ACCENT_CONTRAST','INVALID_COLOR','INVALID_BG','CONTRAST_FAIL','CONTRAST_LOW','FONT_SIZE_BOUNDS','EMPTY_SLUG','DUPLICATE_SLUG'].includes(i.code)))
 }
 
 export function getNodeAncestors(parentMap: Record<string, string | null>, nodeId: string): string[] {
@@ -1659,66 +1617,8 @@ export type AutoCompileReport = {
   remainingWarningNodeId?: string
 }
 
-function buildAssumptionFromNode(node: DepNode, summary?: string): DepMapAssumption {
-  const firstIssue = node.issues[0]
-  const rawMsg = firstIssue?.message ?? summary ?? `${node.label} needed an automatic default.`
-  const detail = summary ? `${rawMsg} Auto-applied: ${summary}.` : rawMsg
-  if (requiresOwnerInput(node)) return { depNodeId: node.id, question: `What should be used for ${node.label}?`, detail: `${rawMsg} No placeholder applied.`, options: [] }
-
-  if (/contrast/i.test(rawMsg)) {
-    return {
-      depNodeId: node.id,
-      question: `Adjust contrast assumed on ${node.label}?`,
-      detail,
-      options: ['Keep auto-fix', 'Use dark text', 'Use light text'],
-    }
-  }
-  if (/color|background|accent/i.test(rawMsg)) {
-    return {
-      depNodeId: node.id,
-      question: `Keep fallback color assumed for ${node.label}?`,
-      detail,
-      options: ['Keep auto-fix', 'Match site accent', 'Revert to original'],
-    }
-  }
-  if (/media|url|source|image/i.test(rawMsg)) {
-    return {
-      depNodeId: node.id,
-      question: `Replace fallback media assumed for ${node.label}?`,
-      detail,
-      options: ['Keep auto-fix', 'Generate new image'],
-    }
-  }
-  if (/empty|cannot render|no trip cards|no sections/i.test(rawMsg)) {
-    return {
-      depNodeId: node.id,
-      question: `Keep placeholder content assumed for ${node.label}?`,
-      detail,
-      options: ['Keep auto-fix', 'Write sharper copy'],
-    }
-  }
-  if (/slug/i.test(rawMsg)) {
-    return {
-      depNodeId: node.id,
-      question: `Confirm page slug assumed for ${node.label}?`,
-      detail,
-      options: ['Keep auto-fix', 'Rename page slug'],
-    }
-  }
-  if (/font size/i.test(rawMsg)) {
-    return {
-      depNodeId: node.id,
-      question: `Confirm adjusted text size on ${node.label}?`,
-      detail,
-      options: ['Keep auto-fix', 'Reset size'],
-    }
-  }
-  return {
-    depNodeId: node.id,
-    question: `Confirm assumption made on ${node.label}?`,
-    detail,
-    options: ['Keep auto-fix', 'Let AI refine it'],
-  }
+export function buildAssumptionFromNode(node:DepNode):DepMapAssumption{
+ return {depNodeId:node.id,question:'What should be used for '+node.label+'?',detail:(node.issues[0]?.message??'Exact input needed')+'. No placeholder or assumed value has been applied.',options:[]}
 }
 
 /**
@@ -1726,73 +1626,23 @@ function buildAssumptionFromNode(node: DepNode, summary?: string): DepMapAssumpt
  * to any failing leaves, repairing them, and re-compiling bottom-up until clean.
  * Populates `assumptions` only when a Dependency Map fix or warning/error occurs.
  */
-export function autoCompileSite(rawSite: Site, maxPasses = 16): AutoCompileReport {
-  let working = normalizeSite(rawSite)
-  if (working.sourceKind === 'axiom.local-text-site.v1') {
-    const compiled = buildDependencyMap(working)
-    const error = findFailingLeafPath(compiled.root, false), warning = findFailingLeafPath(compiled.root, true)
-    return {site:working,compiled,fixesApplied:[],fixedNodeIds:[],assumptions:[],remainingErrorNodeId:error?.at(-1),remainingWarningNodeId:warning?.at(-1)}
-  }
-  const fixesApplied: string[] = []
-  const fixedNodeIds: string[] = []
-  const assumptions: DepMapAssumption[] = []
-  const seenAssumptionNodes = new Set<string>()
-
-  for (let pass = 0; pass < maxPasses; pass += 1) {
-    const compiled = buildDependencyMap(working)
-    const failPath = findFailingLeafPath(compiled.root, true)
-    if (!failPath) {
-      return {
-        site: working,
-        compiled,
-        fixesApplied,
-        fixedNodeIds,
-        assumptions,
-      }
-    }
-    const leafId = failPath[failPath.length - 1]
-    const leaf = compiled.nodeMap[leafId]
-    if (!leaf || leaf.issues.length === 0 || leaf.id === RESPONSIVE_LEAF_ID || requiresOwnerInput(leaf)) {
-      if (leaf && leaf.id !== RESPONSIVE_LEAF_ID && !seenAssumptionNodes.has(leaf.id) && (compiled.errorCount > 0 || compiled.warningCount > 0)) {
-        seenAssumptionNodes.add(leaf.id)
-        assumptions.push(buildAssumptionFromNode(leaf))
-      }
-      return {
-        site: working,
-        compiled,
-        fixesApplied,
-        fixedNodeIds,
-        assumptions,
-        remainingErrorNodeId: compiled.errorCount > 0 ? leafId : undefined,
-        remainingWarningNodeId: compiled.warningCount > 0 ? leafId : undefined,
-      }
-    }
-    const { site: repaired, summary } = fixDependencyNode(working, leaf)
-    working = repaired
-    fixesApplied.push(`${leaf.label}: ${summary}`)
-    fixedNodeIds.push(leaf.id)
-    if (!seenAssumptionNodes.has(leaf.id)) {
-      seenAssumptionNodes.add(leaf.id)
-      assumptions.push(buildAssumptionFromNode(leaf, summary))
-    }
-  }
-
-  const finalCompiled = buildDependencyMap(working)
-  const errPath = findFailingLeafPath(finalCompiled.root, false)
-  const warnPath = findFailingLeafPath(finalCompiled.root, true)
-  const remainingId = errPath ? errPath[errPath.length - 1] : warnPath ? warnPath[warnPath.length - 1] : undefined
-  if (remainingId && !seenAssumptionNodes.has(remainingId)) {
-    const remNode = finalCompiled.nodeMap[remainingId]
-    if (remNode && remNode.id !== RESPONSIVE_LEAF_ID) assumptions.push(buildAssumptionFromNode(remNode))
-  }
-  return {
-    site: working,
-    compiled: finalCompiled,
-    fixesApplied,
-    fixedNodeIds,
-    assumptions,
-    remainingErrorNodeId: errPath ? errPath[errPath.length - 1] : undefined,
-    remainingWarningNodeId: warnPath ? warnPath[warnPath.length - 1] : undefined,
-  }
+export function autoCompileSite(rawSite:Site,maxPasses=16):AutoCompileReport{
+ let working=rawSite
+ const fixesApplied:string[]=[],fixedNodeIds:string[]=[],attempted=new Set<string>()
+ const source=buildDependencyMap(rawSite)
+ for(const original of Object.values(source.nodeMap)){
+   if(attempted.size>=Math.max(0,Math.min(16,maxPasses)))break
+   if(!original.issues.length||original.id===RESPONSIVE_LEAF_ID||original.accountRoute||original.id===DOJO_RUNTIME_NODE_ID)continue
+   const live=buildDependencyMap(working).nodeMap[original.id]
+   if(!live?.issues.length||!live.issues.every(i=>['FONT_SIZE_BOUNDS','CONTRAST_FAIL','CONTRAST_LOW'].includes(i.code)))continue
+   const signature=live.id+':'+live.issues.map(i=>i.id+':'+i.code).join(',')
+   if(attempted.has(signature))continue
+   attempted.add(signature)
+   const result=fixDependencyNode(working,live)
+   if(result.site===working)continue
+   working=result.site;fixedNodeIds.push(live.id);fixesApplied.push(live.label+': '+result.summary)
+ }
+ const compiled=buildDependencyMap(working)
+ const assumptions=Object.values(compiled.nodeMap).filter(canRequestOwnerAnswer).map(buildAssumptionFromNode)
+ return {site:working,compiled,fixesApplied,fixedNodeIds,assumptions,remainingErrorNodeId:findFailingLeafPath(compiled.root,false)?.at(-1),remainingWarningNodeId:Object.values(compiled.nodeMap).find(n=>n.issues.some(i=>i.severity==='warning'))?.id}
 }
-
