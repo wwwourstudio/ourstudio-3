@@ -3934,6 +3934,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       onRenameProject={renameHomeProject}
       onCreateNew={() => { setPendingAttachment(null); finishHomePlanning(false) }}
       authUser={authUser}
+      canViewPublished={Boolean(authUser&&verifiedAccountReady&&auth.currentUser?.uid===authUser.uid)}
       getAdminToken={authUser?privateAdminToken:undefined}
       onOpenPrivateAdmin={openPrivateAdmin}
       onOpenAccount={view=>openAuthModal(view??(authUser?'profile':'signin'))}
@@ -4823,7 +4824,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               </div>
             )}
             <div className="flex min-w-0 items-end gap-1 p-1.5">
-              <ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={handleAttachFile} label={selected?.kind === 'media' ? `Replace ${selected.label}` : 'Attach image or video'} />
+              <ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={handleAttachFile} label={selected?.kind === 'media' ? `Replace ${selected.label}` : 'Attach image or video'} signedIn={Boolean(authUser)} onSignIn={()=>openAuthModal('signin')} />
               <textarea
                 ref={input}
                 aria-label={

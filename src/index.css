@@ -707,3 +707,24 @@
   .os-home-pill-fold{transition:none}
   .os-home-composer::after{animation:none!important}
 }
+
+/* True menu entry/exit without shrinking or warping text. Inert/aria-hidden
+   change immediately; the remaining exit frames are purely decorative. */
+.os-site-menu-motion {
+  display:none; opacity:0; transform:translateY(-5px); clip-path:inset(0 0 100% 0 round 12px);
+  transition:opacity .16s ease,transform .19s cubic-bezier(.2,.8,.2,1),clip-path .19s cubic-bezier(.2,.8,.2,1),display .19s allow-discrete;
+}
+.os-site-menu-motion[data-site-menu-open="true"] {
+  display:block;opacity:1;transform:translateY(0);clip-path:inset(-48px round 12px);
+}
+@starting-style {
+  .os-site-menu-motion[data-site-menu-open="true"] {opacity:0;transform:translateY(-5px);clip-path:inset(0 0 100% 0 round 12px);}
+}
+.os-site-menu-motion[data-site-menu-open="false"] {pointer-events:none;}
+.os-site-menu-sheen {
+  position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1;mix-blend-mode:screen;
+}
+@media(prefers-reduced-motion:reduce){
+  .os-site-menu-motion {transition:none!important;transform:none!important;clip-path:none!important}
+  .os-site-menu-sheen {display:none}
+}

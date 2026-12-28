@@ -1,3 +1,4 @@
+import { AnimatedSiteMenu } from './AnimatedSiteMenu'
 import { useEffect, useState, type RefObject } from 'react'
 import type { User } from 'firebase/auth'
 import type { ProjectRecord } from '../projectStorage'
@@ -124,11 +125,10 @@ export function BuilderHeader({
             <span className="truncate text-[12px]">{activeProject.name}</span>
             <Icon name="chevron" size={15} />
           </button>
-          {projectsOpen && (
-            <div
+          <AnimatedSiteMenu open={projectsOpen}
               id="studio-projects-panel"
-              role="region"
-              aria-label="Sites"
+              label="Sites"
+              onEscape={()=>{setProjectsOpen(false);projectsRef.current?.querySelector<HTMLButtonElement>('button[aria-controls="studio-projects-panel"]')?.focus()}}
               className="fixed inset-x-3 top-[68px] z-50 max-h-[calc(100dvh-80px)] overflow-y-auto rounded-xl bg-[#1a1a1c]/95 p-2.5 shadow-[0_18px_50px_rgba(0,0,0,0.68)] backdrop-blur-xl sm:absolute sm:inset-x-auto sm:top-full sm:left-0 sm:mt-2 sm:w-72"
             >
               <div className="mb-2 border-b border-white/[0.06] pb-2">
@@ -277,8 +277,7 @@ export function BuilderHeader({
                 <Icon name="history" size={13} />
                 <span>Open history changelog</span>
               </button>
-            </div>
-          )}
+            </AnimatedSiteMenu>
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2.5 rounded-lg">
