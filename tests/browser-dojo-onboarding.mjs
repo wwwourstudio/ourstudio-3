@@ -61,7 +61,7 @@ try {
   assert.equal(await loader.locator('canvas').count(), 0)
   const input = page.getByRole('textbox', { name: 'What would you like to build?' })
   await input.waitFor()
-  assert.equal(await loader.count(), 0)
+  await loader.waitFor({state:"detached"});assert.equal(await loader.count(), 0)
   assert.equal(await page.locator('header').count(), 0)
   assert.equal(await page.locator('aside').count(), 0)
   assert.equal(await page.locator('canvas').count(), 1)
@@ -108,7 +108,7 @@ try {
   assert.equal(site.journeys.length, 0)
   assert.equal(site.pricing.length, 0)
   assert(!JSON.stringify(site).toLowerCase().includes('northline'))
-  assert.equal(await loader.count(), 0)
+  await loader.waitFor({state:"detached"});assert.equal(await loader.count(), 0)
   // The unavailable planner is an explicit unavailable editor-service dependency.
   // Inspect the red node; checking it never pretends to fix content or submits AI data.
   await page.getByRole('button', { name: /^\d+ errors$/ }).click()

@@ -77,7 +77,7 @@ export function SiteBrandingCard({
   const currentLogo: SiteLogo | null = site.logo ?? null
 
   const [logoText, setLogoText] = useState(
-    currentLogo?.kind === 'custom' ? currentLogo.text : site.textOverrides.brand || 'NORTHLINE',
+    currentLogo?.kind === 'custom' ? currentLogo.text : site.textOverrides.brand || site.title || '',
   )
   const [logoFont, setLogoFont] = useState<LogoFontId>(
     currentLogo?.kind === 'custom' ? currentLogo.font : 'manrope',
@@ -129,7 +129,7 @@ export function SiteBrandingCard({
 
   const buildSpecFromConcept = (concept: LogoSvgConcept): CustomLogoSpec => ({
     kind: 'custom',
-    text: logoText.trim() || site.textOverrides.brand || 'NORTHLINE',
+    text: logoText.trim() || site.textOverrides.brand || site.title || '',
     font: logoFont,
     accent: logoAccent,
     textColor: logoTextColor,
@@ -154,7 +154,7 @@ export function SiteBrandingCard({
     try {
       const result = await requestAiLogoSvg({
         prompt: cleanPrompt,
-        brandName: logoText.trim() || site.textOverrides.brand || 'NORTHLINE',
+        brandName: logoText.trim() || site.textOverrides.brand || site.title || '',
         style: svgStyle,
       })
       setSvgConcepts(result.concepts)
@@ -195,7 +195,7 @@ export function SiteBrandingCard({
               type="button"
               onClick={() => {
                 onPreviewSite(null)
-                onCommitSite({ ...site, branding: undefined }, 'Reset Brand Kit', 'Restored default typography, buttons, and corners.')
+                onCommitSite({ ...site, branding: site.branding?.wordmarkOnly?{wordmarkOnly:true}:undefined }, 'Reset Brand Kit', 'Restored default typography, buttons, and corners.')
               }}
               title="Reset Brand Kit styles"
               className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[10px] font-medium text-muted/75 transition-colors hover:bg-white/[0.08] hover:text-white"
@@ -247,6 +247,10 @@ export function SiteBrandingCard({
       <div className="max-h-[420px] space-y-3 overflow-y-auto p-3 pb-3.5 text-[11px]">
         {tab === 'logo' && (
           <>
+            <button type="button" disabled={!logoText.trim()} className="rounded-lg border border-line px-3 py-2 text-white disabled:opacity-40" onClick={()=>{
+              const text=logoText.trim();if(!text)return;onPreviewSite(null);
+              onCommitSite({...site,logo:null,branding:{...site.branding,wordmarkOnly:true},textOverrides:{...site.textOverrides,brand:text,'footer-brand':text}},'Use owner-confirmed wordmark')
+            }}>Use this name as wordmark</button>
             <div
               className="flex h-16 w-full items-center justify-center rounded-xl px-4 ring-1 ring-white/[0.08]"
               style={{ backgroundColor: headerBg }}
@@ -286,7 +290,7 @@ export function SiteBrandingCard({
                     color: logoTextColor,
                   }}
                 >
-                  {logoText.trim() || site.textOverrides.brand || 'NORTHLINE'}
+                  {logoText.trim() || site.textOverrides.brand || site.title || ''}
                 </span>
               )}
             </div>

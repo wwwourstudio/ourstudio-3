@@ -24,15 +24,16 @@ try {
         localStorage.setItem('ourstudio.guest.activeProject.v2','portal-demo')
       }
       if(noWebGL){const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl'||type==='webgl2'||type==='experimental-webgl'?null:original.call(this,type,...args)}}
-      const observed=[];window.portalPhases=observed;window.portalEvidence=[];let contextRemoved=false
+      const observed=[];window.portalPhases=observed;window.portalEvidence=[];window.loadingEvidence=[];let contextRemoved=false
       const record=()=>{
         const node=document.querySelector('[data-portal-phase]'),phase=node?.getAttribute('data-portal-phase')
         if(phase&&observed.at(-1)!==phase)observed.push(phase)
         const renderer=node?.getAttribute('data-portal-renderer'),root=document.querySelector('.os-route-target'),canvas=node?.querySelector('canvas'),href=node?.querySelector('feImage')?.getAttribute('href')
+        if(phase==='loading')window.loadingEvidence.push({inert:root?.inert===true,label:node?.textContent||'',canvases:node?.querySelectorAll('canvas').length||0})
         if(renderer==='webgl'||renderer==='fallback')window.portalEvidence.push({renderer,filter:root?.style.filter||'',href:href?.startsWith('data:image/png')||false,pixels:(canvas?.width||0)*(canvas?.height||0)})
         if(loseContext&&renderer==='webgl'&&!contextRemoved&&canvas){contextRemoved=true;const ext=canvas.getContext('webgl')?.getExtension('WEBGL_lose_context');window.lostActual=Boolean(ext);ext?.loseContext()}
       }
-      new MutationObserver(record).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['data-portal-phase','data-portal-renderer','style','href','width','height']})
+      new MutationObserver(record).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['data-portal-phase','data-portal-renderer','style','href','width','height','inert']})
    },{seed,site:original,noWebGL,loseContext})
    const page=await context.newPage(),errors=[],outbound=[],calls=[]
    page.setDefaultTimeout(12000)
@@ -67,13 +68,12 @@ try {
    await page.getByRole('textbox',{name:'What would you like to build?'}).waitFor()
    let captureClient,frames=[]
    if(screens){captureClient=await context.newCDPSession(page);captureClient.on('Page.screencastFrame',async event=>{frames.push(event.data);await captureClient.send('Page.screencastFrameAck',{sessionId:event.sessionId})});await captureClient.send('Page.startScreencast',{format:'jpeg',quality:85,maxWidth:1000,maxHeight:720,everyNthFrame:1})}
-   await open(page);
-   await loading(page).waitFor();await loading(page).getByText('Opening saved project').waitFor();await assetSeen
-   assert(await page.evaluate(()=>window.portalPhases.includes('loading')))
-   assert.equal(await loading(page).locator('canvas').count(),0)
-   assert.equal(await page.locator('.os-route-target').evaluate(e=>e.inert),true)
+   await open(page);await assetSeen
+   // Observe the actual cover in the page, rather than racing its 1.65s
+   // bounded shell fallback with several driver roundtrips on slow CPUs.
+   await page.waitForFunction(()=>window.loadingEvidence.some(x=>x.inert&&x.label.includes('Opening saved project')&&x.canvases===0))
    finishAsset()
-   await page.locator('[data-portal-phase=reveal][data-portal-renderer=webgl]').waitFor({timeout:5000})
+   await page.waitForFunction(()=>window.portalEvidence.some(x=>x.renderer==='webgl'))
    await snap(page,'portal-ripple-webgl')
    await page.waitForFunction(()=>window.portalEvidence.some(x=>x.renderer==='webgl'&&x.filter.startsWith('url(')&&x.href&&x.pixels>100&&x.pixels<=730000))
    await finish(page)

@@ -14,6 +14,8 @@ export type ButtonStyle = 'solid' | 'outline' | 'contrast'
 export type RadiusScale = 'sharp' | 'soft' | 'plush'
 
 export type SiteBranding = {
+  /** Explicit owner-confirmed text-only mark; prior uploaded marks stay in version history. */
+  wordmarkOnly?: boolean
   displayFont?: BrandFontId
   displayFontName?: string
   bodyFontName?: string
@@ -257,9 +259,21 @@ export function applyPaletteToSite(site: Site, palette: BrandPalettePreset): Sit
     backgroundColor: palette.headerBg,
     color: palette.headerText,
   }
+  // Existing generated sites explicitly set shared body tokens on main/about.
+  // Only migrate properties that still equal their prior shared values; retain differing element overrides.
+  const previousBody=site.styles.body
+  if(previousBody) for(const id of ['main','section-about']){
+    const style=nextStyles[id]
+    if(!style)continue
+    const next={...style}
+    if(style.backgroundColor!==undefined&&style.backgroundColor===previousBody.backgroundColor)next.backgroundColor=palette.bodyBg
+    if(style.color!==undefined&&style.color===previousBody.color)next.color=palette.bodyText
+    nextStyles[id]=next
+  }
   nextStyles['section-hero'] = {
     ...(nextStyles['section-hero'] ?? {}),
     backgroundColor: palette.heroBg,
+    ...(site.sourceKind==='axiom.local-text-site.v1'&&site.styles['section-hero']?.color===previousBody?.color ? {color:palette.headerText}:{}),
   }
   return {
     ...site,
@@ -272,15 +286,29 @@ export function applyPaletteToSite(site: Site, palette: BrandPalettePreset): Sit
   }
 }
 
+/** Versioned renderer defaults, shared by the Brand Kit inspector and generated CSS.
+ * Element-specific inline overrides still take precedence. */
+export const BRAND_KIT_RECIPE = 'ourstudio.brand-kit.v1' as const
+export const BRAND_LAYOUT = Object.freeze({
+  contentMax: '1160px', pageGutter: 'clamp(20px,5vw,64px)', sectionPadding: 'clamp(56px,7vw,92px)',
+  headerHeight: '72px', cardGap: '20px', ctaMinHeight: '46px', ctaPadding: '0 22px',
+  headerCtaHeight: '40px', headerCtaPadding: '0 16px', bodySize: '15px', bodyLineHeight: '1.6',
+  h1Base: 'clamp(38px,6vw,74px)', h2Base: 'clamp(28px,3.6vw,44px)',
+})
+export function resolveBrandTokens(site:Site,ctaTextColor:string) {
+  const b=site.branding, font=getBrandFont(b?.displayFont)
+  const scale=b?.displayScale??1
+  const displayFamily=b?.displayFontName?formatGoogleFontStack(b.displayFontName):font.displayFamily
+  const bodyFamily=b?.bodyFontName?formatGoogleFontStack(b.bodyFontName):font.bodyFamily
+  const btnStyle=b?.buttonStyle??'solid', btnRadius=getButtonRadiusCss(b?.buttonShape), cardRadius=getCardRadiusCss(b?.radiusScale)
+  const colors={bodyBg:site.styles.body?.backgroundColor??'#f3f3eb',bodyText:site.styles.body?.color??'#1d221c',headerBg:site.styles.header?.backgroundColor??'#111512',headerText:site.styles.header?.color??'#f6f7f2',heroBg:site.styles['section-hero']?.backgroundColor??'#16201c',heroText:site.styles['section-hero']?.color??'#fff',accent:site.accent}
+  const cta=btnStyle==='outline'?{background:'transparent',color:site.accent,border:'1.5px solid '+site.accent}:btnStyle==='contrast'?{background:'#f5f7f0',color:'#111512',border:'1px solid rgba(255,255,255,.2)'}:{background:site.accent,color:ctaTextColor,border:'1px solid transparent'}
+  const headerCta=btnStyle==='solid'?{background:site.accent,color:ctaTextColor,border:'1px solid transparent'}:btnStyle==='contrast'?{background:colors.headerText,color:colors.headerBg,border:'1px solid transparent'}:{background:'transparent',color:'inherit',border:'1px solid color-mix(in srgb,currentColor 38%,transparent)'}
+  return {font,displayFamily,bodyFamily,scale,displayItalic:!!b?.displayItalic,btnStyle,btnRadius,cardRadius,colors,cta,headerCta,layout:BRAND_LAYOUT}
+}
 export function getBrandingPreviewCss(site: Site, ctaTextColor: string): string {
   const b = site.branding
-  const font = getBrandFont(b?.displayFont)
-  const displayFamily = b?.displayFontName
-    ? formatGoogleFontStack(b.displayFontName)
-    : font.displayFamily
-  const bodyFamily = b?.bodyFontName
-    ? formatGoogleFontStack(b.bodyFontName)
-    : font.bodyFamily
+  const {font,displayFamily,bodyFamily,btnRadius,cardRadius,cta,headerCta}=resolveBrandTokens(site,ctaTextColor)
   const imports = new Set<string>()
   if (b?.displayFontName) {
     const imp = getGoogleFontImportRule(b.displayFontName)
@@ -301,24 +329,8 @@ export function getBrandingPreviewCss(site: Site, ctaTextColor: string): string 
     ? `h2{font-size:clamp(${Math.round(28 * scale)}px,${(3.6 * scale).toFixed(2)}vw,${Math.round(44 * scale)}px)}`
     : ''
 
-  const btnRadius = getButtonRadiusCss(b?.buttonShape)
-  const cardRadius = getCardRadiusCss(b?.radiusScale)
-  const btnStyle = b?.buttonStyle ?? 'solid'
-
-  const ctaOverride =
-    btnStyle === 'outline'
-      ? `background:transparent;color:${site.accent};border:1.5px solid ${site.accent}`
-      : btnStyle === 'contrast'
-        ? `background:#f5f7f0;color:#111512;border:1px solid rgba(255,255,255,.2)`
-        : `background:${site.accent};color:${ctaTextColor};border:1px solid transparent`
-
-  const headerCtaOverride =
-    btnStyle === 'solid'
-      ? `background:${site.accent};color:${ctaTextColor};border-color:transparent`
-      : btnStyle === 'contrast'
-        ? `background:currentColor;color:${site.styles.header?.backgroundColor || '#111512'};border-color:transparent`
-        : `background:transparent;border:1px solid color-mix(in srgb,currentColor 38%,transparent)`
-
+  const ctaOverride = `background:${cta.background};color:${cta.color};border:${cta.border}`
+  const headerCtaOverride = `background:${headerCta.background};color:${headerCta.color};border:${headerCta.border}`
   return `
   ${Array.from(imports).join('\n  ')}
   :root{

@@ -1,3 +1,5 @@
+import {PrivateChatMemoryCard,usePrivateChatMemory} from './components/PrivateChatMemoryCard'
+import {BrandKitSummary} from './components/BrandKitSummary'
 import { elementGraphReference } from './elementGraph'
 import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, verifyResponsiveSite, type ResponsiveEvidence } from './responsiveVerification'
 import { createLocalBuildPlan, compileApprovedGraph, repairApprovedGraphLeaf, GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
@@ -35,7 +37,7 @@ import { Icon, icons, minimalIcon } from './components/Icon'
 import { PreviewToolbar } from './components/PreviewToolbar'
 import { SendStopButton } from './components/SendStopButton'
 import { ComposerAttachmentButton } from './components/ComposerAttachmentButton'
-import { validateHomeAttachment, answerHomeContext } from './homeComposerContext'
+import { HOME_MEDIA_ACCEPT, validateHomeAttachment, answerHomeContext } from './homeComposerContext'
 import { DependencyMapView } from './DependencyMapView'
 import { EditInspector, type SavedElementStyle } from './EditInspector'
 import { auth, signOutUser } from './firebase'
@@ -227,6 +229,11 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const [versions, setVersions] = useState<Version[]>(activeProject.versions)
   const [current, setCurrent] = useState<number>(activeProject.current)
   const [messages, setMessages] = useState<Message[]>(activeProject.messages)
+  const memoryProject=useMemo(()=>({...activeProject,id:activeProjectId,versions,current,messages}),[activeProjectId,activeProject.cloudRevision,activeProject.initialPrompt,versions,current,messages])
+  const conversationMemory=usePrivateChatMemory(memoryProject,authUser?.uid??null,false)
+  const [memoryExpanded,setMemoryExpanded]=useState(false)
+  useEffect(()=>setMemoryExpanded(false),[activeProjectId])
+
   const localMessagesRef = useRef(messages)
   localMessagesRef.current = messages
   const localBuildLock = useRef(false)
@@ -724,6 +731,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const text = firstPrompt.trim()
     if (!text) return
     const name = 'Untitled project'
+    setNotice('') // Clear stale notice before persisting; preserve a real storage failure.
     setLocalBuildError('')
     cancelProjectRun()
     const created = { ...createBlankProject(name, text), homePlanning: false }
@@ -754,7 +762,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     // Start once, then transition directly to the exact builder. The reply stays there.
     runPlanFlow('auto', 'new-site', text)
     navigateWorkspace(created.id,false,false,'new')
-    setNotice(`Created ${created.name}.`)
+    // Header identifies the new project; the diagnostic receipt is sufficient.
     addLog('info', 'Project', `Created new project ${created.name}.`)
   }
 
@@ -3642,11 +3650,16 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }
   }
 
-  function handleAttachFile(event: ChangeEvent<HTMLInputElement>) {
+  function handleAttachFile(event: ChangeEvent<HTMLInputElement>): boolean {
     const file = event.target.files?.[0]
     event.target.value = ''
-    if (!file) return
-    routeMediaFile(file)
+    if (!file || (authUser ? auth.currentUser?.uid!==authUser.uid : !!auth.currentUser)) return false
+    const problem=validateHomeAttachment(file)
+    if(problem){setNotice(problem);addLog('warning','Media',problem);return false}
+    // The plus control confirms only local staging; placement remains an explicit editor action.
+    setPendingAttachment({name:file.name,kind:file.type.startsWith('video/')?'video':'image',file})
+    addLog('info','Attach',`Staged ${file.name}. Choose where to place it in Edit mode.`)
+    return true
   }
 
   async function exportSite(targetSite: Site = site, versionIndex: number = current) {
@@ -3833,7 +3846,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       }}
     />
 
-    <main className={`os-studio-workspace grid min-h-0 flex-1 grid-cols-1 ${expanded ? 'os-studio-expanded' : ''} ${mobilePanel === 'chat' ? 'os-studio-chat-open' : ''}`}>
+    <main className={`os-studio-workspace grid min-h-0 flex-1 grid-cols-1 ${expanded ? 'os-studio-expanded' : ''} ${mobilePanel === 'chat' ? 'os-studio-chat-open' : ''} ${!hasDraft&&!drawerOpen&&drawerView!=='map'?'os-studio-planning':''}`}>
       <aside id="studio-chat-dock" aria-label="Studio chat" onKeyDown={event => {
         if (event.key === 'Escape' && !event.defaultPrevented && !(event.target instanceof Element && event.target.closest('dialog[open]')) && window.matchMedia('(max-width:1023px)').matches) {
           setMobilePanel('preview'); mobileChatToggle.current?.focus()
@@ -3846,7 +3859,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 <p className="leading-relaxed text-muted">{hasDraft ? 'Your saved website draft is ready to preview. Use Edit to select or rearrange its elements.' : activeProject.initialPrompt ? 'Planning has not finished. Your original prompt is saved below; send it when you are ready to resume.' : 'Describe what you would like to build. We will clarify the missing details before building.'}</p>
               </Assistant>
             )}
-            {messages.map((message, i) => <div key={i} className="space-y-4">
+            {hasDraft&&!logoStudioOpen&&<BrandKitSummary site={site} onOpen={()=>{setBrandingTab('colors');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
+            {conversationMemory && <PrivateChatMemoryCard memory={conversationMemory} open={memoryExpanded} onToggle={()=>setMemoryExpanded(v=>!v)}/> }
+            {messages.map((message, i) => conversationMemory&&!memoryExpanded&&i<conversationMemory.artifact.recent.start?null:<div key={i} className="space-y-4">
               <div className="ml-7 space-y-1">
                 {message.target && (
                   <div className="inline-flex items-center gap-1 rounded-md border border-line bg-shell px-2 py-0.5 text-[10px] font-medium text-muted">
@@ -3856,7 +3871,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 <p className="rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 wrap-break-word">{message.prompt}</p>
               </div>
               {readSavedTimeline(message.dependencyTimeline) && (
-                <DependencyGraphTimeline snapshot={readSavedTimeline(message.dependencyTimeline)!} />
+                <DependencyGraphTimeline snapshot={readSavedTimeline(message.dependencyTimeline)!} localBuildReady={Boolean(message.localBuildPlan&&!message.localBuildReceipt&&i===messages.length-1&&!hasDraft)} />
               )}
               {message.todo && (
                 <ThinkingTodo
@@ -3989,7 +4004,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                     </button>
                   </div>
                 )}
-                {message.implementationPlan && <ImplementationPlanCard artifact={message.implementationPlan} messageState={readSavedTimeline(message.dependencyTimeline)?.state ?? 'unverified'} />}
+                {message.implementationPlan && <ImplementationPlanCard artifact={message.implementationPlan} messageState={readSavedTimeline(message.dependencyTimeline)?.state ?? 'unverified'} localBuildReady={Boolean(message.localBuildPlan&&!message.localBuildReceipt&&i===messages.length-1&&!hasDraft)} />}
                 {message.localBuildPlan && !message.localBuildReceipt && i===messages.length-1 && !hasDraft && (
                   <button type="button" disabled={Boolean(activeRun)||localBuildBusy} onClick={()=>void approveLocalGraphPlan(i)} className="mt-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black disabled:opacity-50">Approve &amp; Build</button>
                 )}
@@ -4690,7 +4705,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               </div>
             )}
             <div className="flex min-w-0 items-end gap-1 p-1.5">
-              <ComposerAttachmentButton onChange={handleAttachFile} label={selected?.kind === 'media' ? `Replace ${selected.label}` : 'Attach image or video'} />
+              <ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={handleAttachFile} label={selected?.kind === 'media' ? `Replace ${selected.label}` : 'Attach image or video'} />
               <textarea
                 ref={input}
                 aria-label={
@@ -4782,10 +4797,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         <div className="relative flex min-h-0 flex-1 justify-center overflow-clip bg-panel p-2 sm:p-4 xl:p-5">
           <WaveguideBackground pulseKey={wavePulse} />
           {!hasDraft ? (
-            <div className="relative z-10 flex w-full flex-col items-center justify-center gap-3 text-center text-muted">
+            <div className="os-planning-placeholder relative z-10 flex w-full flex-col items-center justify-center gap-3 text-center text-muted">
               <OurStudioSparkle size={24} working={Boolean(activeRun)} />
               <p className="text-sm font-medium text-ink">Your website will appear here</p>
-              <p className="max-w-xs text-xs leading-relaxed">Confirm the plan in chat before we build your first draft.</p>
+              <p className="os-planning-caption max-w-xs text-xs leading-relaxed">Confirm the plan in chat before we build your first draft.</p>
             </div>
           ) : (() => {
             const spotlightIds = abClickSpotlight?.ids ?? []
@@ -5094,8 +5109,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         />
       )
     })()}
-    <div role="status" className={notice ? 'fixed right-3 bottom-12 z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-xl bg-[#1a1a1c]/95 px-4 py-2.5 text-sm text-white shadow-[0_14px_40px_rgba(0,0,0,0.62)] backdrop-blur-xl' : 'sr-only'}>
-      <span>{notice}</span>
+    <div role="status" className={notice ? 'os-studio-notice fixed right-3 top-[72px] z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-xl bg-[#1a1a1c]/95 px-3 py-2 text-xs text-white shadow-[0_14px_40px_rgba(0,0,0,0.62)] backdrop-blur-xl lg:bottom-12 lg:top-auto lg:gap-3 lg:px-4 lg:py-2.5 lg:text-sm' : 'sr-only'}>
+      <span className="min-w-0 break-words">{notice}</span>
       {notice && noticeUndoIndex !== null && (
         <button
           type="button"
@@ -5109,6 +5124,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           Undo
         </button>
       )}
+      {notice && <button type="button" aria-label="Dismiss notification" onClick={()=>{setNotice('');setNoticeUndoIndex(null)}} className="grid size-7 shrink-0 place-items-center rounded-md text-white/65 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-white"><Icon name="close" size={13}/></button>}
     </div>
   </div>{routeOverlay}</>
 }

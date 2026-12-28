@@ -31,7 +31,7 @@ try{
  const height=width===1440?900:width===390?844:568
  const {browser,context,page,errors,calls}=await scope(width,height)
  const home=page.getByRole('textbox',{name:'What would you like to build?'})
- await page.goto(base);await home.waitFor();assert(await contained(page));await snap(page,'home-'+width)
+ await page.goto(base);await home.waitFor();await page.locator('[data-portal-phase]').waitFor({state:'detached'});assert(await contained(page));await snap(page,'home-'+width)
  await home.fill('I want to build a website for a doctor');await home.press('Enter')
  const planning=page.getByRole('complementary',{name:'Studio chat'})
  await planning.locator('[data-dependency-state="waiting"]').waitFor()
@@ -53,6 +53,7 @@ try{
  await planning.locator('[data-dependency-state="plan-ready"]').waitFor()
  assert(await contained(page));await snap(page,'plan-ready-'+width)
  await card.click();await dialog.waitFor();await snap(page,'ready-artifact-'+width)
+ if(width<1024)await dialog.locator('summary').click()
  await dialog.getByRole('button',{name:'Verification & next steps'}).click()
  await dialog.getByRole('button',{name:'Back to chat'}).click()
  await page.waitForURL('**/builder?project=*');await page.getByText('Your website will appear here',{exact:true}).waitFor()

@@ -23,7 +23,7 @@ export function PreviewContextMenu(p: Props) {
   const closeRef = useRef(p.onClose)
   closeRef.current = p.onClose
   const previous = useRef<HTMLElement | null>(null)
-  const [pos,setPos] = useState({left:p.x,top:p.y})
+  const placed=useRef(false)
   const [confirm,setConfirm] = useState(false)
   const [help,setHelp] = useState(false)
   const isMedia=p.selected.kind==='media'||p.selected.id==='section-hero'
@@ -31,19 +31,30 @@ export function PreviewContextMenu(p: Props) {
   function enabled() {
     return [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]:not([disabled])') ?? [])]
   }
+  useLayoutEffect(()=>{previous.current=document.activeElement as HTMLElement|null},[])
   useLayoutEffect(()=>{
     const el=menuRef.current
     if(!el)return
-    const place=()=>{const r=el.getBoundingClientRect(),pad=8;setPos({left:Math.max(pad,Math.min(p.x,innerWidth-r.width-pad)),top:Math.max(pad,Math.min(p.y,innerHeight-r.height-pad))})}
-    place();const observer=new ResizeObserver(place);observer.observe(el);return ()=>observer.disconnect()
+    let frame=0,timer=0
+    const place=()=>{
+      const r=el.getBoundingClientRect(),pad=8
+      el.style.left=Math.max(pad,Math.min(p.x,innerWidth-r.width-pad))+'px'
+      el.style.top=Math.max(pad,Math.min(p.y,innerHeight-r.height-pad))+'px'
+      el.style.visibility='visible'
+      if(!placed.current){
+        placed.current=true
+        enabled()[0]?.focus({preventScroll:true})
+        const focusIfOwner=()=>{if(el.isConnected&&(document.activeElement===previous.current||document.activeElement===document.body||document.activeElement?.tagName==='IFRAME'))enabled()[0]?.focus({preventScroll:true})}
+        frame=requestAnimationFrame(focusIfOwner);timer=window.setTimeout(focusIfOwner,120)
+      }
+    }
+    place();const observer=new ResizeObserver(place);observer.observe(el);return ()=>{observer.disconnect();cancelAnimationFrame(frame);window.clearTimeout(timer)}
   },[p.x,p.y,confirm,help])
-  useEffect(()=>{
-    previous.current=document.activeElement as HTMLElement | null
-    enabled()[0]?.focus({preventScroll:true})
+  useLayoutEffect(()=>{
     function onKey(e:KeyboardEvent) {
       const buttons=enabled()
       if(e.key==='Escape'||e.key==='Tab'){
-        if(e.key==='Escape')e.preventDefault()
+        if(e.key==='Escape'){e.preventDefault();e.stopPropagation()}
         closeRef.current();return
       }
       if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return
@@ -54,11 +65,11 @@ export function PreviewContextMenu(p: Props) {
     }
     const outside=(e:PointerEvent)=>{if(!menuRef.current?.contains(e.target as Node))closeRef.current()}
     const resize=()=>closeRef.current()
-    window.addEventListener('keydown',onKey)
+    window.addEventListener('keydown',onKey,true)
     window.addEventListener('pointerdown',outside)
     window.addEventListener('resize',resize)
     return ()=>{
-      window.removeEventListener('keydown',onKey);window.removeEventListener('pointerdown',outside);window.removeEventListener('resize',resize)
+      window.removeEventListener('keydown',onKey,true);window.removeEventListener('pointerdown',outside);window.removeEventListener('resize',resize)
       if(!document.activeElement||document.activeElement===document.body||menuRef.current?.contains(document.activeElement))previous.current?.focus({preventScroll:true})
     }
   },[])
@@ -68,7 +79,7 @@ export function PreviewContextMenu(p: Props) {
     return <button type="button" role="menuitem" tabIndex={-1} disabled={disabled} title={title} onClick={()=>action(fn)} className={row}>{icon}<span className="min-w-0 break-words">{label}</span></button>
   }
   const ico='size-3.5 shrink-0 text-white/55'
-  return createPortal(<div ref={menuRef} role="menu" aria-label={`Actions for ${p.selected.label}`} style={{left:pos.left,top:pos.top}} className="os-fade-in fixed z-[120] max-h-[calc(100dvh-16px)] w-[min(236px,calc(100vw-16px))] overflow-y-auto overscroll-contain rounded-xl border border-white/10 bg-[#1a1a1c]/95 p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.68)] backdrop-blur-xl">
+  return createPortal(<div ref={menuRef} role="menu" aria-label={`Actions for ${p.selected.label}`} style={{left:8,top:8,visibility:'hidden'}} className="os-fade-in fixed z-[120] max-h-[calc(100dvh-16px)] w-[min(236px,calc(100vw-16px))] overflow-y-auto overscroll-contain rounded-xl border border-white/10 bg-[#1a1a1c]/95 p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.68)] backdrop-blur-xl">
     <div className="mb-1 flex items-center justify-between gap-2 border-b border-white/[0.06] px-2 pb-2 pt-1">
       <span className="min-w-0 truncate text-[11px] font-semibold text-white">{p.selected.label}</span><span className="shrink-0 font-mono text-[9px] text-white/45">&lt;{p.selected.tag}&gt;</span>
     </div>

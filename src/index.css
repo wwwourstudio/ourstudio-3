@@ -1,5 +1,15 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@500&family=Inter:wght@400;500;600;700;800&family=Kodchasan:wght@600;700&family=Playfair+Display:wght@600;700&family=Space+Grotesk:wght@600;700&family=Syne:wght@700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@500&family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&family=Space+Grotesk:wght@600;700&family=Syne:wght@700;800&display=swap');
 @import 'tailwindcss';
+
+/* Official OFL Kodchasan Bold Latin face, locally served for the shared wordmark. */
+@font-face {
+  font-family: 'Kodchasan';
+  src: url('/fonts/kodchasan-700-latin.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+2000-206F;
+}
 
 @theme {
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
@@ -628,4 +638,31 @@
 }
 @media(prefers-reduced-motion:reduce) {
   .os-portal-mark-departure { animation:none !important; }
+}
+
+
+/* Shared plus-to-menu motion and confirmed local attachment stamp. */
+.os-attachment-plus { transition: transform 160ms ease; }
+.os-attachment-plus-open { transform: rotate(45deg); }
+.os-attachment-check { stroke-dasharray: 1; stroke-dashoffset: 0; animation: os-attachment-draw 260ms ease-out both; }
+@keyframes os-attachment-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .os-attachment-plus { transition: none; }
+  .os-attachment-check { animation: none; }
+}
+
+
+/* When the phone has no draft yet, the required questions are the useful
+   surface. Preserve access to diagnostics, but reserve space for the actual
+   conversation rather than a large empty preview. Desktop geometry unchanged. */
+@media(max-width:1023px){
+  .os-studio-workspace.os-studio-chat-open.os-studio-planning {
+    grid-template-rows:minmax(96px,min(23dvh,132px)) auto minmax(0,1fr);
+  }
+  .os-studio-planning.os-studio-chat-open .os-planning-placeholder{gap:4px}
+  .os-studio-planning.os-studio-chat-open .os-planning-placeholder>svg{width:16px;height:16px}
+}
+@media(max-width:1023px) and (max-height:700px){
+  .os-studio-workspace.os-studio-chat-open.os-studio-planning{grid-template-rows:104px auto minmax(0,1fr)}
+  .os-studio-planning.os-studio-chat-open .os-planning-caption{display:none}
 }

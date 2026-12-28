@@ -1,6 +1,6 @@
 import { hiddenElementCss } from './elementVisibility'
 import { RESPONSIVE_SITE_CSS } from './responsiveCss'
-import { getBrandingPreviewCss, type SiteBranding } from './branding'
+import { BRAND_LAYOUT, getBrandingPreviewCss, type SiteBranding } from './branding'
 import { extractFontFamilyName, getGoogleFontImportRule } from './googleFonts'
 import { getLogoFont, renderSiteLogoHtml, type LogoPairRequest, type SiteLogo } from './logoStudio'
 import {
@@ -2342,7 +2342,7 @@ export function documentFor(
   ).join('\n  ')
   const headerBrandInner = site.logo
     ? renderSiteLogoHtml(site.logo, 'header')
-    : site.sourceKind === 'axiom.local-text-site.v1' ? escapeHtml(txt('brand', '')) : `<svg width="25" height="21" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 21 10-16 6 9 4-6 8 13H1Zm6-9 4 2 3-3"/></svg>${escapeHtml(txt('brand', 'NORTHLINE'))}`
+    : site.sourceKind === 'axiom.local-text-site.v1' || site.branding?.wordmarkOnly ? escapeHtml(site.textOverrides.brand??'') : `<svg width="25" height="21" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 21 10-16 6 9 4-6 8 13H1Zm6-9 4 2 3-3"/></svg>${escapeHtml(txt('brand', 'NORTHLINE'))}`
   const footerBrandInner = site.logo
     ? renderSiteLogoHtml(site.logo, 'footer')
     : escapeHtml(txt('footer-brand', 'NORTHLINE'))
@@ -2399,40 +2399,40 @@ export function documentFor(
   ${elementFontImports}
   *{box-sizing:border-box}
   html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
-  body{margin:0;color:#1d221c;background:#f3f3eb;font:15px/1.6 Manrope,Arial,sans-serif;overflow-x:hidden}
+  body{margin:0;color:#1d221c;background:#f3f3eb;font:${BRAND_LAYOUT.bodySize}/${BRAND_LAYOUT.bodyLineHeight} Manrope,Arial,sans-serif;overflow-x:hidden}
   a{color:inherit;text-decoration:none}
   a:focus-visible,summary:focus-visible,button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
   h1,h2,h3,p,blockquote{margin:0}
   svg{vertical-align:middle;flex-shrink:0}
-  header{position:relative;z-index:50;min-height:72px;background:#111512;color:#f6f7f2;padding:0 clamp(20px,5vw,64px);border-bottom:1px solid rgba(255,255,255,.08)}
-  .header-inner{max-width:1160px;margin:0 auto;min-height:72px;display:flex;align-items:center;justify-content:space-between;gap:24px}
+  header{position:relative;z-index:50;min-height:${BRAND_LAYOUT.headerHeight};background:#111512;color:#f6f7f2;padding:0 ${BRAND_LAYOUT.pageGutter};border-bottom:1px solid rgba(255,255,255,.08)}
+  .header-inner{max-width:${BRAND_LAYOUT.contentMax};margin:0 auto;min-height:${BRAND_LAYOUT.headerHeight};display:flex;align-items:center;justify-content:space-between;gap:24px}
   header a,nav a{min-height:40px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
   .brand{font-size:15px;font-weight:800;letter-spacing:.12em;gap:10px;flex-shrink:0}
   nav{display:flex;align-items:center;gap:clamp(16px,2.6vw,32px);font-size:14px;font-weight:500;color:rgba(246,247,242,.72)}
   nav a{transition:color 180ms ease}
   nav a:hover{color:#fff}
   nav a.active-nav{color:#fff;font-weight:600;text-decoration:underline;text-underline-offset:8px;text-decoration-thickness:1.5px}
-  .header-cta{border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-radius:8px;padding:0 16px;height:40px;font-size:13px;font-weight:700;flex-shrink:0;transition:background-color 180ms ease,color 180ms ease,border-color 180ms ease,transform 180ms ease}
+  .header-cta{border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-radius:8px;padding:${BRAND_LAYOUT.headerCtaPadding};height:${BRAND_LAYOUT.headerCtaHeight};font-size:13px;font-weight:700;flex-shrink:0;transition:background-color 180ms ease,color 180ms ease,border-color 180ms ease,transform 180ms ease}
   .mobile-nav-toggle{display:none;border:1px solid color-mix(in srgb,currentColor 28%,transparent);background:transparent;color:inherit;border-radius:8px;min-width:44px;min-height:44px;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer}
   .header-cta:hover{background:color-mix(in srgb,currentColor 10%,transparent);border-color:color-mix(in srgb,currentColor 55%,transparent)}
-  .hero{min-height:${site.compact ? 'clamp(340px,46vh,460px)' : 'clamp(440px,64vh,620px)'};position:relative;isolation:isolate;display:flex;align-items:flex-end;color:#fff;padding:clamp(48px,7vw,88px) clamp(20px,5vw,64px);background:#16201c}
+  .hero{min-height:${site.compact ? 'clamp(340px,46vh,460px)' : 'clamp(440px,64vh,620px)'};position:relative;isolation:isolate;display:flex;align-items:flex-end;color:#fff;padding:clamp(48px,7vw,88px) ${BRAND_LAYOUT.pageGutter};background:#16201c}
   .hero-media,.hero:after{z-index:-1;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 55%}
   .hero:after{content:"";pointer-events:none;background:linear-gradient(90deg,rgba(8,14,11,.84),rgba(8,14,11,.46) 55%,rgba(8,14,11,.14)),linear-gradient(0deg,rgba(8,14,11,.62),transparent 62%)}
   ${site.sourceKind === 'axiom.local-text-site.v1' && !site.mediaOverrides['hero-img'] ? '.hero:after{display:none}.hero{align-items:center}.hero-copy h1{max-width:24ch}.footer-inner{flex-wrap:wrap}.footer-inner [data-el=footer-tagline]{overflow-wrap:anywhere}.header-inner>.brand{white-space:normal;overflow-wrap:anywhere}' : ''}
-  .hero-copy{position:relative;z-index:1;width:100%;max-width:1160px;margin:0 auto;display:flex;flex-direction:column;align-items:flex-start}
+  .hero-copy{position:relative;z-index:1;width:100%;max-width:${BRAND_LAYOUT.contentMax};margin:0 auto;display:flex;flex-direction:column;align-items:flex-start}
   .kicker{text-transform:uppercase;font-size:11.5px;font-weight:700;letter-spacing:.14em;color:${site.accent};display:inline-flex;align-items:center;gap:10px}
   .kicker:before{content:"";width:20px;height:1px;background:currentColor;opacity:.85}
-  h1{font-size:clamp(38px,6vw,74px);line-height:1.04;letter-spacing:-.035em;font-weight:800;max-width:16ch;margin:16px 0 18px;white-space:pre-line;overflow-wrap:anywhere;text-wrap:balance}
+  h1{font-size:${BRAND_LAYOUT.h1Base};line-height:1.04;letter-spacing:-.035em;font-weight:800;max-width:16ch;margin:16px 0 18px;white-space:pre-line;overflow-wrap:anywhere;text-wrap:balance}
   .intro{max-width:48ch;color:rgba(245,247,241,.9);line-height:1.65;font-size:clamp(15px,1.25vw,17px)}
-  .cta{min-height:46px;display:inline-flex;align-items:center;gap:14px;margin-top:26px;padding:0 22px;background:${site.accent};color:${ctaTextColor};border-radius:8px;font-size:14px;font-weight:700;transition:transform 180ms cubic-bezier(.16,1,.3,1),filter 180ms ease}
+  .cta{min-height:${BRAND_LAYOUT.ctaMinHeight};display:inline-flex;align-items:center;gap:14px;margin-top:26px;padding:${BRAND_LAYOUT.ctaPadding};background:${site.accent};color:${ctaTextColor};border-radius:8px;font-size:14px;font-weight:700;transition:transform 180ms cubic-bezier(.16,1,.3,1),filter 180ms ease}
   .cta:hover{transform:translateY(-1px);filter:brightness(1.04)}
   .arrow{font-size:16px;line-height:1}
-  main > section,main > [data-export-page] > section{padding:clamp(56px,7vw,92px) clamp(20px,5vw,64px);border-radius:0}
+  main > section,main > [data-export-page] > section{padding:${BRAND_LAYOUT.sectionPadding} ${BRAND_LAYOUT.pageGutter};border-radius:0}
   main > section:not([data-inset]),main > .hero:not([data-inset]),header:not([data-inset]),footer:not([data-inset]){border-radius:0!important}
-  main > section > *,main > [data-export-page] > section > *{max-width:1160px;margin-left:auto;margin-right:auto}
+  main > section > *,main > [data-export-page] > section > *{max-width:${BRAND_LAYOUT.contentMax};margin-left:auto;margin-right:auto}
   .section-label{font-size:11.5px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:color-mix(in srgb,currentColor 62%,transparent);margin-bottom:10px}
   .section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:clamp(24px,3.2vw,36px);flex-wrap:wrap}
-  h2{font-size:clamp(28px,3.6vw,44px);letter-spacing:-.025em;line-height:1.12;font-weight:700;text-wrap:balance}
+  h2{font-size:${BRAND_LAYOUT.h2Base};letter-spacing:-.025em;line-height:1.12;font-weight:700;text-wrap:balance}
   .sub{color:color-mix(in srgb,currentColor 72%,transparent);margin-top:12px;max-width:58ch;line-height:1.65;font-size:15.5px}
   section p{line-height:1.68;margin-top:14px;max-width:60ch;font-size:15.5px;color:color-mix(in srgb,currentColor 80%,transparent)}
   .about-inner{max-width:740px}
@@ -2508,7 +2508,7 @@ export function documentFor(
   footer[style*="text-align:center"] .footer-inner,footer[style*="text-align: center"] .footer-inner{flex-direction:column;justify-content:center;text-align:center;padding:12px 0}
   .all{display:inline-flex;align-items:center;gap:8px;min-height:40px;font-size:14px;font-weight:700;white-space:nowrap;border-bottom:1px solid color-mix(in srgb,currentColor 28%,transparent);transition:border-color 180ms ease}
   .all:hover{border-color:currentColor}
-  .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:stretch}
+  .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:${BRAND_LAYOUT.cardGap};align-items:stretch}
   .cards details{min-width:0;display:flex;flex-direction:column;border-radius:12px;overflow:hidden;background:color-mix(in srgb,currentColor 5%,transparent);border:1px solid color-mix(in srgb,currentColor 11%,transparent);transition:border-color 180ms ease,transform 200ms cubic-bezier(.16,1,.3,1)}
   .cards details:hover{border-color:color-mix(in srgb,currentColor 24%,transparent);transform:translateY(-2px)}
   details img,details video{width:100%;aspect-ratio:1.55;object-fit:cover;display:block;background:#2b3a32;color:#fff}
@@ -2521,7 +2521,7 @@ export function documentFor(
   .toggle-icon{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;flex-shrink:0;font-size:19px;font-weight:400;line-height:1;color:color-mix(in srgb,currentColor 72%,transparent);transition:transform 200ms cubic-bezier(.16,1,.3,1),color 180ms ease}
   details[open] > summary .toggle-icon{transform:rotate(45deg);color:currentColor}
   .details{padding:0 18px 20px;margin-top:0;line-height:1.65;font-size:14px;color:color-mix(in srgb,currentColor 78%,transparent);max-width:none}
-  .plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:stretch}
+  .plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:${BRAND_LAYOUT.cardGap};align-items:stretch}
   .plan-card{display:flex;flex-direction:column;gap:14px;border-radius:14px;padding:28px;background:color-mix(in srgb,currentColor 5%,transparent);border:1px solid color-mix(in srgb,currentColor 11%,transparent)}
   .plan-card.plan-featured{background:#121713;color:#f5f7f0;border-color:#121713}
   .plan-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
@@ -2537,7 +2537,7 @@ export function documentFor(
   .plan-cta{margin-top:auto;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:8px;font-size:14px;font-weight:700;background:#121713;color:#f5f7f0;padding:0 18px;transition:transform 180ms ease,filter 180ms ease}
   .plan-cta:hover{transform:translateY(-1px);filter:brightness(1.06)}
   .plan-featured .plan-cta{background:${site.accent};color:${ctaTextColor}}
-  .quotes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:stretch}
+  .quotes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:${BRAND_LAYOUT.cardGap};align-items:stretch}
   .quote-card{display:flex;flex-direction:column;justify-content:space-between;gap:24px;border-radius:14px;padding:28px;background:color-mix(in srgb,currentColor 5%,transparent);border:1px solid color-mix(in srgb,currentColor 11%,transparent)}
   .quote-card p{font-size:15px;line-height:1.68;margin-top:0;color:color-mix(in srgb,currentColor 88%,transparent)}
   .quote-card footer{background:transparent;border-top:1px solid color-mix(in srgb,currentColor 11%,transparent);padding:14px 0 0;color:color-mix(in srgb,currentColor 68%,transparent);display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:12.5px}
@@ -2553,8 +2553,8 @@ export function documentFor(
   section[style*="text-align:center"] .faq-head,section[style*="text-align: center"] .faq-head{position:static;text-align:center}
   section[style*="text-align:center"] .faq-item summary,section[style*="text-align: center"] .faq-item summary{justify-content:center;text-align:center}
   section[style*="text-align:center"] .faq-item .details,section[style*="text-align: center"] .faq-item .details{text-align:center;margin-left:auto;margin-right:auto}
-  footer{padding:32px clamp(20px,5vw,64px);background:#111512;color:rgba(246,247,242,.82);border-top:1px solid rgba(255,255,255,.08)}
-  .footer-inner{max-width:1160px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;font-size:14px}
+  footer{padding:32px ${BRAND_LAYOUT.pageGutter};background:#111512;color:rgba(246,247,242,.82);border-top:1px solid rgba(255,255,255,.08)}
+  .footer-inner{max-width:${BRAND_LAYOUT.contentMax};margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;font-size:14px}
   .footer-inner strong{color:#fff;font-weight:800;letter-spacing:.1em;font-size:13px}
   footer a{display:inline-flex;align-items:center;min-height:40px;color:#fff;font-weight:600;border-bottom:1px solid rgba(255,255,255,.3);transition:border-color 180ms ease}
   footer a:hover{border-color:#fff}

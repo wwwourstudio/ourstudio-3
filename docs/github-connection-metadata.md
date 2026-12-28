@@ -1,0 +1,15 @@
+# GitHub chooser: separate identity from repository authorization
+This is an isolated metadata-only staging contract, not an enabled external provider integration. The default production router returns 503 unavailable. No app has been registered or credential granted, and no source files have been read or written.
+
+GitHub sign-in through Firebase is evidence of app identity only; it is not permission to use a repository. A separate GitHub App installation and user authorization are needed. Register a first-party app with only repository Metadata read permission for this pilot, select specific approved repositories, and associate the server-verified GitHub user ID, installation ID and repository IDs with the authenticated private-project owner. Request a user access token (intersection of user and app access), validate OAuth state/PKCE, exact registered callback, nonce/session and intended project; exchange on the server only. Keep short-lived credentials in server secret storage, never in client JSON, logs, chat, project snapshots or graph training. Do not add Contents permission unless separately approved for a subsequent use case.
+
+The port's listRepositories must query the authenticated user-installation repository endpoint, check current grant and revocation, handle complete pagination and reject provider errors; it must never accept a URL, arbitrary owner/repo string or broad token from the client. The grant itself restricts approved repository IDs, expiry and exact owner/project. Selection independently re-lists accessible metadata before recording a transactional private selection (also checks grant version and authorization inside CAS). An attestation is an identity receipt, NOT a bearer capability: any subsequent use must revalidate current permissions, project and owner. Revoke/expire/disconnect must disable effective selection and purge its secret references. No code clone/read/write endpoints exist. The test transport simulates provider state only and does not qualify GitHub authorization.
+
+Real integration prerequisites: owner approves registered GitHub App, exact redirect origins, repository list, and installation; provision encrypted server-side credential storage and owner-scoped Firebase authentication/transaction adapter. Then test real account grant/revoke end-to-end in a nonproduction project. Until then chooser should remain disabled with honest unavailable status. No PATs or secrets in chat.
+
+Official documentation:
+- https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-with-a-github-app-on-behalf-of-a-user
+- https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app
+- https://docs.github.com/en/rest/apps/installations
+- https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app
+- https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps

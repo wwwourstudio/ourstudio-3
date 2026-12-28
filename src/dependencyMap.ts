@@ -1,3 +1,4 @@
+import {deriveBrandKit} from './brandKit'
 import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, type ResponsiveEvidence } from './responsiveVerification'
 import {
   assets,
@@ -296,6 +297,7 @@ export function buildDependencyMap(
     }
   }
 
+  const brandKit=deriveBrandKit(site)
   const brandGroupNode: DepNode = {
     id: 'group-theme',
     label: 'Brand & Theme',
@@ -308,6 +310,14 @@ export function buildDependencyMap(
     errorCount: 0,
     warningCount: 0,
     children: [
+      {
+        id: 'leaf-brand-kit',
+        label: 'Brand Kit',
+        sublabel: brandKit.state==='needs-input'?'Owner input required':'Declared shared tokens · browser checks separate',
+        kind: 'theme',
+        status: 'ok', ownStatus: 'ok', issueCount: 0, errorCount: 0, warningCount: 0, children: [],
+        issues: brandKit.issues.map((issue,i)=>({id:'brand-kit-'+i,severity:issue.required?'error':'warning',code:'BRAND_KIT_INPUT',message:issue.message,fixLabel:'Review Brand Kit'})),
+      },
       {
         id: 'leaf-accent',
         label: 'Accent Palette',
@@ -1536,7 +1546,7 @@ export function findFailingLeafPath(
  * Deterministic single-node repair used by the dependency map leaf fixer and bottom-up auto-verifier.
  */
 export function requiresOwnerInput(node: DepNode): boolean {
-  return node.issues.some(issue => ['EMPTY_COPY', 'MISSING_MEDIA', 'INVALID_MEDIA_URL', 'EMPTY_PAGE', 'INVALID_PRICE'].includes(issue.code))
+  return node.issues.some(issue => ['EMPTY_COPY', 'MISSING_MEDIA', 'INVALID_MEDIA_URL', 'EMPTY_PAGE', 'INVALID_PRICE', 'BRAND_KIT_INPUT'].includes(issue.code))
 }
 
 export function fixDependencyNode(rawSite: Site, node: DepNode): { site: Site; summary: string } {
