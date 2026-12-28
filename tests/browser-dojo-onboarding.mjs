@@ -1,0 +1,122 @@
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const packaged = process.env.CHROMIUM_MODULE ? (await import(process.env.CHROMIUM_MODULE)).default : null
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { resolve, extname } from 'node:path'
+import { dojoStatus, DOJO_UNAVAILABLE } from '../src/dojoCapabilities.ts'
+
+// Same built shell and navigation coverage as the legacy planner fixtures, without pretending the
+// replacement runtime can generate a plan. Never contact an external service.
+const server = createServer(async (req, res) => {
+  const p = new URL(req.url, 'http://localhost').pathname
+  const file = p === '/' || p === '/builder' ? 'dist/index.html' : 'dist' + p
+  try {
+    const b = await readFile(resolve(file))
+    res.setHeader('Content-Type', ({
+      '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
+      '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp'
+    })[extname(file)] || 'application/octet-stream')
+    res.end(b)
+  } catch {
+    res.statusCode = 404
+    res.end('Not found')
+  }
+})
+await new Promise(r => server.listen(0, '127.0.0.1', r))
+const base = 'http://127.0.0.1:' + server.address().port
+let browser
+try {
+  browser = await chromium.launch({ headless: true, ...(packaged
+    ? { executablePath: await packaged.executablePath(), args: packaged.args }
+    : process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}) })
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  const calls = [], errors = [], outbound = []
+  let withheld = false
+  page.on('pageerror', e => errors.push(e.message))
+  await context.route('**/*', async route => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (url.origin !== base) { outbound.push(url.hostname); return route.abort() }
+    if (url.pathname.startsWith('/assets/App-') && url.pathname.endsWith('.js') && !withheld) {
+      withheld = true
+      await new Promise(r => setTimeout(r, 1200))
+      return route.continue()
+    }
+    if (url.pathname.startsWith('/api/')) {
+      calls.push({ path: url.pathname, search: url.search, method: request.method(), body: request.postData() })
+      if (url.pathname === '/api/ai/status') return route.fulfill({
+        status: 200, contentType: 'application/json', body: JSON.stringify(dojoStatus()),
+      })
+      return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"Mock unavailable"}' })
+    }
+    return route.continue()
+  })
+
+  await page.goto(base + '/', { waitUntil: 'domcontentloaded' })
+  const loader = page.getByRole('status', { name: 'Loading OurStudio' })
+  await loader.waitFor({ timeout: 5000 })
+  assert.equal(await loader.locator('svg').count(), 1)
+  assert.equal(await loader.locator('canvas').count(), 1)
+  const input = page.getByRole('textbox', { name: 'What would you like to build?' })
+  await input.waitFor()
+  assert.equal(await loader.count(), 0)
+  assert.equal(await page.locator('header').count(), 0)
+  assert.equal(await page.locator('aside').count(), 0)
+  assert.equal(await page.locator('canvas').count(), 1)
+  assert.equal(await page.getByRole('button', { name: 'Send prompt' }).isDisabled(), true)
+  await input.fill('   ')
+  assert.equal(await page.getByRole('button', { name: 'Send prompt' }).isDisabled(), true)
+  await input.fill('A neighborhood bakery website')
+  await input.press('Enter')
+  await page.waitForURL('**/builder?project=*')
+  const failure = page.getByText('Planning failed: ' + DOJO_UNAVAILABLE, { exact: true }).first()
+  await failure.waitFor({ timeout: 15000 })
+  assert.deepEqual(calls, [{ path: '/api/ai/status', search: '', method: 'GET', body: null }])
+  assert.equal(await page.locator('iframe').count(), 0)
+  assert.equal(await page.getByRole('button', { name: 'Approve & Build' }).count(), 0)
+  assert.equal(await page.getByText('Your website will appear here', { exact: true }).isVisible(), true)
+  const builderUrl = page.url()
+  assert(!builderUrl.includes('bakery'))
+  const project = await page.evaluate(() => {
+    const projects = JSON.parse(localStorage.getItem('ourstudio.projects.v1'))
+    const id = new URLSearchParams(location.search).get('project')
+    return projects.find(p => p.id === id)
+  })
+  assert.equal(project.versions.length, 1)
+  const site = project.versions[0].site
+  assert.equal(site.buildPhase, 'awaiting-clarification')
+  assert.equal(site.title, '')
+  assert.equal(site.journeys.length, 0)
+  assert.equal(site.pricing.length, 0)
+  assert(!JSON.stringify(site).toLowerCase().includes('northline'))
+
+  await page.goBack()
+  await input.waitFor()
+  assert.equal(await page.locator('header').count(), 0)
+  await page.goForward()
+  await failure.waitFor()
+  assert.equal(page.url(), builderUrl)
+  assert.equal(calls.length, 1)
+  await page.reload()
+  await failure.waitFor()
+  assert.equal(calls.length, 1)
+  assert.equal(await page.locator('iframe').count(), 0)
+  assert.equal(await page.getByText('A neighborhood bakery website', { exact: true }).isVisible(), true)
+  await page.getByRole('button', { name: 'OurStudio home' }).click()
+  await input.waitFor()
+  await page.getByRole('button', { name: 'Continue editing' }).click()
+  await failure.waitFor()
+  assert.equal(calls.length, 1)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'OurStudio home' }).click()
+  await input.waitFor()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
+  assert.equal(await input.isVisible(), true)
+  assert.equal(errors.length, 0, JSON.stringify(errors))
+  console.log('PASS actual SVG/particle loader, clean homepage, status GET only (no prompt/body), honest unavailable response, blank planning graph, no approval or iframe, back/forward/refresh/resume, mobile, zero page exceptions. External requests blocked:', new Set(outbound).size)
+} finally {
+  if (browser) await browser.close()
+  server.close()
+}

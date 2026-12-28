@@ -47,13 +47,15 @@ import { LogoABCard } from './LogoABCard'
 import { type CustomLogoSpec, type LogoPairRequest } from './logoStudio'
 import { SiteBrandingCard, type BrandingTabId } from './SiteBrandingCard'
 import { attachModuleToSite, cascadeDeleteModule, classifyChatIntent, countModuleDependencies, type ModuleType } from './modules'
-import { createDefaultProject, loadProjectsState, saveProjectsState, type ProjectRecord } from './projectStorage'
+import { createBlankProject, isEmptyPlanningProject, loadProjectsState, saveProjectsState, type ProjectRecord } from './projectStorage'
 import { PlanReviewCard } from './PlanReviewCard'
 import { PreviewContextMenu, type ContextMenuMediaTab, type ContextMenuTab } from './PreviewContextMenu'
 import { PublishModal } from './PublishModal'
 import { ThinkingTodo, type TodoRunState } from './ThinkingTodo'
 import { VisualABCard, type VisualPreset } from './VisualABCard'
 import { WaveguideBackground } from './WaveguideBackground'
+import { StudioHome } from './components/StudioHome'
+import { readWorkspaceLocation, workspaceHref } from './workspaceRoute'
 import {
   assets,
   defaultFaq,
@@ -165,15 +167,23 @@ function Assistant({ children, working = false, showLabel = false }: { children:
 export default function App() {
   const [initialStore] = useState(() => loadProjectsState())
   const [projects, setProjects] = useState<ProjectRecord[]>(initialStore.projects)
-  const [activeProjectId, setActiveProjectId] = useState<string>(initialStore.activeId)
+  const [initialLocation] = useState(() => readWorkspaceLocation(window.location))
+  const [workspaceView, setWorkspaceView] = useState<'home' | 'builder'>(() =>
+    initialLocation.view === 'builder' && (!initialLocation.projectId || initialStore.projects.some(p => p.id === initialLocation.projectId))
+      ? 'builder' : 'home',
+  )
+  const [activeProjectId, setActiveProjectId] = useState<string>(() =>
+    initialStore.projects.some(p => p.id === initialLocation.projectId) ? initialLocation.projectId! : initialStore.activeId,
+  )
+  const launchLockRef = useRef(false)
   const activeProject = projects.find(p => p.id === activeProjectId) ?? projects[0]
 
   const [versions, setVersions] = useState<Version[]>(activeProject.versions)
   const [current, setCurrent] = useState<number>(activeProject.current)
   const [messages, setMessages] = useState<Message[]>(activeProject.messages)
-  const [prompt, setPrompt] = useState('')
+  const [prompt, setPrompt] = useState(() => activeProject.messages.length === 0 ? activeProject.initialPrompt ?? '' : '')
   const [device, setDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop')
-  const [mobilePanel, setMobilePanel] = useState<'chat' | 'preview'>('preview')
+  const [mobilePanel, setMobilePanel] = useState<'chat' | 'preview'>(() => activeProject.versions[activeProject.current]?.site.buildPhase === 'awaiting-clarification' ? 'chat' : 'preview')
   const [expanded, setExpanded] = useState(false)
   const [editMode, setEditMode] = useState(false)
   const [selectedItems, setSelectedItems] = useState<SelectedElement[]>([])
@@ -262,7 +272,7 @@ export default function App() {
   const prevMsgCountRef = useRef(0)
   const prevRunningRef = useRef(false)
   const [logs, setLogs] = useState<LogEntry[]>(() => [
-    { id: 1, level: 'info', source: 'Preview', message: `Rendered ${activeProject.name} draft (Version ${activeProject.current + 1}).`, time: formatTime() },
+    { id: 1, level: 'info', source: 'Preview', message: activeProject.versions[activeProject.current]?.site.buildPhase === 'awaiting-clarification' ? 'Planning workspace ready. No website built.' : `Rendered ${activeProject.name} draft (Version ${activeProject.current + 1}).`, time: formatTime() },
   ])
   const nextLogId = useRef(2)
   const dragDepthRef = useRef(0)
@@ -276,6 +286,7 @@ export default function App() {
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; elementId: string } | null>(null)
   const [inspectorFocus, setInspectorFocus] = useState<{ tab?: ContextMenuTab; mediaTab?: ContextMenuMediaTab; token: number }>({ token: 0 })
   const site = normalizeSite(versions[Math.min(current, versions.length - 1)]?.site ?? original)
+  const hasDraft = site.buildPhase !== 'awaiting-clarification'
   const activePage = getActivePage(site)
   const sitePages = site.pages ?? []
 
@@ -564,12 +575,66 @@ export default function App() {
     }
   }, [accountOpen, projectsOpen, pagesOpen, deviceOpen, current, versions.length])
 
-  function switchProject(projectId: string) {
+  function navigateWorkspace(projectId?: string, replace = false) {
+    const href = workspaceHref(projectId)
+    if (window.location.pathname + window.location.search !== href) {
+      if (replace) window.history.replaceState(null, '', href)
+      else window.history.pushState(null, '', href)
+    }
+    setWorkspaceView(projectId ? 'builder' : 'home')
+    if (!projectId) launchLockRef.current = false
+  }
+
+  function cancelProjectRun() {
+    activeAbortRef.current?.abort()
+    activeAbortRef.current = null
+    activeRunMetaRef.current = null
+    runTimersRef.current.forEach(id => window.clearTimeout(id))
+    runTimersRef.current = []
+    if (runIntervalRef.current) window.clearInterval(runIntervalRef.current)
+    runIntervalRef.current = null
+    clearAiSkeleton()
+    setActiveRun(null)
+    setPromptQueue([])
+  }
+
+  useEffect(() => {
+    const onPopState = () => {
+      const location = readWorkspaceLocation(window.location)
+      if (location.view === 'home') {
+        launchLockRef.current = false
+        setWorkspaceView('home')
+        return
+      }
+      const targetId = location.projectId ?? activeProjectId
+      if (!projects.some(p => p.id === targetId)) {
+        navigateWorkspace(undefined, true)
+        return
+      }
+      switchProject(targetId, false)
+      setWorkspaceView('builder')
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [projects, activeProjectId])
+
+  function switchProject(projectId: string, navigate = true) {
     const target = projects.find(p => p.id === projectId)
-    if (!target || target.id === activeProjectId) {
+    if (!target) {
       setProjectsOpen(false)
       return
     }
+    if (navigate) navigateWorkspace(target.id)
+    if (target.id === activeProjectId) {
+      setProjectsOpen(false)
+      return
+    }
+    cancelProjectRun()
+    setPrompt(target.messages.length === 0 ? target.initialPrompt ?? '' : '')
+    setMobilePanel(target.versions[target.current]?.site.buildPhase === 'awaiting-clarification' ? 'chat' : 'preview')
+    setPublishModalOpen(false)
+    setPublishTarget(null)
+    setDrawerView('logs')
     setActiveProjectId(target.id)
     setVersions(target.versions)
     setCurrent(Math.min(target.current, target.versions.length - 1))
@@ -584,10 +649,22 @@ export default function App() {
     addLog('info', 'Project', `Opened ${target.name} (V${target.current + 1}).`)
   }
 
-  function createProject() {
-    const name = newProjectName.trim() || `Draft ${projects.length + 1}`
-    const created = createDefaultProject(name, { ...original, textOverrides: { brand: name.toUpperCase(), 'footer-brand': name.toUpperCase() } })
-    const next = [created, ...projects]
+  function createProject(firstPrompt?: string) {
+    const text = firstPrompt?.trim()
+    const name = text ? 'Untitled project' : newProjectName.trim() || 'Untitled project'
+    cancelProjectRun()
+    const created = createBlankProject(name, text)
+    // Drop only unused empty placeholders, not actual customer projects.
+    const next = [created, ...projects.filter(p => !isEmptyPlanningProject(p))]
+    // Exact blank snapshot must be ready synchronously before the first request runs.
+    siteRef.current = created.versions[0].site
+    versionsRef.current = created.versions
+    currentRef.current = 0
+    setPrompt('')
+    setMobilePanel('chat')
+    setPublishModalOpen(false)
+    setPublishTarget(null)
+    setDrawerView('logs')
     setProjects(next)
     setActiveProjectId(created.id)
     setVersions(created.versions)
@@ -601,8 +678,16 @@ export default function App() {
     setProjectsOpen(false)
     setRevision(r => r + 1)
     saveProjectsState(next, created.id)
+    navigateWorkspace(created.id)
+    if (text) runPlanFlow('auto', 'new-site', text)
     setNotice(`Created ${created.name}.`)
     addLog('info', 'Project', `Created new project ${created.name}.`)
+  }
+
+  function startFromHome(firstPrompt: string) {
+    if (!firstPrompt.trim() || launchLockRef.current) return
+    launchLockRef.current = true
+    createProject(firstPrompt)
   }
 
   function renameActiveProject(rawName: string) {
@@ -630,6 +715,8 @@ export default function App() {
     setProjects(remaining)
     const nextActive = activeProjectId === projectId ? remaining[0] : remaining.find(p => p.id === activeProjectId) ?? remaining[0]
     if (activeProjectId === projectId) {
+      cancelProjectRun()
+      navigateWorkspace(nextActive.id, true)
       setActiveProjectId(nextActive.id)
       setVersions(nextActive.versions)
       setCurrent(Math.min(nextActive.current, nextActive.versions.length - 1))
@@ -1500,16 +1587,17 @@ export default function App() {
   const previewSite = hoverPreviewSite ?? site
   const previewSrcDoc = useMemo(
     () =>
-      documentFor(previewSite, imageUrls, {
+      hasDraft ? documentFor(previewSite, imageUrls, {
         editMode: editModeRef.current,
         selectedIds: selectedItemsRef.current.map(item => item.id),
         abSpotlightIds: [],
         initialScrollY: lastScrollYRef.current,
-      }),
-    [previewSite, imageUrls],
+      }) : '',
+    [hasDraft, previewSite, imageUrls],
   )
 
   function toggleEditMode() {
+    if (siteRef.current.buildPhase === 'awaiting-clarification') return
     if (editMode) {
       setEditMode(false)
       setSelectedItems([])
@@ -2227,6 +2315,10 @@ export default function App() {
   }
 
   function handleQuickFixFromLog(entry: LogEntry) {
+    if (siteRef.current.buildPhase === 'awaiting-clarification') {
+      setNotice('Complete the plan before applying website repairs.')
+      return
+    }
     const compiled = buildDependencyMap(siteRef.current)
     let targetNode = entry.depNodeId ? compiled.nodeMap[entry.depNodeId] : undefined
     if (!targetNode || targetNode.issues.length === 0) {
@@ -2384,6 +2476,10 @@ export default function App() {
           answeredAssumptions,
           signal: planAbort.signal,
         })
+        if (planAbort.signal.aborted || activeAbortRef.current !== planAbort) return
+        if (phase !== 'build' && (planResult.stage === 'homepage-ab' || planResult.stage === 'add-module')) {
+          throw new Error('The planner returned a build before approval. Retry to review the plan first.')
+        }
         const durationMs = Math.max(300, Math.round(performance.now() - startedAt))
 
         if (planResult.stage === 'clarify') {
@@ -2496,6 +2592,7 @@ export default function App() {
           }
           const rawA = await buildHomepageSiteFromVariant(planResult.variantA, brandName, archetype, pendingPlan)
           const rawB = await buildHomepageSiteFromVariant(planResult.variantB, brandName, archetype, pendingPlan)
+          if (planAbort.signal.aborted || activeAbortRef.current !== planAbort) return
           const compileA = autoCompileSite(rawA)
           const compileB = autoCompileSite(rawB)
           steps[2] = {
@@ -2563,6 +2660,7 @@ export default function App() {
         pushRunState('Attaching module & compiling…', steps)
 
         const newModule = await convertBlueprintToModule(planResult.module)
+        if (planAbort.signal.aborted || activeAbortRef.current !== planAbort) return
         const attached = attachModuleToSite(snapshotSite, newModule)
         const compileReport = autoCompileSite(attached)
         const depCount = countModuleDependencies(newModule)
@@ -2639,9 +2737,11 @@ export default function App() {
           },
         ])
       } finally {
-        if (activeAbortRef.current === planAbort) activeAbortRef.current = null
-        activeRunMetaRef.current = null
-        input.current?.focus()
+        if (activeAbortRef.current === planAbort) {
+          activeAbortRef.current = null
+          activeRunMetaRef.current = null
+          input.current?.focus()
+        }
       }
     })()
   }
@@ -2751,6 +2851,12 @@ export default function App() {
       return
     }
     if (activeRun) return
+
+    // A project without a homepage always uses the planning/assumption flow.
+    if (snapshotSite.buildPhase === 'awaiting-clarification') {
+      runPlanFlow('auto', 'new-site', text)
+      return
+    }
 
     // Intercept modular lifecycle intents strictly inside Studio chat
     const intent = classifyChatIntent(text, snapshotSite, snapshotItems.length > 0)
@@ -3204,6 +3310,7 @@ export default function App() {
   }
 
   async function exportSite(targetSite: Site = site, versionIndex: number = current) {
+    if (targetSite.buildPhase === 'awaiting-clarification') { setNotice('Build a website draft before exporting.'); return }
     setExporting(true)
     try {
       const embedded = await Promise.all(imageUrls.map(async url => {
@@ -3304,6 +3411,12 @@ export default function App() {
     return 'sparkle'
   }
 
+  if (workspaceView === 'home') {
+    const resume = projects.find(p => p.id === activeProjectId && !isEmptyPlanningProject(p))
+      ?? projects.find(p => !isEmptyPlanningProject(p))
+    return <StudioHome onStart={startFromHome} onResume={resume ? () => switchProject(resume.id) : undefined} />
+  }
+
   return <div className="flex h-dvh min-h-[430px] flex-col overflow-clip bg-shell text-sm text-ink">
     <BuilderHeader
       projectsRef={projectsRef}
@@ -3323,13 +3436,15 @@ export default function App() {
       onRenameActiveProject={renameActiveProject}
       onSwitchProject={switchProject}
       onDeleteProject={deleteProject}
-      onCreateProject={createProject}
+      onCreateProject={() => createProject()}
+      onHome={() => navigateWorkspace()}
       onOpenHistory={() => setHistoryOpen(true)}
       authUser={authUser}
       accountOpen={accountOpen}
       setAccountOpen={setAccountOpen}
       cloudStatus={cloudStatus}
       onOpenPublish={() => {
+        if (!hasDraft) { setNotice('Complete planning and build a draft before publishing.'); return }
         setPublishTarget({ site, versionIndex: current })
         setPublishModalOpen(true)
       }}
@@ -3353,17 +3468,12 @@ export default function App() {
     <main className={`grid min-h-0 flex-1 grid-cols-1 ${expanded ? '' : 'md:grid-cols-[minmax(300px,28fr)_minmax(0,72fr)]'}`}>
       <aside aria-label="Studio chat" className={`${expanded ? 'hidden' : mobilePanel === 'chat' ? 'flex' : 'hidden md:flex'} min-h-0 min-w-0 flex-col bg-panel md:border-r md:border-line`}>
         <div ref={chat} className="min-h-0 flex-1 overflow-y-auto p-[15px] text-[12px]">
-          <div className="ml-7 mb-5 rounded-xl border border-line bg-raised p-3.5 leading-relaxed text-ink">Build a website for Northline, a small-group adventure travel company. Make it bold, cinematic, and easy to explore.</div>
           <div role="log" aria-label="Conversation" className="space-y-5">
-            <Assistant showLabel>
-              <p className="leading-relaxed text-muted">I built a first draft for Northline with an immersive hero, featured journeys, and a layout that adapts to any screen.</p>
-              <button type="button" onClick={() => { setMobilePanel('preview'); setNotice('Viewing the current Northline draft.') }} className="mt-3.5 flex w-full items-center gap-3 rounded-xl border border-line bg-shell p-3 text-left hover:bg-raised">
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-raised text-white"><Icon name="layers" size={17} /></span>
-                <span className="min-w-0 flex-1"><span className="block font-semibold text-white">Website draft</span><span className="block text-[11px] text-muted">Ready to preview</span></span>
-                <span className="text-white"><Icon name="check" size={17} /></span>
-              </button>
-              <p className="mt-3.5 leading-relaxed text-muted">Toggle Edit to click any element, swap media, drag sections/cards/rows, or scope chat edits directly to a selected element.</p>
-            </Assistant>
+            {messages.length === 0 && !activeRun && (
+              <Assistant showLabel>
+                <p className="leading-relaxed text-muted">{hasDraft ? 'Your saved website draft is ready to preview. Use Edit to select or rearrange its elements.' : activeProject.initialPrompt ? 'Planning has not finished. Your original prompt is saved below; send it when you are ready to resume.' : 'Describe what you would like to build. We will clarify the missing details before building.'}</p>
+              </Assistant>
+            )}
             {messages.map((message, i) => <div key={i} className="space-y-4">
               <div className="ml-7 space-y-1">
                 {message.target && (
@@ -3775,7 +3885,7 @@ export default function App() {
               </div>
             )
           })()}
-          {!prompt.trim() && !activeRun && (() => {
+          {hasDraft && !prompt.trim() && !activeRun && (() => {
             type SuggestionChip = {
               icon: keyof typeof icons
               label: string
@@ -4250,7 +4360,7 @@ export default function App() {
                 : 'pointer-events-auto scale-100 opacity-100'
             }`}
           >
-        <PreviewToolbar
+        {hasDraft && <PreviewToolbar
           editMode={editMode}
           editDirty={editDirty}
           onToggleEditMode={toggleEditMode}
@@ -4277,10 +4387,16 @@ export default function App() {
           onToggleHistory={() => setHistoryOpen(open => !open)}
           expanded={expanded}
           onToggleExpanded={() => setExpanded(!expanded)}
-        />
+        />}
         <div className="relative flex min-h-0 flex-1 justify-center overflow-clip bg-panel p-2 sm:p-4 xl:p-5">
           <WaveguideBackground pulseKey={wavePulse} />
-          {(() => {
+          {!hasDraft ? (
+            <div className="relative z-10 flex w-full flex-col items-center justify-center gap-3 text-center text-muted">
+              <OurStudioSparkle size={24} working={Boolean(activeRun)} />
+              <p className="text-sm font-medium text-ink">Your website will appear here</p>
+              <p className="max-w-xs text-xs leading-relaxed">Confirm the plan in chat before we build your first draft.</p>
+            </div>
+          ) : (() => {
             const spotlightIds = abClickSpotlight?.ids ?? []
             const activeBadge = abClickSpotlight ? abClickSpotlight.label : null
             const badgeCount = abClickSpotlight ? spotlightIds.length : 0
@@ -4334,9 +4450,13 @@ export default function App() {
               accountContext={accountDepContext}
               initialFocusNodeId={isolatedDepNodeId}
               onBackToSite={() => setDrawerView('logs')}
-              onApplySite={(nextSite, label, source, depNodeId) =>
+              onApplySite={(nextSite, label, source, depNodeId) => {
+                if (siteRef.current.buildPhase === 'awaiting-clarification') {
+                  setNotice('Complete the plan before applying website repairs.')
+                  return
+                }
                 commitSite(nextSite, label, source, undefined, depNodeId)
-              }
+              }}
               onInspectElement={handleInspectFromDepMap}
               onOpenAccountView={view => openAuthModal(view)}
               onLog={addLog}
@@ -4434,7 +4554,9 @@ export default function App() {
                       </button>
                       <button
                         type="button"
+                        disabled={version.site.buildPhase === 'awaiting-clarification'}
                         onClick={() => {
+                          if (version.site.buildPhase === 'awaiting-clarification') return
                           setPublishTarget({ site: version.site, versionIndex: index })
                           setPublishModalOpen(true)
                         }}

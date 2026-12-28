@@ -500,3 +500,18 @@
 
 
 
+
+/* The existing OurStudio SVG mark breathes while the route chunk actually loads. */
+@keyframes os-studio-loader-pulse {
+  0%, 100% { opacity: 0.65; transform: scale(0.93); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+@keyframes os-studio-loader-trace {
+  0% { stroke-dasharray: 84; stroke-dashoffset: 84; }
+  72%, 100% { stroke-dasharray: 84; stroke-dashoffset: 0; }
+}
+.os-studio-loader { animation: os-studio-loader-pulse 1.3s ease-in-out infinite; }
+.os-studio-loader svg path { animation: os-studio-loader-trace 1.3s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .os-studio-loader, .os-studio-loader svg path { animation: none !important; }
+}
