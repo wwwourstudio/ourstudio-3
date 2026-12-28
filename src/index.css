@@ -607,6 +607,19 @@
   .os-home-placeholder .os-home-phrase-second { opacity: 0; }
 }
 
+/* Page-only signature: two original logo strokes draw in sequence then hold. */
+@keyframes os-page-mark-reveal { from { stroke-dashoffset:1; opacity:.45 } to { stroke-dashoffset:0; opacity:1 } }
+@keyframes os-page-mark-outline { from { opacity:.22 } to { opacity:.08 } }
+.os-page-mark { animation:none; }
+.os-page-mark svg,.os-portal-mark-departure svg { width:clamp(88px,9vw,112px); height:clamp(88px,9vw,112px); }
+.os-page-mark svg rect,.os-portal-mark-departure svg rect { fill:transparent; }
+.os-page-mark svg .os-page-mark-outline { opacity:.22; animation:os-page-mark-outline 1.35s ease-out both; }
+.os-page-mark svg .os-page-mark-stroke { stroke-dasharray:1; stroke-dashoffset:1; animation:os-page-mark-reveal 900ms cubic-bezier(.22,.64,.38,1) both; }
+.os-page-mark svg .os-page-mark-stroke-second { animation-delay:440ms; }
+@media(prefers-reduced-motion:reduce) {
+  .os-page-mark svg .os-page-mark-outline { opacity:0; animation:none !important; }
+  .os-page-mark svg .os-page-mark-stroke { animation:none !important; stroke-dashoffset:0; opacity:1; }
+}
 /* Route entrance only. The logo-only cover never renders a wave before readiness. */
 .os-portal-cover {
   position: fixed; inset: 0; z-index: 2147483000; isolation: isolate;
@@ -619,7 +632,7 @@
 .os-portal-canvas, .os-portal-fallback { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 .os-portal-fallback {
   background: radial-gradient(circle at center, transparent max(0px,calc(var(--portal-radius) - 40px)),
-    rgb(130 142 162 / .22) var(--portal-radius), #101012 calc(var(--portal-radius) + 30px));
+    rgb(99 105 118 / .10) var(--portal-radius), #101012 calc(var(--portal-radius) + 30px));
   opacity: var(--portal-fade);
 }
 .os-portal-reveal[data-portal-renderer="webgl"] .os-portal-fallback { display:none; }
@@ -631,10 +644,15 @@
   .os-portal-canvas,.os-portal-fallback { display:none !important; }
 }
 
-@keyframes os-portal-logo-departure { from {opacity:1;transform:scale(1);filter:blur(0)} to {opacity:0;transform:scale(1.7);filter:blur(7px)} }
 .os-portal-mark-departure {
   position:relative; z-index:1; pointer-events:none;
-  animation:os-portal-logo-departure 225ms cubic-bezier(.22,.68,.38,1) both;
+  transform:scale(calc(1 + var(--portal-progress) * .08));
+}
+.os-portal-mark-departure path { stroke-dasharray:1; stroke-dashoffset:clamp(0,calc((var(--portal-progress) - var(--stroke-delay)) * 4),1); opacity:clamp(0,calc(1 - max(0,var(--portal-progress) - var(--stroke-delay)) * 3.8),1); }
+.os-depart-inner-first { --stroke-delay:0; }
+.os-depart-inner-second { --stroke-delay:.045; }
+.os-depart-outer-first { --stroke-delay:.11; }
+.os-depart-outer-second { --stroke-delay:.16;
 }
 @media(prefers-reduced-motion:reduce) {
   .os-portal-mark-departure { animation:none !important; }

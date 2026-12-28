@@ -1,14 +1,17 @@
+import {PromptAssistActions} from './PromptAssistActions'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { User } from 'firebase/auth'
 import { WaveguideBackground } from '../WaveguideBackground'
 import { BrandLogo } from './BrandLogo'
+import { AccountSettingsMenu } from './AccountSettingsMenu'
+import type { AccountViewId } from '../dependencyMap'
 import { SendStopButton } from './SendStopButton'
 import { ComposerAttachmentButton } from './ComposerAttachmentButton'
 import { HOME_MEDIA_ACCEPT, homeSuggestions, validateHomeAttachment, homePlaceholderPhrases } from '../homeComposerContext'
 import { listPublishedSites, type PublishedSiteSummary } from '../releaseClient'
 import type { ProjectRecord } from '../projectStorage'
 
-export function StudioHome({ onStart, onResume, planning, onImport, importError, projects, onOpenProject, onCreateNew, authUser, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount }: {
+export function StudioHome({ onStart, onResume, planning, onImport, importError, projects, onOpenProject, onCreateNew, authUser, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin, cloudStatus='idle' }: {
   onStart: (prompt: string, attachment?: File) => void
   onResume?: () => void
   planning?: ReactNode
@@ -18,11 +21,17 @@ export function StudioHome({ onStart, onResume, planning, onImport, importError,
   onOpenProject:(id:string, prompt?:string, attachment?:File)=>void
   onCreateNew:()=>void
   authUser:User|null
-  onOpenAccount:()=>void
+  onOpenAccount:(view?:AccountViewId)=>void
+  getAdminToken?:()=>Promise<string>
+  onOpenPrivateAdmin?:()=>void
+  onSignOut:()=>void
+  cloudStatus?:'idle'|'syncing'|'synced'|'error'
   busy?:boolean
   planningAttachment?:string
   onRemovePlanningAttachment?:()=>void
 }) {
+  const accountRef=useRef<HTMLDivElement>(null)
+  const [accountOpen,setAccountOpen]=useState(false)
   const [selectedId, setSelectedId] = useState('')
   const selected=projects.find(p=>p.id===selectedId)
   const [values,setValues]=useState<Record<string,string>>({})
@@ -88,9 +97,7 @@ export function StudioHome({ onStart, onResume, planning, onImport, importError,
   return (
     <main className="relative isolate flex min-h-dvh items-center justify-center overflow-x-clip bg-shell px-4 py-6 sm:px-5 sm:py-12 text-ink">
       <WaveguideBackground pulseKey={0} mode="ambient" interactive />
-      <button type="button" aria-label={authUser?'Account':'Sign in'} title={authUser?'Account':'Sign in'} onClick={onOpenAccount} className="absolute right-4 top-4 z-20 grid size-10 place-items-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-white sm:right-6 sm:top-6">
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="7" r="3.5"/><path d="M5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/></svg>
-      </button>
+      <div className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6"><AccountSettingsMenu accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} onOpenAccount={onOpenAccount} onSignIn={()=>onOpenAccount('signin')} onSignOut={onSignOut}/></div>
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(20,20,20,0.18)_0%,rgba(10,10,12,0.74)_100%)]" aria-hidden="true" />
       <div className={`relative z-10 flex w-full max-w-[640px] flex-col items-center gap-4 sm:gap-7 ${expanded?staged?"-mt-12":"-mt-4":""}`}>
         <BrandLogo size="lg" />
@@ -115,6 +122,7 @@ export function StudioHome({ onStart, onResume, planning, onImport, importError,
               <ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={e=>{const f=e.target.files?.[0];e.target.value='';return f?attach(f):false}} onMenuOpenChange={setAttachmentMenuOpen}/>
               <SendStopButton running={false} canSend={Boolean(value.trim()||selected&&staged)} onStop={()=>{}}/>
             </div>}
+            {expanded&&value.trim()&&<div className="px-2"><PromptAssistActions hasText={Boolean(value.trim())}/></div>}
             {attachmentError&&<p role="alert" className="px-2 pb-1 text-xs text-red-300">{attachmentError}</p>}
             {staged&&<p className="px-2 pb-1 text-[11px] text-white/60">Local media. Place it explicitly in the editor; chat does not analyze or upload it.</p>}
           </form>

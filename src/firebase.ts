@@ -13,9 +13,11 @@ import {
   updatePassword,
   updateProfile,
   type UserCredential,
+  type User,
 } from 'firebase/auth'
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore'
 import firebaseConfig from '../firebase-applet-config.json'
+import { completeEmailSignup, requestOwnerVerification } from './emailVerificationFlow'
 
 const app = initializeApp(firebaseConfig)
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId)
@@ -125,27 +127,33 @@ export async function signUpWithEmail(
   password: string,
   displayName?: string,
 ): Promise<UserCredential> {
-  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password)
   const cleanName = displayName?.trim()
-  if (cleanName) {
-    await updateProfile(cred.user, { displayName: cleanName.slice(0, 80) })
-  }
-  return cred
+  return completeEmailSignup<User,UserCredential>(
+    ()=>createUserWithEmailAndPassword(auth,email.trim(),password),
+    ()=>auth.currentUser?.uid,
+    async user=>{if(cleanName)await updateProfile(user,{displayName:cleanName.slice(0,80)})},
+    user=>sendEmailVerification(user),
+  )
 }
 
 export async function resetPassword(email: string): Promise<void> {
   await sendPasswordResetEmail(auth, email.trim())
 }
 
-export async function sendVerificationEmail(): Promise<void> {
-  if (!auth.currentUser) throw new Error('You must be signed in to verify your email.')
-  await sendEmailVerification(auth.currentUser)
+export async function sendVerificationEmail() {
+  const user=auth.currentUser
+  if(!user)throw new Error('You must be signed in to verify your email.')
+  return requestOwnerVerification(user,()=>auth.currentUser?.uid,sendEmailVerification)
 }
 
 export async function reloadCurrentUser(): Promise<boolean> {
-  if (!auth.currentUser) return false
-  await auth.currentUser.reload()
-  return Boolean(auth.currentUser.emailVerified)
+  const user=auth.currentUser
+  if(!user)return false
+  await user.reload()
+  if(auth.currentUser?.uid!==user.uid||!user.emailVerified)return false
+  // Refresh claims before asking the verified-account workspace to use protected writes.
+  await user.getIdToken(true)
+  return auth.currentUser?.uid===user.uid
 }
 
 export async function updateUserDisplayName(displayName: string): Promise<string> {

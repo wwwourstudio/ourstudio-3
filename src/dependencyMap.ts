@@ -36,7 +36,7 @@ export type DepNodeKind =
   | 'theme'
   | 'asset'
 
-export type AccountViewId = 'signin' | 'signup' | 'reset' | 'verify' | 'profile' | 'security'
+export type AccountViewId = 'signin' | 'signup' | 'reset' | 'verify' | 'profile' | 'security' | 'my-sites'
 
 export type AccountDepContext = {
   signedIn: boolean

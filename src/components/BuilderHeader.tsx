@@ -4,49 +4,8 @@ import type { ProjectRecord } from '../projectStorage'
 import { listPublishedSites, type PublishedSiteSummary } from '../cloudProjects'
 import { BrandLogo } from './BrandLogo'
 import { Icon } from './Icon'
-
-function getProviderLabel(user: User): string {
-  const providerId = user.providerData[0]?.providerId
-  if (providerId === 'github.com') return 'GitHub account'
-  if (providerId === 'password') return 'Email account'
-  return 'Google account'
-}
-
-function WavingUserIcon({ size = 20 }: { size?: number }) {
-  return (
-    <svg
-      aria-hidden="true"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.65}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="os-user-svg shrink-0 overflow-visible"
-    >
-      {/* Head & torso gently lean in during the wave */}
-      <g className="os-user-body-group">
-        <path d="M16.6 21v-1.8a3.8 3.8 0 0 0-3.8-3.8H7.6a3.8 3.8 0 0 0-3.8 3.8V21" />
-        <circle className="os-user-head" cx="10.2" cy="7.2" r="3.7" />
-      </g>
-      {/* Articulated forearm + open waving hand emerging on hover / open */}
-      <g className="os-user-arm">
-        <path d="M15.2 15.5 18.2 10.8" strokeWidth={1.65} />
-        <g className="os-user-hand">
-          <path d="M17.4 9.7 16.9 7.6" strokeWidth={1.45} />
-          <path d="M18.3 9.4 18.5 7.0" strokeWidth={1.45} />
-          <path d="M19.2 9.8 20.1 7.7" strokeWidth={1.45} />
-          <path d="M17.1 10.8c.5-.9 1.9-1.2 2.4-.4.3.6-.1 1.6-.9 1.9" strokeWidth={1.35} />
-        </g>
-      </g>
-      {/* Synchronized sweeping motion arcs */}
-      <path className="os-user-wave-arc os-user-wave-arc-1" d="M20.2 5.4a3.2 3.2 0 0 1 1.5 2.7" strokeWidth={1.25} />
-      <path className="os-user-wave-arc os-user-wave-arc-2" d="M21.4 3.6a5.4 5.4 0 0 1 2.2 4.4" strokeWidth={1.15} />
-    </svg>
-  )
-}
+import { AccountSettingsMenu } from './AccountSettingsMenu'
+import type { AccountViewId } from '../dependencyMap'
 
 export type BuilderHeaderProps = {
   projectsRef: RefObject<HTMLDivElement | null>
@@ -76,7 +35,9 @@ export type BuilderHeaderProps = {
   onOpenPublish: () => void
   publishCompletion?:number
   publishProgress?: 'idle' | 'publishing' | 'confirmed'
-  onOpenAccount: (view: 'profile' | 'verify' | 'security') => void
+  onOpenAccount: (view: AccountViewId) => void
+  getAdminToken?:()=>Promise<string>
+  onOpenPrivateAdmin?:()=>void
   onOpenDepMapAccount: () => void
   onSignIn: () => void
   onSignOut: () => void
@@ -111,6 +72,7 @@ export function BuilderHeader({
   publishProgress = 'idle',
   publishCompletion=0,
   onOpenAccount,
+  getAdminToken,onOpenPrivateAdmin,
   onOpenDepMapAccount,
   onSignIn,
   onSignOut,
@@ -316,157 +278,7 @@ export function BuilderHeader({
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2.5 rounded-lg">
-        <div ref={accountRef} className="relative">
-          {authUser ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setAccountOpen(open => !open)}
-                aria-expanded={accountOpen}
-                aria-haspopup="menu"
-                aria-label="Account menu"
-                title={authUser.displayName || authUser.email || 'Account'}
-                className={`os-account-trigger inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border-0 transition-colors duration-300 ease-out hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-                  accountOpen ? 'bg-white/5 text-white' : 'bg-transparent text-muted'
-                }`}
-              >
-                <WavingUserIcon size={20} />
-              </button>
-              {accountOpen && (
-                <div
-                  role="menu"
-                  aria-label="Account menu"
-                  className="absolute top-full right-0 z-50 mt-2 w-64 overflow-hidden rounded-xl bg-[#1a1a1c]/95 p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.68)] backdrop-blur-xl"
-                >
-                  <div className="flex items-center gap-2.5 px-2.5 py-2">
-                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-muted">
-                      <Icon name="user" size={16} />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="truncate text-xs font-semibold text-white">
-                        {authUser.displayName || 'Builder User'}
-                      </div>
-                      <div className="truncate text-[11px] text-muted">
-                        {authUser.email || getProviderLabel(authUser)}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between px-2.5 pb-1.5 text-[10px] text-muted/75">
-                    <span>
-                      {cloudStatus === 'syncing'
-                        ? 'Syncing to cloud…'
-                        : cloudStatus === 'synced'
-                          ? 'Cloud sync active'
-                          : cloudStatus === 'error'
-                            ? 'Cloud sync error'
-                            : 'Connected'}
-                    </span>
-                    {!authUser.emailVerified && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAccountOpen(false)
-                          onOpenAccount('verify')
-                        }}
-                        className="rounded bg-amber-400/15 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-200 hover:bg-amber-400/25"
-                      >
-                        Verify email
-                      </button>
-                    )}
-                  </div>
-                  <div className="my-1 h-px bg-line" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setAccountOpen(false)
-                      onOpenAccount('profile')
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-ink transition-colors hover:bg-raised hover:text-white"
-                  >
-                    <Icon name="user" size={14} />
-                    <span>Manage account</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setAccountOpen(false)
-                      onOpenAccount('security')
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-ink transition-colors hover:bg-raised hover:text-white"
-                  >
-                    <Icon name="settings" size={14} />
-                    <span>Security &amp; password</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setAccountOpen(false)
-                      onOpenDepMapAccount()
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-ink transition-colors hover:bg-raised hover:text-white"
-                  >
-                    <Icon name="map" size={14} />
-                    <span>Auth dependency graph</span>
-                  </button>
-                  <div className="my-1 h-px bg-line" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setAccountOpen(false)
-                      onOpenHistory()
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-ink transition-colors hover:bg-raised hover:text-white"
-                  >
-                    <Icon name="history" size={14} />
-                    <span>History changelog</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setAccountOpen(false)
-                      onOpenPublish()
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-ink transition-colors hover:bg-raised hover:text-white"
-                  >
-                    <Icon name="globe" size={14} />
-                    <span>Publish V{currentVersionIndex + 1}</span>
-                  </button>
-                  <div className="my-1 h-px bg-line" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setAccountOpen(false)
-                      onSignOut()
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-muted transition-colors hover:bg-raised hover:text-white"
-                  >
-                    <Icon name="logout" size={14} />
-                    <span>Sign out</span>
-                  </button>
-                </div>
-              )}
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setAccountOpen(false)
-                onSignIn()
-              }}
-              aria-label="Sign in"
-              title="Sign in"
-              className="os-account-trigger inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border-0 bg-transparent text-muted transition-colors duration-300 ease-out hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            >
-              <WavingUserIcon size={20} />
-            </button>
-          )}
-        </div>
+        <AccountSettingsMenu accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} onOpenAccount={onOpenAccount} onSignIn={onSignIn} onSignOut={onSignOut} onOpenDepMapAccount={onOpenDepMapAccount} onOpenHistory={onOpenHistory} onOpenPublish={onOpenPublish} versionLabel={`V${currentVersionIndex+1}`} />
         <button
           type="button"
           onClick={onOpenPublish}

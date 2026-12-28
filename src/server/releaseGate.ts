@@ -70,7 +70,8 @@ export function readReleaseRequest(value: unknown): ReleaseRequest {
   return x as unknown as ReleaseRequest
 }
 
-export async function releaseExactRevision(authority: ReleaseAuthority, uid: string, req: ReleaseRequest): Promise<PrivateRelease> {
+/** Qualification performs no activation or publication; keep exact proof attached to the artifact. */
+export async function qualifyExactRevision(authority: ReleaseAuthority, uid: string, req: ReleaseRequest): Promise<PrivateRelease> {
   const revision = await authority.loadRevision(uid,req.projectId,req.versionIndex)
   requireCheck(revision && revision.ownerId===uid && revision.projectId===req.projectId && revision.index===req.versionIndex,404,'Private revision not found.')
   const rev = revision!
@@ -86,6 +87,7 @@ export async function releaseExactRevision(authority: ReleaseAuthority, uid: str
   requireCheck(rev.site.buildPhase==='compiled',422,'The website plan must be completed before release.')
   // Current modules are preview/demo implementations. No receipt may promote them by labeling a mock as real.
   requireCheck(!rev.site.modules?.length,422,'Installed dynamic modules require real endpoints; preview/demo modules cannot be published.')
+  let rollbackArtifactDigest:string|undefined
   if (req.rollbackReleaseId) {
     const prior = await authority.historicalRelease(uid,req.slug,req.rollbackReleaseId)
     requireCheck(prior && prior.ownerId===uid && prior.projectId===req.projectId && prior.versionIndex===req.versionIndex &&
@@ -94,6 +96,7 @@ export async function releaseExactRevision(authority: ReleaseAuthority, uid: str
       await sha256(canonicalJson(prior.provenance))===prior.provenanceDigest &&
       await sha256(canonicalJson({uid,projectId:prior.projectId,index:prior.versionIndex,digest,provenanceDigest:prior.provenanceDigest,publicRecord:prior.public}))===prior.releaseId,
       409,'Rollback target is not an intact, previously released revision.')
+    rollbackArtifactDigest=prior!.public.artifactDigest
   } else requireCheck(rev.currentIndex===rev.index,409,'Select and sync the exact current revision before releasing it.')
 
   const graph=await authority.inspectRevision(rev)
@@ -112,6 +115,7 @@ export async function releaseExactRevision(authority: ReleaseAuthority, uid: str
   const artifact=await authority.qualify(rev,{requiredLeafIds:[...graph.requiredLeafIds],requiredEndpointIds:[...graph.requiredEndpointIds],unresolvedRequiredFields:[...graph.unresolvedRequiredFields]},provenanceDigest)
   requireCheck(artifact && typeof artifact.html==='string' && artifact.html.length>0 && Array.isArray(artifact.receipts),422,'Required qualification is incomplete.')
   const artifactDigest=await sha256(artifact.html)
+  requireCheck(!rollbackArtifactDigest||rollbackArtifactDigest===artifactDigest,409,'Rollback must reproduce the exact previously verified design artifact.')
   for(const id of required) {
     const hits=artifact.receipts.filter(r=>r.id===id)
     requireCheck(hits.length===1 && hits[0].passed===true && hits[0].authority==='server' &&
@@ -123,6 +127,12 @@ export async function releaseExactRevision(authority: ReleaseAuthority, uid: str
   const record: PrivateRelease={releaseId,ownerId:uid,projectId:req.projectId,versionIndex:req.versionIndex,revisionDigest:digest,public:publicRecord,evidence:artifact.receipts,provenance,provenanceDigest}
   // An adapter must implement transactional compare-and-set; never fall back to a direct client write.
   requireCheck(canonicalJson(await authority.environment(rev))===canonicalJson(deployment),409,'Release environment changed while qualifying.')
+  return record
+}
+
+export async function releaseExactRevision(authority: ReleaseAuthority, uid: string, req: ReleaseRequest): Promise<PrivateRelease> {
+  const record=await qualifyExactRevision(authority,uid,req)
+  const publicRecord=record.public
   requireCheck(await authority.commitAtomically(req,record),409,'Release changed while qualifying. Reopen the project and review again.')
   const readback=await authority.readPublic(req.slug)
   requireCheck(readback && canonicalJson(readback)===canonicalJson(publicRecord),503,'Exact public release readback could not be confirmed.')

@@ -30,7 +30,7 @@ try {
         if(phase&&observed.at(-1)!==phase)observed.push(phase)
         const renderer=node?.getAttribute('data-portal-renderer'),root=document.querySelector('.os-route-target'),canvas=node?.querySelector('canvas'),href=node?.querySelector('feImage')?.getAttribute('href')
         if(phase==='loading')window.loadingEvidence.push({inert:root?.inert===true,label:node?.textContent||'',canvases:node?.querySelectorAll('canvas').length||0})
-        if(renderer==='webgl'||renderer==='fallback')window.portalEvidence.push({renderer,filter:root?.style.filter||'',href:href?.startsWith('data:image/png')||false,pixels:(canvas?.width||0)*(canvas?.height||0)})
+        if(renderer==='webgl'||renderer==='fallback')window.portalEvidence.push({renderer,departure:node?.querySelectorAll('.os-portal-mark-departure path').length||0,filter:root?.style.filter||'',href:href?.startsWith('data:image/png')||false,pixels:(canvas?.width||0)*(canvas?.height||0)})
         if(loseContext&&renderer==='webgl'&&!contextRemoved&&canvas){contextRemoved=true;const ext=canvas.getContext('webgl')?.getExtension('WEBGL_lose_context');window.lostActual=Boolean(ext);ext?.loseContext()}
       }
       new MutationObserver(record).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['data-portal-phase','data-portal-renderer','style','href','width','height','inert']})
@@ -75,7 +75,7 @@ try {
    finishAsset()
    await page.waitForFunction(()=>window.portalEvidence.some(x=>x.renderer==='webgl'))
    await snap(page,'portal-ripple-webgl')
-   await page.waitForFunction(()=>window.portalEvidence.some(x=>x.renderer==='webgl'&&x.filter.startsWith('url(')&&x.href&&x.pixels>100&&x.pixels<=730000))
+   await page.waitForFunction(()=>window.portalEvidence.some(x=>x.renderer==='webgl'&&x.departure===4&&x.filter.startsWith('url(')&&x.href&&x.pixels>100&&x.pixels<=730000))
    await finish(page)
    if(captureClient){await captureClient.send('Page.stopScreencast');await captureClient.detach();for(let i=0;i<frames.length;i++)await writeFile(screens+'/portal-cast-'+String(i).padStart(3,'0')+'.jpg',Buffer.from(frames[i],'base64'))}
    await page.waitForFunction(()=>document.activeElement===document.querySelector('.os-route-target'))
@@ -110,6 +110,32 @@ try {
    assert.equal(await page.evaluate(()=>window.portalPhases.includes('reveal')),false)
    assert.deepEqual(errors,[]);await context.close()
    console.log('PASS reduced motion static cover only; no shader or warp')
+ }
+ if(!process.env.PORTAL_CASE||process.env.PORTAL_CASE==='lens'){
+   const {context,page,errors,bundleSeen,finishBundle}=await scenario({holdBundle:true})
+   await page.goto(base,{waitUntil:'domcontentloaded'});await bundleSeen
+   const loader=page.getByRole('status',{name:'Loading OurStudio'})
+   await loader.waitFor()
+   assert(await loader.locator('svg').evaluate(e=>e.getBoundingClientRect().width)>=88)
+   const strokes=loader.locator('.os-page-mark-stroke')
+   assert.equal(await strokes.count(),2)
+   assert.equal(await strokes.last().evaluate(e=>getComputedStyle(e).animationDelay),'0.44s')
+   await page.mouse.move(120,180)
+   await loader.locator('[data-loader-lens="webgl"]').waitFor()
+   assert.equal(await loader.locator('[data-loader-lens="webgl"]').evaluate(e=>e.getContext('webgl')?.getContextAttributes()?.premultipliedAlpha),false)
+   await page.mouse.move(720,450)
+   await snap(page,'portal-subdued-mouse')
+   await page.evaluate(()=>window.dispatchEvent(new PointerEvent('pointercancel',{pointerType:'mouse'})))
+   await loader.locator('[data-loader-lens]').waitFor({state:'detached'})
+   await page.evaluate(()=>window.dispatchEvent(new PointerEvent('pointermove',{pointerType:'touch',clientX:120,clientY:120})))
+   assert.equal(await loader.locator('[data-loader-lens]').count(),0)
+   await page.emulateMedia({reducedMotion:'reduce'});await page.mouse.move(600,250)
+   assert.equal(await loader.locator('[data-loader-lens]').count(),0)
+   assert.equal(await strokes.first().evaluate(e=>parseFloat(getComputedStyle(e).strokeDashoffset)),0)
+   await snap(page,'portal-subdued-reduced')
+   finishBundle();await page.getByRole('textbox',{name:'What would you like to build?'}).waitFor()
+   assert.deepEqual(errors,[]);await context.close()
+   console.log('PASS larger sequential SVG, actual procedural mouse lens, touch bypass, cancellation and reduced-motion static mark')
  }
  if(!process.env.PORTAL_CASE||process.env.PORTAL_CASE==='approved'){
    const {context,page,errors,calls}=await scenario({seed:false,delayPlan:true})

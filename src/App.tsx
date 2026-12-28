@@ -1,9 +1,16 @@
+import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './components/DomainChoicePanel'
+import {detectReleaseChatAction,validReleaseChatAction} from './releaseChatAction'
+import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
+import {AdminDojoChat} from './components/AdminDojoChat'
+import {QueuedPromptPanel} from './components/QueuedPromptPanel'
+import {PromptAssistActions} from './components/PromptAssistActions'
+import {makeQueuedPrompt,moveQueuedPrompt,editQueuedPrompt,queueQuestionBlock,queueStoppedByError,queueDispatchBlock,MAX_QUEUED_PROMPTS,type PromptQueueEntry} from './promptQueue'
 import {PrivateChatMemoryCard,usePrivateChatMemory} from './components/PrivateChatMemoryCard'
 import {BrandKitSummary} from './components/BrandKitSummary'
 import { elementGraphReference } from './elementGraph'
 import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, verifyResponsiveSite, type ResponsiveEvidence } from './responsiveVerification'
 import { createLocalBuildPlan, compileApprovedGraph, repairApprovedGraphLeaf, GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
   applyAiPatch,
@@ -41,6 +48,7 @@ import { HOME_MEDIA_ACCEPT, validateHomeAttachment, answerHomeContext } from './
 import { DependencyMapView } from './DependencyMapView'
 import { EditInspector, type SavedElementStyle } from './EditInspector'
 import { auth, signOutUser } from './firebase'
+import { clearOtherVerificationRequest } from './emailVerificationFlow'
 import { compressImageDataUrl, formatBytes } from './imageCompression'
 import {
   getFollowUpsForLogoChoice,
@@ -187,7 +195,7 @@ function Assistant({ children, working = false, showLabel = false }: { children:
 export default function App() {
   const [identity, setIdentity] = useState<User | null | undefined>(undefined)
   const [authError, setAuthError] = useState(false)
-  useEffect(() => onAuthStateChanged(auth, user => { setAuthError(false); setIdentity(user) }, () => setAuthError(true)), [])
+  useEffect(() => onAuthStateChanged(auth, user => { clearOtherVerificationRequest(user?.uid); setAuthError(false); setIdentity(user) }, () => setAuthError(true)), [])
   if (authError) return <main className="grid min-h-dvh place-items-center bg-shell text-sm text-ink" role="alert">Account identity could not be confirmed. Reload to retry.</main>
   if (identity === undefined) return <StudioLoader />
   return <WorkspaceApp key={identity ? 'owner:'+identity.uid : 'guest'} authUser={identity} />
@@ -260,6 +268,16 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const [exporting, setExporting] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [privateAdminOwner,setPrivateAdminOwner]=useState<string|null>(null)
+  const privateAdminToken=useMemo(()=>async()=>{
+    if(!authUser||auth.currentUser?.uid!==authUser.uid)throw Error('Account changed.')
+    const token=await authUser.getIdToken()
+    if(auth.currentUser?.uid!==authUser.uid)throw Error('Account changed.')
+    return token
+  },[authUser])
+  const openPrivateAdmin=useCallback(()=>{if(authUser&&auth.currentUser?.uid===authUser.uid)setPrivateAdminOwner(authUser.uid)},[authUser])
+  const closePrivateAdmin=()=>{setPrivateAdminOwner(null);requestAnimationFrame(()=>document.querySelector<HTMLElement>('[aria-label="Account menu"]')?.focus())}
+
   const [projectsOpen, setProjectsOpen] = useState(false)
   const [pagesOpen, setPagesOpen] = useState(false)
   const [deviceOpen, setDeviceOpen] = useState(false)
@@ -288,9 +306,16 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const [mapFocusKey, setMapFocusKey] = useState(0)
   const [renamingActiveProject, setRenamingActiveProject] = useState(false)
   const [editingProjectName, setEditingProjectName] = useState('')
-  const [authModalOpen, setAuthModalOpen] = useState(false)
-  const [authModalView, setAuthModalView] = useState<AccountViewId>('signin')
+  const [verifiedAccountReady,setVerifiedAccountReady]=useState(Boolean(authUser?.emailVerified))
+  const [authModalOpen, setAuthModalOpen] = useState(Boolean(authUser&&!authUser.emailVerified))
+  const [authModalView, setAuthModalView] = useState<AccountViewId>(authUser&&!authUser.emailVerified?'verify':'signin')
   const [publishModalOpen, setPublishModalOpen] = useState(false)
+  const [domainDraftRecord,setDomainDraftRecord]=useState<{scope:string;draft:DomainFormDraft}|null>(null)
+  const domainScope=(index:number)=>JSON.stringify([authUser?.uid??null,activeProjectId,index])
+  const domainDraftAt=(index:number)=>domainDraftRecord?.scope===domainScope(index)?domainDraftRecord.draft:initialDomainDraft()
+  const updateDomainDraft=(index:number,draft:DomainFormDraft)=>setDomainDraftRecord({scope:domainScope(index),draft})
+  useEffect(()=>setDomainDraftRecord(null),[authUser?.uid,activeProjectId,current])
+
   const [publishCompletion,setPublishCompletion]=useState(0)
   const [publishProgress, setPublishProgress] = useState<'idle' | 'publishing' | 'confirmed'>('idle')
   const activeProjectIdRef = useRef(activeProjectId)
@@ -300,7 +325,17 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const [rewindConfirmIdx, setRewindConfirmIdx] = useState<number | null>(null)
   const [pendingAttachment, setPendingAttachment] = useState<{ name: string; kind: 'image' | 'video'; file: File } | null>(null)
   const [activeRun, setActiveRun] = useState<{ prompt: string; target?: string; run: TodoRunState; dependencyTimeline?: GraphTimelineSnapshot } | null>(null)
-  const [promptQueue, setPromptQueue] = useState<Array<{ id: number; text: string; selectedItems: SelectedElement[]; targetLabel?: string }>>([])
+  const queueSession=useRef('queue-'+Math.random().toString(36).slice(2))
+  const [queuesByProject,setQueuesByProject]=useState<Record<string,PromptQueueEntry[]>>({})
+  const [pausedByProject,setPausedByProject]=useState<Record<string,boolean>>({})
+  const queueScope={ownerScope:authUser?.uid??'local-editor',projectId:activeProjectId,sessionId:queueSession.current}
+  const promptQueue=queuesByProject[activeProjectId]??[]
+  const queuePaused=pausedByProject[activeProjectId]??false
+  const setPromptQueue=(updater:PromptQueueEntry[]|((items:PromptQueueEntry[])=>PromptQueueEntry[]))=>setQueuesByProject(prev=>({...prev,[activeProjectId]:typeof updater==='function'?updater(prev[activeProjectId]??[]):updater}))
+  const pausePromptQueue=(paused:boolean)=>setPausedByProject(prev=>({...prev,[activeProjectId]:paused}))
+  const queueDispatchLock=useRef(false)
+  useEffect(()=>{queueDispatchLock.current=false},[promptQueue,activeProjectId])
+
   const nextQueueIdRef = useRef(1)
   const [dynamicNextSteps, setDynamicNextSteps] = useState<FollowUpOption[] | null>(null)
   const [showUpgradePills, setShowUpgradePills] = useState(false)
@@ -519,9 +554,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
 
   // Each authenticated workspace starts empty and only hydrates its own server records.
   useEffect(() => {
-    if (!authUser) return
+    if (!authUser || !verifiedAccountReady) return
     let active = true
     const sameOwner = () => active && auth.currentUser?.uid === authUser.uid
+    setCloudStatus('syncing')
     void (async () => {
       try {
         const remoteProjects = await loadCloudProjects(authUser)
@@ -539,12 +575,12 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         if (route.view === 'builder') navigateWorkspace(chosen.id, true)
         setRevision(r => r + 1)
         cloudHydratedRef.current = true
-        setCloudStatus('synced')
         await syncUserProfile(authUser, chosen.id)
+        if(sameOwner())setCloudStatus('synced')
       } catch {
         if (!sameOwner()) return
         setCloudStatus('error')
-        setNotice('Could not load your private cloud projects. Reopen the app or sign out to edit local drafts.')
+        setNotice(cloudHydratedRef.current?'Your workspace loaded, but cloud profile sync could not be confirmed.':'Could not load your private cloud projects. Reopen the app or sign out to edit local drafts.')
       }
     })()
     return () => {
@@ -554,13 +590,13 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       runTimersRef.current.forEach(id=>window.clearTimeout(id))
       if (runIntervalRef.current) window.clearInterval(runIntervalRef.current)
     }
-  }, [authUser])
+  }, [authUser,verifiedAccountReady])
 
   // Serialize autosaves to avoid stale writes winning over newer local revisions.
   const cloudWrites = useRef<Promise<unknown>>(Promise.resolve())
   const acknowledgedCloud = useRef(new Map<string,string>())
   useEffect(() => {
-    if (!authUser || !cloudHydratedRef.current) return
+    if (!authUser || !verifiedAccountReady || !cloudHydratedRef.current) return
     let active=true
     const sameOwner=()=>active && auth.currentUser?.uid===authUser.uid
     cloudSaveTimerRef.current=window.setTimeout(() => {
@@ -669,7 +705,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     runIntervalRef.current = null
     clearAiSkeleton()
     setActiveRun(null)
-    setPromptQueue([])
+    pausePromptQueue(true) // Preserve unsent drafts in their original project; never replay on a switch.
   }
 
   useEffect(() => {
@@ -3135,6 +3171,25 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }catch(err){setNotice(err instanceof Error?err.message:'Removal could not be verified.')}
   }
 
+  function enqueuePrompt(rawText:string,items=selectedItems){
+    if(!rawText.trim())return
+    if(pendingAttachment){setNotice('Place or remove the attachment before queuing a text draft.');return}
+    if(promptQueue.length>=MAX_QUEUED_PROMPTS){setNotice('Queue full. Send or remove a draft first.');return}
+    try {
+      const entry=makeQueuedPrompt(queueScope,nextQueueIdRef.current++,rawText,currentRef.current,items)
+      setPromptQueue(prev=>[...prev,entry]);setPrompt('');setNotice('Draft queued. Review it and select Send next when ready.')
+      input.current?.focus()
+    }catch(error){setNotice(error instanceof Error?error.message:'Could not queue this draft.')}
+  }
+
+  function openCurrentReleaseReview(){
+    if(siteRef.current.buildPhase==='awaiting-clarification'){setNotice('Complete planning and build a draft before publishing.');return}
+    const blockers=capabilityReleaseBlockers(versionsRef.current[currentRef.current]?.capabilityBindings,siteRef.current)
+    if(blockers.length){setNotice(blockers[0]);return}
+    setPublishProgress('idle');setPublishCompletion(0)
+    setPublishTarget({site:siteRef.current,versionIndex:currentRef.current});setPublishModalOpen(true)
+  }
+
   function runPrompt(rawText: string, overrideItems?: SelectedElement[], options?: { autoApply?: boolean }) {
     const text = rawText.trim()
     if (!text) return
@@ -3142,21 +3197,18 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const snapshotItems = overrideItems ? [...overrideItems] : [...selectedItems]
     const snapshotSite = siteRef.current
 
-    if (activeRun && !overrideItems) {
-      const targetLabel =
-        snapshotItems.length === 1
-          ? snapshotItems[0].label
-          : snapshotItems.length > 1
-            ? `${snapshotItems.length} selected`
-            : undefined
-      const queuedId = nextQueueIdRef.current++
-      setPromptQueue(prev => [...prev, { id: queuedId, text, selectedItems: snapshotItems, targetLabel }])
-      setPrompt('')
-      setNotice(`Queued message #${promptQueue.length + 1} — will run automatically.`)
-      input.current?.focus()
+    if ((activeRun || localBuildBusy) && !overrideItems) {
+      enqueuePrompt(text,snapshotItems)
       return
     }
-    if (activeRun) return
+    if (activeRun || localBuildBusy) return
+
+    const releaseAction=detectReleaseChatAction(text,snapshotItems.length>0)
+    if(releaseAction){
+      setPrompt('');setMobilePanel('chat')
+      if(snapshotSite.buildPhase==='awaiting-clarification'){setMessages(prev=>[...prev,{prompt:text,reply:'Complete the required details and approve a draft before reviewing publishing.'}]);return}
+      setMessages(prev=>[...prev,{prompt:text,reply:'Review the exact current revision and publishing requirements. No purchase or publication has been requested from a provider.',releaseChatAction:{kind:releaseAction,projectId:activeProjectIdRef.current,versionIndex:currentRef.current}}]);return
+    }
 
     // A project without a homepage always uses the planning/assumption flow.
     if (snapshotSite.buildPhase === 'awaiting-clarification') {
@@ -3617,12 +3669,24 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     runPrompt(handoff.text,[])
   },[workspaceView,activeProjectId,routeLoading,activeRun])
 
-  useEffect(() => {
-    if (activeRun || promptQueue.length === 0) return
-    const [nextItem, ...rest] = promptQueue
-    setPromptQueue(rest)
-    runPrompt(nextItem.text, nextItem.selectedItems)
-  }, [activeRun, promptQueue])
+  // No reliable generic completion receipt is exposed by runPrompt. Keep dispatch explicit,
+  // rather than replaying a queued operation after a questionnaire, failure, approval or switch.
+  const latestQueueMessage=messages.at(-1)
+  useEffect(()=>{
+    if(queueStoppedByError(messages))pausePromptQueue(true)
+  },[latestQueueMessage,activeProjectId])
+  const queueQuestion=queueQuestionBlock(messages)
+  const queueHidden=Boolean(selected && toolsOpen)||logoStudioOpen
+  const queueBlock=promptQueue.length?queueDispatchBlock(promptQueue[0],queueScope,current,Boolean(activeRun||localBuildBusy),queuePaused,queueQuestion):null
+  function sendQueuedPrompt(){
+    const next=promptQueue[0]
+    if(!next||queueDispatchLock.current||queueHidden||activeProjectIdRef.current!==next.projectId||(auth.currentUser?.uid??'local-editor')!==next.ownerScope)return
+    const blocked=queueDispatchBlock(next,queueScope,currentRef.current,Boolean(activeRun||localBuildBusy),queuePaused,queueQuestionBlock(messages))
+    if(blocked){setNotice(blocked);return}
+    queueDispatchLock.current=true
+    setPromptQueue(prev=>prev.filter(item=>item.id!==next.id))
+    runPrompt(next.text,next.selectedItems)
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -3763,6 +3827,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     return 'sparkle'
   }
 
+  if(authUser&&!verifiedAccountReady)return <main className="grid min-h-dvh place-items-center bg-shell px-4 text-sm text-ink"><div className="max-w-sm space-y-3 text-center"><h1 className="text-xl font-semibold">Verify your email</h1><p className="text-muted">Your account is signed in. Verify your email before using your private cloud workspace. Guest drafts remain on this device.</p><button type="button" onClick={()=>openAuthModal('verify')} className="rounded-lg bg-white px-4 py-2 font-medium text-black">Verify email</button><button type="button" onClick={()=>void signOutUser()} className="block w-full rounded-lg px-3 py-2 text-muted hover:text-white">Sign out to use local drafts</button></div><AuthModal open={authModalOpen} initialView="verify" authUser={authUser} cloudStatus="idle" onClose={()=>setAuthModalOpen(false)} onVerificationConfirmed={()=>{setVerifiedAccountReady(true);setAuthModalOpen(false);setAuthTick(t=>t+1)}} onProfileUpdated={()=>setAuthTick(t=>t+1)}/></main>
   if (authUser && !cloudHydratedRef.current) {
     if (cloudStatus !== 'error') return <StudioLoader />
     return <main className="grid min-h-dvh place-items-center bg-shell text-sm text-ink">
@@ -3772,6 +3837,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       </div>
     </main>
   }
+  if(authUser&&privateAdminOwner===authUser.uid)return <AdminDojoChat key={authUser.uid} getToken={privateAdminToken} onClose={closePrivateAdmin}/>
   const routeOverlay=routeLoading ? <PortalTransition key={routeLoading.id} entrance={routeLoading} ready={workspaceView==='home'||!hasDraft||routePreviewReady===routeLoading.id} target={routeTargetRef} progress={activeRun?.dependencyTimeline} onDone={()=>finishRouteLoader(routeLoading)} /> : null
 
   if (workspaceView === 'home') {
@@ -3783,7 +3849,11 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       onOpenProject={openHomeProject}
       onCreateNew={() => { setPendingAttachment(null); finishHomePlanning(false) }}
       authUser={authUser}
-      onOpenAccount={()=>openAuthModal(authUser?'profile':'signin')}
+      getAdminToken={authUser?privateAdminToken:undefined}
+      onOpenPrivateAdmin={openPrivateAdmin}
+      onOpenAccount={view=>openAuthModal(view??(authUser?'profile':'signin'))}
+      cloudStatus={cloudStatus}
+      onSignOut={()=>void signOutUser().then(()=>setNotice('Signed out. Local drafts remain saved.'))}
       busy={Boolean(activeRun || localBuildBusy)}
       planningAttachment={pendingAttachment?.name}
       onRemovePlanningAttachment={()=>setPendingAttachment(null)}
@@ -3791,7 +3861,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       onImport={authUser ? file=>void importPrivateBackup(file) : undefined}
       importError={backupError}
     />
-    <AuthModal open={authModalOpen} initialView={authModalView} authUser={authUser} cloudStatus={cloudStatus}
+    <AuthModal open={authModalOpen} initialView={authModalView} authUser={authUser} cloudStatus={cloudStatus} projects={projects}
+      onOpenProject={switchProject} onCreateNew={()=>finishHomePlanning(false)}
       onClose={()=>setAuthModalOpen(false)} onAuthenticated={provider=>{setAuthTick(t=>t+1);setNotice(`Signed in with ${provider}. Syncing projects…`)}}
       onProfileUpdated={message=>{setAuthTick(t=>t+1);setNotice(message)}}/>
     </div>{routeOverlay}</>
@@ -3825,14 +3896,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       cloudStatus={cloudStatus}
       publishProgress={publishProgress}
       publishCompletion={publishCompletion}
-      onOpenPublish={() => {
-        if (!hasDraft) { setNotice('Complete planning and build a draft before publishing.'); return }
-        const capabilityBlockers=capabilityReleaseBlockers(versionsRef.current[currentRef.current]?.capabilityBindings,siteRef.current)
-        if(capabilityBlockers.length){setNotice(capabilityBlockers[0]);return}
-        setPublishProgress('idle') // A new publish attempt starts from its idle state.
-        setPublishTarget({ site, versionIndex: current })
-        setPublishModalOpen(true)
-      }}
+      onOpenPublish={openCurrentReleaseReview}
+      getAdminToken={authUser?privateAdminToken:undefined}
+      onOpenPrivateAdmin={openPrivateAdmin}
       onOpenAccount={view => openAuthModal(view)}
       onOpenDepMapAccount={() => {
         setIsolatedDepNodeId('group-account')
@@ -3860,6 +3926,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               </Assistant>
             )}
             {hasDraft&&!logoStudioOpen&&<BrandKitSummary site={site} onOpen={()=>{setBrandingTab('colors');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
+            {guest&&hasDraft&&!isEmptyPlanningProject(activeProject)&&<div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] px-2.5 py-2 text-[11px] text-muted" role="note"><span className="min-w-0 flex-1">Guest draft stays on this device.</span><button type="button" className="rounded-md px-1.5 py-1 font-medium text-white/80 hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-white" onClick={()=>openAuthModal('signin')}>Sign in to save your work</button></div>}
             {conversationMemory && <PrivateChatMemoryCard memory={conversationMemory} open={memoryExpanded} onToggle={()=>setMemoryExpanded(v=>!v)}/> }
             {messages.map((message, i) => conversationMemory&&!memoryExpanded&&i<conversationMemory.artifact.recent.start?null:<div key={i} className="space-y-4">
               <div className="ml-7 space-y-1">
@@ -4004,6 +4071,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                     </button>
                   </div>
                 )}
+                {message.releaseChatAction&&<ReleaseChatActionCard action={message.releaseChatAction} available={validReleaseChatAction(message.releaseChatAction,activeProjectId,current)&&hasDraft} onOpen={()=>{if(validReleaseChatAction(message.releaseChatAction,activeProjectIdRef.current,currentRef.current))openCurrentReleaseReview()}}>{message.releaseChatAction.kind==='domain'&&validReleaseChatAction(message.releaseChatAction,activeProjectId,current)&&!messages.slice(i+1).some(m=>m.releaseChatAction?.kind==='domain'&&validReleaseChatAction(m.releaseChatAction,activeProjectId,current))&&<DomainChoicePanel draft={domainDraftAt(current)} onDraftChange={draft=>updateDomainDraft(current,draft)}/>}</ReleaseChatActionCard>}
                 {message.implementationPlan && <ImplementationPlanCard artifact={message.implementationPlan} messageState={readSavedTimeline(message.dependencyTimeline)?.state ?? 'unverified'} localBuildReady={Boolean(message.localBuildPlan&&!message.localBuildReceipt&&i===messages.length-1&&!hasDraft)} />}
                 {message.localBuildPlan && !message.localBuildReceipt && i===messages.length-1 && !hasDraft && (
                   <button type="button" disabled={Boolean(activeRun)||localBuildBusy} onClick={()=>void approveLocalGraphPlan(i)} className="mt-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black disabled:opacity-50">Approve &amp; Build</button>
@@ -4503,46 +4571,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               </div>
             )
           })()}
-          {promptQueue.length > 0 && (
-            <div
-              aria-label="Queued messages"
-              className="os-fade-up mb-2 overflow-hidden rounded-xl bg-white/[0.03] ring-1 ring-white/[0.09]"
-            >
-              <div className="flex items-center justify-between border-b border-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-muted/75">
-                <span className="tabular-nums">Queued ({promptQueue.length})</span>
-                <button
-                  type="button"
-                  onClick={() => setPromptQueue([])}
-                  className="text-muted/60 transition-colors hover:text-white"
-                >
-                  Clear
-                </button>
-              </div>
-              <ul className="max-h-28 divide-y divide-white/[0.05] overflow-y-auto">
-                {promptQueue.map((item, idx) => (
-                  <li key={item.id} className="flex items-center gap-2 px-2.5 py-1.5 text-[11px]">
-                    <span className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-white/[0.08] text-[9px] font-semibold text-white/80 tabular-nums">
-                      {idx + 1}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-ink/90">{item.text}</span>
-                    {item.targetLabel && (
-                      <span className="shrink-0 rounded bg-white/[0.06] px-1.5 py-0.5 text-[9px] text-muted">
-                        {item.targetLabel}
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      aria-label={`Remove queued message ${idx + 1}`}
-                      onClick={() => setPromptQueue(prev => prev.filter(q => q.id !== item.id))}
-                      className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted/60 transition-colors hover:bg-white/[0.08] hover:text-white"
-                    >
-                      <Icon name="close" size={11} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {!queueHidden&&promptQueue.length>0&&<QueuedPromptPanel key={activeProjectId} items={promptQueue} busy={Boolean(activeRun||localBuildBusy)} paused={queuePaused} blocked={queueBlock}
+            onPause={pausePromptQueue} onMove={(id,target)=>setPromptQueue(prev=>moveQueuedPrompt(prev,id,target))} onEdit={(id,text)=>setPromptQueue(prev=>editQueuedPrompt(prev,id,text))}
+            onRemove={id=>setPromptQueue(prev=>prev.filter(item=>item.id!==id))} onClearTarget={id=>setPromptQueue(prev=>prev.map(item=>item.id===id?{...item,selectedItems:[],targetLabel:undefined,versionIndex:current}:item))} onSendNext={sendQueuedPrompt}/>}
           </div>
           <form
             onSubmit={submit}
@@ -4743,12 +4774,14 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 rows={1}
                 className="field-sizing-content max-h-32 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-[13px] leading-5 text-white placeholder:text-muted/50 focus-visible:outline-none"
               />
+              {prompt.trim()&&!queueHidden&&<button type="button" aria-label="Queue draft" title="Keep as unsent draft" onClick={()=>enqueuePrompt(prompt)} className="min-h-9 shrink-0 rounded-md border border-white/10 px-2 text-[11px] text-muted hover:text-white">Queue</button>}
               <SendStopButton
                 running={Boolean(activeRun)}
                 canSend={Boolean(prompt.trim())}
                 onStop={stopActiveRun}
               />
             </div>
+            {!queueHidden&&prompt.trim()&&<div className="px-2 pb-1"><PromptAssistActions hasText={Boolean(prompt.trim())}/></div>}
           </form>
         </div>
       </aside>
@@ -5000,6 +5033,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       versionIndex={publishTarget?.versionIndex ?? current}
       versionLabel={`V${(publishTarget?.versionIndex ?? current) + 1}`}
       versionSnapshot={versions[publishTarget?.versionIndex??current]}
+      domainDraft={domainDraftAt(publishTarget?.versionIndex??current)}
+      onDomainDraftChange={draft=>updateDomainDraft(publishTarget?.versionIndex??current,draft)}
+
       site={publishTarget?.site ?? site}
       responsiveEvidence={responsiveEvidence}
       capabilityBlockedReason={capabilityReleaseBlockers(versions[publishTarget?.versionIndex??current]?.capabilityBindings,publishTarget?.site??site)[0]}
@@ -5034,6 +5070,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       initialView={authModalView}
       authUser={authUser}
       cloudStatus={cloudStatus}
+      projects={projects}
+      onOpenProject={switchProject}
+      onCreateNew={()=>finishHomePlanning(false)}
       onClose={() => setAuthModalOpen(false)}
       onAuthenticated={provider => {
         setAuthTick(t => t + 1)

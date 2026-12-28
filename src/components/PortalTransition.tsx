@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { BrandLogo } from './BrandLogo'
+import { LoaderPointerLens } from './LoaderPointerLens'
 import type { GraphTimelineSnapshot } from '../dependencyTimeline'
 
 export type RouteEntrance = { id: number; portal: boolean; verifiedBuild?: boolean; opening?: 'new'|'saved' }
 const MIN_MARK_MS = 145
 const MAX_SHELL_WAIT_MS = 1650 // If a preview asset stalls, reveal its shell rather than trapping the user.
-const REVEAL_MS = 690
+const REVEAL_MS = 510
 
 const vertex = `
 attribute vec2 aPosition;
@@ -25,20 +26,20 @@ void main(){
   float t=clamp(uProgress,0.,1.);
   float front=(farthest+.28)*t;
   float wave=r-front;
-  float halo=exp(-pow(wave/.032,2.));
-  float wide=exp(-pow(wave/.115,2.));
+  float halo=exp(-pow(wave/.052,2.));
+  float wide=exp(-pow(wave/.085,2.));
   float open=smoothstep(-.10,.045,front-r);
   float fade=1.-smoothstep(.82,1.,t);
   vec2 direction=p/max(r,.001);
-  vec2 warped=(p+direction*sin(wave*35.)*wide*.026)*vec2(82.);
+  vec2 warped=(p+direction*sin(wave*22.)*wide*.012)*vec2(46.);
   vec2 cell=floor(warped);
   vec2 jitter=vec2(hash(cell),hash(cell+17.3))-.5;
-  float dotMask=1.-smoothstep(.06,.20,length(fract(warped)-.5-jitter*.62));
-  float particle=dotMask*wide*(.32+.68*hash(cell+6.))*fade;
-  float filament=halo*.23*(.35+.65*sin(28.*r-14.*t)*sin(28.*r-14.*t));
+  float dotMask=(1.-smoothstep(.045,.085,length(fract(warped)-.5-jitter*.62)))*step(.64,hash(cell+2.));
+  float particle=dotMask*wide*(.15+.20*hash(cell+6.))*fade;
+  float filament=halo*.075;
   float alpha=max((1.-open)*fade,max(particle,filament*fade));
   vec3 dark=vec3(.058,.058,.065);
-  vec3 shimmer=vec3(.76,.80,.90)*min(1.,particle*1.8+filament);
+  vec3 shimmer=vec3(.24,.25,.28)*min(1.,particle+filament);
   gl_FragColor=vec4(dark+shimmer,alpha);
 }
 `
@@ -92,7 +93,7 @@ function makeWarpMap(){
     for(let y=0;y<size;y++)for(let x=0;x<size;x++){
       const px=(x/(size-1)-.5)*aspect,py=y/(size-1)-.5,r=Math.hypot(px,py)
       const d=r-front,envelope=Math.exp(-Math.pow(d/.11,2))
-      const a=envelope*Math.sin(d*37)*(1-progress)*.45
+      const a=envelope*Math.sin(d*22)*(1-progress)*.32
       const n=(y*size+x)*4
       pixels.data[n]=128+255*a*px/Math.max(r,.001)
       pixels.data[n+1]=128+255*a*py/Math.max(r,.001)
@@ -206,19 +207,19 @@ export function PortalTransition({ entrance, ready, target, progress, onDone }: 
   return (
     <div ref={coverRef} role="status" aria-label="Loading OurStudio" data-portal-phase={phase} data-portal-renderer={renderer} className={`os-portal-cover os-portal-${phase}`}>
       <span className="sr-only">{phase==='loading'?'Loading OurStudio':'Opening the site builder'}</span>
-      {phase==='loading' ? <div className="flex flex-col items-center gap-5">
-        <div className="os-studio-loader"><BrandLogo size="lg" showWordmark={false}/></div>
+      {phase==='loading' ? <><LoaderPointerLens/><div className="relative z-10 flex flex-col items-center gap-5">
+        <div className="os-studio-loader os-page-mark"><BrandLogo size="lg" showWordmark={false} animated/></div>
         {entrance.verifiedBuild ? <PortalGraphProgress snapshot={{state:'draft-ready',steps:['complete','complete','complete','complete']}} title="Dependency graph built · Success!" /> : entrance.portal && entrance.opening==='new' && progress?.state==='working'? <PortalGraphProgress snapshot={progress} title="Preparing dependency graph"/> : entrance.portal && <p className="text-xs text-white/65">{entrance.opening==='new'?'Opening builder':'Opening saved project'}</p>}
-      </div> : <>
+      </div></> : <>
         <svg aria-hidden="true" width="0" height="0" className="absolute" focusable="false">
           <filter id={id} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
             <feImage ref={warpRef} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="wave"/>
-            <feDisplacementMap in="SourceGraphic" in2="wave" scale="26" xChannelSelector="R" yChannelSelector="G"/>
+            <feDisplacementMap in="SourceGraphic" in2="wave" scale="16" xChannelSelector="R" yChannelSelector="G"/>
           </filter>
         </svg>
         <div className="os-portal-fallback" aria-hidden="true"/>
         <canvas ref={canvasRef} className="os-portal-canvas" aria-hidden="true"/>
-        <div className="os-portal-mark-departure" aria-hidden="true"><BrandLogo size="lg" showWordmark={false}/></div>
+        <div className="os-portal-mark-departure" aria-hidden="true"><BrandLogo size="lg" showWordmark={false} departing/></div>
       </>}
     </div>
   )

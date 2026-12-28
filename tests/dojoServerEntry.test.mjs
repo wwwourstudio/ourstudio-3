@@ -30,4 +30,11 @@ test('actual production server entry serves the built app and Dojo status-only r
   const publish=await fetch(base+'/api/release/publish',{method:'POST',headers:{'Content-Type':'application/json'},body:'not even JSON'})
   assert.equal(publish.status,503)
   assert.equal((await publish.json()).status,'unavailable')
+  const adminNoLogin=await fetch(base+'/api/admin/session')
+  assert.equal(adminNoLogin.status,401)
+  const adminDefault=await fetch(base+'/api/admin/graph',{headers:{Authorization:'Bearer synthetic-fixture'}})
+  assert.equal(adminDefault.status,503);assert.deepEqual(await adminDefault.json(),{error:'Private administration unavailable.'})
+  const adminChat=await fetch(base+'/api/admin/chat',{method:'POST',headers:{Authorization:'Bearer synthetic-fixture','Content-Type':'application/json'},body:'invalid JSON'})
+  assert.equal(adminChat.status,503)
+
 })
