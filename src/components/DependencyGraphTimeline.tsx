@@ -1,0 +1,64 @@
+import { graphStages, type GraphStageStatus, type GraphTimelineSnapshot } from '../dependencyTimeline'
+
+const labels = ['Scope', 'Inputs', 'Plan', 'Build'] as const
+const summaries: Record<GraphTimelineSnapshot['state'], string> = {
+  working: 'Checking the request',
+  waiting: 'Waiting for your answers',
+  'plan-ready': 'Advisory plan ready · site generation unavailable',
+  blocked: 'Planning blocked',
+  stopped: 'Planning interrupted',
+  unverified: 'Plan progress not verified',
+}
+const statusLabels: Record<GraphStageStatus, string> = {
+  pending: 'Not started',
+  working: 'Checking',
+  complete: 'Checked',
+  waiting: 'Needs your answer',
+  unavailable: 'Unavailable',
+}
+const palette: Record<GraphStageStatus, string> = {
+  pending: '#424242',
+  working: '#f2f2f2',
+  complete: '#f2f2f2',
+  waiting: '#e4bb83',
+  unavailable: '#e69090',
+}
+
+/** Small, deliberately abstract SVG: only real stage states; no graph internals. */
+export function DependencyGraphTimeline({ snapshot }: { snapshot: GraphTimelineSnapshot }) {
+  const centers = [24, 104, 184, 264]
+  const working = snapshot.state === 'working'
+  return (
+    <div data-dependency-state={snapshot.state} className="rounded-xl border border-white/[0.09] bg-white/[0.025] px-3 py-2.5">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <span className="text-[11px] font-medium text-white/80">Dependency plan</span>
+        <span role="status" aria-live="polite" className="text-right text-[10px] leading-snug text-white/65">{summaries[snapshot.state]}</span>
+      </div>
+      <svg aria-hidden="true" viewBox="0 0 288 48" fill="none" className="block h-auto w-full">
+        {centers.slice(0, -1).map((x, i) => {
+          const connected = snapshot.steps[i] === 'complete' && snapshot.steps[i + 1] === 'complete'
+          // This is just the connector for the current checked stage, not progress speed.
+          return <path key={x} d={`M${x+11} 24 H${centers[i+1]-11}`} stroke={connected ? '#e3e3e3' : '#424242'} strokeWidth="1.5" strokeLinecap="round" strokeDasharray={connected ? undefined : '3 5'} />
+        })}
+        {centers.map((x, i) => {
+          const status = snapshot.steps[i] ?? 'pending'
+          const color = palette[status]
+          return <g key={x} data-stage={graphStages[i]} data-status={status}>
+            {working && status === 'working' && <circle cx={x} cy="24" r="15" stroke={color} strokeOpacity=".32" className="motion-safe:animate-pulse" />}
+            <circle cx={x} cy="24" r="10.5" stroke={color} strokeWidth="1.6" fill={status === 'complete' ? color : '#181818'} />
+            {status === 'complete' && <path d={`m${x - 4.2} 24 2.8 2.8 5.6-5.6`} stroke="#161616" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />}
+            {status === 'waiting' && <path d={`M${x} 19.5v5 M${x} 28.2v.3`} stroke={color} strokeWidth="1.7" strokeLinecap="round" />}
+            {status === 'unavailable' && <path d={`M${x-3.4} 20.6l6.8 6.8m0-6.8-6.8 6.8`} stroke={color} strokeWidth="1.5" strokeLinecap="round" />}
+            {status === 'working' && <circle cx={x} cy="24" r="3" fill={color} className="motion-safe:animate-pulse" />}
+          </g>
+        })}
+      </svg>
+      <ol className="grid grid-cols-4 gap-1 text-center" aria-label="Dependency plan stages">
+        {labels.map((label, i) => <li key={label} className="min-w-0 text-[10px] leading-tight" aria-label={`${label}: ${statusLabels[snapshot.steps[i] ?? 'pending']}`}>
+          <span className="text-white/75">{label}</span>
+          <span className="sr-only">: {statusLabels[snapshot.steps[i] ?? 'pending']}</span>
+        </li>)}
+      </ol>
+    </div>
+  )
+}

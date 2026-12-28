@@ -61,8 +61,6 @@ export type BuilderHeaderProps = {
   setRenamingActiveProject: (next: boolean) => void
   editingProjectName: string
   setEditingProjectName: (next: string) => void
-  newProjectName: string
-  setNewProjectName: (next: string) => void
   onRenameActiveProject: (name: string) => void
   onSwitchProject: (id: string) => void
   onDeleteProject: (id: string) => void
@@ -94,8 +92,6 @@ export function BuilderHeader({
   setRenamingActiveProject,
   editingProjectName,
   setEditingProjectName,
-  newProjectName,
-  setNewProjectName,
   onRenameActiveProject,
   onSwitchProject,
   onDeleteProject,
@@ -286,29 +282,16 @@ export function BuilderHeader({
                 ) : null}
                 <p className="px-2 pt-1 text-[10px] leading-relaxed text-muted/65">Editing a project does not update its live link until published.</p>
               </div>
-              <form
-                onSubmit={e => {
-                  e.preventDefault()
-                  onCreateProject()
-                }}
-                className="mt-2 flex items-center gap-1.5 border-t border-line pt-2"
-              >
-                <input
-                  type="text"
-                  value={newProjectName}
-                  onChange={e => setNewProjectName(e.target.value)}
-                  placeholder="New site name…"
-                  aria-label="New site name"
-                  className="h-7 min-w-0 flex-1 rounded-md bg-white/[0.05] px-2 text-[11px] text-white outline-none placeholder:text-muted/50 focus-visible:ring-1 focus-visible:ring-white/30"
-                />
+              <div className="mt-2 border-t border-line pt-2">
                 <button
-                  type="submit"
-                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-white px-2.5 text-[11px] font-semibold text-black hover:bg-white/90"
+                  type="button"
+                  onClick={onCreateProject}
+                  className="inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-md bg-white px-2.5 text-[11px] font-semibold text-black hover:bg-white/90"
                 >
-                  <Icon name="plus" size={12} />
-                  <span>Create</span>
+                  <Icon name="plus" size={14} />
+                  <span>Create new</span>
                 </button>
-              </form>
+              </div>
               <button
                 type="button"
                 onClick={() => {

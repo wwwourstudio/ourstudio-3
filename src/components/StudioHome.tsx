@@ -1,11 +1,12 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { WaveguideBackground } from '../WaveguideBackground'
 import { BrandLogo } from './BrandLogo'
 import { SendStopButton } from './SendStopButton'
 
-export function StudioHome({ onStart, onResume }: {
+export function StudioHome({ onStart, onResume, planning }: {
   onStart: (prompt: string) => void
   onResume?: () => void
+  planning?: ReactNode
 }) {
   const [value, setValue] = useState('')
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -19,7 +20,7 @@ export function StudioHome({ onStart, onResume }: {
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(20,20,20,0.18)_0%,rgba(10,10,12,0.74)_100%)]" aria-hidden="true" />
       <div className="relative z-10 flex w-full max-w-[640px] flex-col items-center gap-7">
         <BrandLogo size="lg" />
-        <form onSubmit={submit} className="flex w-full items-end gap-2 rounded-2xl border border-white/15 bg-[#181818]/95 p-3 shadow-[0_20px_70px_#0007] transition-colors focus-within:border-white/40 sm:p-4">
+        {planning ?? <form onSubmit={submit} className="flex w-full items-end gap-2 rounded-2xl border border-white/15 bg-[#181818]/95 p-3 shadow-[0_20px_70px_#0007] transition-colors focus-within:border-white/40 sm:p-4">
           <label htmlFor="studio-first-prompt" className="sr-only">What would you like to build?</label>
           <textarea
             id="studio-first-prompt"
@@ -37,8 +38,8 @@ export function StudioHome({ onStart, onResume }: {
             className="field-sizing-content min-h-16 max-h-48 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-base leading-6 text-white outline-none placeholder:text-white/55"
           />
           <SendStopButton running={false} canSend={Boolean(value.trim())} onStop={() => {}} />
-        </form>
-        {onResume && <button type="button" onClick={onResume} className="rounded-md px-3 py-2 text-xs text-white/60 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Continue editing</button>}
+        </form>}
+        {!planning && onResume && <button type="button" onClick={onResume} className="rounded-md px-3 py-2 text-xs text-white/60 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Continue editing</button>}
       </div>
     </main>
   )

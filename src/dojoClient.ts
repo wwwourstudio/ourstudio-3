@@ -1,3 +1,4 @@
+import { encodePlanInput, readAdvisoryResponse } from './plannerContract.ts'
 import { DOJO_UNAVAILABLE, isDojoOperation, readDojoStatus, unavailableOperation } from './dojoCapabilities.ts'
 import type { DojoStatus } from './dojoCapabilities.ts'
 
@@ -36,4 +37,28 @@ export async function requestDojoOperation(url: string, signal?: AbortSignal): P
   return new Response(JSON.stringify(status ? unavailableOperation(path) : {
     error: DOJO_UNAVAILABLE, status: 'unavailable', execution: 'none', productionAuthorized: false,
   }), { status: 503, headers: { 'Content-Type': 'application/json' } })
+}
+
+/** Only the source-pinned advisory contract can receive a minimal typed request, never raw prompt or site. */
+export async function requestDojoPlan(payload: Parameters<typeof encodePlanInput>[0], signal?: AbortSignal): Promise<Response> {
+  if (payload.intent !== 'new-site' || payload.phase === 'build') return requestDojoOperation('/api/ai/plan', signal)
+  if (signal?.aborted) throw new DOMException('Request stopped.', 'AbortError')
+  const controller = new AbortController()
+  const onAbort = () => controller.abort()
+  const timer = setTimeout(onAbort, 5000)
+  signal?.addEventListener('abort', onAbort, { once: true })
+  const unavailable = () => new Response(JSON.stringify(unavailableOperation('/plan')), {status:503,headers:{'Content-Type':'application/json'}})
+  try {
+    const status = await discoverDojo(controller.signal)
+    if (!status?.planAdvisory) return unavailable()
+    const input = await encodePlanInput(payload)
+    if (!input) return unavailable()
+    const res = await fetch('/api/ai/plan', {method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),signal:controller.signal})
+    if(!res.ok) return unavailable()
+    const result=readAdvisoryResponse(await res.json())
+    return result ? new Response(JSON.stringify(result),{status:200,headers:{'Content-Type':'application/json'}}) : unavailable()
+  } catch (e) {
+    if(signal?.aborted) throw e
+    return unavailable()
+  } finally {clearTimeout(timer);signal?.removeEventListener('abort',onAbort)}
 }

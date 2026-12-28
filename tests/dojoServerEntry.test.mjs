@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+process.env.OURSTUDIO_AXIOM_PLAN_ONLY='0'
 import express from 'express'
 import { dojoStatus } from '../src/dojoCapabilities.ts'
 

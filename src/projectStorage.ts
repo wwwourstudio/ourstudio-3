@@ -8,6 +8,8 @@ export type ProjectRecord = {
   current: number
   messages: Message[]
   initialPrompt?: string
+  /** Local initial chat has not handed off to the editor yet. */
+  homePlanning?: boolean
 }
 
 /** A neutral, non-renderable planning seed: no copied customer or sample facts. */

@@ -55,6 +55,9 @@ import { ThinkingTodo, type TodoRunState } from './ThinkingTodo'
 import { VisualABCard, type VisualPreset } from './VisualABCard'
 import { WaveguideBackground } from './WaveguideBackground'
 import { StudioHome } from './components/StudioHome'
+import { HomePlanningChat } from './components/HomePlanningChat'
+import { DependencyGraphTimeline } from './components/DependencyGraphTimeline'
+import { graphTimelinePending, graphTimelineBlocked, timelineFromPlanResponse, readSavedTimeline, type GraphTimelineSnapshot } from './dependencyTimeline'
 import { StudioLoader } from './components/StudioLoader'
 import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE } from './dojoCapabilities'
 import { readWorkspaceLocation, workspaceHref } from './workspaceRoute'
@@ -210,7 +213,6 @@ export default function App() {
   const [pagesOpen, setPagesOpen] = useState(false)
   const [deviceOpen, setDeviceOpen] = useState(false)
   const [newPageName, setNewPageName] = useState('')
-  const [newProjectName, setNewProjectName] = useState('')
   const [hoverPreviewSite, setHoverPreviewSite] = useState<Site | null>(null)
   const [abClickSpotlight, setAbClickSpotlight] = useState<{ label: string; ids: string[] } | null>(null)
   const [savedElementStyles, setSavedElementStyles] = useState<SavedElementStyle[]>(() => {
@@ -245,7 +247,7 @@ export default function App() {
   const [publishTarget, setPublishTarget] = useState<{ site: Site; versionIndex: number } | null>(null)
   const [rewindConfirmIdx, setRewindConfirmIdx] = useState<number | null>(null)
   const [pendingAttachment, setPendingAttachment] = useState<{ name: string; kind: 'image' | 'video'; file: File } | null>(null)
-  const [activeRun, setActiveRun] = useState<{ prompt: string; target?: string; run: TodoRunState } | null>(null)
+  const [activeRun, setActiveRun] = useState<{ prompt: string; target?: string; run: TodoRunState; dependencyTimeline?: GraphTimelineSnapshot } | null>(null)
   const [promptQueue, setPromptQueue] = useState<Array<{ id: number; text: string; selectedItems: SelectedElement[]; targetLabel?: string }>>([])
   const nextQueueIdRef = useRef(1)
   const [dynamicNextSteps, setDynamicNextSteps] = useState<FollowUpOption[] | null>(null)
@@ -287,10 +289,16 @@ export default function App() {
   const activeRunMetaRef = useRef<{ prompt: string; target?: string; startedAt: number; retryAction?: RetryAction; steps: TodoStepItem[] } | null>(null)
   const prevMsgCountRef = useRef(0)
   const prevRunningRef = useRef(false)
-  const [logs, setLogs] = useState<LogEntry[]>(() => [
-    { id: 1, level: 'info', source: 'Preview', message: activeProject.versions[activeProject.current]?.site.buildPhase === 'awaiting-clarification' ? 'Planning workspace ready. No website built.' : `Rendered ${activeProject.name} draft (Version ${activeProject.current + 1}).`, time: formatTime() },
-  ])
-  const nextLogId = useRef(2)
+  const [logs, setLogs] = useState<LogEntry[]>(() => {
+    const latest = activeProject.messages.at(-1)
+    const restoredRuntimeBlock = readSavedTimeline(latest?.dependencyTimeline)?.state === 'blocked' &&
+      latest?.todo?.stepItems?.some(step => step.error === DOJO_UNAVAILABLE)
+    return [
+      ...(restoredRuntimeBlock ? [{ id: 2, level: 'error' as const, source: 'Dojo runtime', message: DOJO_UNAVAILABLE, time: formatTime(), depNodeId: DOJO_RUNTIME_NODE_ID }] : []),
+      { id: 1, level: 'info', source: 'Preview', message: activeProject.versions[activeProject.current]?.site.buildPhase === 'awaiting-clarification' ? 'Planning workspace ready. No website built.' : `Rendered ${activeProject.name} draft (Version ${activeProject.current + 1}).`, time: formatTime() },
+    ]
+  })
+  const nextLogId = useRef(3)
   const dragDepthRef = useRef(0)
   const accountRef = useRef<HTMLDivElement>(null)
   const projectsRef = useRef<HTMLDivElement>(null)
@@ -667,11 +675,12 @@ export default function App() {
     addLog('info', 'Project', `Opened ${target.name} (V${target.current + 1}).`)
   }
 
-  function createProject(firstPrompt?: string) {
-    const text = firstPrompt?.trim()
-    const name = text ? 'Untitled project' : newProjectName.trim() || 'Untitled project'
+  function createProject(firstPrompt: string) {
+    const text = firstPrompt.trim()
+    if (!text) return
+    const name = 'Untitled project'
     cancelProjectRun()
-    const created = createBlankProject(name, text)
+    const created = { ...createBlankProject(name, text), homePlanning: true }
     // Drop only unused empty placeholders, not actual customer projects.
     const next = [created, ...projects.filter(p => !isEmptyPlanningProject(p))]
     // Exact blank snapshot must be ready synchronously before the first request runs.
@@ -692,12 +701,11 @@ export default function App() {
     setEditMode(false)
     setEditDirty(false)
     setHoverPreviewSite(null)
-    setNewProjectName('')
     setProjectsOpen(false)
     setRevision(r => r + 1)
     saveProjectsState(next, created.id)
-    navigateWorkspace(created.id)
-    if (text) runPlanFlow('auto', 'new-site', text)
+    // Initial prompt stays in the home chat; no second request is triggered by routing.
+    runPlanFlow('auto', 'new-site', text)
     setNotice(`Created ${created.name}.`)
     addLog('info', 'Project', `Created new project ${created.name}.`)
   }
@@ -706,6 +714,19 @@ export default function App() {
     if (!firstPrompt.trim() || launchLockRef.current) return
     launchLockRef.current = true
     createProject(firstPrompt)
+  }
+
+  function finishHomePlanning(openEditor: boolean) {
+    if (!openEditor && activeRun) stopActiveRun()
+    // Only the local handoff marker changes. Retain the project, exact initial prompt and answers.
+    setProjects(prev => {
+      const next = prev.map(p => p.id === activeProjectId ? { ...p, homePlanning: false } : p)
+      saveProjectsState(next, activeProjectId)
+      return next
+    })
+    setProjectsOpen(false)
+    if (openEditor) navigateWorkspace(activeProjectId)
+    else navigateWorkspace()
   }
 
   function renameActiveProject(rawName: string) {
@@ -2149,7 +2170,7 @@ export default function App() {
         msg.clarifyAction.kind,
         msg.clarifyAction.originalPrompt,
         msg.clarifyAction.targetModuleType,
-        answers,
+        Array.from(new Map([...(msg.clarifyAction.priorAnswers ?? []), ...answers].map(a => [a.question, a])).values()),
         msgIndex,
       )
       return
@@ -2461,6 +2482,7 @@ export default function App() {
     }
 
     setActiveRun({
+      dependencyTimeline: graphTimelinePending(),
       prompt:
         phase === 'review'
           ? `Draft plan for "${originalPrompt.slice(0, 48)}"`
@@ -2505,7 +2527,19 @@ export default function App() {
         if (phase !== 'build' && (planResult.stage === 'homepage-ab' || planResult.stage === 'add-module')) {
           throw new Error('The planner returned a build before approval. Retry to review the plan first.')
         }
-        const durationMs = Math.max(300, Math.round(performance.now() - startedAt))
+        const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
+        const dependencyTimeline = timelineFromPlanResponse(planResult)
+        if (planResult.stage === 'planning-complete') {
+          if (dependencyTimeline.state !== 'plan-ready') throw new Error('Planner evidence is incomplete.')
+          // Bounded Axiom advisory evidence does not authorize generation.
+          setActiveRun(null)
+          setMessages(prev => [...prev, {
+            prompt: phase === 'review' ? 'Answers submitted' : originalPrompt,
+            reply: planResult.reply,
+            dependencyTimeline,
+          }])
+          return
+        }
 
         if (planResult.stage === 'clarify') {
           steps[0] = {
@@ -2521,12 +2555,14 @@ export default function App() {
           setMessages(prev => [
             ...prev,
             {
-              prompt: originalPrompt,
+              prompt: phase === 'review' ? 'Answers submitted' : originalPrompt,
               reply: planResult.reply,
+              dependencyTimeline,
               clarifyAction: {
                 kind: intent,
                 originalPrompt,
                 targetModuleType,
+                priorAnswers: answeredAssumptions,
               },
               clarifyingQuestions: (planResult.questions ?? []).slice(0, 4).map(q => ({
                 question: q.question,
@@ -2562,6 +2598,7 @@ export default function App() {
             {
               prompt: phase === 'review' ? 'Answers submitted' : originalPrompt,
               reply: planResult.reply,
+              dependencyTimeline,
               planReview: {
                 title: pr?.title || 'Proposed build plan',
                 summary: pr?.summary || planResult.reply,
@@ -2743,6 +2780,7 @@ export default function App() {
                   ? 'Answers submitted'
                   : originalPrompt,
             reply: `Planning failed: ${errMsg}`,
+            dependencyTimeline: graphTimelineBlocked(),
             todo: {
               steps: steps.map(s => s.label),
               stepItems: steps.map(s => ({ ...s })),
@@ -2841,6 +2879,7 @@ export default function App() {
         prompt: promptLabel,
         reply: 'Stopped before finishing. No changes were applied.',
         target: targetLabel,
+        dependencyTimeline: meta?.retryAction?.kind === 'plan' ? graphTimelineBlocked('stopped') : undefined,
         todo: {
           steps: baseSteps.map(s => s.label),
           stepItems: baseSteps,
@@ -3440,7 +3479,25 @@ export default function App() {
   if (workspaceView === 'home') {
     const resume = projects.find(p => p.id === activeProjectId && !isEmptyPlanningProject(p))
       ?? projects.find(p => !isEmptyPlanningProject(p))
-    return <StudioHome onStart={startFromHome} onResume={resume ? () => switchProject(resume.id) : undefined} />
+    return <StudioHome
+      onStart={startFromHome}
+      onResume={resume ? () => switchProject(resume.id) : undefined}
+      planning={activeProject.homePlanning && activeProject.initialPrompt ? (
+        <HomePlanningChat
+          initialPrompt={activeProject.initialPrompt}
+          messages={messages}
+          current={activeRun?.dependencyTimeline}
+          onAnswer={handleAnswerClarifyingQuestion}
+          onSubmitAnswers={handleSubmitClarifyingQuestions}
+          onEditAnswers={handleEditClarifyingQuestions}
+          onRetry={handleRetryAction}
+          onResumeRequest={() => runPlanFlow('auto', 'new-site', activeProject.initialPrompt!)}
+          onStop={stopActiveRun}
+          onOpenEditor={() => finishHomePlanning(true)}
+          onStartOver={() => finishHomePlanning(false)}
+        />
+      ) : undefined}
+    />
   }
 
   return <div className="flex h-dvh min-h-[430px] flex-col overflow-clip bg-shell text-sm text-ink">
@@ -3457,12 +3514,10 @@ export default function App() {
       setRenamingActiveProject={setRenamingActiveProject}
       editingProjectName={editingProjectName}
       setEditingProjectName={setEditingProjectName}
-      newProjectName={newProjectName}
-      setNewProjectName={setNewProjectName}
       onRenameActiveProject={renameActiveProject}
       onSwitchProject={switchProject}
       onDeleteProject={deleteProject}
-      onCreateProject={() => createProject()}
+      onCreateProject={() => finishHomePlanning(false)}
       onHome={() => navigateWorkspace()}
       onOpenHistory={() => setHistoryOpen(true)}
       authUser={authUser}
@@ -3511,6 +3566,9 @@ export default function App() {
                 )}
                 <p className="rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 wrap-break-word">{message.prompt}</p>
               </div>
+              {readSavedTimeline(message.dependencyTimeline) && (
+                <DependencyGraphTimeline snapshot={readSavedTimeline(message.dependencyTimeline)!} />
+              )}
               {message.todo && (
                 <ThinkingTodo
                   retryDisabled={Boolean(activeRun)}
@@ -3659,6 +3717,8 @@ export default function App() {
                     submitted={Boolean(message.clarifySubmitted)}
                     headingLabel={message.clarifyAction ? 'Answer before drafting your plan' : undefined}
                     submitLabel="Generate Plan"
+                    allowSkip={!message.clarifyAction}
+                    recommendFirst={!message.clarifyAction}
                     onAnswer={(qi, opt, isCustom) => handleAnswerClarifyingQuestion(i, qi, opt, isCustom)}
                     onSubmit={() => handleSubmitClarifyingQuestions(i)}
                     onEdit={() => handleEditClarifyingQuestions(i)}
@@ -3739,7 +3799,7 @@ export default function App() {
                   <p className="rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 wrap-break-word">{activeRun.prompt}</p>
                 </div>
                 <Assistant working>
-                  <ThinkingTodo run={activeRun.run} />
+                  {activeRun.dependencyTimeline ? <DependencyGraphTimeline snapshot={activeRun.dependencyTimeline} /> : <ThinkingTodo run={activeRun.run} />}
                 </Assistant>
               </div>
             )}

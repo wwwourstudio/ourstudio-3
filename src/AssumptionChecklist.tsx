@@ -14,6 +14,8 @@ export function AssumptionChecklist({
   items,
   disabled,
   submitted = false,
+  allowSkip = true,
+  recommendFirst = true,
   headingLabel,
   submitLabel = 'Generate Plan',
   onAnswer,
@@ -24,6 +26,8 @@ export function AssumptionChecklist({
   items: AssumptionItem[]
   disabled?: boolean
   submitted?: boolean
+  allowSkip?: boolean
+  recommendFirst?: boolean
   headingLabel?: string
   submitLabel?: string
   onAnswer: (qIndex: number, option: string, isCustom?: boolean) => void
@@ -193,7 +197,7 @@ export function AssumptionChecklist({
                 <div className="flex flex-wrap gap-1.5">
                   {currentItem.options.map((opt, optIdx) => {
                     const picked = currentItem.answered === opt && !showCustomValue
-                    const isSuggested = optIdx === 0
+                    const isSuggested = recommendFirst && optIdx === 0
                     return (
                       <button
                         key={opt}
@@ -279,14 +283,14 @@ export function AssumptionChecklist({
                 <ChevronLeft className="size-3" />
                 <span>Back</span>
               </button>
-              <button
+              {allowSkip && <button
                 type="button"
                 disabled={disabled}
                 onClick={handleSkip}
                 className="inline-flex h-6 items-center rounded-md px-2 text-[11px] text-muted/70 transition-colors hover:bg-white/[0.07] hover:text-white disabled:opacity-35"
               >
                 {isSkipped ? 'Skipped' : 'Skip'}
-              </button>
+              </button>}
             </div>
 
             {allResolved ? (
