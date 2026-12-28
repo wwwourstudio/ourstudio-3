@@ -14,7 +14,8 @@ try{
  for(const width of [1440,390,320]){
   const height=width===1440?900:width===390?844:568
   const context=await browser.newContext({viewport:{width,height},reducedMotion:'no-preference'})
-  await context.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort())
+  const posts=[]
+  await context.route('**/*',route=>{const req=route.request(),url=new URL(req.url());if(url.origin!==base)return route.abort();if(req.method()==='POST'&&url.pathname.startsWith('/api/'))posts.push(url.pathname);return route.continue()})
   const page=await context.newPage()
   await page.goto(base);const home=page.getByRole('textbox',{name:'What would you like to build?'});await home.waitFor();await page.getByRole('status',{name:'Loading OurStudio'}).waitFor({state:'hidden'})
   await page.evaluate(()=>document.fonts.load('700 22px Kodchasan','OurStudio'))
@@ -34,7 +35,27 @@ try{
   assert(Math.abs(b.form.y-a.form.y)<1);assert(Math.abs(b.form.height-a.form.height)<1)
   assert(Math.abs(b.svg.cy-b.send.cy)<=1);assert(b.texts.every(t=>Math.abs(t.cy-b.send.cy)<=1))
   assert(!a.texts[1].opacity&&b.texts[1].opacity>0.8,'actual SVG phrase cycle')
+  assert.equal(await page.locator('[aria-label="Suggested next actions"]').count(),0)
   await home.focus();await page.getByRole('button',{name:'Add attachment'}).waitFor()
+  const suggestions=page.locator('[aria-label="Suggested next actions"]')
+  assert.deepEqual(await suggestions.getByRole('button').allTextContents(),['Business site','Online store','Photography site','App'])
+  const pillsBox=await suggestions.boundingBox(),inputBox=await home.boundingBox()
+  assert(pillsBox.y+pillsBox.height<=inputBox.y+1)
+  const top=await home.locator('xpath=ancestor::form').boundingBox()
+  for(const button of await suggestions.getByRole('button').all()){const b=await button.boundingBox();assert(b.x>=top.x&&b.x+b.width<=top.x+top.width)}
+  await suggestions.getByRole('button',{name:'Online store'}).click()
+  assert.equal(await home.inputValue(),'Build an online store')
+  assert.equal(await home.evaluate(e=>document.activeElement===e),true)
+  assert.equal(new URL(page.url()).pathname,'/')
+  assert.deepEqual(posts,[])
+  assert.equal(await page.locator('[data-pills-visible=false]').count(),1)
+  await home.fill('');assert.equal(await page.locator('[data-pills-visible=true]').count(),1)
+  await home.press('a');assert.equal(await page.locator('[data-pills-visible=false]').count(),1)
+  await home.fill('');assert.equal(await page.locator('[data-pills-visible=true]').count(),1)
+  const rim=await home.locator('xpath=ancestor::form').evaluate(e=>({state:e.dataset.homeComposerState,animation:getComputedStyle(e,'::after').animationName}))
+  assert.equal(rim.state,'expanded');assert.equal(rim.animation,'os-thinking-border')
+
+
   assert.equal(await page.locator('[data-home-placeholder=true]').count(),0)
   const expanded=await home.locator('xpath=ancestor::form').boundingBox(),selector=await page.getByRole('button',{name:'Choose site'}).boundingBox()
   assert(expanded.y<a.form.y&&expanded.height>a.form.height,'focus grows upward')

@@ -1,7 +1,7 @@
 import { hiddenElementCss } from './elementVisibility'
 import { RESPONSIVE_SITE_CSS } from './responsiveCss'
 import { BRAND_LAYOUT, getBrandingPreviewCss, type SiteBranding } from './branding'
-import { extractFontFamilyName, getGoogleFontImportRule } from './googleFonts'
+import { getElementFontImportRule } from './googleFonts'
 import { getLogoFont, renderSiteLogoHtml, type LogoPairRequest, type SiteLogo } from './logoStudio'
 import {
   getModulesPreviewCss,
@@ -84,6 +84,7 @@ export type ElementStyle = {
   color?: string
   backgroundColor?: string
   fontFamily?: string
+  fontSource?: 'google-selected'
   fontSize?: string
   fontWeight?: string
   fontStyle?: 'normal' | 'italic'
@@ -2341,9 +2342,7 @@ export function documentFor(
   const elementFontImports = Array.from(
     new Set(
       Object.values(site.styles)
-        .map(st => extractFontFamilyName(st?.fontFamily))
-        .filter(fam => fam && fam.toLowerCase() !== 'manrope')
-        .map(fam => getGoogleFontImportRule(fam))
+        .map(st => getElementFontImportRule(st?.fontFamily, st?.fontSource))
         .filter(Boolean),
     ),
   ).join('\n  ')

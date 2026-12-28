@@ -684,3 +684,26 @@
   .os-studio-workspace.os-studio-chat-open.os-studio-planning{grid-template-rows:104px auto minmax(0,1fr)}
   .os-studio-planning.os-studio-chat-open .os-planning-caption{display:none}
 }
+
+
+/* Homepage only: focus reveals editable starter chips. Real pending work, not an artificial loader,
+   changes the border accent. The builder composer retains its independent active-run style. */
+.os-home-pill-fold { display:grid; grid-template-rows:1fr; opacity:1; transition:grid-template-rows .18s ease,opacity .14s ease; }
+.os-home-pill-fold[data-pills-visible="false"] { grid-template-rows:0fr; opacity:0; pointer-events:none; }
+.os-home-composer[data-home-composer-state="expanded"]::after,
+.os-home-composer[data-home-composer-state="pending"]::after,
+.os-home-composer:has(button[type="submit"]:active)::after {
+  content:""; position:absolute; inset:0; z-index:30; border-radius:inherit; pointer-events:none; padding:1px;
+  background:conic-gradient(from var(--os-thinking-angle), #ffffff13, #ffffff36 25%, #a3b1cd9c 50%, #ffffff26 75%, #ffffff13);
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0); -webkit-mask-composite:xor; mask-composite:exclude;
+  animation:os-thinking-border 5s linear infinite;
+}
+.os-home-composer[data-home-composer-state="pending"]::after,
+.os-home-composer:has(button[type="submit"]:active)::after {
+  background:conic-gradient(from var(--os-thinking-angle), #ffffff13, #839eeaa0 35%, #d8ceffed 52%, #a37ecdb0 65%, #ffffff13);
+  animation-duration:2s;
+}
+@media(prefers-reduced-motion:reduce){
+  .os-home-pill-fold{transition:none}
+  .os-home-composer::after{animation:none!important}
+}

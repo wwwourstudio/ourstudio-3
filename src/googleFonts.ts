@@ -270,10 +270,30 @@ export function formatGoogleFontStack(family: string, category?: FontCategory): 
   return `'${clean}', ${FALLBACK_BY_CATEGORY[cat]}`
 }
 
+/** Local/system families and CSS keywords must never cause a Google Fonts request. */
+const LOCAL_FONT_NAMES = new Set([
+  'arial','arial black','georgia','times new roman','times','verdana','tahoma','trebuchet ms',
+  'courier','courier new','helvetica','helvetica neue','segoe ui','calibri','cambria','consolas',
+  'menlo','monaco','lucida console','lucida sans','system-ui','-apple-system','blinkmacsystemfont',
+  'sans-serif','serif','monospace','cursive','fantasy','ui-sans-serif','ui-serif','ui-monospace',
+  'ui-rounded','emoji','math','fangsong','inherit','initial','unset','revert','revert-layer',
+  'manrope','kodchasan',
+])
+export function isLocalOrSystemFont(family?: string | null): boolean {
+  return LOCAL_FONT_NAMES.has(extractFontFamilyName(family).toLowerCase())
+}
+
+/** Only a committed explicit Google picker selection may add an element-level remote import.
+ * Unknown/unmarked legacy font stacks remain declared CSS fallback, not network authorization. */
+export function getElementFontImportRule(family?: string | null, source?: string): string {
+  if (source !== 'google-selected' || !family || isLocalOrSystemFont(family)) return ''
+  return getGoogleFontImportRule(family)
+}
+
 /** Builds the Google Fonts CSS2 stylesheet URL for a single font family. */
 export function getGoogleFontStylesheetUrl(family: string, previewOnly = false): string {
   const clean = extractFontFamilyName(family)
-  if (!clean) return ''
+  if (!clean || isLocalOrSystemFont(clean) || !/^[\p{L}\p{N}][\p{L}\p{N} .-]{0,79}$/u.test(clean)) return ''
   const encoded = encodeURIComponent(clean).replace(/%20/g, '+')
   if (previewOnly) {
     return `https://fonts.googleapis.com/css2?family=${encoded}&display=swap`

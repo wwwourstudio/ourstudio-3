@@ -12,7 +12,7 @@ import { HOME_MEDIA_ACCEPT, homeSuggestions, validateHomeAttachment, homePlaceho
 import { listPublishedSites, type PublishedSiteSummary } from '../releaseClient'
 import type { ProjectRecord } from '../projectStorage'
 
-export function StudioHome({ onStart, planning, onImport, importError, projects, onOpenProject, onCreateNew, authUser, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin, cloudStatus='idle' }: {
+export function StudioHome({ onStart, planning, onImport, importError, projects, onOpenProject, onRenameProject, onCreateNew, authUser, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin, cloudStatus='idle' }: {
   onStart: (prompt: string, attachment?: File) => void
   onResume?: () => void
   planning?: ReactNode
@@ -20,6 +20,7 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
   importError?: string
   projects: ProjectRecord[]
   onOpenProject:(id:string, prompt?:string, attachment?:File)=>void
+  onRenameProject:(id:string,name:string)=>Promise<void>
   onCreateNew:()=>void
   authUser:User|null
   onOpenAccount:(view?:AccountViewId)=>void
@@ -41,6 +42,9 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
   const [attachment,setAttachment]=useState<{scope:string;file:File}|null>(null)
   const [attachmentError,setAttachmentError]=useState('')
   const [menuOpen,setMenuOpen]=useState(false)
+  const [rename,setRename]=useState<{id:string;name:string}|null>(null)
+  const [renaming,setRenaming]=useState(false)
+  const [renameError,setRenameError]=useState('')
   const [pendingOpenId,setPendingOpenId]=useState<string|null>(null)
   const [liveOpen,setLiveOpen]=useState(false)
   const [liveState,setLiveState]=useState<'idle'|'loading'|'ready'|'error'>('idle')
@@ -53,15 +57,16 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
   const staged=attachment?.scope===scope?attachment.file:undefined
   const expanded=focusInside||attachmentMenuOpen||Boolean(value.trim()||staged)
   const setValue=(value:string)=>setValues(prev=>({...prev,[scope]:value}))
-  function closeMenu(){setMenuOpen(false);setLiveOpen(false);setPendingOpenId(null)}
+  function closeMenu(){if(renaming)return;setMenuOpen(false);setLiveOpen(false);setPendingOpenId(null);setRename(null);setRenameError('')}
   function select(id:string) {
+    if(renaming)return
     setSelectedId(id);setAttachment(null);setAttachmentError('');closeMenu()
     requestAnimationFrame(()=>input.current?.focus())
   }
   // A row's name selects chat context; the arrow opens the saved editor only.
   // Home composer text/media is unsent, local, and not silently transferred.
   function openSavedProject(id:string,confirmed=false){
-    if(busy||!projects.some(project=>project.id===id))return
+    if(busy||renaming||!projects.some(project=>project.id===id))return
     const hasUnsent=Object.values(values).some(text=>Boolean(text.trim()))||Boolean(attachment)
     if(hasUnsent&&!confirmed){setPendingOpenId(id);setMenuOpen(true);setLiveOpen(false);return}
     closeMenu();onOpenProject(id)
@@ -72,7 +77,7 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
     confirmation?.focus()
   },[pendingOpenId])
   function createNew() {
-    if (busy) return
+    if (busy||renaming) return
     select('');setValues(prev=>({...prev,'':''}));onCreateNew()
   }
   function attach(file:File) {
@@ -88,7 +93,7 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
     document.addEventListener('pointerdown',outside)
     document.addEventListener('keydown',key)
     return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',key)}
-  },[menuOpen])
+  },[menuOpen,renaming])
   useEffect(()=>{
     if(!liveOpen||!menuOpen||!authUser){setLiveLinks([]);setLiveState('idle');return}
     let active=true
@@ -96,19 +101,28 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
     void listPublishedSites(authUser).then(rows=>{if(active){setLiveLinks(rows);setLiveState('ready')}}).catch(()=>{if(active)setLiveState('error')})
     return()=>{active=false}
   },[liveOpen,menuOpen,authUser])
+  async function saveRename(event:FormEvent<HTMLFormElement>){
+    event.preventDefault()
+    if(renaming||!rename||rename.id!==selected?.id)return
+    setRenaming(true);setRenameError('')
+    try{await onRenameProject(rename.id,rename.name);setRename(null);requestAnimationFrame(()=>menu.current?.querySelector<HTMLButtonElement>('[aria-label="Rename active site"]')?.focus())}
+    catch(error){setRenameError(error instanceof Error?error.message:'Site name could not be saved.')}
+    finally{setRenaming(false)}
+  }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = value.trim()
-    if(busy||(!text&&!selected)||(!text&&!staged))return
+    if(busy||renaming||(!text&&!selected)||(!text&&!staged))return
     if(selected)onOpenProject(selected.id,text,staged)
     else onStart(text,staged)
     setValue('');setAttachment(null);closeMenu()
   }
-  const suggestions=homeSuggestions(selected).slice(0,2)
+  const suggestions=homeSuggestions(selected).slice(0,selected?2:4)
   const phrases=homePlaceholderPhrases(selected?[selected]:projects)
   const showPlaceholder=!expanded&&!value
+  const showSuggestions=expanded&&!value.length&&suggestions.length>0
   const compactAction='flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-white/75 hover:bg-white/[0.07] hover:text-white focus-visible:outline focus-visible:outline-white'
-  function contextRequest(text:string){if(selected){onOpenProject(selected.id,text,staged);setValue('');setAttachment(null);closeMenu()}}
+  function contextRequest(text:string){if(selected&&!renaming){onOpenProject(selected.id,text,staged);setValue('');setAttachment(null);closeMenu()}}
   return (
     <main className="relative isolate flex min-h-dvh items-center justify-center overflow-x-clip bg-shell px-4 py-6 sm:px-5 sm:py-12 text-ink">
       <WaveguideBackground pulseKey={0} mode="ambient" interactive />
@@ -119,8 +133,8 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
         {planning ?? <div className="w-full space-y-3" data-composer-expanded={expanded?'true':'false'}
           onFocusCapture={event=>{if(event.target instanceof HTMLElement&&event.target.closest('form'))setFocusInside(true)}}
           onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setFocusInside(false)}}>
-          <form onSubmit={submit} className={`flex w-full min-w-0 overflow-hidden rounded-2xl border border-white/15 bg-[#181818]/95 shadow-[0_20px_70px_#0007] transition-colors focus-within:border-white/40 ${expanded?"flex-col p-2 sm:p-3":"flex-row items-center gap-1 p-1 sm:p-1.5"}`}>
-            {expanded&&suggestions.length>0&&<div aria-label="Suggested next actions" className="flex flex-wrap gap-1.5 px-1 pb-2">{suggestions.map(s=><button key={s.label} type="button" onClick={()=>{if(s.kind==='resume'&&selected)openSavedProject(selected.id);else{setValue(s.prompt);input.current?.focus()}}} className="min-h-8 rounded-full border border-white/10 bg-[#181818]/60 px-3 text-xs text-white/65 hover:border-white/30 hover:text-white">{s.label}</button>)}</div>}
+          <form onSubmit={submit} data-home-composer-state={busy?"pending":expanded?"expanded":"idle"} className={`os-home-composer relative isolate flex w-full min-w-0 overflow-hidden rounded-2xl border border-white/15 bg-[#181818]/95 shadow-[0_20px_70px_#0007] transition-colors focus-within:border-white/40 ${expanded?"flex-col p-2 sm:p-3":"flex-row items-center gap-1 p-1 sm:p-1.5"}`}>
+            {expanded&&suggestions.length>0&&<div className="os-home-pill-fold" data-pills-visible={showSuggestions?"true":"false"} inert={!showSuggestions} aria-hidden={!showSuggestions}><div className="min-h-0 overflow-hidden"><div aria-label="Suggested next actions" className="flex min-w-0 flex-wrap gap-1.5 px-1 pb-2">{suggestions.map(s=><button key={s.label} type="button" onClick={()=>{if(s.kind==='resume'&&selected)openSavedProject(selected.id);else{setValue(s.prompt);input.current?.focus()}}} className="min-h-8 max-w-full rounded-full border border-white/10 bg-[#181818]/60 px-2.5 text-xs text-white/65 hover:border-white/30 hover:text-white focus-visible:outline focus-visible:outline-white sm:px-3">{s.label}</button>)}</div></div></div>}
             {staged&&<div className="flex min-w-0 items-center gap-2 border-b border-white/10 px-2 py-2 text-xs"><span className="min-w-0 flex-1 truncate">{staged.name}</span><span className="shrink-0 text-white/50">Local</span><button type="button" onClick={()=>setAttachment(null)} aria-label={`Remove ${staged.name}`} className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-white/10">×</button></div>}
             <label htmlFor="studio-first-prompt" className="sr-only">What would you like to build?</label>
             <div className="relative min-w-0 flex-1">
@@ -146,16 +160,25 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
               <span className="max-w-[60vw] truncate">{selected?.name??'New site'}</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 9 6 6 6-6"/></svg>
             </button>
             {menuOpen&&<section id="index-project-menu" aria-label="Projects" className="absolute left-0 top-full z-30 mt-1.5 max-h-[min(46dvh,360px)] w-[min(100%,300px)] overflow-y-auto overscroll-contain rounded-xl border border-white/12 bg-[#191919] p-1.5 shadow-[0_12px_40px_#0008]">
-              {projects.length>0&&<p className="px-2.5 py-1.5 text-[10px] text-white/45">Working sites</p>}
+              {selected&&<div className="mb-2 border-b border-white/[0.06] pb-2">
+                <div className="mb-1 flex items-center justify-between px-1"><span className="text-[10px] font-semibold uppercase tracking-wider text-muted/75">Active site</span><span className="text-[10px] text-muted/60 tabular-nums">V{selected.current+1}</span></div>
+                {rename?.id===selected.id?<form onSubmit={saveRename} className="flex min-w-0 items-center gap-1.5">
+                  <input autoFocus maxLength={100} disabled={renaming} aria-label="Edit active site name" value={rename.name} onChange={event=>setRename({...rename,name:event.target.value})} className="h-9 min-w-0 flex-1 rounded-md border border-line bg-shell px-2 text-xs font-medium text-white focus-visible:ring-1 focus-visible:ring-white/40"/>
+                  <button type="submit" disabled={renaming||!rename.name.trim()} className="h-9 shrink-0 rounded-md bg-white px-2.5 text-[11px] font-semibold text-black disabled:opacity-50">{renaming?'Saving…':'Save'}</button>
+                  <button type="button" disabled={renaming} aria-label="Cancel rename" className="grid size-9 shrink-0 place-items-center rounded-md text-white/60 hover:bg-white/10" onClick={()=>{setRename(null);setRenameError('');requestAnimationFrame(()=>menu.current?.querySelector<HTMLButtonElement>('[aria-label="Rename active site"]')?.focus())}}>×</button>
+                </form>:<div className="flex items-center justify-between gap-2 rounded-lg bg-white/[0.06] px-2 py-1.5"><span className="min-w-0 flex-1 truncate text-xs font-semibold text-white">{selected.name}</span><button type="button" aria-label="Rename active site" onClick={()=>{setRename({id:selected.id,name:selected.name});setRenameError('')}} className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] font-medium text-muted hover:bg-white/10 hover:text-white"><Icon name="pencil" size={11}/>Edit</button></div>}
+                {renameError&&<p role="alert" className="mt-1 break-words px-1 text-[11px] text-red-300">{renameError}</p>}
+              </div>}
+              {projects.length>0&&<div className="mb-1.5 flex items-center justify-between px-1"><span className="text-[10px] font-semibold uppercase tracking-wider text-muted/75">In progress</span><span className="text-[10px] text-muted/60 tabular-nums">{projects.length} editable</span></div>}
               {projects.map(p=><div key={p.id} className="min-w-0">
                 <div className="flex min-w-0 items-center gap-1 rounded-lg">
-                  <button type="button" className={compactAction+' min-w-0 flex-1'} aria-current={scope===p.id?'true':undefined} onClick={()=>select(p.id)}><span className="min-w-0 flex-1 truncate">{p.name}</span><span className="shrink-0 text-[10px] text-white/45">{p.versions[p.current]?.site.buildPhase==='awaiting-clarification'?'Planning':'Draft'} · V{p.current+1}</span>{scope===p.id&&<span aria-hidden="true">✓</span>}</button>
-                  <button type="button" aria-label={`Open ${p.name} in editor`} title={`Open ${p.name} in editor`} data-open-project={p.id} disabled={busy} onClick={()=>openSavedProject(p.id)} className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-white/55 hover:bg-white/[0.08] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40 sm:min-h-9 sm:min-w-9"><Icon name="diagonal" size={14}/></button>
+                  <button type="button" disabled={renaming} className={compactAction+' min-w-0 flex-1'} aria-current={scope===p.id?'true':undefined} onClick={()=>select(p.id)}><span className="min-w-0 flex-1 truncate">{p.name}</span><span className="shrink-0 text-[10px] text-white/45">{p.versions[p.current]?.site.buildPhase==='awaiting-clarification'?'Planning':'Draft'} · V{p.current+1}</span>{scope===p.id&&<span aria-hidden="true">✓</span>}</button>
+                  <button type="button" aria-label={`Open ${p.name} in editor`} title={`Open ${p.name} in editor`} data-open-project={p.id} disabled={busy||renaming} onClick={()=>openSavedProject(p.id)} className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-white/55 hover:bg-white/[0.08] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40 sm:min-h-9 sm:min-w-9"><Icon name="diagonal" size={14}/></button>
                 </div>
                 {pendingOpenId===p.id&&<div className="mx-1 mb-1 space-y-2 rounded-lg border border-white/10 bg-white/[0.04] p-2.5" role="group" aria-label="Confirm opening without sending"><p className="text-[11px] leading-relaxed text-white/75">Open this editor without sending? Your unsent text and attachments will be discarded.</p><div className="flex flex-wrap items-center justify-end gap-1.5"><button data-open-cancel type="button" onClick={()=>{setPendingOpenId(null);Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[data-open-project]')??[]).find(button=>button.dataset.openProject===p.id)?.focus()}} className="min-h-9 rounded-md px-2 text-xs text-white/60 hover:bg-white/10 focus-visible:outline focus-visible:outline-white">Cancel</button><button type="button" disabled={busy} onClick={()=>openSavedProject(p.id,true)} className="min-h-9 rounded-md bg-white px-2 text-xs font-medium text-black hover:bg-white/85 focus-visible:outline focus-visible:outline-white disabled:opacity-40">Open without sending</button></div></div>}
               </div>)}
               {projects.length>0&&<div className="my-1 border-t border-white/10"/>}
-              <button type="button" onClick={createNew} disabled={busy} className={compactAction}><span aria-hidden="true">+</span> Create new</button>
+              <button type="button" onClick={createNew} disabled={busy||renaming} className={compactAction}><span aria-hidden="true">+</span> Create new</button>
               {selected&&<><button type="button" onClick={()=>contextRequest('Show recent changes')} className={compactAction}>Recent changes</button><button type="button" onClick={()=>contextRequest('What needs verification?')} className={compactAction}>Needs verification?</button></>}
               <button type="button" aria-expanded={liveOpen} onClick={()=>setLiveOpen(v=>!v)} className={compactAction}>Published links <span aria-hidden="true" className="ml-auto">{liveOpen?'−':'+'}</span></button>
               {liveOpen&&<div aria-label="Published site links" className="space-y-1 rounded-md bg-white/[0.03] px-2.5 py-2 text-[11px] leading-relaxed text-white/60">
