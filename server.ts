@@ -13,8 +13,9 @@ const isProd = process.env.NODE_ENV === 'production';
 
 async function startServer() {
   const app = express();
-  app.use('/api', express.json({ limit: '15mb' }));
+  // Dojo's current status-only boundary declines generation before parsing private bodies.
   app.use('/api/ai', aiRouter);
+  app.use('/api', express.json({ limit: '15mb' }));
   app.use('/api/*', (_req, res) => {
     res.status(404).json({ error: 'API route not found.' });
   });

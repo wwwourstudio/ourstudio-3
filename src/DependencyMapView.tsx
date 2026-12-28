@@ -253,7 +253,7 @@ export function DependencyMapView({
     setTrace({
       running: true,
       direction: 'down',
-      message: `Asking Gemini AI to fix "${node.label}"…`,
+      message: `Checking whether Dojo can fix "${node.label}"…`,
       activePath: getNodeAncestors(tree.parentMap, node.id),
       focusedId: node.id,
       fixesApplied: trace.fixesApplied,
