@@ -12,7 +12,6 @@ import {
   Shield,
   Trash2,
   UserRound,
-  X,
 } from 'lucide-react'
 import type { AccountViewId } from '../dependencyMap'
 import {
@@ -31,6 +30,7 @@ import {
 } from '../firebase'
 import { WaveguideBackground, type WaveMode } from '../WaveguideBackground'
 import { BrandLogo } from './BrandLogo'
+import { AccountGlyph,accountActionClass } from './AccountGlyph'
 import { StudioLoader } from './StudioLoader'
 import { readVerificationRequest,subscribeVerificationRequest } from '../emailVerificationFlow'
 import { MySitesPage } from './MySitesPage'
@@ -39,6 +39,7 @@ import { createDialogSession } from './dialogSession'
 
 type AuthModalProps = {
   open: boolean
+  homeAlignedClose?:boolean
   initialView?: AccountViewId
   authUser: User | null
   cloudStatus: 'idle' | 'syncing' | 'synced' | 'error'
@@ -121,6 +122,7 @@ function computePasswordStrength(password: string): { score: number; label: stri
 
 export function AuthModal({
   open,
+  homeAlignedClose=false,
   initialView = 'signin',
   authUser,
   cloudStatus,
@@ -555,9 +557,9 @@ export function AuthModal({
           onClick={onClose}
           disabled={isBusy}
           aria-label="Close account dialog"
-          className="fixed top-4 right-4 z-20 inline-flex size-10 items-center justify-center rounded-full border-0 bg-white/[0.06] text-muted backdrop-blur-md transition-colors hover:bg-white/[0.12] hover:text-white disabled:opacity-40"
+          className={`${accountActionClass} fixed top-4 right-4 z-20 ${homeAlignedClose?'sm:top-6 sm:right-6':''}`}
         >
-          <X className="size-4" />
+          <AccountGlyph close enter={homeAlignedClose}/>
         </button>
       )}
 
@@ -611,7 +613,7 @@ export function AuthModal({
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/[0.06] text-white">
-                  <UserRound className="size-5" />
+                  <AccountGlyph size={20}/>
                 </span>
                 <div className="min-w-0">
                   <div className="truncate text-[14.5px] font-semibold text-white">

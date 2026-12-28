@@ -77,7 +77,17 @@ export function PublishModal({
     if(!open)return
     const el=dlg.current,previous=document.activeElement as HTMLElement|null
     if(el&&!el.open)el.showModal()
-    return ()=>{if(el?.open)el.close();const target=previous?.isConnected&&previous!==document.body?previous:returnFocus?.();target?.focus({preventScroll:true})}
+    return ()=>{
+      if(el?.open)el.close()
+      // Site connections opens from a menu that closes/inerts its original gear.
+      // Restoring that hidden node silently leaves focus on body. Prefer a
+      // connected visible opener, otherwise restore the project switcher.
+      if(previous?.isConnected&&previous!==document.body&&!previous.closest('[inert],[aria-hidden="true"]')&&previous.getClientRects().length){
+        previous.focus({preventScroll:true})
+        if(document.activeElement===previous)return
+      }
+      returnFocus?.()?.focus({preventScroll:true})
+    }
   },[open])
   useEffect(()=>{
     attempt.current++;working.current=false;setWorkflow(null);setPublishing(false)
