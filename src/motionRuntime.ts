@@ -478,7 +478,7 @@ fn fs_main(in: VSOut) -> @location(0) vec4<f32> {
       return;
     }
     ensureInlineBlock(el);
-    if (REDUCED || type === 'parallax' || type === 'genie-scroll') {
+    if (REDUCED || type === 'parallax' || type === 'genie-scroll' || type === 'scroll-video') {
       el.classList.add('os-in-view');
       if (io) io.unobserve(el);
       if (type === 'parallax') updateParallax();
@@ -581,7 +581,7 @@ fn fs_main(in: VSOut) -> @location(0) vec4<f32> {
       const target = document.querySelector('[data-el="' + CSS.escape(msg.id) + '"]');
       if (!target) return;
       const scrollType = target.getAttribute('data-anim-scroll');
-      if (scrollType && scrollType !== 'none' && scrollType !== 'parallax' && scrollType !== 'genie-scroll') {
+      if (scrollType && scrollType !== 'none' && scrollType !== 'parallax' && scrollType !== 'genie-scroll' && scrollType !== 'scroll-video') {
         ensureInlineBlock(target);
         target.classList.remove('os-in-view');
         void target.offsetWidth;
