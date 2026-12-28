@@ -20,11 +20,11 @@ let browser
 try{
  browser=await chromium.launch({headless:true,...(packaged ? {executablePath:await packaged.executablePath(),args:packaged.args} : process.env.CHROMIUM_EXECUTABLE ? {executablePath:process.env.CHROMIUM_EXECUTABLE} : {})})
  const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce',acceptDownloads:true,hasTouch:true})
- const errors=[];const attempted=[]
+ const errors=[];const attempted=[];const aiCalls=[]
  await ctx.route('**/*',async route=>{
   const url=new URL(route.request().url())
   if(url.origin!==base){attempted.push(url.hostname);return route.abort()}
-  if(url.pathname.startsWith('/api/'))return route.fulfill({status:503,contentType:'application/json',body:'{"error":"Mock unavailable"}'})
+  if(url.pathname.startsWith('/api/')){aiCalls.push({path:url.pathname,method:route.request().method(),body:route.request().postData()});return route.fulfill({status:503,contentType:'application/json',body:'{"error":"Mock unavailable"}'})}
   return route.continue()
  })
  await ctx.addInitScript(site=>{
@@ -151,5 +151,6 @@ try{
  await publish.getByRole('button',{name:'Close publish dialog'}).click()
  assert.equal(await page.getByRole('button',{name:'Publish site'}).getAttribute('aria-busy'),'false')
  assert.deepEqual(errors,[])
+ assert(aiCalls.every(c=>c.path==='/api/ai/status' && c.method==='GET' && c.body===null),'No private data or generation POST in manual fixture')
  console.log('PASS studio layout 1440/768/390/320, menu groups signed-out honest state, pinned capabilities, inert hidden inspector/history, mobile preview and standalone export navigation keyboard/touch-sized controls, exact routes and active page markers, HTML download leaves release state untouched, no browser exceptions. External hosts blocked:',new Set(attempted).size)
 }finally{if(browser)await browser.close();server.close()}

@@ -645,7 +645,7 @@ export function MediaStudioPanel({
           )}
 
           <p className="text-[10px] leading-relaxed text-muted/65">
-            Direct AI video generation requires enabling a paid Gemini API key in Settings. Upload an MP4/WebM or use ambient motion loops above right away.
+            Dojo video generation is not qualified yet. Upload an MP4/WebM or use ambient motion loops above right away.
           </p>
         </div>
       )}

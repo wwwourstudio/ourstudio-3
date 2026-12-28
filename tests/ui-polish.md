@@ -2,7 +2,7 @@
 
 Original main: 124313b0fae9f53d9f0fb40341e408025fece40f. Integrates the homepage and account-dialog candidates and retains the original desktop layout.
 
-The browser checks exercise the actual production build locally, with outbound requests blocked. They cover homepage handoff, duplicate prompt prevention, loader, account dialog keyboard focus and return, phone sidebar/menu, all eight capabilities, hidden inspector/history focus, mobile generated website navigation (keyboard and touch), route change, standalone HTML navigation, and export without false publish status. Use `npm test && npm run lint && npm run build`, followed by `npm run test:browser` with Playwright and a Chromium executable/module available.
+The browser checks exercise the actual production build locally, with outbound requests blocked. They cover homepage handoff (Dojo status GET only; no qualified planner), duplicate prompt prevention, logo/particle loader for initial and cached route transitions, isolated blocked Dojo runtime diagnostic, account dialog keyboard focus and return, phone sidebar/menu, all eight capabilities, hidden inspector/history focus, mobile generated website navigation (keyboard and touch), route change, standalone HTML navigation, and export without false publish status. Use `npm test && npm run lint && npm run build`, followed by `npm run test:browser` with Playwright and a Chromium executable/module available.
 
 At 1440 × 900 the original and integrated Northline sample had identical header (1440 × 69), chat (403.1875 × 831), preview (1036.796875 × 831), and iframe (994.796875 × 707) geometry. Tested editor at 320, 390, 768, and 1440 widths.
 

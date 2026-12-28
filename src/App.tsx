@@ -55,6 +55,8 @@ import { ThinkingTodo, type TodoRunState } from './ThinkingTodo'
 import { VisualABCard, type VisualPreset } from './VisualABCard'
 import { WaveguideBackground } from './WaveguideBackground'
 import { StudioHome } from './components/StudioHome'
+import { StudioLoader } from './components/StudioLoader'
+import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE } from './dojoCapabilities'
 import { readWorkspaceLocation, workspaceHref } from './workspaceRoute'
 import {
   assets,
@@ -175,6 +177,16 @@ export default function App() {
   const [activeProjectId, setActiveProjectId] = useState<string>(() =>
     initialStore.projects.some(p => p.id === initialLocation.projectId) ? initialLocation.projectId! : initialStore.activeId,
   )
+  // The first load and actual workspace route changes get a brief, consistent brand transition.
+  // Work proceeds behind it; it never gates or masks a planner failure.
+  const routeSequence = useRef(0)
+  const [routeLoading, setRouteLoading] = useState<number | null>(0)
+  function showRouteLoader() { setRouteLoading(++routeSequence.current) }
+  useEffect(() => {
+    if (routeLoading === null) return
+    const timer = window.setTimeout(() => setRouteLoading(current => current === routeLoading ? null : current), 380)
+    return () => window.clearTimeout(timer)
+  }, [routeLoading])
   const launchLockRef = useRef(false)
   const activeProject = projects.find(p => p.id === activeProjectId) ?? projects[0]
 
@@ -584,6 +596,7 @@ export default function App() {
     if (window.location.pathname + window.location.search !== href) {
       if (replace) window.history.replaceState(null, '', href)
       else window.history.pushState(null, '', href)
+      showRouteLoader()
     }
     setWorkspaceView(projectId ? 'builder' : 'home')
     if (!projectId) launchLockRef.current = false
@@ -605,6 +618,7 @@ export default function App() {
   useEffect(() => {
     const onPopState = () => {
       const location = readWorkspaceLocation(window.location)
+      showRouteLoader()
       if (location.view === 'home') {
         launchLockRef.current = false
         setWorkspaceView('home')
@@ -1011,7 +1025,9 @@ export default function App() {
 
   function addLog(level: LogLevel, source: string, message: string, depNodeId?: string) {
     const id = nextLogId.current++
-    setLogs(prev => [{ id, level, source, message, time: formatTime(), depNodeId }, ...prev].slice(0, 100))
+    // A missing AI runtime is an external dependency, never a site-content defect.
+    const blocked = level === 'error' && message === DOJO_UNAVAILABLE
+    setLogs(prev => [{ id, level, source: blocked ? 'Dojo runtime' : source, message, time: formatTime(), depNodeId: blocked ? DOJO_RUNTIME_NODE_ID : depNodeId }, ...prev].slice(0, 100))
   }
 
   const [editDirty, setEditDirty] = useState(false)
@@ -2319,6 +2335,11 @@ export default function App() {
   }
 
   function handleQuickFixFromLog(entry: LogEntry) {
+    if (entry.depNodeId === DOJO_RUNTIME_NODE_ID) {
+      setNotice(DOJO_UNAVAILABLE)
+      openDepMapForNode(entry)
+      return
+    }
     if (siteRef.current.buildPhase === 'awaiting-clarification') {
       setNotice('Complete the plan before applying website repairs.')
       return
@@ -2725,7 +2746,7 @@ export default function App() {
             todo: {
               steps: steps.map(s => s.label),
               stepItems: steps.map(s => ({ ...s })),
-              thoughts: ['Fix the issue above or retry the request.'],
+              thoughts: [errMsg === DOJO_UNAVAILABLE ? 'Dojo runtime qualification is required before planning can continue.' : 'Fix the issue above or retry the request.'],
               durationMs,
               failed: true,
               retryAction: {
@@ -3413,6 +3434,8 @@ export default function App() {
     if (/\b(compact|taller|column|row|layout|round|corner|highlight|tier)\b/.test(text)) return 'layers'
     return 'sparkle'
   }
+
+  if (routeLoading !== null) return <StudioLoader brief />
 
   if (workspaceView === 'home') {
     const resume = projects.find(p => p.id === activeProjectId && !isEmptyPlanningProject(p))

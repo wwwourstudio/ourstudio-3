@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Globe, Loader2 } from 'lucide-react'
+import { ArrowLeft, Globe } from 'lucide-react'
+import { StudioLoader } from './components/StudioLoader'
 import { assets, documentFor } from './builderData'
 import { loadPublishedSite, type PublishedSiteRecord } from './cloudProjects'
 
@@ -7,6 +8,11 @@ export function PublishedViewer({ slug }: { slug: string }) {
   const [record, setRecord] = useState<PublishedSiteRecord | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [initialTransition, setInitialTransition] = useState(true)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setInitialTransition(false), 380)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -35,14 +41,7 @@ export function PublishedViewer({ slug }: { slug: string }) {
 
   const imageUrls = assets.map(file => new URL(`${import.meta.env.BASE_URL}${file}`, window.location.href).href)
 
-  if (loading) {
-    return (
-      <div className="flex h-dvh flex-col items-center justify-center gap-3 bg-shell text-sm text-muted">
-        <Loader2 className="size-5 animate-spin text-white" />
-        <span>Loading published site…</span>
-      </div>
-    )
-  }
+  if (loading || initialTransition) return <StudioLoader />
 
   if (error || !record) {
     return (

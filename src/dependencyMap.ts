@@ -12,6 +12,7 @@ import {
   type SitePage,
 } from './builderData'
 import { countModuleDependencies, normalizeModule, type SiteModule } from './modules'
+import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE } from './dojoCapabilities'
 
 export type DepStatus = 'ok' | 'warning' | 'error'
 
@@ -240,6 +241,19 @@ function finalizeNode(
     warningCount,
     issueCount: errorCount + warningCount,
   }
+}
+
+/** Isolated editor-service dependency, not part of a generated customer site or its compiler. */
+export function buildDojoRuntimeDiagnostic(): DependencyCompileResult {
+  const leaf = finalizeNode({
+    id: DOJO_RUNTIME_NODE_ID, label: 'Dojo runtime', sublabel: 'Qualified private runtime required',
+    kind: 'leaf', children: [], issues: [{ id: DOJO_RUNTIME_NODE_ID, severity: 'error',
+      code: 'DOJO_RUNTIME_UNAVAILABLE', message: DOJO_UNAVAILABLE, fixLabel: 'Connect a qualified runtime' }],
+  })
+  const root = finalizeNode({ id: 'site-root', label: 'Editor services', sublabel: 'Axiom / Dojo',
+    kind: 'site', issues: [], children: [leaf] })
+  return { root, nodeMap: { [root.id]: root, [leaf.id]: root.children[0] },
+    parentMap: { [root.id]: null, [leaf.id]: root.id }, totalNodes: 2, errorCount: 1, warningCount: 0, okCount: 0, compiled: false }
 }
 
 export function buildDependencyMap(
