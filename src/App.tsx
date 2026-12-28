@@ -3449,7 +3449,7 @@ export default function App() {
       publishProgress={publishProgress}
       onOpenPublish={() => {
         if (!hasDraft) { setNotice('Complete planning and build a draft before publishing.'); return }
-        setPublishProgress('idle')
+        setPublishProgress('idle') // A new publish attempt starts from its idle state.
         setPublishTarget({ site, versionIndex: current })
         setPublishModalOpen(true)
       }}
