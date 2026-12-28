@@ -66,6 +66,7 @@ export type BuilderHeaderProps = {
   onSwitchProject: (id: string) => void
   onDeleteProject: (id: string) => void
   onCreateProject: () => void
+  onHome: () => void
   onOpenHistory: () => void
   authUser: User | null
   accountOpen: boolean
@@ -97,6 +98,7 @@ export function BuilderHeader({
   onSwitchProject,
   onDeleteProject,
   onCreateProject,
+  onHome,
   onOpenHistory,
   authUser,
   accountOpen,
@@ -111,7 +113,7 @@ export function BuilderHeader({
   return (
     <header className="flex shrink-0 items-center justify-between gap-2 border-b border-line p-2.5 sm:gap-3 sm:p-3">
       <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-        <BrandLogo />
+        <button type="button" onClick={onHome} aria-label="OurStudio home" className="rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"><BrandLogo /></button>
         <span className="text-lg text-muted" aria-hidden="true">
           /
         </span>

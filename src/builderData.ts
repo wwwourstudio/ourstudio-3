@@ -457,6 +457,19 @@ export const original: Site = {
 }
 
 export function normalizeSite(site: Site): Site {
+  // A planning project deliberately has no business content.
+  if (site.buildPhase === 'awaiting-clarification') {
+    const pages: SitePage[] = Array.isArray(site.pages) && site.pages.length > 0
+      ? site.pages.map(page => ({ ...page, sections: [...page.sections] }))
+      : [{ id: 'home', name: 'Home', slug: 'home', sections: [] }]
+    return {
+      ...site, sections: [...site.sections], journeys: [...site.journeys],
+      pricing: site.pricing ?? [], testimonials: site.testimonials ?? [], faq: site.faq ?? [],
+      modules: site.modules ?? [], pages,
+      activePageId: pages.some(page => page.id === site.activePageId) ? site.activePageId : pages[0].id,
+      linkOverrides: { ...site.linkOverrides },
+    }
+  }
   const rawPages = Array.isArray(site.pages) && site.pages.length > 0 ? site.pages : undefined
   const baseSections: SectionId[] = Array.isArray(site.sections) && site.sections.length > 0
     ? [...site.sections]

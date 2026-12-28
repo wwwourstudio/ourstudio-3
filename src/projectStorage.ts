@@ -7,6 +7,25 @@ export type ProjectRecord = {
   versions: Version[]
   current: number
   messages: Message[]
+  initialPrompt?: string
+}
+
+/** A neutral, non-renderable planning seed: no copied customer or sample facts. */
+export function createBlankProject(name = 'Untitled project', initialPrompt?: string): ProjectRecord {
+  const project = createDefaultProject(name, {
+    title: '', subtitle: '', accent: '#ffffff', compact: false, about: false,
+    sections: [], heroOrder: [], journeys: [], pricing: [], testimonials: [], faq: [],
+    pages: [{ id: 'home', name: 'Home', slug: 'home', sections: [] }],
+    activePageId: 'home', textOverrides: {}, styles: {}, mediaOverrides: {}, linkOverrides: {},
+    modules: [], buildPhase: 'awaiting-clarification',
+  })
+  return { ...project, versions: [{ ...project.versions[0], label: 'Planning — no website built' }], initialPrompt }
+}
+
+export function isEmptyPlanningProject(project: ProjectRecord): boolean {
+  return project.name === 'Untitled project' && project.versions.length === 1 &&
+    project.versions[0]?.site.buildPhase === 'awaiting-clarification' &&
+    project.messages.length === 0 && !project.initialPrompt
 }
 
 const STORAGE_KEY = 'ourstudio.projects.v1'
@@ -58,7 +77,7 @@ export function loadProjectsState(): { projects: ProjectRecord[]; activeId: stri
   } catch {
     // Corrupted or blocked storage — fall back to a fresh default project
   }
-  const initial = createDefaultProject('Northline', original)
+  const initial = createBlankProject()
   return { projects: [initial], activeId: initial.id }
 }
 
