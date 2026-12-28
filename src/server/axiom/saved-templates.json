@@ -1,0 +1,490 @@
+{
+  "service": {
+    "kind": "service",
+    "runtimeRequired": [
+      "date",
+      "customer_contact"
+    ],
+    "fieldRules": {
+      "brand": "reference",
+      "identity": "reference",
+      "offer": "reference",
+      "contact": "reference"
+    },
+    "version": "saved-website-graph-v1",
+    "templateDigest": "34242fc211346ed9c9a60f62bd10309b40a172871aff5860f7d538e869bb6c22",
+    "nodes": [
+      {
+        "id": "brand",
+        "kind": "configuration",
+        "goal": "brand",
+        "claim": "70dbea451e365099a9d0f6038e4e619e8298c278f51d5171bbf329e43c4a80f2",
+        "producer": "saved-graph-recipe",
+        "deps": [],
+        "required": [
+          "brand"
+        ],
+        "childOf": null
+      },
+      {
+        "id": "identity",
+        "kind": "configuration",
+        "goal": "identity",
+        "claim": "016f7c127ccf0ea53bd96d29ab0d15fb207cd58d5c7abb765e4017538b8218be",
+        "producer": "saved-graph-recipe",
+        "deps": [],
+        "required": [
+          "identity"
+        ],
+        "childOf": null
+      },
+      {
+        "id": "offer",
+        "kind": "configuration",
+        "goal": "offer",
+        "claim": "049a0a8a5f1a0393fa301ab8aac5035b2c87fd7cebc717a601e4d120370d509b",
+        "producer": "saved-graph-recipe",
+        "deps": [],
+        "required": [
+          "offer"
+        ],
+        "childOf": null
+      },
+      {
+        "id": "contact",
+        "kind": "configuration",
+        "goal": "contact",
+        "claim": "333893dd015b54963666cf16ed922458542290f04f7a3edb0c4fc1a21c8048cf",
+        "producer": "saved-graph-recipe",
+        "deps": [],
+        "required": [
+          "contact"
+        ],
+        "childOf": null
+      },
+      {
+        "id": "header",
+        "kind": "navigation",
+        "goal": "header",
+        "claim": "c4cb81523f8d65d97b6ee1cf1398d0eb778aaac3837c59ee4ce8e5c50db113f6",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "brand",
+          "identity"
+        ],
+        "required": [],
+        "childOf": null
+      },
+      {
+        "id": "content",
+        "kind": "layout",
+        "goal": "content",
+        "claim": "808b6cf8a123dec8e4f67a8f2d523fcfac59734768f64b9a028c77409f458434",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "brand",
+          "offer"
+        ],
+        "required": [],
+        "childOf": null
+      },
+      {
+        "id": "footer",
+        "kind": "layout",
+        "goal": "footer",
+        "claim": "db8a1f4ee934d949df3d53e308cde5cf418c52f7d9bd156549ff73afb40a63ce",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "brand",
+          "contact"
+        ],
+        "required": [],
+        "childOf": null
+      },
+      {
+        "id": "site",
+        "kind": "render",
+        "goal": "site",
+        "claim": "3faa1c2e9510ff87b5afecf5f3829005eb9d10d7c10356e52d84323e6a61f0f3",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "header",
+          "content",
+          "footer"
+        ],
+        "required": [],
+        "childOf": null
+      }
+    ],
+    "authorizedRepairTopology": [
+      {
+        "id": "brand",
+        "kind": "configuration",
+        "goal": "brand",
+        "claim": "70dbea451e365099a9d0f6038e4e619e8298c278f51d5171bbf329e43c4a80f2",
+        "producer": "saved-graph-recipe",
+        "deps": [],
+        "required": [
+          "brand"
+        ],
+        "childOf": null
+      },
+      {
+        "id": "identity",
+        "kind": "configuration",
+        "goal": "identity",
+        "claim": "016f7c127ccf0ea53bd96d29ab0d15fb207cd58d5c7abb765e4017538b8218be",
+        "producer": "saved-graph-recipe",
+        "deps": [],
+        "required": [
+          "identity"
+        ],
+        "childOf": null
+      },
+      {
+        "id": "offer",
+        "kind": "configuration",
+        "goal": "offer",
+        "claim": "049a0a8a5f1a0393fa301ab8aac5035b2c87fd7cebc717a601e4d120370d509b",
+        "producer": "saved-graph-recipe",
+        "deps": [],
+        "required": [
+          "offer"
+        ],
+        "childOf": null
+      },
+      {
+        "id": "contact",
+        "kind": "configuration",
+        "goal": "contact",
+        "claim": "333893dd015b54963666cf16ed922458542290f04f7a3edb0c4fc1a21c8048cf",
+        "producer": "saved-graph-recipe",
+        "deps": [],
+        "required": [
+          "contact"
+        ],
+        "childOf": null
+      },
+      {
+        "id": "header",
+        "kind": "navigation",
+        "goal": "header",
+        "claim": "c4cb81523f8d65d97b6ee1cf1398d0eb778aaac3837c59ee4ce8e5c50db113f6",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "brand",
+          "identity"
+        ],
+        "required": [],
+        "childOf": null
+      },
+      {
+        "id": "content",
+        "kind": "layout",
+        "goal": "content",
+        "claim": "808b6cf8a123dec8e4f67a8f2d523fcfac59734768f64b9a028c77409f458434",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "brand",
+          "offer",
+          "content-check"
+        ],
+        "required": [],
+        "childOf": null
+      },
+      {
+        "id": "footer",
+        "kind": "layout",
+        "goal": "footer",
+        "claim": "db8a1f4ee934d949df3d53e308cde5cf418c52f7d9bd156549ff73afb40a63ce",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "brand",
+          "contact"
+        ],
+        "required": [],
+        "childOf": null
+      },
+      {
+        "id": "site",
+        "kind": "render",
+        "goal": "site",
+        "claim": "3faa1c2e9510ff87b5afecf5f3829005eb9d10d7c10356e52d84323e6a61f0f3",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "header",
+          "content",
+          "footer"
+        ],
+        "required": [],
+        "childOf": null
+      },
+      {
+        "id": "content-check",
+        "kind": "documentation",
+        "goal": "content-check",
+        "claim": "56b7e9b31df856f67e33ef4e1b7c8a90eb78f4e9f7452556070b406df10cfa0e",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "brand",
+          "offer"
+        ],
+        "required": [],
+        "childOf": "content"
+      }
+    ],
+    "runtimeQuestions": {
+      "required": [
+        "date",
+        "customer_contact"
+      ],
+      "optional": [
+        "note"
+      ]
+    }
+  },
+  "catalog": {
+    "kind": "catalog",
+    "runtimeRequired": [
+      "selected_product",
+      "fulfillment_contact"
+    ],
+    "fieldRules": {
+      "brand": "reference",
+      "identity": "reference",
+      "offer": "reference",
+      "contact": "reference"
+    },
+    "version": "saved-website-graph-v1",
+    "templateDigest": "6bfa93aed0b476dab6ade784f7b629723a6643068988015616f8229644f99da1",
+    "nodes": [
+      {
+        "id": "brand",
+        "kind": "configuration",
+        "goal": "brand",
+        "claim": "e32ad30ae81c72204108acf5790c716d15dafd348f416846018eb7937b154883",
+        "producer": "saved-graph-recipe",
+        "deps": [],
+        "required": [
+          "brand"
+        ],
+        "childOf": null
+      },
+      {
+        "id": "identity",
+        "kind": "configuration",
+        "goal": "identity",
+        "claim": "fd6caf10f07533392d2af0f6c26fd15af65a0a60ef9f9690aecdb9c755504968",
+        "producer": "saved-graph-recipe",
+        "deps": [],
+        "required": [
+          "identity"
+        ],
+        "childOf": null
+      },
+      {
+        "id": "offer",
+        "kind": "configuration",
+        "goal": "offer",
+        "claim": "9b68e8dbcccf23d43c88d274d496ca657fae1305628feb2575d6394cfc34a40c",
+        "producer": "saved-graph-recipe",
+        "deps": [],
+        "required": [
+          "offer"
+        ],
+        "childOf": null
+      },
+      {
+        "id": "contact",
+        "kind": "configuration",
+        "goal": "contact",
+        "claim": "2728af79435ef13f3d7fe1193d076a9d96ab85d9b1fbb64f553ad369dd0368ea",
+        "producer": "saved-graph-recipe",
+        "deps": [],
+        "required": [
+          "contact"
+        ],
+        "childOf": null
+      },
+      {
+        "id": "header",
+        "kind": "navigation",
+        "goal": "header",
+        "claim": "86a777d84ca5fd244f362dc90f739e05e6f6dd212b68aac36c9cdb5224c6087f",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "brand",
+          "identity"
+        ],
+        "required": [],
+        "childOf": null
+      },
+      {
+        "id": "content",
+        "kind": "layout",
+        "goal": "content",
+        "claim": "2f9e5a4fb2b5d3d2dbdc01fcb23ba82ab5dc5b95c71c1c2ca4f9520b6b50be2c",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "brand",
+          "offer"
+        ],
+        "required": [],
+        "childOf": null
+      },
+      {
+        "id": "footer",
+        "kind": "layout",
+        "goal": "footer",
+        "claim": "59626a5e2452ea5168c8857e6d8bcf6bc88a4b2c2da3a9cc237fa02d3e568925",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "brand",
+          "contact"
+        ],
+        "required": [],
+        "childOf": null
+      },
+      {
+        "id": "site",
+        "kind": "render",
+        "goal": "site",
+        "claim": "84c692547aaac7974d954ec887811cc50a089a4a337ee409c3b0233b7172af3e",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "header",
+          "content",
+          "footer"
+        ],
+        "required": [],
+        "childOf": null
+      }
+    ],
+    "authorizedRepairTopology": [
+      {
+        "id": "brand",
+        "kind": "configuration",
+        "goal": "brand",
+        "claim": "e32ad30ae81c72204108acf5790c716d15dafd348f416846018eb7937b154883",
+        "producer": "saved-graph-recipe",
+        "deps": [],
+        "required": [
+          "brand"
+        ],
+        "childOf": null
+      },
+      {
+        "id": "identity",
+        "kind": "configuration",
+        "goal": "identity",
+        "claim": "fd6caf10f07533392d2af0f6c26fd15af65a0a60ef9f9690aecdb9c755504968",
+        "producer": "saved-graph-recipe",
+        "deps": [],
+        "required": [
+          "identity"
+        ],
+        "childOf": null
+      },
+      {
+        "id": "offer",
+        "kind": "configuration",
+        "goal": "offer",
+        "claim": "9b68e8dbcccf23d43c88d274d496ca657fae1305628feb2575d6394cfc34a40c",
+        "producer": "saved-graph-recipe",
+        "deps": [],
+        "required": [
+          "offer"
+        ],
+        "childOf": null
+      },
+      {
+        "id": "contact",
+        "kind": "configuration",
+        "goal": "contact",
+        "claim": "2728af79435ef13f3d7fe1193d076a9d96ab85d9b1fbb64f553ad369dd0368ea",
+        "producer": "saved-graph-recipe",
+        "deps": [],
+        "required": [
+          "contact"
+        ],
+        "childOf": null
+      },
+      {
+        "id": "header",
+        "kind": "navigation",
+        "goal": "header",
+        "claim": "86a777d84ca5fd244f362dc90f739e05e6f6dd212b68aac36c9cdb5224c6087f",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "brand",
+          "identity"
+        ],
+        "required": [],
+        "childOf": null
+      },
+      {
+        "id": "content",
+        "kind": "layout",
+        "goal": "content",
+        "claim": "2f9e5a4fb2b5d3d2dbdc01fcb23ba82ab5dc5b95c71c1c2ca4f9520b6b50be2c",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "brand",
+          "offer",
+          "content-check"
+        ],
+        "required": [],
+        "childOf": null
+      },
+      {
+        "id": "footer",
+        "kind": "layout",
+        "goal": "footer",
+        "claim": "59626a5e2452ea5168c8857e6d8bcf6bc88a4b2c2da3a9cc237fa02d3e568925",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "brand",
+          "contact"
+        ],
+        "required": [],
+        "childOf": null
+      },
+      {
+        "id": "site",
+        "kind": "render",
+        "goal": "site",
+        "claim": "84c692547aaac7974d954ec887811cc50a089a4a337ee409c3b0233b7172af3e",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "header",
+          "content",
+          "footer"
+        ],
+        "required": [],
+        "childOf": null
+      },
+      {
+        "id": "content-check",
+        "kind": "documentation",
+        "goal": "content-check",
+        "claim": "1b9a72ffa719ab95be9dcb963dca9f245f1afc214761022e588f0a6e52304286",
+        "producer": "saved-graph-recipe",
+        "deps": [
+          "brand",
+          "offer"
+        ],
+        "required": [],
+        "childOf": "content"
+      }
+    ],
+    "runtimeQuestions": {
+      "required": [
+        "selected_product",
+        "fulfillment_contact"
+      ],
+      "optional": [
+        "note"
+      ]
+    }
+  }
+}
