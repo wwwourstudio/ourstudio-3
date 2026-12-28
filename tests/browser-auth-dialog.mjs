@@ -38,7 +38,7 @@ try {
   page.on('pageerror',e=>errors.push(e.message))
   await page.goto(base+'/')
   await page.getByRole('textbox',{name:'What would you like to build?'}).waitFor()
-  await page.getByRole('button',{name:'Continue editing'}).click()
+  await page.getByRole('textbox',{name:'What would you like to build?'}).focus();await page.getByRole('button',{name:'Choose site'}).click();await page.getByRole('button',{name:'Continue editing'}).click()
   await page.waitForURL('**/builder?project=fixture-northline')
   const opener=page.getByRole('button',{name:'Sign in',exact:true})
   const dialog=page.getByRole('dialog',{name:'OurStudio account'})

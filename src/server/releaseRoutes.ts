@@ -6,6 +6,7 @@ import { ReleaseError, readReleaseRequest, releaseExactRevision, validReleaseSlu
 export function createReleaseRouter(authority?: ReleaseAuthority) {
   const router=express.Router()
   router.use((_req,res,next)=>{res.set('Cache-Control','no-store');next()})
+  router.get('/status',(_req,res)=>res.status(authority?200:503).json(authority?{status:'available'}:{status:'unavailable',error:RELEASE_UNAVAILABLE}))
   if (!authority) {
     router.use((_req,res)=>{res.status(503).json({error:RELEASE_UNAVAILABLE,status:'unavailable'})})
     return router
@@ -43,7 +44,7 @@ export function createReleaseRouter(authority?: ReleaseAuthority) {
     try {
       const request=readReleaseRequest(req.body)
       const result=await releaseExactRevision(authority,res.locals.owner,request)
-      res.json({status:'confirmed',releaseId:result.releaseId,slug:result.public.slug,revisionDigest:result.revisionDigest,artifactDigest:result.public.artifactDigest})
+      res.json({status:'confirmed',releaseId:result.releaseId,slug:result.public.slug,revisionDigest:result.revisionDigest,artifactDigest:result.public.artifactDigest,provenanceDigest:result.provenanceDigest})
     }catch(error){fail(res,error)}
   })
   router.delete('/owned/:slug',async(req,res)=>{

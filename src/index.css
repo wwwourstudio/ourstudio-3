@@ -551,3 +551,81 @@
 .os-media-panel{container-type:inline-size}
 .os-media-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
 @container(min-width:300px){.os-media-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@keyframes os-release-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes os-release-out{from{opacity:.6;transform:translateY(0)}to{opacity:0;transform:translateY(-14px)}}
+@keyframes os-release-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes os-release-glow{0%,100%{box-shadow:0 0 12px 1px rgb(255 255 255 / .12)}50%{box-shadow:0 0 16px 1px rgb(180 196 232 / .25)}}
+@keyframes os-release-slide{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:translateX(0)}}
+.os-release-in{animation:os-release-in .24s ease-out both}.os-release-out{animation:os-release-out .24s ease-in both}.os-release-check{stroke-dasharray:1;animation:os-release-draw .5s ease-out both}.os-release-glow{animation:os-release-glow 2s ease-in-out infinite}.os-release-slide{animation:os-release-slide .3s ease-out both}
+@media(prefers-reduced-motion:reduce){.os-release-in,.os-release-out,.os-release-check,.os-release-glow,.os-release-slide{animation:none!important}.os-release-out{display:none}}
+
+/* Real active planner/compiler work only; layout and hit targets remain unchanged. */
+@property --os-thinking-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.os-thinking-composer { position: relative; isolation: isolate; }
+.os-thinking-composer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1px;
+  background: conic-gradient(from var(--os-thinking-angle), #ffffff12, #ffffff24 30%, #7c91dfb0 48%, #e6e5fff0 54%, #aa7bd2a0 62%, #ffffff12 80%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: os-thinking-border 2s linear infinite;
+}
+@keyframes os-thinking-border { to { --os-thinking-angle: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .os-thinking-composer::after { animation: none; } }
+
+/* Idle home prompts are decoration, never the input value. The accessible label remains persistent. */
+.os-home-placeholder text { animation: os-home-phrase 8s ease-in-out infinite; }
+.os-home-placeholder .os-home-phrase-second { animation-delay: 4s; opacity: 0; }
+@keyframes os-home-phrase {
+  0%, 37.5% { opacity: 1; }
+  47%, 97% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .os-home-placeholder text { animation: none; }
+  .os-home-placeholder .os-home-phrase-first { opacity: 1; }
+  .os-home-placeholder .os-home-phrase-second { opacity: 0; }
+}
+
+/* Route entrance only. The logo-only cover never renders a wave before readiness. */
+.os-portal-cover {
+  position: fixed; inset: 0; z-index: 2147483000; isolation: isolate;
+  display: grid; place-items: center; overflow: hidden;
+  background: #101012; pointer-events: auto; touch-action: none;
+  --portal-progress: 0; --portal-radius: 0vmax; --portal-fade: 1;
+}
+.os-portal-reveal { background: transparent; }
+.os-portal-cover .os-studio-loader { color: white; }
+.os-portal-canvas, .os-portal-fallback { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.os-portal-fallback {
+  background: radial-gradient(circle at center, transparent max(0px,calc(var(--portal-radius) - 40px)),
+    rgb(130 142 162 / .22) var(--portal-radius), #101012 calc(var(--portal-radius) + 30px));
+  opacity: var(--portal-fade);
+}
+.os-portal-reveal[data-portal-renderer="webgl"] .os-portal-fallback { display:none; }
+.os-portal-reveal:not([data-portal-renderer="webgl"]) .os-portal-canvas { display:none; }
+.os-route-target:focus { outline:none; }
+@media (prefers-reduced-motion: reduce) {
+  .os-portal-cover .os-studio-loader { animation:none !important; }
+  .os-portal-reveal { background:transparent; }
+  .os-portal-canvas,.os-portal-fallback { display:none !important; }
+}
+
+@keyframes os-portal-logo-departure { from {opacity:1;transform:scale(1);filter:blur(0)} to {opacity:0;transform:scale(1.7);filter:blur(7px)} }
+.os-portal-mark-departure {
+  position:relative; z-index:1; pointer-events:none;
+  animation:os-portal-logo-departure 225ms cubic-bezier(.22,.68,.38,1) both;
+}
+@media(prefers-reduced-motion:reduce) {
+  .os-portal-mark-departure { animation:none !important; }
+}

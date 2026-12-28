@@ -1,6 +1,6 @@
 import { buildDependencyMap } from './dependencyMap'
 import { validResponsiveEvidence, type ResponsiveEvidence } from './responsiveVerification'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { User } from 'firebase/auth'
 import { Check, Copy, Download, ExternalLink, Globe, Loader2, RefreshCw, Trash2, X } from 'lucide-react'
 import {
@@ -10,9 +10,13 @@ import {
   unpublishSiteFromCloud,
   type PublishedSiteSummary,
 } from './cloudProjects'
-import type { Site } from './builderData'
+import type { Site, Version } from './builderData'
 import { formatBytes } from './imageCompression'
 
+import {ReleaseProgressPanel} from './components/ReleaseProgressPanel'
+import {checkReleaseAuthority} from './releaseClient'
+import {canonicalJson} from './releaseProtocol'
+import {startReview, reviewed, requested, received, readback, blocked, fraction, type ReleaseProgress} from './releaseProgress'
 type PublishTab = 'publish' | 'published'
 
 export function PublishModal({
@@ -21,6 +25,7 @@ export function PublishModal({
   projectId,
   versionIndex,
   versionLabel,
+  versionSnapshot,
   site,
   responsiveEvidence,
   capabilityBlockedReason,
@@ -38,6 +43,7 @@ export function PublishModal({
   projectId: string
   versionIndex: number
   versionLabel: string
+  versionSnapshot?:Version
   site: Site
   responsiveEvidence?: ResponsiveEvidence | null
   capabilityBlockedReason?: string
@@ -47,24 +53,39 @@ export function PublishModal({
   onSignIn: () => Promise<void>
   onDownloadHtml: () => Promise<void>
   onPublished: (slug: string, url: string) => void
-  onProgress?: (phase: 'idle' | 'publishing' | 'confirmed') => void
+  onProgress?: (phase: 'idle' | 'publishing' | 'confirmed', completion?:number) => void
   onUnpublished?: (slug: string) => void
 }) {
   const defaultSlug = sanitizeSlug(`${projectName}-${versionLabel}`)
   const [tab, setTab] = useState<PublishTab>('publish')
   const [slug, setSlug] = useState(defaultSlug)
   const [publishing, setPublishing] = useState(false)
+  const [workflow,setWorkflow]=useState<ReleaseProgress|null>(null)
+  const dlg=useRef<HTMLDialogElement>(null)
+  const attempt=useRef(0),working=useRef(false),chosen=useRef('')
+  useEffect(()=>{
+    if(!open)return
+    const el=dlg.current,previous=document.activeElement as HTMLElement|null
+    if(el&&!el.open)el.showModal()
+    return ()=>{if(el?.open)el.close();if(previous?.isConnected)previous.focus({preventScroll:true})}
+  },[open])
+  useEffect(()=>{
+    attempt.current++;working.current=false;setWorkflow(null);setPublishing(false)
+    return ()=>{attempt.current++;working.current=false}
+  },[open,projectId,versionIndex,authUser?.uid])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [publishedUrl, setPublishedUrl] = useState('')
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null)
 
+  const listRequest=useRef(0)
   const [publishedList, setPublishedList] = useState<PublishedSiteSummary[]>([])
   const [listLoading, setListLoading] = useState(false)
   const [listError, setListError] = useState('')
   const [busySlug, setBusySlug] = useState<string | null>(null)
 
   const loadList = useCallback(async () => {
+    const token=++listRequest.current
     if (!authUser) {
       setPublishedList([])
       setListError('')
@@ -74,13 +95,15 @@ export function PublishModal({
     setListError('')
     try {
       const items = await listPublishedSites(authUser)
-      setPublishedList(items)
+      if(token===listRequest.current)setPublishedList(items)
     } catch (err) {
-      setListError(err instanceof Error ? err.message : 'Could not load published sites.')
+      if(token===listRequest.current)setListError(err instanceof Error ? err.message : 'Could not load published sites.')
     } finally {
-      setListLoading(false)
+      if(token===listRequest.current)setListLoading(false)
     }
   }, [authUser])
+
+  useEffect(()=>{listRequest.current++;setPublishedList([]);setListError('');setListLoading(false);return ()=>{listRequest.current++}},[open,authUser?.uid])
 
   useEffect(() => {
     if (open) {
@@ -104,47 +127,41 @@ export function PublishModal({
   if (!open) return null
   // Local snapshot release gate: no static or responsive success is inferred from UI state.
   const responsiveVerified = validResponsiveEvidence(site, responsiveEvidence)
-  const releaseCompiled = !capabilityBlockedReason && responsiveVerified && buildDependencyMap(site, undefined, responsiveEvidence).compiled
-  const releaseBlock = capabilityBlockedReason || (!responsiveVerified ? 'Responsive layout must pass the rendered browser check for this exact version.' : !releaseCompiled ? 'This version has unresolved dependency errors. Fix them before publishing.' : '')
+  const releaseCompiled = !capabilityBlockedReason && responsiveVerified && site.buildPhase==='compiled' && !!versionSnapshot && canonicalJson(versionSnapshot.site)===canonicalJson(site) && buildDependencyMap(site, undefined, responsiveEvidence).compiled
+  const releaseBlock = capabilityBlockedReason || (!responsiveVerified ? 'Responsive layout must pass the rendered browser check for this exact version.' : site.buildPhase!=='compiled' ? 'The website plan must be completed before release.' : !versionSnapshot||canonicalJson(versionSnapshot.site)!==canonicalJson(site) ? 'The exact saved revision is unavailable.' : !releaseCompiled ? 'This version has unresolved dependency errors. Fix them before publishing.' : '')
 
-  const handlePublish = async (targetSlug?: string) => {
-    if(capabilityBlockedReason){setError(capabilityBlockedReason);return}
-    if (!authUser) {
-      setError('Sign in to publish a live shareable link.')
-      return
-    }
-    if (!releaseCompiled) { setError(releaseBlock); return }
-    const chosenSlug = targetSlug ?? slug
-    setPublishing(true)
-    onProgress?.('publishing')
-    if (targetSlug) setBusySlug(targetSlug)
-    setError('')
-    setNotice('')
-    try {
-      const result = await publishSiteToCloud(authUser, chosenSlug, projectId, versionIndex, site)
-      setSlug(result.slug)
-      setPublishedUrl(result.url)
-      if (result.compressedCount > 0 && result.savedBytes > 0) {
-        setNotice(`Auto-compressed ${result.compressedCount} image${result.compressedCount === 1 ? '' : 's'} (saved ${formatBytes(result.savedBytes)}).`)
-      } else if (targetSlug) {
-        setNotice(`Updated /?preview=${result.slug} with ${versionLabel}.`)
-      }
-      onPublished(result.slug, result.url)
-      onProgress?.('confirmed')
-      void loadList()
-    } catch (err) {
-      onProgress?.('idle')
-      const msg = err instanceof Error ? err.message : 'Could not publish live preview link.'
-      if (tab === 'published') {
-        setListError(msg)
-      } else {
-        setError(msg)
-      }
-    } finally {
-      setPublishing(false)
-      setBusySlug(null)
-    }
+  const checks={compiled:releaseCompiled,responsive:responsiveVerified,signedIn:Boolean(authUser),reason:releaseBlock}
+  const close=()=>{if(!working.current)onClose()}
+  function show(state:ReleaseProgress,phase?:'idle'|'publishing'|'confirmed'){setWorkflow(state);if(phase)onProgress?.(phase,fraction(state))}
+  async function publishExact(review:ReleaseProgress,token:number) {
+    if(!authUser||!releaseCompiled||review.phase!=='ready'||token!==attempt.current)return
+    working.current=true;setPublishing(true);setBusySlug(chosen.current)
+    let stage=requested(review);show(stage,'publishing')
+    try{
+      const result=await publishSiteToCloud(authUser,chosen.current,projectId,versionIndex,site,versionSnapshot,()=>{
+        if(token!==attempt.current)return
+        stage=received(stage);show(stage,'publishing')
+      })
+      if(token!==attempt.current)return
+      stage=readback(stage,result.url,window.location.origin)
+      if(stage.phase!=='confirmed')throw new Error('Exact public artifact not confirmed.')
+      setSlug(result.slug);setPublishedUrl(result.url)
+      onPublished(result.slug,result.url);show(stage,'confirmed');void loadList()
+    }catch(err){if(token===attempt.current)show(blocked(stage,err instanceof Error?err.message:'Could not confirm release.'),'idle')}
+    finally{if(token===attempt.current){working.current=false;setPublishing(false);setBusySlug(null)}}
   }
+  async function review(targetSlug?:string,publishAfter=false){
+    if(working.current)return
+    const token=++attempt.current;working.current=true
+    chosen.current=sanitizeSlug(targetSlug??slug)
+    let stage=startReview(checks);show(stage)
+    const result=await checkReleaseAuthority()
+    if(token!==attempt.current)return
+    stage=reviewed(stage,checks,result.configured,result.reason)
+    working.current=false;show(stage)
+    if(publishAfter&&stage.phase==='ready')await publishExact(stage,token)
+  }
+  const handlePublish=(targetSlug?:string)=>review(targetSlug,true)
 
   const handleUnpublish = async (targetSlug: string) => {
     if (!authUser) return
@@ -180,17 +197,8 @@ export function PublishModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Publish site"
-        className="w-full max-w-md overflow-hidden rounded-2xl bg-[#1a1a1c]/95 shadow-[0_24px_70px_rgba(0,0,0,0.72)] backdrop-blur-xl ring-1 ring-white/[0.08]"
-        onClick={e => e.stopPropagation()}
-      >
+    <dialog ref={dlg} aria-label="Publish site" onCancel={event=>{event.preventDefault();close()}} onClick={event=>{if(event.target===event.currentTarget)close()}} className={workflow?'os-release-slide fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-dvh w-full max-w-sm rounded-none border-l border-white/10 bg-[#191919] text-white backdrop:bg-black/65 open:flex open:flex-col':'fixed m-auto max-w-[calc(100%-24px)] w-full max-h-[calc(100dvh-24px)] overflow-y-auto rounded-2xl bg-[#1a1a1c] text-white shadow-2xl backdrop:bg-black/65 sm:max-w-md'}>
+      <div className="flex min-h-0 w-full flex-1 flex-col">
         <div className="flex items-center justify-between px-5 pt-4 pb-3">
           <div className="flex items-center gap-2">
             <Globe className="size-4 text-white" />
@@ -198,7 +206,8 @@ export function PublishModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
+            disabled={working.current}
             aria-label="Close publish dialog"
             className="inline-flex size-7 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/[0.08] hover:text-white"
           >
@@ -206,6 +215,7 @@ export function PublishModal({
           </button>
         </div>
 
+        {workflow?<ReleaseProgressPanel state={workflow} onBack={()=>setWorkflow(null)} onPublish={()=>void publishExact(workflow,attempt.current)} onRetry={()=>void review(chosen.current)}/>:<>
         <div className="px-5 pb-3">
           <div role="tablist" aria-label="Publish options" className="flex rounded-lg bg-white/[0.05] p-0.5 text-[11px]">
             <button
@@ -254,6 +264,10 @@ export function PublishModal({
                 Publish only the exact saved revision after server qualification. HTML download is available separately.
               </p>
 
+              <div className="mt-3 space-y-2 border-t border-white/10 pt-3">
+                <p className="text-[11px] text-white/65">Hosting, database, repository and domain must be verified by the owner’s release authority. No provider connection is inferred from sign-in.</p>
+                <button onClick={()=>void review()} className="min-h-9 rounded-md border border-white/15 px-2.5 text-xs">Review release readiness</button>
+              </div>
               {releaseBlock && <p role="status" className="mt-2 rounded-lg border border-amber-300/20 bg-amber-300/5 p-2 text-[11px] text-amber-200">{releaseBlock}</p>}
               {authUser ? (
                 <div className="mt-3 space-y-2.5">
@@ -288,7 +302,7 @@ export function PublishModal({
               ) : (
                 <button
                   type="button"
-                  onClick={() => void onSignIn()}
+                  onClick={() => {onClose();void onSignIn()}}
                   className="mt-3 flex h-8 w-full items-center justify-center rounded-lg bg-white text-[11px] font-semibold text-black transition-colors hover:bg-white/90"
                 >
                   Sign in to publish link
@@ -380,7 +394,7 @@ export function PublishModal({
                 </p>
                 <button
                   type="button"
-                  onClick={() => void onSignIn()}
+                  onClick={() => {onClose();void onSignIn()}}
                   className="mt-3 inline-flex h-8 items-center justify-center rounded-lg bg-white px-3.5 text-[11px] font-semibold text-black transition-colors hover:bg-white/90"
                 >
                   Sign in
@@ -501,7 +515,8 @@ export function PublishModal({
             )}
           </div>
         )}
+        </>}
       </div>
-    </div>
+    </dialog>
   )
 }

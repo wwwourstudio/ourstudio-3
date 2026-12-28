@@ -5,7 +5,7 @@ const summaries: Record<GraphTimelineSnapshot['state'], string> = {
   working: 'Checking the request',
   waiting: 'Waiting for your answers',
   'plan-ready': 'Advisory plan ready · site generation unavailable',
-  'draft-ready': 'Verified local text-only draft built',
+  'draft-ready': 'Dependency graph built · Success!',
   blocked: 'Planning blocked',
   stopped: 'Planning interrupted',
   unverified: 'Plan progress not verified',

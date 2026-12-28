@@ -1,3 +1,4 @@
+import { hiddenElementCss } from './elementVisibility'
 import { RESPONSIVE_SITE_CSS } from './responsiveCss'
 import { getBrandingPreviewCss, type SiteBranding } from './branding'
 import { extractFontFamilyName, getGoogleFontImportRule } from './googleFonts'
@@ -126,6 +127,7 @@ export type Site = {
   styles: Record<string, ElementStyle>
   mediaOverrides: Record<string, MediaOverride>
   linkOverrides?: Record<string, string>
+  hiddenElements?: Record<string, string[]>
   logo?: SiteLogo | null
   branding?: SiteBranding
   modules?: SiteModule[]
@@ -2566,6 +2568,7 @@ export function documentFor(
   @media(max-width:920px){.header-inner{gap:8px;flex-wrap:wrap;padding:10px 0}.header-inner>.brand{margin-right:auto;min-width:0;max-width:100%;flex-shrink:1;white-space:normal;overflow-wrap:anywhere}.header-inner>.header-cta{order:1;padding:0 10px;font-size:12px;min-height:44px;white-space:normal;text-align:center}.mobile-nav-toggle{display:inline-flex;order:2}.header-inner>nav{display:none!important;order:3;flex-basis:100%;flex-direction:column;align-items:stretch;gap:4px;padding:8px 0 4px;border-top:1px solid color-mix(in srgb,currentColor 18%,transparent)}.header-inner>nav[data-mobile-open="true"]{display:flex!important}.header-inner>nav a{justify-content:flex-start;min-height:44px;padding:0 8px;white-space:normal}.header-inner{min-height:64px}header{min-height:64px}}
   @media(max-width:680px){.hero{min-height:390px}.section-head{align-items:flex-start}}
   ${RESPONSIVE_SITE_CSS}
+  ${hiddenElementCss(site, pages, activePage.id, Boolean(options?.exportMultiPage))}
   </style></head><body data-el="body"${options?.editMode ? ' data-os-editing="true"' : ''}${hasSpotlight ? ' class="os-ab-focus"' : ''}${styleAttr(site.styles.body)}>
   <header data-el="header"${styleAttr(site.styles.header)}><div class="header-inner"><a data-el="brand" class="brand" ${linkAttrs('brand', `#page-${pages[0].slug}`, pages[0].id)}${styleAttr(site.styles.brand)}>${headerBrandInner}</a><nav id="os-site-nav" data-el="header-nav" aria-label="Website" data-mobile-open="false"${styleAttr(site.styles['header-nav'])}>${navLinksHtml}</nav><button type="button" class="mobile-nav-toggle" id="os-mobile-nav-toggle" aria-label="Website menu" aria-controls="os-site-nav" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button><a data-el="header-cta" class="header-cta" ${linkAttrs('header-cta', '#contact')}${styleAttr(site.styles['header-cta'])}>${escapeHtml(txt('header-cta', 'Find a trip'))} <span aria-hidden="true">&nbsp;↗</span></a></div></header>
   <main data-el="main"${styleAttr(site.styles.main)}>${mainContentHtml}</main><footer data-el="footer" id="contact"${styleAttr(site.styles.footer)}><div class="footer-inner"><strong data-el="footer-brand"${styleAttr(site.styles['footer-brand'])}>${footerBrandInner}</strong><span data-el="footer-tagline"${styleAttr(site.styles['footer-tagline'])}>${escapeHtml(txt('footer-tagline', 'Small groups. Wild places.'))}</span><a data-el="footer-top" ${linkAttrs('footer-top', '#top')}${styleAttr(site.styles['footer-top'])}>${escapeHtml(txt('footer-top', 'Back to top ↑'))}</a></div></footer>${mobileNavScript}${navScript}${hasModules ? MODULES_PREVIEW_SCRIPT : ''}${scrollRestoreScript}${spotlightScript}${includeMotion ? MOTION_SCRIPT : ''}${options?.exportMultiPage ? '' : pixelWaveScript(site.accent)}${options?.exportMultiPage ? '' : editScript(options?.selectedIds ?? (options?.selectedId ? [options.selectedId] : []), Boolean(options?.editMode))}</body></html>`

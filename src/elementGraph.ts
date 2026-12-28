@@ -84,6 +84,10 @@ function sourceParameters(site: Site, id: string | undefined, pageIndex: number)
     if (value !== undefined) parameters[path] = value
   }
   if (id) {
+    const pageId = site.pages?.[pageIndex]?.id
+    const hidden = pageId ? site.hiddenElements?.[pageId] : undefined
+    const hiddenIndex = Array.isArray(hidden) ? hidden.indexOf(id) : -1
+    if (pageId && hiddenIndex >= 0) add('hiddenElements[' + JSON.stringify(pageId) + '][' + hiddenIndex + ']', id)
     for (const field of ['styles', 'textOverrides', 'mediaOverrides', 'linkOverrides'] as const) {
       if (!Object.hasOwn(site[field] ?? {}, id)) continue
       const value = (site[field] as Record<string, unknown> | undefined)?.[id]

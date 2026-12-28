@@ -1,49 +1,143 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import type { User } from 'firebase/auth'
 import { WaveguideBackground } from '../WaveguideBackground'
 import { BrandLogo } from './BrandLogo'
 import { SendStopButton } from './SendStopButton'
+import { ComposerAttachmentButton } from './ComposerAttachmentButton'
+import { HOME_MEDIA_ACCEPT, homeSuggestions, validateHomeAttachment, homePlaceholderPhrases } from '../homeComposerContext'
+import { listPublishedSites, type PublishedSiteSummary } from '../releaseClient'
+import type { ProjectRecord } from '../projectStorage'
 
-export function StudioHome({ onStart, onResume, planning, onImport, importError }: {
-  onStart: (prompt: string) => void
+export function StudioHome({ onStart, onResume, planning, onImport, importError, projects, onOpenProject, onCreateNew, authUser, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount }: {
+  onStart: (prompt: string, attachment?: File) => void
   onResume?: () => void
   planning?: ReactNode
   onImport?: (file: File) => void
   importError?: string
+  projects: ProjectRecord[]
+  onOpenProject:(id:string, prompt?:string, attachment?:File)=>void
+  onCreateNew:()=>void
+  authUser:User|null
+  onOpenAccount:()=>void
+  busy?:boolean
+  planningAttachment?:string
+  onRemovePlanningAttachment?:()=>void
 }) {
-  const [value, setValue] = useState('')
+  const [selectedId, setSelectedId] = useState('')
+  const selected=projects.find(p=>p.id===selectedId)
+  const [values,setValues]=useState<Record<string,string>>({})
+  const [focusInside,setFocusInside]=useState(false)
+  const [attachment,setAttachment]=useState<{scope:string;file:File}|null>(null)
+  const [attachmentError,setAttachmentError]=useState('')
+  const [menuOpen,setMenuOpen]=useState(false)
+  const [liveOpen,setLiveOpen]=useState(false)
+  const [liveState,setLiveState]=useState<'idle'|'loading'|'ready'|'error'>('idle')
+  const [liveLinks,setLiveLinks]=useState<PublishedSiteSummary[]>([])
+  const input=useRef<HTMLTextAreaElement>(null)
+  const menu=useRef<HTMLDivElement>(null)
+  const menuTrigger=useRef<HTMLButtonElement>(null)
+  const scope=selected?.id??''
+  const value=values[scope]??''
+  const staged=attachment?.scope===scope?attachment.file:undefined
+  const expanded=focusInside||menuOpen||Boolean(value.trim()||staged)
+  const setValue=(value:string)=>setValues(prev=>({...prev,[scope]:value}))
+  function closeMenu(){setMenuOpen(false);setLiveOpen(false)}
+  function select(id:string) {
+    setSelectedId(id);setAttachment(null);setAttachmentError('');closeMenu()
+    requestAnimationFrame(()=>input.current?.focus())
+  }
+  function createNew() {
+    if (busy) return
+    select('');setValues(prev=>({...prev,'':''}));onCreateNew()
+  }
+  function attach(file:File) {
+    setAttachmentError('')
+    const problem=validateHomeAttachment(file)
+    if(problem){setAttachmentError(problem);setAttachment(null);return}
+    setAttachment({scope,file})
+  }
+  useEffect(()=>{
+    if(!menuOpen)return
+    const outside=(event:PointerEvent)=>{if(!menu.current?.contains(event.target as Node))closeMenu()}
+    const key=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();closeMenu();menuTrigger.current?.focus()}}
+    document.addEventListener('pointerdown',outside)
+    document.addEventListener('keydown',key)
+    return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',key)}
+  },[menuOpen])
+  useEffect(()=>{
+    if(!liveOpen||!menuOpen||!authUser){setLiveLinks([]);setLiveState('idle');return}
+    let active=true
+    setLiveState('loading');setLiveLinks([])
+    void listPublishedSites(authUser).then(rows=>{if(active){setLiveLinks(rows);setLiveState('ready')}}).catch(()=>{if(active)setLiveState('error')})
+    return()=>{active=false}
+  },[liveOpen,menuOpen,authUser])
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = value.trim()
-    if (text) onStart(text)
+    if(busy||(!text&&!selected)||(!text&&!staged))return
+    if(selected)onOpenProject(selected.id,text,staged)
+    else onStart(text,staged)
+    setValue('');setAttachment(null);closeMenu()
   }
+  const suggestions=homeSuggestions(selected).slice(0,2)
+  const phrases=homePlaceholderPhrases(selected?[selected]:projects)
+  const showPlaceholder=!expanded&&!value
+  const compactAction='flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-white/75 hover:bg-white/[0.07] hover:text-white focus-visible:outline focus-visible:outline-white'
+  function contextRequest(text:string){if(selected){onOpenProject(selected.id,text,staged);setValue('');setAttachment(null);closeMenu()}}
   return (
     <main className="relative isolate flex min-h-dvh items-center justify-center overflow-x-clip bg-shell px-4 py-6 sm:px-5 sm:py-12 text-ink">
       <WaveguideBackground pulseKey={0} mode="ambient" interactive />
+      <button type="button" aria-label={authUser?'Account':'Sign in'} title={authUser?'Account':'Sign in'} onClick={onOpenAccount} className="absolute right-4 top-4 z-20 grid size-10 place-items-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-white sm:right-6 sm:top-6">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="7" r="3.5"/><path d="M5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/></svg>
+      </button>
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(20,20,20,0.18)_0%,rgba(10,10,12,0.74)_100%)]" aria-hidden="true" />
       <div className="relative z-10 flex w-full max-w-[640px] flex-col items-center gap-4 sm:gap-7">
         <BrandLogo size="lg" />
-        {planning ?? <form onSubmit={submit} className="flex w-full items-end gap-2 rounded-2xl border border-white/15 bg-[#181818]/95 p-3 shadow-[0_20px_70px_#0007] transition-colors focus-within:border-white/40 sm:p-4">
-          <label htmlFor="studio-first-prompt" className="sr-only">What would you like to build?</label>
-          <textarea
-            id="studio-first-prompt"
-            autoFocus
-            rows={2}
-            value={value}
-            onChange={event => setValue(event.target.value)}
-            onKeyDown={event => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault()
-                event.currentTarget.form?.requestSubmit()
-              }
-            }}
-            placeholder="What would you like to build?"
-            className="field-sizing-content min-h-16 max-h-48 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-base leading-6 text-white outline-none placeholder:text-white/55"
-          />
-          <SendStopButton running={false} canSend={Boolean(value.trim())} onStop={() => {}} />
-        </form>}
+        {planning ?? <div className="w-full space-y-3" data-composer-expanded={expanded?'true':'false'}
+          onFocusCapture={()=>setFocusInside(true)}
+          onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setFocusInside(false)}}>
+          <form onSubmit={submit} className={`flex w-full min-w-0 overflow-hidden rounded-2xl border border-white/15 bg-[#181818]/95 p-2 shadow-[0_20px_70px_#0007] transition-colors focus-within:border-white/40 sm:p-3 ${expanded?"flex-col":"flex-row items-center gap-1"}`}>
+            {staged&&<div className="flex min-w-0 items-center gap-2 border-b border-white/10 px-2 py-2 text-xs"><span className="min-w-0 flex-1 truncate">{staged.name}</span><span className="shrink-0 text-white/50">Local</span><button type="button" onClick={()=>setAttachment(null)} aria-label={`Remove ${staged.name}`} className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-white/10">×</button></div>}
+            <label htmlFor="studio-first-prompt" className="sr-only">What would you like to build?</label>
+            <div className="relative min-w-0 flex-1">
+            <textarea ref={input} id="studio-first-prompt" rows={expanded?2:1} value={value} maxLength={1000} onChange={event=>setValue(event.target.value)}
+              onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}
+              placeholder={selected?`What would you like to change on ${selected.name}?`:'What would you like to build?'}
+              className={`field-sizing-content block w-full max-h-48 min-w-0 resize-none bg-transparent px-2 py-2 text-base leading-6 text-white outline-none ${showPlaceholder?"placeholder:text-transparent":"placeholder:text-white/55"} ${expanded?"min-h-16":"min-h-10"}`}/>
+            {showPlaceholder&&<svg aria-hidden="true" className="os-home-placeholder pointer-events-none absolute left-2 top-2 h-6 w-[calc(100%-1rem)] overflow-hidden text-base text-white/55" focusable="false" data-home-placeholder="true">
+              {phrases.map((phrase,i)=><text key={phrase} x="0" y="18" fill="currentColor" className={i===0?'os-home-phrase-first':'os-home-phrase-second'}>{phrase}</text>)}
+            </svg>}
+            </div>
+            {!expanded&&<SendStopButton running={false} canSend={false} onStop={()=>{}}/>}
+            {expanded&&<div className="flex min-w-0 items-center justify-between gap-2">
+              <ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)attach(f)}}/>
+              <SendStopButton running={false} canSend={Boolean(value.trim()||selected&&staged)} onStop={()=>{}}/>
+            </div>}
+            {attachmentError&&<p role="alert" className="px-2 pb-1 text-xs text-red-300">{attachmentError}</p>}
+            {staged&&<p className="px-2 pb-1 text-[11px] text-white/60">Local media. Place it explicitly in the editor; chat does not analyze or upload it.</p>}
+          </form>
+          {expanded&&<div ref={menu} className="relative flex justify-start">
+            <button ref={menuTrigger} type="button" aria-label="Choose site" aria-expanded={menuOpen} aria-controls="index-project-menu" onClick={()=>{if(menuOpen)closeMenu();else setMenuOpen(true)}} className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-lg px-2 text-xs text-white/65 hover:bg-white/[0.05] hover:text-white focus-visible:outline focus-visible:outline-white">
+              <span className="max-w-[60vw] truncate">{selected?.name??'New site'}</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            {menuOpen&&<section id="index-project-menu" aria-label="Projects" className="absolute left-0 top-full z-30 mt-1.5 max-h-[min(46dvh,360px)] w-[min(100%,300px)] overflow-y-auto overscroll-contain rounded-xl border border-white/12 bg-[#191919] p-1.5 shadow-[0_12px_40px_#0008]">
+              {projects.length>0&&<p className="px-2.5 py-1.5 text-[10px] text-white/45">Working sites</p>}
+              {projects.map(p=><button key={p.id} type="button" className={compactAction} aria-current={scope===p.id?'true':undefined} onClick={()=>select(p.id)}><span className="min-w-0 flex-1 truncate">{p.name}</span><span className="shrink-0 text-[10px] text-white/45">{p.versions[p.current]?.site.buildPhase==='awaiting-clarification'?'Planning':'Draft'} · V{p.current+1}</span>{scope===p.id&&<span aria-hidden="true">✓</span>}</button>)}
+              {projects.length>0&&<div className="my-1 border-t border-white/10"/>}
+              <button type="button" onClick={createNew} disabled={busy} className={compactAction}><span aria-hidden="true">+</span> Create new</button>
+              {(selected||onResume)&&<button type="button" onClick={()=>selected?onOpenProject(selected.id):onResume?.()} className={compactAction}>Continue editing</button>}
+              {selected&&<><button type="button" onClick={()=>contextRequest('Show recent changes')} className={compactAction}>Recent changes</button><button type="button" onClick={()=>contextRequest('What needs verification?')} className={compactAction}>Needs verification?</button></>}
+              <button type="button" aria-expanded={liveOpen} onClick={()=>setLiveOpen(v=>!v)} className={compactAction}>Published links <span aria-hidden="true" className="ml-auto">{liveOpen?'−':'+'}</span></button>
+              {liveOpen&&<div aria-label="Published site links" className="space-y-1 rounded-md bg-white/[0.03] px-2.5 py-2 text-[11px] leading-relaxed text-white/60">
+                {!authUser?<p>Sign in in the editor to view your owned live links.</p>:liveState==='loading'?<p role="status">Checking owned live links…</p>:liveState==='error'?<p role="status">Live links are unavailable.</p>:liveLinks.length===0?<p>No confirmed live links.</p>:liveLinks.map(link=><a key={link.slug} className="block min-h-9 break-words py-2 hover:text-white" href={link.url} target="_blank" rel="noreferrer">{link.title} · {link.versionLabel} ↗</a>)}
+              </div>}
+              {onImport&&<label className={compactAction+' cursor-pointer'}>Import private project<input type="file" accept=".json,application/json" className="sr-only" onChange={e=>{const f=e.target.files?.[0];if(f)onImport(f);e.target.value='';closeMenu()}}/></label>}
+            </section>}
+          </div>}
+          {expanded&&suggestions.length>0&&<div aria-label="Suggested next actions" className="flex flex-wrap justify-center gap-1.5">{suggestions.map(s=><button key={s.label} type="button" onClick={()=>{if(s.kind==='resume'&&selected)onOpenProject(selected.id);else{setValue(s.prompt);input.current?.focus()}}} className="min-h-8 rounded-full border border-white/10 bg-[#181818]/60 px-3 text-xs text-white/65 hover:border-white/30 hover:text-white">{s.label}</button>)}</div>}
+        </div>}
+        {planning&&planningAttachment&&<div className="flex w-full items-center gap-2 rounded-xl border border-white/10 bg-[#181818]/95 px-3 py-2 text-xs"><span className="min-w-0 flex-1 truncate">{planningAttachment} · Local media, ready for editor</span><button type="button" onClick={onRemovePlanningAttachment} aria-label={`Remove ${planningAttachment}`} className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-white/10">×</button></div>}
         {!planning && importError && <p role="alert" className="text-xs text-red-300">{importError}</p>}
-        {!planning && onImport && <label className="cursor-pointer text-xs text-white/60 hover:text-white">Import private project into this account<input type="file" accept=".json,application/json" className="sr-only" onChange={e=>{const f=e.target.files?.[0]; if(f)onImport(f); e.target.value=''}} /></label>}
-        {!planning && onResume && <button type="button" onClick={onResume} className="rounded-md px-3 py-2 text-xs text-white/60 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Continue editing</button>}
       </div>
     </main>
   )

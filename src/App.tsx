@@ -34,6 +34,8 @@ import { DiagnosticsDrawer } from './components/DiagnosticsDrawer'
 import { Icon, icons, minimalIcon } from './components/Icon'
 import { PreviewToolbar } from './components/PreviewToolbar'
 import { SendStopButton } from './components/SendStopButton'
+import { ComposerAttachmentButton } from './components/ComposerAttachmentButton'
+import { validateHomeAttachment, answerHomeContext } from './homeComposerContext'
 import { DependencyMapView } from './DependencyMapView'
 import { EditInspector, type SavedElementStyle } from './EditInspector'
 import { auth, signOutUser } from './firebase'
@@ -56,6 +58,7 @@ import { PlanReviewCard } from './PlanReviewCard'
 import { CapabilityInstallCard } from './components/CapabilityInstallCard'
 import { buildCapabilityPreview, removeCapabilityPreview, detectInstallRequest, capabilityReleaseBlockers, type CapabilityBindings, type InstallAnswers } from './capabilityInstallFlow'
 import { PreviewContextMenu, type ContextMenuMediaTab, type ContextMenuTab } from './PreviewContextMenu'
+import { canHideElement, hiddenOnPage, setElementHidden, safeDeleteTarget, deleteOwnedElement } from './elementVisibility'
 import { PublishModal } from './PublishModal'
 import { ThinkingTodo, type TodoRunState } from './ThinkingTodo'
 import { VisualABCard, type VisualPreset } from './VisualABCard'
@@ -67,6 +70,7 @@ import { artifactFromAdvisoryResponse } from './implementationPlanArtifact'
 import { DependencyGraphTimeline } from './components/DependencyGraphTimeline'
 import { graphTimelinePending, graphTimelineBlocked, timelineFromPlanResponse, readSavedTimeline, type GraphTimelineSnapshot } from './dependencyTimeline'
 import { StudioLoader } from './components/StudioLoader'
+import { PortalTransition, type RouteEntrance } from './components/PortalTransition'
 import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE } from './dojoCapabilities'
 import { readWorkspaceLocation, workspaceHref } from './workspaceRoute'
 import {
@@ -199,17 +203,25 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const [activeProjectId, setActiveProjectId] = useState<string>(() =>
     initialStore.projects.some(p => p.id === initialLocation.projectId) ? initialLocation.projectId! : initialStore.activeId,
   )
-  // The first load and actual workspace route changes get a brief, consistent brand transition.
-  // Work proceeds behind it; it never gates or masks a planner failure.
+  // Only entry from index to builder gets the spatial reveal. Underlying
+  // editor mounts while the actual SVG loading cover waits for readiness.
   const routeSequence = useRef(0)
-  const [routeLoading, setRouteLoading] = useState<number | null>(0)
-  function showRouteLoader() { setRouteLoading(++routeSequence.current) }
-  useEffect(() => {
-    if (routeLoading === null) return
-    const timer = window.setTimeout(() => setRouteLoading(current => current === routeLoading ? null : current), 380)
-    return () => window.clearTimeout(timer)
-  }, [routeLoading])
+  const workspaceViewRef = useRef(workspaceView)
+  workspaceViewRef.current=workspaceView
+  const routeTargetRef = useRef<HTMLDivElement>(null)
+  const [routeLoading,setRouteLoading]=useState<RouteEntrance|null>(()=>({id:0,portal:workspaceView==='builder'}))
+  const [routePreviewReady,setRoutePreviewReady]=useState<number|null>(null)
+  function showRouteLoader(verifiedBuild=false,opening:'new'|'saved'='saved') { setRouteLoading({id:++routeSequence.current,portal:true,verifiedBuild,opening}) }
+  function cancelRouteLoader() { ++routeSequence.current;setRouteLoading(null) }
+  function finishRouteLoader(entrance:RouteEntrance) {
+    if(routeSequence.current!==entrance.id)return
+    setRouteLoading(null)
+    if(entrance.portal)requestAnimationFrame(()=>{
+      if(routeSequence.current===entrance.id && !routeTargetRef.current?.inert)routeTargetRef.current?.focus({preventScroll:true})
+    })
+  }
   const launchLockRef = useRef(false)
+  const homeHandoffRef=useRef<{projectId:string;owner:string|null;text:string}|null>(null)
   const activeProject = projects.find(p => p.id === activeProjectId) ?? projects[0]
 
   const [versions, setVersions] = useState<Version[]>(activeProject.versions)
@@ -272,6 +284,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const [authModalOpen, setAuthModalOpen] = useState(false)
   const [authModalView, setAuthModalView] = useState<AccountViewId>('signin')
   const [publishModalOpen, setPublishModalOpen] = useState(false)
+  const [publishCompletion,setPublishCompletion]=useState(0)
   const [publishProgress, setPublishProgress] = useState<'idle' | 'publishing' | 'confirmed'>('idle')
   const activeProjectIdRef = useRef(activeProjectId)
   activeProjectIdRef.current = activeProjectId
@@ -399,6 +412,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
 
   function handleIframeLoad() {
+    if(routeLoading?.portal)setRoutePreviewReady(routeLoading.id)
     const win = iframeRef.current?.contentWindow
     if (!win) return
     win.postMessage(
@@ -622,18 +636,23 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }
   }, [accountOpen, projectsOpen, pagesOpen, deviceOpen, current, versions.length])
 
-  function navigateWorkspace(projectId?: string, replace = false) {
+  function navigateWorkspace(projectId?: string, replace = false, verifiedBuild = false, opening:'new'|'saved'='saved') {
     const href = workspaceHref(projectId)
+    const nextView=projectId?'builder':'home'
+    if(nextView==='builder'&&workspaceViewRef.current==='home')showRouteLoader(verifiedBuild,opening)
+    else if(nextView==='home'&&workspaceViewRef.current==='builder')cancelRouteLoader()
+    workspaceViewRef.current=nextView
     if (window.location.pathname + window.location.search !== href) {
       if (replace) window.history.replaceState(null, '', href)
       else window.history.pushState(null, '', href)
-      showRouteLoader()
     }
-    setWorkspaceView(projectId ? 'builder' : 'home')
+    setWorkspaceView(nextView)
     if (!projectId) launchLockRef.current = false
   }
 
   function cancelProjectRun() {
+    homeHandoffRef.current=null
+    setPendingAttachment(null)
     activeAbortRef.current?.abort()
     activeAbortRef.current = null
     activeRunMetaRef.current = null
@@ -649,8 +668,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   useEffect(() => {
     const onPopState = () => {
       const location = readWorkspaceLocation(window.location)
-      showRouteLoader()
       if (location.view === 'home') {
+        if(workspaceViewRef.current==='builder')cancelRouteLoader()
+        workspaceViewRef.current='home'
         launchLockRef.current = false
         setWorkspaceView('home')
         return
@@ -660,6 +680,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         navigateWorkspace(undefined, true)
         return
       }
+      if(workspaceViewRef.current==='home')showRouteLoader()
+      workspaceViewRef.current='builder'
       switchProject(targetId, false)
       setWorkspaceView('builder')
     }
@@ -704,7 +726,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const name = 'Untitled project'
     setLocalBuildError('')
     cancelProjectRun()
-    const created = { ...createBlankProject(name, text), homePlanning: true }
+    const created = { ...createBlankProject(name, text), homePlanning: false }
     // Drop only unused empty placeholders, not actual customer projects.
     const next = [created, ...projects.filter(p => !isEmptyPlanningProject(p))]
     // Exact blank snapshot must be ready synchronously before the first request runs.
@@ -717,6 +739,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     setPublishTarget(null)
     setDrawerView('logs')
     setProjects(next)
+    activeProjectIdRef.current=created.id
     setActiveProjectId(created.id)
     setVersions(created.versions)
     setCurrent(0)
@@ -728,16 +751,34 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     setProjectsOpen(false)
     setRevision(r => r + 1)
     persistGuestProjects(next, created.id)
-    // Initial prompt stays in the home chat; no second request is triggered by routing.
+    // Start once, then transition directly to the exact builder. The reply stays there.
     runPlanFlow('auto', 'new-site', text)
+    navigateWorkspace(created.id,false,false,'new')
     setNotice(`Created ${created.name}.`)
     addLog('info', 'Project', `Created new project ${created.name}.`)
   }
 
-  function startFromHome(firstPrompt: string) {
+  function startFromHome(firstPrompt: string, attachment?: File) {
     if (!firstPrompt.trim() || launchLockRef.current) return
     launchLockRef.current = true
     createProject(firstPrompt)
+    if (attachment && !validateHomeAttachment(attachment)) setPendingAttachment({ name: attachment.name, kind: attachment.type.startsWith('video/')?'video':'image', file: attachment })
+  }
+
+  function openHomeProject(projectId: string, text?: string, attachment?: File) {
+    const project = projects.find(p => p.id === projectId && !isEmptyPlanningProject(p))
+    if (!project || (authUser ? auth.currentUser?.uid !== authUser.uid : !!auth.currentUser)) return
+    switchProject(projectId)
+    if (text !== undefined) {
+      setPrompt('')
+      setMobilePanel('chat')
+      if(text.trim())homeHandoffRef.current={projectId,owner:authUser?.uid??null,text:text.trim()}
+    }
+    setProjects(prev=>prev.map(p=>p.id===projectId&&p.homePlanning?{...p,homePlanning:false}:p))
+    if (attachment && !validateHomeAttachment(attachment)) {
+      setPendingAttachment({name: attachment.name,kind: attachment.type.startsWith('video/')?'video':'image',file:attachment})
+      setMobilePanel('chat')
+    } else if (projectId !== activeProjectId) setPendingAttachment(null)
   }
 
   async function approveLocalGraphPlan(messageIndex: number) {
@@ -760,14 +801,14 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       setMessages(prev=>[...prev,{prompt:'Approve & Build',reply:'Your approved website draft is built and editable. It uses only the public details and visual direction you supplied; no stock media, bookings, payments or publication implied.',localBuildPlan:plan,localBuildReceipt:approved.receipt,versionIndex:versionsRef.current.length-1,dependencyTimeline:{state:'draft-ready',steps:['complete','complete','complete','complete']}}])
       setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name:approved.site.title,homePlanning:false}:p))
       setMobilePanel('preview');setSelectedItems([]);setEditMode(false)
-      navigateWorkspace(projectId)
+      navigateWorkspace(projectId,false,true)
     } catch(e) {
       if(activeProjectIdRef.current===projectId){const message=e instanceof Error?e.message:'The graph compiler could not verify this draft.';setNotice(message);setLocalBuildError(message)}
     } finally {localBuildLock.current=false;setLocalBuildBusy(false)}
   }
 
   function finishHomePlanning(openEditor: boolean) {
-    if (!openEditor && activeRun) stopActiveRun()
+    if (!openEditor) { if (activeRun) stopActiveRun(); setPendingAttachment(null) }
     // Only the local handoff marker changes. Retain the project, exact initial prompt and answers.
     setProjects(prev => {
       const next = prev.map(p => p.id === activeProjectId ? { ...p, homePlanning: false } : p)
@@ -1103,6 +1144,28 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     setNotice(`Removed ${sectionLabels[secId]} section.`)
   }
 
+  function setDraftElementVisibility(id: string, hidden: boolean) {
+    const currentSite = normalizeSite(siteRef.current)
+    const next = setElementHidden(currentSite, getActivePage(currentSite).id, id, hidden)
+    if (!next) { setNotice('This element cannot be changed in the current page.'); return }
+    const undoIdx = currentRef.current
+    const label = `${hidden ? 'Hidden' : 'Shown'} ${getElementLabel(id)}`
+    commitSite(next, label, 'Layout')
+    setNoticeUndoIndex(undoIdx)
+    setNotice(hidden ? label + ' — content retained in the draft.' : label)
+    if (hidden) setSelectedItems([])
+  }
+
+  function deleteContextElement(id: string) {
+    const currentSite = normalizeSite(siteRef.current)
+    const next = deleteOwnedElement(currentSite, getActivePage(currentSite).id, id)
+    if (!next) { setNotice('Cannot safely delete a shared, linked or unsupported element.'); return }
+    const undoIdx = currentRef.current
+    commitSite(next, `Deleted ${getElementLabel(id)}`, 'Layout')
+    setNoticeUndoIndex(undoIdx)
+    setSelectedItems([])
+  }
+
   function resetElementGeometry(id: string) {
     const currentSite = siteRef.current
     const existing = currentSite.styles[id]
@@ -1219,6 +1282,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
 
   function applyMediaFile(id: string, file: File) {
+    const scopedProject = activeProjectIdRef.current
+    const scopedOwner = auth.currentUser?.uid ?? null
     const isVideo = file.type.startsWith('video/')
     const isImage = file.type.startsWith('image/')
     if (!isVideo && !isImage) {
@@ -1228,6 +1293,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }
     const label = getElementLabel(id)
     const applySrc = (src: string) => {
+      if (activeProjectIdRef.current !== scopedProject || (auth.currentUser?.uid ?? null) !== scopedOwner) return
       const currentSite = siteRef.current
       commitSite(
         {
@@ -1466,11 +1532,13 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       if (!data || typeof data !== 'object') return
 
       if (data.type === 'os-deselect') {
+        setContextMenu(null)
         setSelectedItems([])
         return
       }
 
       if (data.type === 'os-select' && typeof data.id === 'string') {
+        setContextMenu(null)
         setHoverPreviewSite(null)
         const el: SelectedElement = {
           id: data.id,
@@ -3519,6 +3587,28 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     })()
   }
 
+  // Index prompts are consumed once, only after the exact owner/project editor is mounted.
+  useEffect(()=>{
+    const handoff=homeHandoffRef.current
+    if(!handoff||workspaceView!=='builder'||routeLoading!==null||activeRun)return
+    if(handoff.projectId!==activeProjectId||(auth.currentUser?.uid??null)!==handoff.owner){
+      homeHandoffRef.current=null;return
+    }
+    homeHandoffRef.current=null
+    const project=projects.find(p=>p.id===handoff.projectId)
+    if(!project)return
+    const scoped={...project,versions,current,messages}
+    const reply=answerHomeContext(scoped,handoff.text)
+    if(reply){
+      setMessages(prev=>[...prev,{prompt:handoff.text,reply}]);return
+    }
+    // A follow-up must not replace the original required-input questionnaire.
+    if(siteRef.current.buildPhase==='awaiting-clarification'&&messages.some(m=>m.clarifyingQuestions?.length&&!m.clarifySubmitted)){
+      setPrompt(handoff.text);setNotice('Finish the existing required details before sending this follow-up.');return
+    }
+    runPrompt(handoff.text,[])
+  },[workspaceView,activeProjectId,routeLoading,activeRun])
+
   useEffect(() => {
     if (activeRun || promptQueue.length === 0) return
     const [nextItem, ...rest] = promptQueue
@@ -3669,38 +3759,32 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       </div>
     </main>
   }
-  if (routeLoading !== null) return <StudioLoader brief />
+  const routeOverlay=routeLoading ? <PortalTransition key={routeLoading.id} entrance={routeLoading} ready={workspaceView==='home'||!hasDraft||routePreviewReady===routeLoading.id} target={routeTargetRef} progress={activeRun?.dependencyTimeline} onDone={()=>finishRouteLoader(routeLoading)} /> : null
 
   if (workspaceView === 'home') {
     const resume = projects.find(p => p.id === activeProjectId && !isEmptyPlanningProject(p))
       ?? projects.find(p => !isEmptyPlanningProject(p))
-    return <StudioHome
+    return <><div ref={routeTargetRef} tabIndex={-1} inert={routeLoading!==null} className="min-h-dvh os-route-target"><StudioHome
       onStart={startFromHome}
+      projects={projects.filter(p => !isEmptyPlanningProject(p))}
+      onOpenProject={openHomeProject}
+      onCreateNew={() => { setPendingAttachment(null); finishHomePlanning(false) }}
+      authUser={authUser}
+      onOpenAccount={()=>openAuthModal(authUser?'profile':'signin')}
+      busy={Boolean(activeRun || localBuildBusy)}
+      planningAttachment={pendingAttachment?.name}
+      onRemovePlanningAttachment={()=>setPendingAttachment(null)}
       onResume={resume ? () => switchProject(resume.id) : undefined}
       onImport={authUser ? file=>void importPrivateBackup(file) : undefined}
       importError={backupError}
-      planning={activeProject.homePlanning && activeProject.initialPrompt ? (
-        <HomePlanningChat
-          initialPrompt={activeProject.initialPrompt}
-          messages={messages}
-          current={activeRun?.dependencyTimeline}
-          onAnswer={handleAnswerClarifyingQuestion}
-          onSubmitAnswers={handleSubmitClarifyingQuestions}
-          onEditAnswers={handleEditClarifyingQuestions}
-          onRetry={handleRetryAction}
-          onResumeRequest={() => runPlanFlow('auto', 'new-site', activeProject.initialPrompt!)}
-          onStop={stopActiveRun}
-          onOpenEditor={() => finishHomePlanning(true)}
-          onApproveBuild={approveLocalGraphPlan}
-          buildBusy={localBuildBusy}
-          buildError={localBuildError}
-          onStartOver={() => finishHomePlanning(false)}
-        />
-      ) : undefined}
     />
+    <AuthModal open={authModalOpen} initialView={authModalView} authUser={authUser} cloudStatus={cloudStatus}
+      onClose={()=>setAuthModalOpen(false)} onAuthenticated={provider=>{setAuthTick(t=>t+1);setNotice(`Signed in with ${provider}. Syncing projects…`)}}
+      onProfileUpdated={message=>{setAuthTick(t=>t+1);setNotice(message)}}/>
+    </div>{routeOverlay}</>
   }
 
-  return <div className="flex h-dvh min-h-[430px] flex-col overflow-clip bg-shell text-sm text-ink">
+  return <><div ref={routeTargetRef} tabIndex={-1} inert={routeLoading!==null} className="os-route-target flex h-dvh min-h-[430px] flex-col overflow-clip bg-shell text-sm text-ink">
     <BuilderHeader
       projectsRef={projectsRef}
       accountRef={accountRef}
@@ -3727,6 +3811,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       setAccountOpen={setAccountOpen}
       cloudStatus={cloudStatus}
       publishProgress={publishProgress}
+      publishCompletion={publishCompletion}
       onOpenPublish={() => {
         if (!hasDraft) { setNotice('Complete planning and build a draft before publishing.'); return }
         const capabilityBlockers=capabilityReleaseBlockers(versionsRef.current[currentRef.current]?.capabilityBindings,siteRef.current)
@@ -3750,7 +3835,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
 
     <main className={`os-studio-workspace grid min-h-0 flex-1 grid-cols-1 ${expanded ? 'os-studio-expanded' : ''} ${mobilePanel === 'chat' ? 'os-studio-chat-open' : ''}`}>
       <aside id="studio-chat-dock" aria-label="Studio chat" onKeyDown={event => {
-        if (event.key === 'Escape' && !event.defaultPrevented && window.matchMedia('(max-width:1023px)').matches) {
+        if (event.key === 'Escape' && !event.defaultPrevented && !(event.target instanceof Element && event.target.closest('dialog[open]')) && window.matchMedia('(max-width:1023px)').matches) {
           setMobilePanel('preview'); mobileChatToggle.current?.focus()
         }
       }} className={`os-studio-chat ${expanded ? 'hidden' : mobilePanel === 'chat' ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-col bg-panel lg:border-r lg:border-line`}>
@@ -4281,7 +4366,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               ]
             } else {
               const currentAlign = site.styles[selected.id]?.textAlign
-              const cardMatch = selected.id.match(/^card-([a-z0-9-]+)$/)
+              const cardMatch = site.journeys.find(t => `card-${t.id}` === selected.id)
               activeSuggestions = [
                 { icon: 'expand', label: 'Spacious', prompt: '', onRun: () => updateElementStyle(selected.id, { padding: '64px 48px' }, selected.label) },
                 { icon: 'collapse', label: 'Tighter', prompt: '', onRun: () => updateElementStyle(selected.id, { padding: '24px 20px' }, selected.label) },
@@ -4289,7 +4374,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 { icon: 'text', label: currentAlign === 'center' ? 'Align left' : 'Center', prompt: '', onRun: () => updateElementStyle(selected.id, { textAlign: currentAlign === 'center' ? 'left' : 'center' }, selected.label) },
                 { icon: 'palette', label: 'Dark bg', prompt: '', onRun: () => updateElementStyle(selected.id, { backgroundColor: '#141414', color: '#f5f5f5' }, selected.label) },
                 { icon: 'palette', label: 'Forest bg', prompt: '', onRun: () => updateElementStyle(selected.id, { backgroundColor: '#151a16', color: '#f5f5f5' }, selected.label) },
-                ...(cardMatch ? [{ icon: 'layers' as const, label: 'Duplicate', prompt: '', onRun: () => duplicateJourneyCard(cardMatch[1]) }] : []),
+                ...(cardMatch ? [{ icon: 'layers' as const, label: 'Duplicate', prompt: '', onRun: () => duplicateJourneyCard(cardMatch.id) }] : []),
                 ...(moveMeta.canMoveUp ? [{ icon: 'up' as const, label: 'Move up', prompt: '', onRun: () => moveSelectedElement(-1) }] : []),
               ]
             }
@@ -4468,7 +4553,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               event.preventDefault()
               routeMediaFile(event.dataTransfer.files[0])
             }}
-            className={`relative flex min-w-0 flex-col overflow-hidden rounded-2xl transition-colors duration-150 ${
+            className={`relative flex min-w-0 flex-col overflow-hidden rounded-2xl transition-colors duration-150 ${activeRun ? "os-thinking-composer" : ""} ${
               composerDragActive
                 ? 'bg-white/[0.09] ring-1 ring-white/35'
                 : 'bg-white/[0.04] focus-within:bg-white/[0.06] focus-within:ring-1 focus-within:ring-white/25'
@@ -4499,6 +4584,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                         <span className="shrink-0 font-mono text-[10px] text-white/60">&lt;{item.tag}&gt;</span>
                         <span className="truncate">{item.label}</span>
                       </button>
+                      {isActive && selectedItems.length === 1 && <button type="button" aria-label={`Actions for ${item.label}`} aria-haspopup="menu" onClick={event => {
+                        const box=event.currentTarget.getBoundingClientRect()
+                        setContextMenu({x:box.left,y:box.bottom,elementId:item.id})
+                      }} className="inline-flex size-6 shrink-0 items-center justify-center rounded text-white/70 hover:bg-white/10 focus-visible:outline-1 focus-visible:outline-white"><span aria-hidden="true">···</span></button>}
                       <button
                         type="button"
                         onClick={() => removeSelectedItem(item.id)}
@@ -4601,13 +4690,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               </div>
             )}
             <div className="flex min-w-0 items-end gap-1 p-1.5">
-              <label
-                className="relative grid size-10 shrink-0 cursor-pointer place-items-center rounded-xl text-muted/80 transition-colors duration-150 hover:bg-white/[0.08] hover:text-white focus-within:ring-2 focus-within:ring-white/40"
-                title={selected?.kind === 'media' ? `Replace ${selected.label}` : 'Attach image or video'}
-              >
-                <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.65} strokeLinecap="round" strokeLinejoin="round"><path d="m21.4 11.6-8.9 8.9a5 5 0 0 1-7.1-7.1l9.9-9.9a3.3 3.3 0 0 1 4.7 4.7l-9.9 9.9a1.7 1.7 0 0 1-2.4-2.4l8.9-8.9" /></svg>
-                <input type="file" accept="image/*,video/*" onChange={handleAttachFile} aria-label="Attach image or video" title="Attach image or video" className="absolute inset-0 size-full cursor-pointer opacity-0 file:cursor-pointer" />
-              </label>
+              <ComposerAttachmentButton onChange={handleAttachFile} label={selected?.kind === 'media' ? `Replace ${selected.label}` : 'Attach image or video'} />
               <textarea
                 ref={input}
                 aria-label={
@@ -4693,6 +4776,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           onToggleHistory={() => setHistoryOpen(open => !open)}
           expanded={expanded}
           onToggleExpanded={() => setExpanded(!expanded)}
+          hiddenElements={hiddenOnPage(site,activePage.id).map(id=>({id,label:getElementLabel(id)}))}
+          onShowHidden={id=>setDraftElementVisibility(id,false)}
         />}
         <div className="relative flex min-h-0 flex-1 justify-center overflow-clip bg-panel p-2 sm:p-4 xl:p-5">
           <WaveguideBackground pulseKey={wavePulse} />
@@ -4899,6 +4984,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       projectId={activeProject.id}
       versionIndex={publishTarget?.versionIndex ?? current}
       versionLabel={`V${(publishTarget?.versionIndex ?? current) + 1}`}
+      versionSnapshot={versions[publishTarget?.versionIndex??current]}
       site={publishTarget?.site ?? site}
       responsiveEvidence={responsiveEvidence}
       capabilityBlockedReason={capabilityReleaseBlockers(versions[publishTarget?.versionIndex??current]?.capabilityBindings,publishTarget?.site??site)[0]}
@@ -4909,9 +4995,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         setAuthModalOpen(true)
       }}
       onDownloadHtml={() => exportSite(publishTarget?.site ?? site, publishTarget?.versionIndex ?? current)}
-      onProgress={phase => {
+      onProgress={(phase,completion=0) => {
         if (activeProjectIdRef.current !== activeProjectId || currentRef.current !== (publishTarget?.versionIndex ?? current)) return
         if (phase === 'confirmed' && JSON.stringify(normalizeSite(siteRef.current)) !== JSON.stringify(normalizeSite(publishTarget?.site ?? site))) { setPublishProgress('idle'); return }
+        setPublishCompletion(completion)
         setPublishProgress(phase)
       }}
       onPublished={(slug, url) => {
@@ -4949,35 +5036,18 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       }}
     />
     {contextMenu && selected && contextMenu.elementId === selected.id && (() => {
-      const cardMatch = selected.id.match(/^card-([a-z0-9-]+)$/)
+      const cardMatch = site.journeys.find(t => `card-${t.id}` === selected.id)
       const plans = site.pricing ?? defaultPricing
       const planMatch = plans.find(p => `plan-${p.id}` === selected.id)
       const quotes = site.testimonials ?? defaultTestimonials
       const quoteMatch = quotes.find(t => `testimonial-${t.id}` === selected.id)
       const faqs = site.faq ?? defaultFaq
       const faqMatch = faqs.find(f => `faq-item-${f.id}` === selected.id)
-      const isSectionMatch = selected.id.startsWith('section-')
-      const secId = isSectionMatch ? (selected.id.replace('section-', '') as SectionId) : null
-      const activeSections = getActivePage(site).sections
       const canDup = Boolean(cardMatch || planMatch || quoteMatch || faqMatch)
-      const canDel = Boolean(
-        (cardMatch && site.journeys.length > 1) ||
-        (planMatch && plans.length > 1) ||
-        (quoteMatch && quotes.length > 1) ||
-        (faqMatch && faqs.length > 1) ||
-        (secId && activeSections.includes(secId) && activeSections.length > 1),
-      )
-      const deleteLabel = cardMatch
-        ? 'Delete card'
-        : planMatch
-          ? 'Delete tier'
-          : quoteMatch
-            ? 'Delete quote'
-            : faqMatch
-              ? 'Delete FAQ'
-              : secId
-                ? `Remove ${sectionLabels[secId]}`
-                : 'Delete'
+      const deleteTarget = safeDeleteTarget(site,activePage.id,selected.id)
+      const canDel = Boolean(deleteTarget)
+      const hidden = hiddenOnPage(site,activePage.id).includes(selected.id)
+      const canHide = canHideElement(site,activePage.id,selected.id)
       const selStyle = site.styles[selected.id]
       const hasGeom = Boolean(selStyle?.width || selStyle?.height || selStyle?.transform)
       return (
@@ -4992,32 +5062,22 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           canMoveDown={moveMeta.canMoveDown}
           canDuplicate={canDup}
           canDelete={canDel}
-          deleteLabel={deleteLabel}
+          deleteLabel="Delete"
+          deleteDetail={deleteTarget?.kind === 'record' ? 'Remove this page-owned item and its own saved overrides. Other items remain intact. Undo restores the previous revision.' : 'Remove this section from this page. Its reusable content records are retained. Undo restores the previous revision.'}
+          canHide={canHide}
+          hidden={hidden}
+          onVisibility={() => setDraftElementVisibility(selected.id,!hidden)}
           onClose={() => setContextMenu(null)}
           onOpenTab={(tab, mediaTab) => {
             setToolsOpen(true)
             setInspectorFocus(prev => ({ tab, mediaTab, token: prev.token + 1 }))
             setMobilePanel('chat')
           }}
-          onAiRemix={() => {
-            setMobilePanel('chat')
-            runPrompt(
-              `Remix ${selected.label} layout and hierarchy to best match my Brand Kit and past picks, plus offer one bold alternate`,
-              [selected],
-              { autoApply: true },
-            )
-          }}
-          onAskAiPair={() => {
-            setMobilePanel('chat')
-            runPrompt(
-              `Restyle ${selected.label} automatically using my Brand Kit and past picks, plus offer one distinct secondary look`,
-              [selected],
-              { autoApply: true },
-            )
-          }}
+          aiPairAvailable={false}
+          onAskAiPair={() => setNotice(DOJO_UNAVAILABLE)}
           onDuplicate={
             cardMatch
-              ? () => duplicateJourneyCard(cardMatch[1])
+              ? () => duplicateJourneyCard(cardMatch.id)
               : planMatch
                 ? () => duplicatePricingPlan(planMatch.id)
                 : quoteMatch
@@ -5030,19 +5090,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           onSelectParent={selectParentElement}
           onReset={() => resetElementOverrides(selected.id)}
           onResetGeometry={() => resetElementGeometry(selected.id)}
-          onDelete={
-            cardMatch
-              ? () => deleteJourneyCard(cardMatch[1])
-              : planMatch
-                ? () => deletePricingPlan(planMatch.id)
-                : quoteMatch
-                  ? () => deleteTestimonial(quoteMatch.id)
-                  : faqMatch
-                    ? () => deleteFaqItem(faqMatch.id)
-                    : secId
-                      ? () => deletePageSection(secId)
-                      : undefined
-          }
+          onDelete={() => deleteContextElement(selected.id)}
         />
       )
     })()}
@@ -5062,5 +5110,5 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         </button>
       )}
     </div>
-  </div>
+  </div>{routeOverlay}</>
 }

@@ -39,7 +39,7 @@ try{
  await page.goto(base+'/',{waitUntil:'domcontentloaded'})
  await page.getByRole('status',{name:'Loading OurStudio'}).waitFor({timeout:5000})
  assert.equal(await page.getByRole('status',{name:'Loading OurStudio'}).locator('svg').count(),1)
- assert.equal(await page.getByRole('status',{name:'Loading OurStudio'}).locator('canvas').count(),1)
+ assert.equal(await page.getByRole('status',{name:'Loading OurStudio'}).locator('canvas').count(),0)
  const input=page.getByRole('textbox',{name:'What would you like to build?'})
  await input.waitFor()
  assert.equal(await page.getByRole('status',{name:'Loading OurStudio'}).count(),0)
@@ -58,5 +58,5 @@ try{
  assert.equal(await page.getByText('Your website will appear here',{exact:true}).count(),0)
  assert.equal(await page.getByRole('button',{name:'Edit',exact:true}).count(),1)
  assert.equal(errors.length,0,JSON.stringify(errors))
- console.log('PASS actual lazy SVG + particle loader, disappears when bundle ready; planner review before rendering, approve triggers exactly one build, compiled iframe visible, original Edit control preserved, zero page exceptions.')
+ console.log('PASS actual lazy SVG-only loader, disappears when bundle ready; planner review before rendering, approve triggers exactly one build, compiled iframe visible, original Edit control preserved, zero page exceptions.')
 }finally{if(browser)await browser.close();server.close()}

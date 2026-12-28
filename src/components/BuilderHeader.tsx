@@ -74,6 +74,7 @@ export type BuilderHeaderProps = {
   setAccountOpen: (updater: boolean | ((open: boolean) => boolean)) => void
   cloudStatus: 'idle' | 'syncing' | 'synced' | 'error'
   onOpenPublish: () => void
+  publishCompletion?:number
   publishProgress?: 'idle' | 'publishing' | 'confirmed'
   onOpenAccount: (view: 'profile' | 'verify' | 'security') => void
   onOpenDepMapAccount: () => void
@@ -108,6 +109,7 @@ export function BuilderHeader({
   cloudStatus,
   onOpenPublish,
   publishProgress = 'idle',
+  publishCompletion=0,
   onOpenAccount,
   onOpenDepMapAccount,
   onSignIn,
@@ -474,9 +476,9 @@ export function BuilderHeader({
           disabled={publishProgress === 'publishing'}
           className="relative isolate inline-flex min-h-11 items-center gap-2 overflow-hidden rounded-lg border-0 bg-white/5 px-3 text-[14px] font-bold text-muted transition-colors hover:bg-white/10 hover:text-white sm:px-4"
         >
-          {publishProgress === 'publishing' && <span aria-hidden="true" className="pointer-events-none absolute inset-0 animate-pulse bg-white/[0.05]" />}
+          {publishProgress === 'publishing' && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 bg-white/[0.05] transition-[width] duration-300 motion-reduce:transition-none" style={{width:`${publishCompletion*100}%`}} />}
           <Icon name={publishProgress === 'confirmed' ? 'check' : 'globe'} size={16} />
-          <span>{publishProgress === 'publishing' ? 'Publishing…' : publishProgress === 'confirmed' ? 'Link saved' : 'Publish'}</span>
+          <span>{publishProgress === 'publishing' ? 'Publishing…' : publishProgress === 'confirmed' ? 'Published' : 'Publish'}</span>
         </button>
       </div>
     </header>
