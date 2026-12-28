@@ -2149,7 +2149,7 @@ export default function App() {
         msg.clarifyAction.kind,
         msg.clarifyAction.originalPrompt,
         msg.clarifyAction.targetModuleType,
-        answers,
+        Array.from(new Map([...(msg.clarifyAction.priorAnswers ?? []), ...answers].map(a => [a.question, a])).values()),
         msgIndex,
       )
       return
@@ -2507,6 +2507,27 @@ export default function App() {
         }
         const durationMs = Math.max(300, Math.round(performance.now() - startedAt))
 
+
+        if ('evidence' in planResult && (planResult.stage === 'clarify' || planResult.stage === 'planning-complete')) {
+          const stageLabels = {scope:'Website scope', 'required-inputs':'Required owner inputs', 'advisory-frontier':'Axiom planning proposal', generation:'Website generation'}
+          const receiptSteps: TodoStepItem[] = planResult.evidence.stages.map(e => ({
+            label: stageLabels[e.id], status: e.status === 'complete' ? 'done' : e.status === 'waiting' || e.status === 'unavailable' ? 'waiting' : 'pending',
+            ...(e.status === 'unavailable' ? {detail:'Not independently qualified.'} : {}),
+          }))
+          setActiveRun(null)
+          setMessages(prev => [...prev,{
+            prompt:phase==='review'?'Answers submitted':originalPrompt,
+            reply:planResult.reply,
+            planEvidence:planResult.evidence,
+            ...(planResult.stage==='clarify'?{
+              clarifyAction:{kind:intent,originalPrompt,targetModuleType,priorAnswers:answeredAssumptions},
+              clarifyingQuestions:planResult.questions.map(q=>({question:q.question,options:q.options})),
+            }:{}),
+            todo:{steps:receiptSteps.map(s=>s.label),stepItems:receiptSteps,thoughts:['Source-pinned advisory proposal only. No website or private dependency graph exposed.'],durationMs}
+          }])
+          return
+        }
+
         if (planResult.stage === 'clarify') {
           steps[0] = {
             ...steps[0],
@@ -2527,6 +2548,7 @@ export default function App() {
                 kind: intent,
                 originalPrompt,
                 targetModuleType,
+                priorAnswers: answeredAssumptions,
               },
               clarifyingQuestions: (planResult.questions ?? []).slice(0, 4).map(q => ({
                 question: q.question,

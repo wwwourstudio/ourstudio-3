@@ -217,7 +217,9 @@ export type Message = {
     kind: 'new-site' | 'add-module'
     originalPrompt: string
     targetModuleType?: ModuleType
+    priorAnswers?: Array<{question: string; answer: string}>
   }
+  planEvidence?: import('./plannerContract').PlanEvidence
   planReview?: PlanReviewData
   retryAction?: RetryAction
   deletedModule?: {

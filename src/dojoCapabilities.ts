@@ -1,3 +1,4 @@
+import { ADVISORY_STATUS } from './plannerContract.ts'
 // OurStudio's source-side Dojo discovery contract. No model or live runtime is installed here.
 export const DOJO_PROTOCOL = 'ourstudio.dojo.compatibility.v1' as const
 export const AXIOM_SOURCE_PIN = 'c2cbb6109e4cbb66a634839ea9ac7df28638344c' as const
@@ -26,7 +27,7 @@ export function isDojoOperation(path: string): path is DojoOperation {
   return Object.prototype.hasOwnProperty.call(DOJO_OPERATIONS, path)
 }
 
-export function dojoStatus() {
+export function dojoStatus(planAdvisory = false) {
   return {
     protocol: DOJO_PROTOCOL,
     axiomSourcePin: AXIOM_SOURCE_PIN,
@@ -34,6 +35,7 @@ export function dojoStatus() {
     runtime: 'unavailable' as const,
     execution: 'none' as const,
     productionAuthorized: false as const,
+    ...(planAdvisory ? { planAdvisory: ADVISORY_STATUS } : {}),
     capabilities: FAMILIES.map(id => ({
       id,
       status: 'unavailable' as const,
@@ -59,7 +61,11 @@ export function readDojoStatus(value: unknown): DojoStatus | null {
         matching[0].operations.length !== cap.operations.length ||
         cap.operations.some(op => !matching[0].operations.includes(op))) return null
   }
-  return expected
+  if (x.planAdvisory === undefined) return expected
+  const a = x.planAdvisory
+  if (!a || typeof a !== 'object' || Object.keys(a).length !== Object.keys(ADVISORY_STATUS).length ||
+      !Object.entries(ADVISORY_STATUS).every(([k,v]) => (a as Record<string,unknown>)[k] === v)) return null
+  return dojoStatus(true)
 }
 
 export function unavailableOperation(op: DojoOperation) {

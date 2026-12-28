@@ -1,4 +1,5 @@
-import { requestDojoOperation } from './dojoClient'
+import type { AdvisoryResponse } from './plannerContract'
+import { requestDojoOperation, requestDojoPlan } from './dojoClient'
 import {
   normalizeSite,
   type ElementStyle,
@@ -450,6 +451,7 @@ export type AiPlanReviewPayload = {
 }
 
 export type AiPlanResponse =
+  | AdvisoryResponse
   | {
       stage: 'clarify'
       reply: string
@@ -487,7 +489,7 @@ export async function requestAiPlan(payload: {
   signal?: AbortSignal
 }): Promise<AiPlanResponse> {
   const { signal, ...body } = payload
-  const res = await fetchWithAbort('/api/ai/plan', body, signal, 50000)
+  const res = await requestDojoPlan(body, signal)
   const data = (await res.json().catch(() => ({}))) as Partial<AiPlanResponse> & { error?: string }
   if (!res.ok) {
     throw new Error(data.error || `AI planning failed (${res.status}).`)
