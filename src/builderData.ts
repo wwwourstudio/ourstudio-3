@@ -190,6 +190,7 @@ export type RetryAction =
   | { kind: 'expand-graph'; msgIndex: number; choice: 'A' | 'B' }
 
 export type Message = {
+  dependencyTimeline?: import('./dependencyTimeline').GraphTimelineSnapshot
   prompt: string
   reply: string
   target?: string
@@ -219,7 +220,6 @@ export type Message = {
     targetModuleType?: ModuleType
     priorAnswers?: Array<{question: string; answer: string}>
   }
-  planEvidence?: import('./plannerContract').PlanEvidence
   planReview?: PlanReviewData
   retryAction?: RetryAction
   deletedModule?: {
