@@ -1,4 +1,5 @@
 import {deriveBrandKit} from './brandKit'
+import {GENIE_SCROLL_RECIPE} from './genieScrollEffect'
 import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, type ResponsiveEvidence } from './responsiveVerification'
 import {
   assets,
@@ -1481,13 +1482,24 @@ export function buildDependencyMap(
     id: RESPONSIVE_LEAF_ID, label: 'Responsive layout', sublabel: validLayout ? `${matchingEvidence?.screens.length} local browser checks passed` : 'Browser geometry must be verified',
     kind: 'leaf', issues: layoutIssues, children: [],
   })
+  // Versioned optional visual recipe: static source availability is separate
+  // from renderer/runtime measurement; no invented image or browser proof.
+  const motionLeaves = Object.entries(site.styles).filter(([,style])=>style.animation?.scroll==='genie-scroll').map(([id])=>{
+    const mediaId=id==='section-hero'?'hero-img':id
+    const override=site.mediaOverrides[mediaId]
+    const knownHero=mediaId==='hero-img'&&pages.some(p=>p.sections.includes('hero'))
+    const knownCard=(site.journeys??[]).some(j=>mediaId==='card-'+j.id+'-img')&&pages.some(p=>p.sections.includes('journeys'))
+    const known=(knownHero||knownCard)&&override?.kind!=='video'&&(site.sourceKind!=='axiom.local-text-site.v1'||Boolean(override?.src))
+    return finalizeNode({id:'leaf-genie-'+id,label:'Genie scroll · '+id,sublabel:GENIE_SCROLL_RECIPE+' · native scroll · static fallback; runtime not measured',kind:'leaf',elementId:id,issues:known?[]:[{id:'genie-source-'+id,severity:'warning',code:'GENIE_SOURCE_UNAVAILABLE',message:'Select an existing rendered image for this optional effect. No media is invented.',fixLabel:'Review selected image'}],children:[]})
+  })
+  const motionNode=motionLeaves.length?finalizeNode({id:'group-genie-motion',label:'Scroll effects',sublabel:'Optional reusable image effect recipes',kind:'group',issues:[],children:motionLeaves}):null
   const root = finalizeNode({
     id: 'site-root',
     label: txt('brand', 'Northline Site'),
     sublabel: `App Core · Account & Auth · ${pages.length} page${pages.length === 1 ? '' : 's'}${moduleCount > 0 ? ` · ${moduleCount} module${moduleCount === 1 ? '' : 's'}` : ''}`,
     kind: 'site',
     issues: [],
-    children: [appCoreNode, accountNode, ...topLevelPageNodes, layoutNode],
+    children: [appCoreNode, accountNode, ...topLevelPageNodes, ...(motionNode?[motionNode]:[]), layoutNode],
   })
 
   const nodeMap: Record<string, DepNode> = {}
