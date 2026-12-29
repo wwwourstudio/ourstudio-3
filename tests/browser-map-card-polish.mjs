@@ -26,10 +26,11 @@ try{
     assert(panel.x>main.x&&Math.abs(panel.y-main.y)<=1&&panel.x+panel.width<=main.x+main.width+1,JSON.stringify({panel,main}))
   }
   assert.equal(await card.getAttribute('data-map-child'),'leaf-account-session')
-  const disclosure=card.locator('[data-map-issue-disclosure]'),summary=disclosure.locator(':scope > summary')
-  assert.equal(await disclosure.evaluate(e=>e.open),false);assert.match(await summary.innerText(),/1 warning/)
+  assert.equal(await card.locator('[data-map-issue-disclosure]').count(),0)
+  assert.match(await card.innerText(),/1 warning/)
+  assert(!await card.getByText(/Cloud project sync could not be confirmed/).count())
   const cardBounds=await card.boundingBox(),buttons=card.locator('[data-map-card-actions] button')
-  assert.deepEqual(await buttons.allTextContents(),['Fix','Details'])
+  assert.deepEqual(await buttons.allTextContents(),['Review sync','View properties'])
   const a=await buttons.nth(0).boundingBox(),b=await buttons.nth(1).boundingBox()
   assert(a&&b&&cardBounds&&Math.abs(a.y-b.y)<1&&a.x+a.width<=b.x+1&&a.y+a.height<=cardBounds.y+cardBounds.height+1&&b.x+b.width<=cardBounds.x+cardBounds.width+1,JSON.stringify({a,b,cardBounds}))
   assert.equal(await card.locator('button button,button summary').count(),0)
@@ -41,14 +42,10 @@ try{
   assert(await issue.getByText(/Cloud project sync could not be confirmed\. Review your account connection\./).isVisible());await issueSummary.press('Enter')
   await aside.getByRole('button',{name:'Close dependency details'}).click()
   await aside.waitFor({state:'hidden'})
-  await summary.focus();await page.keyboard.press('Space');assert.equal(await disclosure.evaluate(e=>e.open),true)
-  assert(await disclosure.getByText(/Cloud project sync could not be confirmed\. Review your account connection\./).isVisible())
-  const expanded=await card.boundingBox();assert(expanded.height>cardBounds.height)
-  await summary.press('Enter');assert.equal(await disclosure.evaluate(e=>e.open),false)
-  const details=card.getByRole('button',{name:'Details',exact:true})
+  const details=card.getByRole('button',{name:'View properties',exact:true})
   await details.focus();await page.keyboard.press('Enter');await aside.waitFor()
   await aside.getByRole('button',{name:'Close dependency details'}).focus();await page.keyboard.press('Escape');await aside.waitFor({state:'hidden'})
-  await page.waitForFunction(()=>document.activeElement?.textContent==='Details'&&document.activeElement?.closest('[data-dep-card="leaf-account-session"]'))
+  await page.waitForFunction(()=>document.activeElement?.textContent==='View properties'&&document.activeElement?.closest('[data-dep-card="leaf-account-session"]'))
   // Graph connector endpoints remain on the entire visible card, not on detached actions.
   const connectors=map.locator('[data-map-connectors]');await connectors.waitFor()
   await page.waitForFunction(()=>{
@@ -57,10 +54,14 @@ try{
     const end=path.getPointAtLength(path.getTotalLength()).matrixTransform(svg.getScreenCTM()),r=card.getBoundingClientRect(),near=(a,b)=>Math.abs(a-b)<3
     return near(end.x,r.left+r.width/2)&&near(end.y,r.top)||near(end.x,r.left)&&near(end.y,r.top+r.height/2)
   })
+  const active=connectors.locator('[data-map-active-path="leaf-account-session"]');await active.waitFor()
+  assert.equal(await active.getAttribute('stroke'),'#fbbf24')
+  assert.equal(await active.evaluate(e=>getComputedStyle(e).animationName),'none')
+  assert.equal(await map.locator('[data-map-child]').evaluateAll(cards=>cards.some(c=>c.className.includes('emerald'))),false)
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
   await card.scrollIntoViewIfNeeded();await page.screenshot({path:screens+'/folded-'+width+'x'+height+'.png'})
   assert.deepEqual(errors,[]);assert.deepEqual(posts,[])
-  console.log('PASS map cards',width,height,{cardHeight:cardBounds.height,expandedHeight:expanded.height,horizontalActions:true})
+  console.log('PASS map cards',width,height,{cardHeight:cardBounds.height,horizontalActions:true})
   await ctx.close()
  }
 }finally{await browser.close();await vite.close()}

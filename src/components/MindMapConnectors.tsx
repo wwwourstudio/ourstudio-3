@@ -3,7 +3,7 @@ import { useEffect, useState, type RefObject } from 'react'
 type Point = { x:number; y:number }
 type Box = {left:number;top:number;width:number;height:number}
 type Target = Box & {id:string}
-type Geometry = {width:number;height:number;root:Point;spineX:number;trunk:string;branches:Array<{id:string;path:string}>}
+type Geometry = {width:number;height:number;root:Point;spineX:number;trunk:string;branches:Array<{id:string;path:string;tracePath:string}>}
 
 /** Layout only: a measured orthogonal trunk plus one branch to each rendered card. */
 export function mapConnectorGeometry(width:number,height:number,root:Box,targets:Target[],twoColumns:boolean):Geometry {
@@ -18,7 +18,7 @@ export function mapConnectorGeometry(width:number,height:number,root:Box,targets
   const bottom=Math.max(elbowY,...rows.map(r=>r.branchY))
   return {width,height,root:rootPoint,spineX,
     trunk:targets.length?`M ${rootPoint.x} ${rootPoint.y} V ${elbowY} H ${spineX} V ${bottom}`:'',
-    branches:rows.map(r=>({id:r.id,path:`M ${spineX} ${r.branchY} H ${r.x}${twoColumns?` V ${r.y}`:''}`}))}
+    branches:rows.map(r=>({id:r.id,path:`M ${spineX} ${r.branchY} H ${r.x}${twoColumns?` V ${r.y}`:''}`,tracePath:`M ${rootPoint.x} ${rootPoint.y} V ${elbowY} H ${spineX} V ${r.branchY} H ${r.x}${twoColumns?` V ${r.y}`:''}`}))}
 }
 
 function measure(container:HTMLElement):Geometry|null {
@@ -34,8 +34,8 @@ function measure(container:HTMLElement):Geometry|null {
 }
 
 /** Connectors never obstruct clicks. ResizeObserver recomputes when the map, inspector or cards reflow. */
-export function MindMapConnectors({container,layoutId,traceIds}:{
-  container:RefObject<HTMLDivElement|null>;layoutId:string;traceIds:string[]
+export function MindMapConnectors({container,layoutId,traceIds,traceStatus}:{
+  container:RefObject<HTMLDivElement|null>;layoutId:string;traceIds:string[];traceStatus?:"error"|"warning"
 }) {
   const [geometry,setGeometry]=useState<Geometry|null>(null)
   useEffect(()=>{
@@ -60,6 +60,7 @@ export function MindMapConnectors({container,layoutId,traceIds}:{
     preserveAspectRatio="none" fill="none" className="pointer-events-none absolute inset-0 z-0 h-full w-full overflow-visible"
     strokeLinecap="round" strokeLinejoin="round">
     <path data-map-trunk="true" d={geometry.trunk} stroke="#858585" strokeOpacity=".65" strokeWidth="1.4" vectorEffect="non-scaling-stroke"/>
-    {geometry.branches.map(branch=><path key={branch.id} data-map-connector={branch.id} d={branch.path} stroke={traceIds.includes(branch.id)?'#e4bb83':'#858585'} strokeOpacity={traceIds.includes(branch.id)?'.95':'.65'} strokeWidth="1.4" vectorEffect="non-scaling-stroke"/>)}
+    {geometry.branches.map(branch=><path key={branch.id} data-map-connector={branch.id} d={branch.path} stroke="#858585" strokeOpacity=".65" strokeWidth="1.4" vectorEffect="non-scaling-stroke"/>)}
+    {traceStatus&&geometry.branches.filter(branch=>traceIds.includes(branch.id)).map(branch=><path key={branch.id+traceStatus} data-map-active-path={branch.id} d={branch.tracePath} stroke={traceStatus==='error'?'#f87171':'#fbbf24'} strokeWidth="2" strokeDasharray="6 9" vectorEffect="non-scaling-stroke" className="os-map-flow"/>)}
   </svg>
 }

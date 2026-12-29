@@ -763,3 +763,11 @@ body:has(#root > .os-builder-viewport) #root {
   height: 100dvh;
   min-height: 0;
 }
+
+/* Map-only presentation: finite entrance on actual keyed drilldown, no healthy-card
+   status animation. Failing edge follows the measured root-to-card connector. */
+@keyframes os-map-card-enter{from{opacity:0}to{opacity:1}}
+.os-map-card-enter{animation:os-map-card-enter .22s ease-out both}
+@keyframes os-map-flow{to{stroke-dashoffset:-30}}
+.os-map-flow{animation:os-map-flow 1s linear 3}
+@media(prefers-reduced-motion:reduce){.os-map-card-enter,.os-map-flow{animation:none!important}}

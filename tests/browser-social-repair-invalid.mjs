@@ -23,7 +23,7 @@ try{
   await row.waitFor();await row.getByRole('button',{name:'Show map'}).click()
   const map=page.getByRole('region',{name:'Compiler dependency map'});await map.waitFor();await map.getByRole('button',{name:'Answer in chat'}).click()
   const chat=page.getByRole('complementary',{name:'Studio chat'}),composer=chat.getByRole('textbox',{name:'Describe a website change'})
-  await composer.waitFor();assert((await composer.inputValue()).includes('leaf-footer-social-instagram'));await composer.press('Enter')
+  await composer.waitFor();assert.equal(await composer.inputValue(),'')
   const answer=chat.getByRole('textbox',{name:'Your answer'}),submit=chat.getByRole('button',{name:'Submit answer'});await answer.waitFor()
   await answer.fill('https://youtube.com/@wrongplatform');await chat.getByRole('button',{name:'Save',exact:true}).last().click();await submit.click()
   await answer.waitFor();assert.equal(await chat.getByRole('region',{name:'Submitted questionnaire'}).count(),0)

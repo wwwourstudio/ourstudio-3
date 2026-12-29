@@ -1,8 +1,11 @@
 import { assistantPlainText, exactRewindVersion, messageTiming, reuseMessagePrompt, timestampAppendedMessages } from './chatMessageActions'
+import {checkBrandParameters,type BrandParameterDraft} from './brandKitParameters'
+import {BrandKitWorkflowCard} from './components/BrandKitWorkflowCard'
+import {BRAND_KIT_LEAF,bindBrandKit,exactBrandKitBinding,checkBrandKitCandidate,validExistingBrandKit,type BrandKitChoices,type BrandKitWorkflowBinding} from './brandKitWorkflow'
 import {cloudFailureFor,currentCloudFailures,runCloudRetry,settleCloudFailure,type CloudFailure,type CloudFailures,type CloudSyncPhase} from './cloudSyncRecovery'
 import {FooterSocialCard} from './components/FooterSocialCard'
 import {detectFooterSocialRequest,normalizeFooterSocialLinks,validSocialUrl,type FooterSocialLink} from './footerSocial'
-import {draftRepairQuestion,resolveRepairQuestion,applyRepairAnswer,validRepairAnswer,type RepairQuestionBinding} from './repairQuestion'
+import {draftRepairQuestion,resolveRepairQuestion,applyRepairAnswer,validRepairAnswer,typedRepairQuestionKind,type RepairQuestionBinding} from './repairQuestion'
 import {canRequestOwnerAnswer} from './dependencyMap'
 import {deriveProjectChecklist,type ChecklistItem} from './projectChecklist'
 import {ProjectChecklistCard} from './components/ProjectChecklistCard'
@@ -55,6 +58,9 @@ import { PreviewToolbar } from './components/PreviewToolbar'
 import { SendStopButton } from './components/SendStopButton'
 import { ComposerAttachmentButton } from './components/ComposerAttachmentButton'
 import { HOME_MEDIA_ACCEPT, validateHomeAttachment, answerHomeContext, homeRevisionKey } from './homeComposerContext'
+import {PlanningWorkingMap} from './components/PlanningWorkingMap'
+import type {GraphNodeProgress} from './graphSiteCompiler'
+import {mapLeafAction} from './mapLeafAction'
 import { DependencyMapView } from './DependencyMapView'
 import { EditInspector, type SavedElementStyle } from './EditInspector'
 import { auth, signOutUser } from './firebase'
@@ -310,8 +316,11 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const localBuildLock = useRef(false)
   const [localBuildBusy,setLocalBuildBusy] = useState(false)
   const [localBuildError,setLocalBuildError] = useState('')
+  const [planningProgress,setPlanningProgress]=useState<{projectId:string;revision:number;seal:string;nodes:GraphNodeProgress[]}|null>(null)
   const [prompt, setPrompt] = useState(() => activeProject.messages.length === 0 ? activeProject.initialPrompt ?? '' : '')
   const repairDraftRef=useRef<RepairQuestionBinding|null>(null)
+  const brandKitReviewSerial=useRef(0)
+  const brandKitApprovalLock=useRef(false)
   const attemptedAutomaticRepairs=useRef(new Set<string>())
   const [device, setDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop')
   const [mobilePanel, setMobilePanel] = useState<'chat' | 'preview'>(() => activeProject.versions[activeProject.current]?.site.buildPhase === 'awaiting-clarification' ? 'chat' : 'preview')
@@ -817,6 +826,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
 
   function cancelProjectRun() {
+    brandKitReviewSerial.current++
     repairDraftRef.current=null
     homeHandoffRef.current=null
     setPendingAttachment(null)
@@ -964,6 +974,11 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const projectId=activeProjectId,version=currentRef.current,baseSite=siteRef.current
     const buildStartedAt=performance.now()
     localBuildLock.current=true;setLocalBuildBusy(true);setLocalBuildError('')
+    setPlanningProgress({projectId,revision:version,seal:plan.seal,nodes:[]})
+    const observeProgress=(progress:GraphNodeProgress)=>{
+      if(activeProjectIdRef.current!==projectId||currentRef.current!==version||localMessagesRef.current.at(-1)?.localBuildPlan?.seal!==plan.seal)return
+      setPlanningProgress(prev=>prev?.projectId===projectId&&prev.revision===version&&prev.seal===plan.seal?{...prev,nodes:[...prev.nodes.filter(n=>n.id!==progress.id),progress]}:prev)
+    }
     try {
       // Remote private execution is optional and only discovered for a verified owner. No graph or prompt is uploaded.
       const stage=authUser&&verifiedAccountReady&&cloudHydratedRef.current?await discoverPrivateDojoStage(projectId,ownerStageToken):null
@@ -971,10 +986,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       if(stage){
         if(stage.index!==version||stage.planSeal!==plan.seal||stage.revision!==acknowledgedCloud.current.get(projectId))throw Error('Current approved graph has not been saved to the private staging authority.')
         approved=await executePrivateDojoStage(stage,ownerStageToken,'build',null,true)
-        const checked=await compileApprovedGraph(plan,{projectId,baseVersion:version,planSeal:plan.seal,explicit:true},approved.receipt)
+        const checked=await compileApprovedGraph(plan,{projectId,baseVersion:version,planSeal:plan.seal,explicit:true},approved.receipt,observeProgress)
         if(JSON.stringify(checked.site)!==JSON.stringify(approved.site)||JSON.stringify(checked.receipt)!==JSON.stringify(approved.receipt)||checked.metrics.reused!==8)throw Error('Independent draft readback failed.')
         if(auth.currentUser?.uid!==authUser?.uid)throw Error('Owner session changed.')
-      }else approved=await compileApprovedGraph(plan,{projectId,baseVersion:version,planSeal:plan.seal,explicit:true})
+      }else approved=await compileApprovedGraph(plan,{projectId,baseVersion:version,planSeal:plan.seal,explicit:true},undefined,observeProgress)
       if(activeProjectIdRef.current!==projectId || currentRef.current!==version || JSON.stringify(siteRef.current)!==JSON.stringify(baseSite) || localMessagesRef.current.at(-1)?.localBuildPlan?.seal!==plan.seal) return
       // Confirm the actual rendered editor dependency tree without invoking default-fill auto-repair.
       const compiled=buildDependencyMap(approved.site)
@@ -1433,12 +1448,131 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     return true
   }
 
+  function brandOwnerScope():string|null{
+    if(authUser)return auth.currentUser?.uid===authUser.uid?'private:'+authUser.uid:null
+    return auth.currentUser?null:'guest'
+  }
+  async function openGuidedBrandKit(legacyIndex?:number){
+    if(activeRun||localBuildBusy||brandKitApprovalLock.current){setNotice('Wait for the current request before reviewing this kit.');return}
+    if(siteRef.current.buildPhase==='awaiting-clarification'){setNotice('Complete the plan before reviewing the website brand kit.');return}
+    const owner=brandOwnerScope(),projectId=activeProjectIdRef.current,index=currentRef.current,base=siteRef.current,serial=++brandKitReviewSerial.current
+    if(!owner){setNotice('Account scope could not be confirmed. No brand kit changed.');return}
+    try{
+      const binding=await bindBrandKit(base,projectId,index,owner)
+      if(serial!==brandKitReviewSerial.current||brandOwnerScope()!==owner||activeProjectIdRef.current!==projectId||currentRef.current!==index||JSON.stringify(siteRef.current)!==JSON.stringify(base))return
+      const currentMessages=localMessagesRef.current
+      const existing=currentMessages.findIndex(m=>m.brandKitWorkflow?.status==='pending'&&m.brandKitWorkflow.revision===binding.revision&&m.brandKitWorkflow.projectId===projectId)
+      if(existing>=0){revealMapQuestion(existing);return}
+      const last=currentMessages.at(-1),lastIndex=currentMessages.length-1
+      const replacingLegacy=legacyIndex===lastIndex&&last?.repairQuestion?.nodeId===BRAND_KIT_LEAF
+      if(queueQuestionBlock(currentMessages)&&!replacingLegacy){revealMapQuestion(lastIndex);setNotice('Finish or cancel the current required questions before opening another repair.');return}
+      const repair=draftRepairQuestion(base,projectId,index,BRAND_KIT_LEAF)
+      if(repairDraftRef.current){const former=repairDraftRef.current.prompt;setPrompt(value=>value===former?'':value)}
+      repairDraftRef.current=null;setHoverPreviewSite(null);setLogoStudioOpen(false);setSelectedItems([]);setDrawerView('logs');setDrawerOpen(false);setMobilePanel('chat');setMemoryExpanded(true)
+      setMessages(prev=>{
+        const same=prev.findIndex(m=>m.brandKitWorkflow?.status==='pending'&&m.brandKitWorkflow.revision===binding.revision&&m.brandKitWorkflow.projectId===projectId)
+        if(same>=0)return prev
+        const old=typeof legacyIndex==='number'?prev[legacyIndex]:undefined
+        const reusable=old&&(old.repairQuestion?.nodeId===BRAND_KIT_LEAF||old.brandKitWorkflow)&&(!old.repairQuestion||old.repairQuestion.projectId===projectId)
+        const card:Message={prompt:'',reply:'Choose the shared style and confirm your exact owner mark before saving. Nothing has been assumed.',brandKitWorkflow:binding,...(repair?{repairQuestion:repair}:{}),clarifyingQuestions:[{question:'Review the exact Brand Kit',options:[],depNodeId:BRAND_KIT_LEAF}],clarifySubmitted:false}
+        return reusable?prev.map((m,i)=>i===legacyIndex?card:m):[...prev,card]
+      })
+      revealMapQuestion(replacingLegacy?lastIndex:currentMessages.length)
+    }catch{setNotice('Exact Brand Kit revision could not be opened. No change applied.')}
+  }
+  async function approveGuidedBrandKit(msgIndex:number,binding:BrandKitWorkflowBinding,choice:BrandKitChoices|'existing'):Promise<boolean>{
+    if(brandKitApprovalLock.current||activeRun||localBuildBusy)return false
+    const owner=brandOwnerScope(),projectId=activeProjectIdRef.current,index=currentRef.current,base=siteRef.current
+    // The existing verified local repair receipt is guest-only. Never copy a private owner kit into guest storage.
+    if(owner!=='guest'||!guest||auth.currentUser||binding.projectId!==projectId||binding.versionIndex!==index)return false
+    brandKitApprovalLock.current=true
+    try{
+      if(!await exactBrandKitBinding(base,projectId,index,owner,binding))return false
+      const latest=localMessagesRef.current[msgIndex]?.brandKitWorkflow
+      if(!latest||latest.status!=='pending'||latest.revision!==binding.revision||brandOwnerScope()!==owner||activeProjectIdRef.current!==projectId||currentRef.current!==index||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
+      const checked=choice==='existing'?null:checkBrandKitCandidate(base,choice)
+      if(choice==='existing'?!validExistingBrandKit(base):!checked?.ready)return false
+      if(checked&&JSON.stringify(checked.candidate)!==JSON.stringify(base)&&!commitVerifiedLocalRepair(base,checked.candidate,'Approved Brand Kit',[BRAND_KIT_LEAF]))return false
+      setMessages(prev=>prev.map((m,i)=>i===msgIndex&&m.brandKitWorkflow?.revision===binding.revision?{...m,brandKitWorkflow:{...binding,status:'approved'},clarifySubmitted:true,reply:checked?'Brand Kit approved. Exact local checks passed; rendered browser checks remain separate.':'Existing Brand Kit confirmed. No new version was needed.'}:m))
+      return true
+    }catch{setNotice('Brand Kit could not be verified. No confirmation recorded.');return false}
+    finally{brandKitApprovalLock.current=false}
+  }
+  async function approveBrandParameters(base:Site,draft:BrandParameterDraft,projectId:string,index:number):Promise<boolean>{
+    const owner=brandOwnerScope()
+    if(owner!=='guest'||!guest||auth.currentUser||activeRun||localBuildBusy||brandKitApprovalLock.current||activeProjectIdRef.current!==projectId||currentRef.current!==index||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
+    brandKitApprovalLock.current=true
+    try{
+      const binding=await bindBrandKit(base,projectId,index,owner)
+      if(!await exactBrandKitBinding(siteRef.current,activeProjectIdRef.current,currentRef.current,brandOwnerScope()??'unavailable',binding)||activeProjectIdRef.current!==projectId||currentRef.current!==index||brandOwnerScope()!==owner||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
+      const result=checkBrandParameters(base,draft)
+      if(!result.ready)return false
+      const next=result.candidate
+      const leaf=buildDependencyMap(next).nodeMap[BRAND_KIT_LEAF]
+      if(leaf?.issues.length===0)return commitVerifiedLocalRepair(base,next,'Approved Brand Kit parameters',[BRAND_KIT_LEAF])
+      // A mark can remain unresolved while the explicitly edited shared values are qualified.
+      // Do not clear its warning, claim the kit resolved, or permit new static errors.
+      const previous=versionsRef.current[currentRef.current]?.capabilityBindings
+      const nextVersions=[...versionsRef.current,{site:next,label:'Approved Brand Kit parameters',time:formatTime(),elementGraph:elementGraphReference(),...(previous?{capabilityBindings:previous}:{})}]
+      const pending=projects.map(p=>p.id===projectId?{...p,versions:nextVersions,current:nextVersions.length-1,messages,updatedAt:new Date().toISOString()}:p)
+      if(!saveProjectsState(pending,projectId))return false
+      const saved=loadProjectsState().projects.find(p=>p.id===projectId)
+      if(saved?.current!==nextVersions.length-1||JSON.stringify(saved.versions[saved.current]?.site)!==JSON.stringify(next))return false
+      commitSite(next,'Approved Brand Kit parameters','Brand Kit','Exact local parameter values saved; remaining Brand Kit issues stay open.',BRAND_KIT_LEAF)
+      return true
+    }catch{setNotice('Exact Brand Kit parameter save was not confirmed.');return false}
+    finally{brandKitApprovalLock.current=false}
+  }
+
+  function closeGuidedBrandKit(msgIndex:number,binding:BrandKitWorkflowBinding){
+    if(binding.projectId!==activeProjectIdRef.current||brandKitApprovalLock.current)return
+    setMessages(prev=>prev.map((m,i)=>i===msgIndex&&m.brandKitWorkflow?.revision===binding.revision&&m.brandKitWorkflow.status==='pending'?{...m,brandKitWorkflow:{...binding,status:'cancelled'},clarifyingQuestions:undefined,clarifySubmitted:false,reply:'Brand Kit review closed. No site change; any unresolved dependency remains open.'}:m))
+  }
+
   function prefillOwnerRepair(nodeId:string){
+    if(nodeId===BRAND_KIT_LEAF){void openGuidedBrandKit();return}
     if(activeRun||localBuildBusy){setNotice('Wait for the current request before answering this leaf.');return}
     const binding=draftRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,nodeId)
     if(!binding){setNotice('This dependency requires separate verification or provider connection.');return}
     if(prompt.trim()&&prompt!==repairDraftRef.current?.prompt){setNotice('Your current unsent prompt is preserved. Clear or send it before opening this fix.');return}
     repairDraftRef.current=binding;setPrompt(binding.prompt);setDrawerView('logs');setDrawerOpen(false);setMobilePanel('chat');setSelectedItems([]);input.current?.focus()
+  }
+
+  function revealMapQuestion(index:number){
+    setDrawerView('logs');setDrawerOpen(false);setMobilePanel('chat');setSelectedItems([]);setLogoStudioOpen(false);setMemoryExpanded(true)
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      const card=document.getElementById('studio-chat-message-'+index)
+      card?.scrollIntoView({block:'start'})
+      card?.querySelector<HTMLElement>('[aria-label="Your answer"]')?.focus({preventScroll:true})
+    }))
+  }
+
+  function openMapBrandReview(_nodeId:string){void openGuidedBrandKit()}
+
+  // Direct typed owner task. No fabricated composer prompt and no provider request.
+  function openMapOwnerInput(nodeId:string){
+    if(activeRun||localBuildBusy){setNotice('Wait for the current request before answering this leaf.');return}
+    const base=siteRef.current,project=activeProjectIdRef.current,revision=currentRef.current
+    const node=buildDependencyMap(base).nodeMap[nodeId]
+    if(!node||!typedRepairQuestionKind(node)||!guest||auth.currentUser){setNotice('This leaf needs its existing editor or independently qualified private repair. No answer was applied.');return}
+    const binding=draftRepairQuestion(base,project,revision,nodeId)
+    const resolved=binding&&resolveRepairQuestion(base,project,revision,binding)
+    if(!binding||!resolved){setNotice('This dependency changed. Reopen its current property map.');return}
+    const currentMessages=localMessagesRef.current
+    const same=(m:Message)=>!m.clarifySubmitted&&Boolean(m.clarifyingQuestions?.length)&&JSON.stringify(m.repairQuestion)===JSON.stringify(binding)
+    const existing=currentMessages.findIndex(same)
+    if(existing>=0){revealMapQuestion(existing);return}
+    const last=currentMessages.at(-1),lastIndex=currentMessages.length-1
+    const staleRepair=Boolean(last?.repairQuestion&&!last.clarifySubmitted&&last.clarifyingQuestions?.length&&!resolveRepairQuestion(base,project,revision,last.repairQuestion))
+    if(!staleRepair&&queueQuestionBlock(currentMessages)){revealMapQuestion(lastIndex);setNotice('Finish or cancel the current required questions before opening another repair.');return}
+    const question:Message={prompt:'',reply:'To resolve '+node.label+', Dojo needs the exact required value. No assumption has been applied.',repairQuestion:binding,clarifyingQuestions:[{question:resolved.question.question,options:[],depNodeId:nodeId,detail:resolved.question.detail}]}
+    setMessages(prev=>{
+      if(prev.some(same))return prev
+      if(!staleRepair&&queueQuestionBlock(prev))return prev
+      const next=staleRepair?prev.map((m,i)=>i===lastIndex?{...m,clarifyingQuestions:undefined,reply:'This repair question belongs to an older revision. No answer was applied.'}:m):prev
+      return [...next,question]
+    })
+    revealMapQuestion(currentMessages.length)
   }
 
   function updateElementStyle(id: string, patch: Partial<ElementStyle>, label: string) {
@@ -2606,6 +2740,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       setNotice('Please answer every question before generating the plan.')
       return
     }
+    if(msg.repairQuestion?.nodeId===BRAND_KIT_LEAF){void openGuidedBrandKit(msgIndex);return}
     if(msg.repairQuestion){
       const base=siteRef.current,binding=msg.repairQuestion
       const resolved=resolveRepairQuestion(base,activeProjectIdRef.current,currentRef.current,binding)
@@ -2615,7 +2750,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       const rejectSocial=()=>{setMessages(prev=>prev.map((m,i)=>i===msgIndex?{...m,clarifySubmitted:false,clarifyingQuestions:m.clarifyingQuestions?.map(q=>({...q,answered:undefined,isCustom:false,detail:'Enter the correct HTTPS profile URL for this platform. No incorrect URL has been applied.'}))}:m));setNotice('Enter the correct HTTPS profile URL for this platform. The question remains open.')}
       if(!validRepairAnswer(answer)){if(isSocial)rejectSocial();else setNotice('Provide the exact required value; an unknown or skipped answer cannot satisfy this dependency.');return}
       const candidate=applyRepairAnswer(base,activeProjectIdRef.current,currentRef.current,binding,answer)
-      if(!candidate&&resolved.node.issues.every(i=>i.code==='SOCIAL_URL_REQUIRED'||i.code==='EMPTY_COPY')){
+      if(!candidate){
         if(isSocial)rejectSocial();else setNotice('Provide the exact required value. The question remains open.');return
       }
       if(candidate&&!commitVerifiedLocalRepair(base,candidate,'Applied exact owner answer',[binding.nodeId]))return
@@ -2856,16 +2991,23 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }
     const compiled = buildDependencyMap(siteRef.current, undefined, responsiveEvidenceRef.current)
     let targetNode = entry.depNodeId ? compiled.nodeMap[entry.depNodeId] : undefined
+    if(entry.depNodeId&&(!targetNode||!targetNode.issues.length)){
+      setNotice('This recorded issue is no longer a current failing leaf. Review the current map; no different dependency was changed.')
+      openDepMapForNode({level:'info',depNodeId:targetNode?.id??'site-root'});return
+    }
     if (!targetNode || targetNode.issues.length === 0) {
       const failPath = findFailingLeafPath(compiled.root, entry.level === 'warning')
       if (failPath) targetNode = compiled.nodeMap[failPath[failPath.length - 1]]
     }
     if (targetNode?.id === RESPONSIVE_LEAF_ID) { setResponsiveRecheck(n=>n+1); openDepMapForNode({level:'error',depNodeId:RESPONSIVE_LEAF_ID}); return }
-    if (targetNode && targetNode.issues.length > 0 && siteRef.current.sourceKind===GRAPH_RECIPE_VERSION) {
+    const targetAction=targetNode&&mapLeafAction(siteRef.current,targetNode,{local:guest&&!auth.currentUser,approved:siteRef.current.sourceKind===GRAPH_RECIPE_VERSION&&messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)})
+    if(targetNode&&targetAction?.kind==='brand'){openMapBrandReview(targetNode.id);return}
+    if(targetNode&&targetAction?.kind==='answer'){openMapOwnerInput(targetNode.id);return}
+    if (targetNode && targetAction?.kind==='restore' && siteRef.current.sourceKind===GRAPH_RECIPE_VERSION) {
       const leaf=targetNode.elementId
       const message=[...messages].reverse().find(m=>m.localBuildPlan&&m.localBuildReceipt)
       if((leaf!=='about-body'&&leaf!=='footer-tagline')||!message?.localBuildPlan||!message.localBuildReceipt){
-        if(canRequestOwnerAnswer(targetNode))prefillOwnerRepair(targetNode.id);else setNotice('This dependency requires separate verification; no defaults inserted.');return
+        openDepMapForNode({level:entry.level,depNodeId:targetNode.id});setNotice('This dependency requires separate verification; no defaults inserted.');return
       }
       const p=message.localBuildPlan,base=siteRef.current,version=currentRef.current
       try{
@@ -2885,16 +3027,12 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       }catch(e){setNotice(e instanceof Error?e.message:'The graph leaf remains blocked.')}
       return
     }
-    if (targetNode && requiresOwnerInput(targetNode)) {
-      prefillOwnerRepair(targetNode.id)
-      return
-    }
-    if (targetNode && targetNode.issues.length > 0) {
-      const base=siteRef.current,{site:repaired}=fixDependencyNode(base,targetNode)
-      if(repaired!==base)commitVerifiedLocalRepair(base,repaired,'Verified local repair: '+targetNode.label,[targetNode.id])
-      else if(canRequestOwnerAnswer(targetNode))prefillOwnerRepair(targetNode.id)
-      else setNotice(targetNode.label+': '+(targetNode.issues[0]?.message??'Independent verification is required.')+' No qualified repair for this dependency; no change applied.')
-      return
+    if(targetNode&&targetAction){
+      if(targetAction.kind==='local'){
+        const base=siteRef.current,result=fixDependencyNode(base,targetNode)
+        if(result.site!==base&&commitVerifiedLocalRepair(base,result.site,'Verified local repair: '+targetNode.label,[targetNode.id]))return
+      }
+      setNotice(targetAction.detail);openDepMapForNode({level:entry.level,depNodeId:targetNode.id});return
     }
     const report = autoCompileSite(siteRef.current)
     if (report.fixesApplied.length > 0) {
@@ -2909,18 +3047,18 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }
   }
 
-  function handleInspectFromDepMap(elementId: string, pageId?: string) {
+  function handleInspectFromDepMap(elementId: string, pageId?: string, tab?:ContextMenuTab, mediaTab?:ContextMenuMediaTab) {
     if (pageId && pageId !== activePage.id) {
       switchSitePage(pageId)
     }
     setDrawerView('logs')
     setDrawerOpen(false)
-    setEditMode(true)
+    setEditMode(true);setToolsOpen(true);setLogoStudioOpen(false);setMobilePanel('chat');setInspectorFocus(prev=>({tab:tab??'content',mediaTab,token:prev.token+1}))
     setSelectedSingle({
       id: elementId,
-      tag: elementId.includes('img') ? 'img' : elementId.startsWith('section-') ? 'section' : 'div',
+      tag: mediaTab||elementId.includes('img') ? 'img' : elementId.startsWith('section-') ? 'section' : 'div',
       label: getElementLabel(elementId),
-      kind: elementId.includes('img') ? 'media' : elementId.startsWith('section-') ? 'container' : 'text',
+      kind: mediaTab||elementId.includes('img') ? 'media' : elementId.startsWith('section-') ? 'container' : 'text',
       text: siteRef.current.textOverrides[elementId] ?? '',
       color: siteRef.current.styles[elementId]?.color ?? '',
       backgroundColor: siteRef.current.styles[elementId]?.backgroundColor ?? '',
@@ -3509,7 +3647,12 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     if (!text) return
 
     const repairDraft=repairDraftRef.current
+    if(!repairDraft){
+      const pending=localMessagesRef.current.findIndex(m=>m.repairQuestion&&!m.clarifySubmitted&&m.clarifyingQuestions?.length&&resolveRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,m.repairQuestion))
+      if(pending>=0){revealMapQuestion(pending);setNotice('Answer or cancel the current dependency question first. Your unsent prompt is preserved.');return}
+    }
     if(repairDraft){
+      if(repairDraft.nodeId===BRAND_KIT_LEAF){void openGuidedBrandKit();return}
       if(activeRun||localBuildBusy){setNotice('Wait for the current request before submitting this leaf.');return}
       if(text!==repairDraft.prompt){setNotice('Scoped repair prompt changed. Reopen the exact fix to answer that leaf.');repairDraftRef.current=null;return}
       const resolved=resolveRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,repairDraft)
@@ -4254,18 +4397,18 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 <p className="leading-relaxed text-muted">{hasDraft ? 'Your saved website draft is ready to preview. Use Edit to select or rearrange its elements.' : activeProject.initialPrompt ? 'Planning has not finished. Your original prompt is saved below; send it when you are ready to resume.' : 'Describe what you would like to build. We will clarify the missing details before building.'}</p>
               </Assistant>
             )}
-            {hasDraft&&!logoStudioOpen&&<BrandKitSummary site={site} onOpen={()=>{setBrandingTab('colors');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
+            {hasDraft&&!logoStudioOpen&&<BrandKitSummary site={site} scopeKey={activeProjectId+':'+current} onApplyParameters={guest&&!authUser?(base,draft)=>approveBrandParameters(base,draft,activeProjectId,current):undefined} onOpen={()=>{if(checklistGraph?.nodeMap[BRAND_KIT_LEAF]?.issues.some(issue=>issue.severity==='error')){void openGuidedBrandKit();return}setBrandingTab('colors');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
             {guest&&hasDraft&&!isEmptyPlanningProject(activeProject)&&<div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] px-2.5 py-2 text-[11px] text-muted" role="note"><span className="min-w-0 flex-1">Guest draft stays on this device.</span><button type="button" className="rounded-md px-1.5 py-1 font-medium text-white/80 hover:bg-white/5 hover:text-white " onClick={()=>openAuthModal('signin')}>Sign in to save your work</button></div>}
             {conversationMemory && <PrivateChatMemoryCard memory={conversationMemory} open={memoryExpanded} onToggle={()=>setMemoryExpanded(v=>!v)}/> }
             {messages.map((message, i) => conversationMemory&&!memoryExpanded&&i<conversationMemory.artifact.recent.start?null:<div key={i} id={'studio-chat-message-'+i} className="space-y-4">
-              <div className="ml-7 space-y-1">
+              {message.prompt.trim()&&<div className="ml-7 space-y-1">
                 {message.target && (
                   <div className="inline-flex items-center gap-1 rounded-md border border-line bg-shell px-2 py-0.5 text-[10px] font-medium text-muted">
                     <span>{message.target}</span>
                   </div>
                 )}
                 <p className="rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 wrap-break-word">{message.prompt}</p>
-              </div>
+              </div>}
               {readSavedTimeline(message.dependencyTimeline) && (
                 <DependencyGraphTimeline snapshot={readSavedTimeline(message.dependencyTimeline)!} localBuildReady={Boolean(message.localBuildPlan&&!message.localBuildReceipt&&i===messages.length-1&&!hasDraft)} />
               )}
@@ -4419,7 +4562,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                     onDismiss={() => handleDismissPlan(i)}
                   />
                 )}
-                {message.clarifyingQuestions && message.clarifyingQuestions.length > 0 && (
+                {message.brandKitWorkflow?.status==='pending'&&<BrandKitWorkflowCard key={message.brandKitWorkflow.revision} site={site} available={message.brandKitWorkflow.projectId===activeProjectId&&message.brandKitWorkflow.versionIndex===current} canApprove={guest&&!authUser} onApprove={choice=>approveGuidedBrandKit(i,message.brandKitWorkflow!,choice)} onCancel={()=>closeGuidedBrandKit(i,message.brandKitWorkflow!)} onReopen={()=>void openGuidedBrandKit(i)}/>}
+                {!message.brandKitWorkflow&&message.repairQuestion?.nodeId===BRAND_KIT_LEAF&&<button type="button" onClick={()=>void openGuidedBrandKit(i)} className="mt-2 min-h-10 rounded-lg border border-line px-3 text-xs font-medium text-white hover:bg-white/10">Review current Brand Kit</button>}
+                {!message.brandKitWorkflow&&message.repairQuestion?.nodeId!==BRAND_KIT_LEAF&&message.clarifyingQuestions && message.clarifyingQuestions.length > 0 && (
                   <AssumptionChecklist
                     items={message.clarifyingQuestions}
                     originalBrief={message.clarifyAction?.originalPrompt}
@@ -4435,6 +4580,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                     onShowMap={depNodeId => openDepMapForNode({ level: 'warning', depNodeId })}
                   />
                 )}
+                {!message.brandKitWorkflow&&message.repairQuestion&&message.clarifyingQuestions?.length&&!message.clarifySubmitted&&<button type="button" onClick={()=>{setMessages(prev=>prev.map((m,idx)=>idx===i?{...m,clarifyingQuestions:undefined,reply:'Scoped repair canceled. The dependency is unchanged.'}:m));setNotice('Scoped repair canceled. No dependency changed.')}} className="mt-1 min-h-8 rounded-md px-2 text-xs text-muted hover:text-white">Cancel scoped repair</button>}
                 {(() => {
                   const targetIndex=exactRewindVersion(message,versions)
                   const timing=messageTiming(message,Math.max(messageClock,Date.now()))
@@ -5148,11 +5294,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         <div className="relative flex min-h-0 flex-1 justify-center overflow-clip bg-panel p-2 sm:p-4 xl:p-5">
           <WaveguideBackground pulseKey={wavePulse+routeParticleKey} active={routeScene!=='loading'} interactive={routeScene==='settled'} background="#101012" />
           {!hasDraft ? (
-            <div className="os-planning-placeholder relative z-10 flex w-full flex-col items-center justify-center gap-3 text-center text-muted">
-              <OurStudioSparkle size={24} working={Boolean(activeRun)} />
-              <p className="text-sm font-medium text-ink">Your website will appear here</p>
-              <p className="os-planning-caption max-w-xs text-xs leading-relaxed">Confirm the plan in chat before we build your first draft.</p>
-            </div>
+            <PlanningWorkingMap projectId={activeProjectId} revision={current}
+              plan={messages.at(-1)?.localBuildReceipt?undefined:messages.at(-1)?.localBuildPlan}
+              timeline={activeRun?.dependencyTimeline??readSavedTimeline([...messages].reverse().find(m=>m.dependencyTimeline)?.dependencyTimeline)}
+              busy={localBuildBusy} error={localBuildError} progress={planningProgress}/>
           ) : (() => {
             const spotlightIds = abClickSpotlight?.ids ?? []
             const activeBadge = abClickSpotlight ? abClickSpotlight.label : null
@@ -5210,7 +5355,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               responsiveEvidence={responsiveEvidence}
               onRecheckResponsive={() => { setResponsiveEvidence(null); setResponsiveRecheck(n => n+1) }}
               onRetryCloudSync={retryCloudSync}
-              onRequestOwnerInput={prefillOwnerRepair}
+              onRequestOwnerInput={openMapOwnerInput}
+              onReviewBrand={openMapBrandReview}
+              localRepairAvailable={guest&&!auth.currentUser}
+              onReviewPage={(pageId)=>{switchSitePage(pageId);setDrawerView('logs');setDrawerOpen(false);setMobilePanel('preview');setEditMode(true);setNotice('Review this page and provide its missing content or configuration. No default records were added.')}}
               onApplyVerifiedRepair={(next,label,ids)=>commitVerifiedLocalRepair(site,next,label,ids)}
               onRestoreApprovedLeaf={site.sourceKind===GRAPH_RECIPE_VERSION && messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)? (nodeId)=>handleQuickFixFromLog({id:0,level:'error',source:'Dependency Map',message:'Restore exact approved value',time:formatTime(),depNodeId:nodeId}) : undefined}
               initialFocusNodeId={isolatedDepNodeId}
@@ -5241,8 +5389,11 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           infoCount={infoCount}
           onClearLogs={() => setLogs([])}
           onQuickFix={handleQuickFixFromLog}
-          canAskOwnerInput={entry=>Boolean(entry.depNodeId&&buildDependencyMap(siteRef.current).nodeMap[entry.depNodeId]&&canRequestOwnerAnswer(buildDependencyMap(siteRef.current).nodeMap[entry.depNodeId]))}
-          onAskOwnerInput={entry=>{if(entry.depNodeId)prefillOwnerRepair(entry.depNodeId)}}
+          getQuickActionLabel={entry=>{
+            if(entry.depNodeId===DOJO_RUNTIME_NODE_ID)return 'Inspect'
+            const node=entry.depNodeId?buildDependencyMap(siteRef.current,accountDepContext,responsiveEvidenceRef.current).nodeMap[entry.depNodeId]:undefined
+            return node?mapLeafAction(siteRef.current,node,{local:guest&&!auth.currentUser,approved:siteRef.current.sourceKind===GRAPH_RECIPE_VERSION&&messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)})?.label??'Review':'Review'
+          }}
 
           onShowMap={openDepMapForNode}
           currentVersionNumber={current + 1}

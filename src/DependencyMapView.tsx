@@ -1,3 +1,5 @@
+import {mapLeafAction,type LeafAction} from './mapLeafAction'
+import type {ContextMenuTab,ContextMenuMediaTab} from './PreviewContextMenu'
 import {BrandKitSummary} from './components/BrandKitSummary'
 import { MindMapConnectors } from './components/MindMapConnectors'
 import { RESPONSIVE_LEAF_ID, type ResponsiveEvidence } from './responsiveVerification'
@@ -40,8 +42,8 @@ import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE } from './dojoCapabilities'
 function statusTone(status: DepStatus) {
   if (status === 'error') {
     return {
-      border: 'border-red-500/60',
-      bg: 'bg-red-500/10',
+      border: 'border-red-500/40',
+      bg: 'bg-panel',
       text: 'text-red-300',
       dot: 'bg-red-400',
       stroke: '#f87171',
@@ -50,8 +52,8 @@ function statusTone(status: DepStatus) {
   }
   if (status === 'warning') {
     return {
-      border: 'border-amber-400/55',
-      bg: 'bg-amber-400/10',
+      border: 'border-amber-400/40',
+      bg: 'bg-panel',
       text: 'text-amber-200',
       dot: 'bg-amber-400',
       stroke: '#fbbf24',
@@ -59,19 +61,19 @@ function statusTone(status: DepStatus) {
     }
   }
   return {
-    border: 'border-emerald-400/40',
-    bg: 'bg-emerald-400/[0.08]',
-    text: 'text-emerald-200',
-    dot: 'bg-emerald-400',
-    stroke: '#34d399',
-    label: 'Compiled',
+    border: 'border-white/15',
+    bg: 'bg-panel',
+    text: 'text-white/80',
+    dot: 'bg-white/65',
+    stroke: '#aaaaaa',
+    label: 'Static checks clear',
   }
 }
 
 function StatusIcon({ status, className = 'size-3.5' }: { status: DepStatus; className?: string }) {
   if (status === 'error') return <XCircle className={`${className} text-red-400 shrink-0`} />
   if (status === 'warning') return <AlertTriangle className={`${className} text-amber-400 shrink-0`} />
-  return <CheckCircle2 className={`${className} text-emerald-400 shrink-0`} />
+  return <CheckCircle2 className={`${className} text-white/65 shrink-0`} />
 }
 
 type TraceState = {
@@ -145,6 +147,9 @@ export function DependencyMapView({
   onRetryCloudSync,
   onRestoreApprovedLeaf,
   onRequestOwnerInput,
+  onReviewBrand,
+  onReviewPage,
+  localRepairAvailable = true,
   onApplyVerifiedRepair,
   initialFocusNodeId,
   onBackToSite,
@@ -161,11 +166,14 @@ export function DependencyMapView({
   onRetryCloudSync?: () => Promise<void>
   onRestoreApprovedLeaf?: (nodeId: string) => Promise<void>
   onRequestOwnerInput?: (nodeId:string)=>void
+  onReviewBrand?: (nodeId:string)=>void
+  onReviewPage?: (pageId:string)=>void
+  localRepairAvailable?: boolean
   onApplyVerifiedRepair?: (site:Site,label:string,nodeIds:string[])=>boolean
   initialFocusNodeId?: string | null
   onBackToSite?: () => void
   onApplySite: (nextSite: Site, label: string, source?: string, depNodeId?: string) => void
-  onInspectElement: (elementId: string, pageId?: string) => void
+  onInspectElement: (elementId: string, pageId?: string, tab?:ContextMenuTab,mediaTab?:ContextMenuMediaTab) => void
   onOpenAccountView?: (view: AccountViewId) => void
   onLog: (level: 'error' | 'warning' | 'info', source: string, message: string, depNodeId?: string) => void
 }) {
@@ -235,6 +243,13 @@ export function DependencyMapView({
       activePath:getNodeAncestors(tree.parentMap,node.id),focusedId:node.id,fixesApplied:0})
   },[selectedNodeId,accountContext?.cloudStatus,accountContext?.cloudFailureReason])
 
+  useEffect(()=>{
+    if(selectedNodeId!==RESPONSIVE_LEAF_ID||!responsiveEvidence)return
+    const node=tree.nodeMap[RESPONSIVE_LEAF_ID]
+    if(!node)return
+    setTrace({running:false,direction:node.issues.length?'down':'up',message:node.issues[0]?.message??'Current rendered layout receipt passed.',activePath:getNodeAncestors(tree.parentMap,node.id),focusedId:node.id,fixesApplied:0})
+  },[selectedNodeId,responsiveEvidence])
+
   // Keep focus/selection valid if pages/sections are removed
   useEffect(() => {
     if (!tree.nodeMap[focusId]) {
@@ -267,6 +282,7 @@ export function DependencyMapView({
     if(document.activeElement instanceof HTMLElement)inspectorReturnFocus.current=document.activeElement
     setSelectedNodeId(node.id)
     setInspectorOpen(true)
+    requestAnimationFrame(()=>document.getElementById('dependency-map-inspector')?.querySelector<HTMLButtonElement>('button[aria-label="Close dependency details"]')?.focus({preventScroll:true}))
   }
 
   function closeInspector(restoreFocus=true) {
@@ -289,23 +305,38 @@ export function DependencyMapView({
     }
   }
 
+  const actionFor=(node:DepNode)=>mapLeafAction(site,node,{
+    local:localRepairAvailable&&Boolean(onApplyVerifiedRepair),
+    approved:generated&&Boolean(onRestoreApprovedLeaf),
+    rendered:(id,pageId)=>Boolean(elementGraph&&findGraphInstances(elementGraph,id,pageId).length),
+  })
+  const selectedAction=actionFor(selectedNode)
+  function shortAction(action:LeafAction){return action.kind==='restore'?'Restore':action.kind==='local'?'Fix':action.kind==='brand'?'Brand Kit':action.label}
   function handleFixLeaf(node:DepNode){
     if(document.activeElement instanceof HTMLElement)inspectorReturnFocus.current=document.activeElement
-    if(node.accountRoute){
-      if(node.issues.some(i=>i.code==='CLOUD_SYNC_ERROR')){setSelectedNodeId(node.id);setInspectorOpen(true)}
-      else onOpenAccountView?.(node.accountRoute)
-      return
+    const live=tree.nodeMap[node.id],action=live&&actionFor(live)
+    if(!live||!action)return
+    setSelectedNodeId(live.id)
+    switch(action.kind){
+      case 'local':{
+        const result=fixDependencyNode(site,live)
+        if(result.site!==site&&onApplyVerifiedRepair?.(result.site,'Verified local repair: '+live.label,[live.id])){
+          setTrace({running:false,direction:'up',message:result.summary,activePath:getNodeAncestors(tree.parentMap,live.id),focusedId:live.id,fixesApplied:trace.fixesApplied+1});return
+        }
+        setInspectorOpen(true);setTrace({running:false,direction:'down',message:'Exact repair could not be committed or read back. The leaf remains unresolved.',activePath:getNodeAncestors(tree.parentMap,live.id),focusedId:live.id,fixesApplied:0});return
+      }
+      case 'restore':if(onRestoreApprovedLeaf){void onRestoreApprovedLeaf(live.id);return}break
+      case 'answer':if(onRequestOwnerInput){onRequestOwnerInput(live.id);return}break
+      case 'brand':if(onReviewBrand){onReviewBrand(live.id);return}break
+      case 'element':if(action.elementId){onInspectElement(action.elementId,live.pageId,action.tab,action.mediaTab);return}break
+      case 'page':if(live.pageId&&onReviewPage){onReviewPage(live.pageId);return}break
+      case 'responsive':if(onRecheckResponsive){onRecheckResponsive();setInspectorOpen(true);setTrace({running:false,direction:'down',message:'Checking the exact rendered layout. Verification is pending until the browser receipt arrives.',activePath:getNodeAncestors(tree.parentMap,live.id),focusedId:live.id,fixesApplied:0});return}break
+      case 'account':if(live.accountRoute&&onOpenAccountView){onOpenAccountView(live.accountRoute);return}break
     }
-    if(node.id===RESPONSIVE_LEAF_ID){onRecheckResponsive?.();return}
-    if(runtimeBlocked||!node.issues.length)return
-    const result=fixDependencyNode(site,node)
-    if(result.site!==site&&onApplyVerifiedRepair?.(result.site,'Verified local repair: '+node.label,[node.id])){
-      setTrace({running:false,direction:'up',message:result.summary,activePath:getNodeAncestors(tree.parentMap,node.id),focusedId:node.id,fixesApplied:trace.fixesApplied+1});return
-    }
-    if(generated&&onRestoreApprovedLeaf&&(node.elementId==='about-body'||node.elementId==='footer-tagline')){void onRestoreApprovedLeaf(node.id);return}
-    setSelectedNodeId(node.id);setInspectorOpen(true)
-    if(canRequestOwnerAnswer(node))onRequestOwnerInput?.(node.id)
-    else setTrace({running:false,direction:'down',message:'No qualified local repair. The leaf remains blocked.',activePath:getNodeAncestors(tree.parentMap,node.id),focusedId:node.id,fixesApplied:0})
+    // Connection review or a dependency without a qualified action: inspect evidence,
+    // not a generic fix, and never silently retry a provider.
+    setInspectorOpen(true)
+    setTrace({running:false,direction:'down',message:action.detail,activePath:getNodeAncestors(tree.parentMap,live.id),focusedId:live.id,fixesApplied:0})
   }
 
   /**
@@ -324,7 +355,7 @@ export function DependencyMapView({
     }
     if(autoFix){
       const report=autoCompileSite(site),ids=report.fixedNodeIds
-      const saved=ids.length?Boolean(onApplyVerifiedRepair?.(report.site,'Verified local repair ('+ids.length+' leaves)',ids)):false
+      const saved=localRepairAvailable&&ids.length?Boolean(onApplyVerifiedRepair?.(report.site,'Verified local repair ('+ids.length+' leaves)',ids)):false
       const compiled=saved?report.compiled:tree
       const remaining=report.remainingErrorNodeId??report.remainingWarningNodeId
       if(remaining&&compiled.nodeMap[remaining]){setSelectedNodeId(remaining);setFocusId(compiled.parentMap[remaining]??'site-root');setInspectorOpen(true)}
@@ -435,9 +466,9 @@ export function DependencyMapView({
           )}
           <GitBranch className="size-4 shrink-0 text-white" />
           <span className="text-xs font-semibold text-white">Dependency Map</span>
-          {tree.errorCount>0&&<span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-red-300"><span className="size-1.5 rounded-full bg-red-400"/>{tree.errorCount} {tree.errorCount===1?'error':'errors'}</span>}
-          {tree.warningCount>0&&<span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200"><span className="size-1.5 rounded-full bg-amber-400"/>{tree.warningCount} {tree.warningCount===1?'warning':'warnings'}</span>}
-          {tree.errorCount===0&&tree.warningCount===0&&<span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200"><span className="size-1.5 rounded-full bg-emerald-400"/>Static checks clear</span>}
+          {tree.errorCount>0&&<span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-red-300"><span className="size-1.5 rounded-full bg-red-400"/>{tree.errorCount} {tree.errorCount===1?'error':'errors'}</span>}
+          {tree.warningCount>0&&<span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200"><span className="size-1.5 rounded-full bg-amber-400"/>{tree.warningCount} {tree.warningCount===1?'warning':'warnings'}</span>}
+          {tree.errorCount===0&&tree.warningCount===0&&<span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-white/80"><span className="size-1.5 rounded-full bg-white/65"/>Static checks clear</span>}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -452,8 +483,8 @@ export function DependencyMapView({
           </button>
           <button ref={mapDetailsToggle} type="button" aria-controls={inspectorOpen?"dependency-map-inspector":undefined} aria-expanded={inspectorOpen}
             onClick={() => {if(inspectorOpen)closeInspector(false);else{inspectorReturnFocus.current=mapDetailsToggle.current;setInspectorOpen(true)}}}
-            className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white ">
-            {inspectorOpen ? 'Hide details' : 'Details'}
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white">
+            {inspectorOpen ? 'Hide properties' : 'View properties'}
           </button>
           <details className="relative">
             <summary className="flex h-8 cursor-pointer list-none items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white [&::-webkit-details-marker]:hidden">Advanced <ChevronRight className="size-3" /></summary>
@@ -518,9 +549,9 @@ export function DependencyMapView({
       {trace.message && (
         <div
           className={`flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px] ${
-            trace.direction === 'down'
-              ? selectedNode.status==='warning'?'border-amber-400/25 bg-amber-400/[0.08] text-amber-100':'border-red-500/30 bg-red-500/10 text-red-200'
-              : 'border-emerald-400/25 bg-emerald-400/10 text-emerald-200'
+            trace.direction === 'down'&&selectedNode.status!=='ok'
+              ? selectedNode.status==='warning'?'border-amber-400/25 bg-panel text-amber-100':'border-red-500/30 bg-panel text-red-200'
+              : 'border-line bg-panel text-white/80'
           }`}
         >
           <details className="group min-w-0 flex-1" data-map-trace-disclosure="true">
@@ -529,13 +560,13 @@ export function DependencyMapView({
               <ChevronRight aria-hidden="true" className="size-3 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"/>
             </summary>
           </details>
-          {!runtimeBlocked && trace.direction === 'down' && !trace.running && selectedNode.issues.length > 0 && (
+          {!runtimeBlocked && trace.direction === 'down' && !trace.running && selectedAction && (
             <button
               type="button"
               onClick={() => handleFixLeaf(selectedNode)}
               className="shrink-0 rounded bg-white px-2 py-0.5 text-[10px] font-semibold text-black hover:bg-white/90"
             >
-              Fix leaf
+              {shortAction(selectedAction)}
             </button>
           )}
         </div>
@@ -547,7 +578,7 @@ export function DependencyMapView({
         <div key={focusId} className="os-fade-up relative min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-4 [container-type:inline-size]">
           {/* Root of current dependency map */}
           <div ref={mapLayoutRef} className="relative isolate mx-auto flex w-full max-w-4xl flex-col items-center">
-            <MindMapConnectors container={mapLayoutRef} layoutId={focusId + ':' + visibleChildren.map(child=>child.id).join('|')} traceIds={trace.activePath}/>
+            <MindMapConnectors container={mapLayoutRef} layoutId={focusId + ':' + visibleChildren.map(child=>child.id).join('|')} traceIds={selectedNode.status!=='ok'?getNodeAncestors(tree.parentMap,selectedNode.id):trace.running?trace.activePath:[]} traceStatus={selectedNode.status==='ok'?undefined:selectedNode.status}/>
             <button
               type="button"
               data-map-root="true" aria-current={selectedNodeId===focusNode.id ? 'true' : undefined}
@@ -565,16 +596,16 @@ export function DependencyMapView({
               <div className="mt-1 text-sm font-bold text-white">{focusNode.label}</div>
               <div className="mt-0.5 text-[11px] text-muted/80">{focusNode.sublabel}</div>
               <div className="mt-2 flex items-center gap-2 text-[10px]">
-                <span className="rounded-full bg-black/35 px-2 py-0.5 text-emerald-300 tabular-nums">
+                <span className="rounded-full bg-black/35 px-2 py-0.5 text-white/75 tabular-nums">
                   {focusNode.children.filter(c => c.status === 'ok').length} ok
                 </span>
                 {focusNode.errorCount > 0 && (
-                  <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-red-300 tabular-nums">
+                  <span className="rounded-full bg-white/5 px-2 py-0.5 text-red-300 tabular-nums">
                     {focusNode.errorCount} err
                   </span>
                 )}
                 {focusNode.warningCount > 0 && (
-                  <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-amber-200 tabular-nums">
+                  <span className="rounded-full bg-white/5 px-2 py-0.5 text-amber-200 tabular-nums">
                     {focusNode.warningCount} warn
                   </span>
                 )}
@@ -589,11 +620,11 @@ export function DependencyMapView({
                     {visibleChildren.map(child => {
                       const tone = statusTone(child.status)
                       const isSelected = selectedNodeId === child.id
-                      const isOnTrace = trace.activePath.includes(child.id)
+                      const cardAction=actionFor(child)
                       const hasSubMap = child.children.length > 0
                       return (
                         <article key={child.id} data-dep-card={child.id} data-map-child={child.id}
-                          className={`os-map-card relative flex min-w-0 flex-col rounded-lg border ${tone.border} ${isSelected?'bg-white/[0.09] ring-1 ring-white/45':'bg-panel/90'} ${isOnTrace?'shadow-[0_0_16px_rgba(248,113,113,0.14)]':''}`}>
+                          className={`os-map-card relative flex min-w-0 flex-col rounded-lg border ${tone.border} ${isSelected?'bg-white/[0.09] ring-1 ring-white/45':'bg-panel/90'} os-map-card-enter`}>
                           <button type="button" data-map-inspect={child.id} aria-expanded={isSelected&&inspectorOpen}
                             onClick={() => inspectNode(child)} onDoubleClick={() => drillInto(child)}
                             className="block min-w-0 rounded-t-lg px-2.5 pb-1 pt-2.5 text-left hover:bg-white/[0.035] ">
@@ -605,24 +636,16 @@ export function DependencyMapView({
                               <span className="shrink-0 rounded bg-white/[0.05] px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide text-muted">{child.kind}</span>
                             </div>
                             {(child.id.startsWith('leaf-hook-') || child.id.startsWith('leaf-view-')) && <span className="mt-1 inline-block rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-200">Demo · not connected</span>}
-                            <p className="mt-0.5 line-clamp-1 text-[11px] text-muted/80">{child.sublabel}</p>
+
                           </button>
                           <div className="px-2.5 pb-1.5 text-[10px]">
                             {hasSubMap&&<p className="mb-1 text-muted">{child.children.length} dependencies</p>}
-                            {child.status!=='ok'?(
-                              <details data-map-issue-disclosure="true" className={`group rounded-md ${child.status==='error'?'bg-red-500/[0.08]':'bg-amber-400/[0.08]'}`}>
-                                <summary className={`flex min-h-7 cursor-pointer list-none items-center justify-between gap-1 rounded-md px-1.5 py-1 font-medium [&::-webkit-details-marker]:hidden ${tone.text}`}>
-                                  <span className="min-w-0 break-words">{[child.errorCount?`${child.errorCount} ${child.errorCount===1?'error':'errors'}`:null,child.warningCount?`${child.warningCount} ${child.warningCount===1?'warning':'warnings'}`:null].filter(Boolean).join(' · ')||tone.label}</span>
-                                  <ChevronRight aria-hidden="true" className="size-3 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"/>
-                                </summary>
-                                <p className={`break-words px-1.5 pb-1.5 leading-relaxed ${tone.text}`}>{getFailureSummary(child)||tone.label}</p>
-                              </details>
-                            ):!hasSubMap&&<p className={tone.text}>Static checks clear</p>}
+                            {child.status!=='ok'?<p className={`font-medium ${tone.text}`}>{[child.errorCount?`${child.errorCount} ${child.errorCount===1?'error':'errors'}`:null,child.warningCount?`${child.warningCount} ${child.warningCount===1?'warning':'warnings'}`:null].filter(Boolean).join(' · ')||tone.label}</p>:!hasSubMap&&<p className={tone.text}>Static checks clear</p>}
                           </div>
                           <div data-map-card-actions="true" className="flex min-w-0 flex-wrap items-center justify-end gap-1 border-t border-white/[0.06] px-2 py-1">
-                            {hasSubMap && <button type="button" onClick={() => drillInto(child)} className="os-map-action inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[10px] font-medium text-white/75 hover:bg-white/10 hover:text-white ">Open sub-map <ChevronRight className="size-3"/></button>}
-                            {!runtimeBlocked && child.issues.length > 0 && <button type="button" onClick={() => handleFixLeaf(child)} className="os-map-action inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md bg-white/[0.08] px-2 text-[10px] font-medium text-white hover:bg-white/[0.14] "><Wrench className="size-3"/>Fix</button>}
-                            <button type="button" aria-expanded={isSelected&&inspectorOpen} onClick={() => inspectNode(child)} className="os-map-action inline-flex min-h-8 items-center whitespace-nowrap rounded-md px-2 text-[10px] font-medium text-muted hover:bg-white/10 hover:text-white ">Details</button>
+                            {hasSubMap && <button type="button" onClick={() => drillInto(child)} className="os-map-action inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[10px] font-medium text-white/75 hover:bg-white/10 hover:text-white">Open sub-map <ChevronRight className="size-3"/></button>}
+                            {!runtimeBlocked && cardAction && <button type="button" onClick={() => handleFixLeaf(child)} className="os-map-action inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md bg-white/[0.08] px-2 text-[10px] font-medium text-white hover:bg-white/[0.14]"><Wrench className="size-3"/>{shortAction(cardAction)}</button>}
+                            <button type="button" aria-expanded={isSelected&&inspectorOpen} onClick={() => inspectNode(child)} className="os-map-action inline-flex min-h-8 items-center whitespace-nowrap rounded-md px-2 text-[10px] font-medium text-muted hover:bg-white/10 hover:text-white">View properties</button>
                           </div>
                         </article>
                       )
@@ -665,25 +688,23 @@ export function DependencyMapView({
                   </summary>
                   <div className="space-y-1.5 px-1.5 pb-1.5">
                     {selectedNode.issues.map(issue => (
-                      <div key={issue.id} className={`rounded-md px-2 py-1.5 ${issue.severity==='error'?'bg-red-500/10':'bg-amber-400/10'}`}>
+                      <div key={issue.id} className={`rounded-md px-2 py-1.5 ${issue.severity==='error'?'bg-panel':'bg-panel'}`}>
                         <div className={`break-words text-[10px] font-semibold ${issue.severity==='error'?'text-red-300':'text-amber-200'}`}>{issue.code}</div>
                         <p className="mt-0.5 leading-relaxed text-ink">{issue.message}</p>
                       </div>
                     ))}
                   </div>
                 </details>
-                {runtimeBlocked?<p className="text-muted">Connect a qualified private Dojo runtime before attempting a repair.</p>:selectedNode.accountRoute?<div className="flex flex-wrap items-center gap-1.5">
-                  {selectedNode.issues.some(i=>i.code==='CLOUD_SYNC_ERROR')&&accountContext?.cloudRetryable&&onRetryCloudSync&&<button type="button" disabled={accountContext.cloudStatus==='syncing'} className="inline-flex min-h-8 items-center rounded-md bg-white px-2 text-[11px] font-semibold text-black hover:bg-white/90 disabled:opacity-40" onClick={()=>void onRetryCloudSync()}>{accountContext.cloudStatus==='syncing'?'Checking cloud sync…':'Retry cloud sync'}</button>}
-                  <p className="basis-full text-muted">This is an account connection check, not a website content repair. Use the account page to review your access.</p>
-                </div>:selectedNode.id===RESPONSIVE_LEAF_ID?<button type="button" className="rounded-lg border border-line p-2 text-ink" onClick={onRecheckResponsive}>Recheck rendered layout</button>:<div className="flex flex-wrap items-center gap-1.5">
-                  {canRequestOwnerAnswer(selectedNode)&&<button type="button" className="rounded-lg border border-line px-3 py-2 text-white" onClick={()=>onRequestOwnerInput?.(selectedNode.id)}>Answer in chat</button>}
-                  {generated&&onRestoreApprovedLeaf&&(selectedNode.elementId==='about-body'||selectedNode.elementId==='footer-tagline')&&<button type="button" className="rounded-lg bg-white px-3 py-2 text-black" onClick={()=>handleFixLeaf(selectedNode)}>Restore approved value</button>}
-                  {!canRequestOwnerAnswer(selectedNode)&&<p className="basis-full text-amber-200">No qualified local repair. Separate verification or connection required.</p>}
-                  <button type="button" className="rounded-lg border border-line px-3 py-2 text-white" onClick={()=>handleFixLeaf(selectedNode)}>Check local repair</button>
+                {selectedAction&&<div className="flex flex-wrap items-center gap-1.5">
+                  <p className="basis-full text-muted">{selectedAction.detail}</p>
+                  {selectedAction.kind==='sync'?<>
+                    {accountContext?.cloudRetryable&&onRetryCloudSync&&<button type="button" disabled={accountContext.cloudStatus==='syncing'} className="inline-flex min-h-8 items-center rounded-md bg-white px-2 text-[11px] font-semibold text-black disabled:opacity-40" onClick={()=>void onRetryCloudSync()}>{accountContext.cloudStatus==='syncing'?'Checking cloud sync…':'Retry cloud sync'}</button>}
+                  </>:selectedAction.kind==='review'?null:<button type="button" data-map-primary-action="true" className="rounded-lg border border-line px-3 py-2 text-white" onClick={()=>handleFixLeaf(selectedNode)}>{selectedAction.kind==='answer'?'Answer in chat':selectedAction.kind==='responsive'?'Recheck rendered layout':selectedAction.label}</button>}
                 </div>}
+
               </div>
             ) : selectedNode.errorCount > 0 || selectedNode.warningCount > 0 ? (
-              <div className="rounded-lg border border-amber-400/30 bg-amber-400/[0.08] p-2.5 text-amber-100">
+              <div className="rounded-lg border border-amber-400/30 bg-panel p-2.5 text-amber-100">
                 <p className="leading-relaxed">
                   Issue originates inside a lower-level dependency map. Open the sub-map or run <strong>Check &amp; Fix</strong> to locate the exact leaf.
                 </p>
@@ -699,7 +720,7 @@ export function DependencyMapView({
                 )}
               </div>
             ) : (
-              <div className="rounded-lg border border-emerald-400/25 bg-emerald-400/[0.07] p-2.5 text-emerald-200">
+              <div className="rounded-lg border border-line bg-panel p-2.5 text-white/80">
                 Existing static dependency checks passed. Responsive layout and rendered behavior require separate evidence.
               </div>
             )}
@@ -728,7 +749,7 @@ export function DependencyMapView({
                   <span>Open account page</span>
                 </button>
               )}
-              {selectedNode.elementId && (
+              {selectedNode.elementId && elementGraph&&findGraphInstances(elementGraph,selectedNode.elementId,selectedNode.pageId).length>0&&selectedAction?.kind!=='element' && (
                 <button
                   type="button"
                   onClick={() => onInspectElement(selectedNode.elementId!, selectedNode.pageId)}
@@ -742,7 +763,7 @@ export function DependencyMapView({
           </div>
 
           <div className="shrink-0 border-t border-line px-2.5 py-1 text-[10px] text-muted/70 tabular-nums">
-            {tree.okCount}/{tree.totalNodes} nodes green
+            {tree.okCount}/{tree.totalNodes} nodes clear
           </div>
         </aside>}
       </div>

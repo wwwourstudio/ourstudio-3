@@ -10,9 +10,9 @@ import {createLocalBuildPlan,compileApprovedGraph} from '../graphSiteCompiler.ts
 import type {LocalBuildPlan,LocalBuildReceipt,GraphCompileResult} from '../graphSiteCompiler.ts'
 import type {Site} from '../builderData.ts'
 import express from 'express'
-const PIN='f17c0129764fd426407f593f61ce966f6f8d9fcf',AXIOM='c2cbb6109e4cbb66a634839ea9ac7df28638344c'
+const PIN='6d0d91a65a46d683e92a42c25fee9ea9098364a9',AXIOM='c2cbb6109e4cbb66a634839ea9ac7df28638344c'
 const WORKER_SHA='b81e610999ca6852f044da6d7955d8febb729e1944fa171801386c0b3d37e81f',VERIFIER_SHA='5e9261f47ad5bdcda57e87c11adc77a1c36f1107cfbe9c63996afec8500bd70d'
-const PINS={'../plannerContract.ts':'d939d90f31ef831d6a27a1f102b8ffee22c5f58c','./advisoryPlanner.ts':'2cae05e91608684f0216a4e1c4b1c4f674182a97','./axiom/plan.mjs':'8a8cc594812141a3898c90b6dbae5e2450cc3cf5','./axiom/saved-templates.json':'6940db66473403293446258354f2ae509c8acb8b','../graphSiteCompiler.ts':'41dbccf1a1d2f92d3b2ab1ee589ff7c095d42a3b'}
+const PINS={'../plannerContract.ts':'d939d90f31ef831d6a27a1f102b8ffee22c5f58c','./advisoryPlanner.ts':'2cae05e91608684f0216a4e1c4b1c4f674182a97','./axiom/plan.mjs':'8a8cc594812141a3898c90b6dbae5e2450cc3cf5','./axiom/saved-templates.json':'6940db66473403293446258354f2ae509c8acb8b','../graphSiteCompiler.ts':'f6d8d6f57da71fbb8a780fd4ee18c8947568f7b4'}
 const eq=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
 const sha=(x:unknown)=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
 function need(value:unknown,msg='invalid scope or evidence'):asserts value{if(!value)throw Error(msg)}
