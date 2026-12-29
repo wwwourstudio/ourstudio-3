@@ -66,7 +66,7 @@ try{
   await page.waitForFunction(()=>document.querySelector('.os-home-composer').getBoundingClientRect().height>100)
   const expanded=await composer.boundingBox();assert(expanded.y<idle.y&&expanded.height>idle.height)
   assert.deepEqual(await page.getByRole('region',{name:'Suggested next actions'}).count(),0) // labelled div is not an extra landmark
-  const pills=page.locator('[aria-label="Suggested next actions"]');assert.deepEqual(await pills.getByRole('button').allTextContents(),['Business site','Online store','Photography site','App'])
+  const pills=page.locator('[aria-label="Suggested next actions"]');assert.deepEqual(await pills.getByRole('button').allTextContents(),['Business site','Online store','Photography site','App','Booking site','Editorial site'])
   await page.screenshot({path:screens+'/expanded-'+width+'.png'})
   await input.fill('Local test');assert.equal(await page.locator('[data-pills-visible=false]').count(),1)
   await input.fill('');assert.equal(await page.locator('[data-pills-visible=true]').count(),1)

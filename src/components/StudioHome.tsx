@@ -42,6 +42,9 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   const selected=projects.find(p=>p.id===selectedId)
   const [values,setValues]=useState<Record<string,string>>({})
   const [focusInside,setFocusInside]=useState(false)
+  const [sending,setSending]=useState(false)
+  const sendTimer=useRef<number|null>(null)
+  const sendLock=useRef(false)
   const [attachmentMenuOpen,setAttachmentMenuOpen]=useState(false)
   const [attachment,setAttachment]=useState<{scope:string;file:File}|null>(null)
   const [attachmentError,setAttachmentError]=useState('')
@@ -57,18 +60,18 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   const scope=selected?.id??''
   const value=values[scope]??''
   const staged=attachment?.scope===scope?attachment.file:undefined
-  const expanded=focusInside||attachmentMenuOpen||Boolean(value.trim()||staged)
+  const expanded=sending||focusInside||attachmentMenuOpen||Boolean(value.trim()||staged)
   const setValue=(value:string)=>setValues(prev=>({...prev,[scope]:value}))
   function closeMenu(){if(renaming)return;setMenuOpen(false);setPendingOpenId(null);setRename(null);setRenameError('')}
   function select(id:string) {
-    if(renaming)return
+    if(renaming||sendLock.current)return
     setSelectedId(id);setAttachment(null);setAttachmentError('');closeMenu()
     requestAnimationFrame(()=>input.current?.focus())
   }
   // A row's name selects chat context; the arrow opens the saved editor only.
   // Home composer text/media is unsent, local, and not silently transferred.
   function openSavedProject(id:string,confirmed=false){
-    if(busy||renaming||!projects.some(project=>project.id===id))return
+    if(busy||renaming||sendLock.current||!projects.some(project=>project.id===id))return
     const hasUnsent=Object.values(values).some(text=>Boolean(text.trim()))||Boolean(attachment)
     if(hasUnsent&&!confirmed){setPendingOpenId(id);setMenuOpen(true);return}
     closeMenu();onOpenProject(id)
@@ -79,15 +82,16 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
     confirmation?.focus()
   },[pendingOpenId])
   function openGuestAccount(){
-    if(renaming)return
+    if(renaming||sendLock.current)return
     menuTrigger.current?.focus();closeMenu();onOpenAccount('signin')
   }
   function createNew() {
-    if (busy||renaming) return
+    if (busy||renaming||sendLock.current) return
     if(!authUser){openGuestAccount();return}
     select('');setValues(prev=>({...prev,'':''}));onCreateNew()
   }
   function attach(file:File) {
+    if(sendLock.current)return false
     setAttachmentError('')
     const problem=validateHomeAttachment(file)
     if(problem){setAttachmentError(problem);setAttachment(null);return false}
@@ -98,8 +102,8 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   function overFiles(event:DragEvent<HTMLElement>){
     if(!hasFiles(event))return
     event.preventDefault()
-    event.dataTransfer.dropEffect=busy||planning?'none':'copy'
-    if(!busy&&!planning)setFileDragging(true)
+    event.dataTransfer.dropEffect=busy||planning||sending?'none':'copy'
+    if(!busy&&!planning&&!sending)setFileDragging(true)
   }
   function leaveFiles(event:DragEvent<HTMLElement>){
     if(!hasFiles(event))return
@@ -110,7 +114,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
     if(!hasFiles(event))return
     event.preventDefault()
     setFileDragging(false)
-    if(busy||planning)return
+    if(busy||planning||sendLock.current)return
     setFocusInside(true)
     if(event.dataTransfer.files.length!==1){setAttachmentError('Choose one image or video at a time.')}
     else attach(event.dataTransfer.files[0])
@@ -160,48 +164,66 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = value.trim()
-    if(busy||renaming||(!text&&!selected)||(!text&&!staged))return
-    if(selected)onOpenProject(selected.id,text,staged)
-    else onStart(text,staged)
-    setValue('');setAttachment(null);closeMenu()
+    if(busy||renaming||sendLock.current||(!text&&!selected)||(!text&&!staged))return
+    // A short, single decorative handoff sweep. No AI completion or simulated
+    // progress is claimed. Retain the exact prompt and attachment; repeated
+    // Enter/click cannot queue a second dispatch.
+    sendLock.current=true
+    const handoff=()=>{
+      sendTimer.current=null;sendLock.current=false;setSending(false)
+      if(selected)onOpenProject(selected.id,text,staged)
+      else onStart(text,staged)
+      setValue('');setAttachment(null);closeMenu()
+    }
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){handoff();return}
+    setSending(true)
+    sendTimer.current=window.setTimeout(handoff,480)
   }
+  // A user/account/route change cancels an unsent decorative handoff, leaving
+  // the old owner's prompt in its existing scoped draft rather than dispatching.
+  useEffect(()=>{
+    if(sendTimer.current!==null){
+      window.clearTimeout(sendTimer.current)
+      sendTimer.current=null;sendLock.current=false;setSending(false)
+    }
+  },[scope,authUser?.uid,routeScene,accountDialogOpen,busy])
+  useEffect(()=>()=>{if(sendTimer.current!==null)window.clearTimeout(sendTimer.current)},[])
   const suggestions=useMemo(()=>homeSuggestions(selected),[selected])
   const phrases=homePlaceholderPhrases(suggestions)
   const showPlaceholder=routeScene==='settled'&&!expanded&&!value
   const showSuggestions=expanded&&!value.length&&suggestions.length>0
   const compactAction='flex min-h-8 w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-white/75 hover:bg-white/[0.07] hover:text-white '
-  function contextRequest(text:string){if(selected&&!renaming){onOpenProject(selected.id,text,staged);setValue('');setAttachment(null);closeMenu()}}
+  function contextRequest(text:string){if(selected&&!renaming&&!sendLock.current){onOpenProject(selected.id,text,staged);setValue('');setAttachment(null);closeMenu()}}
   return (
     <main data-home-file-dragging={fileDragging?"true":"false"} onDragEnter={overFiles} onDragOver={overFiles} onDragLeave={leaveFiles} onDrop={dropFiles} className="relative isolate flex min-h-dvh items-center justify-center overflow-x-clip bg-shell px-4 py-6 sm:px-5 sm:py-12 text-ink">
       <WaveguideBackground pulseKey={routeParticlePulse} mode="ambient" active={routeScene!=='loading'} background="#101012" interactive={routeScene==='settled'} />
       <div data-studio-route-group="account" className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6"><AccountSettingsMenu accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} dialogOpen={accountDialogOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} onOpenAccount={onOpenAccount} onSignIn={()=>onOpenAccount('signin')} onSignOut={onSignOut}/></div>
       <div data-studio-route-group="home-vignette" className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(20,20,20,0.18)_0%,rgba(10,10,12,0.74)_100%)]" aria-hidden="true" />
-      <div data-studio-route-group="home" className={`os-home-layout relative z-10 flex w-full max-w-[640px] flex-col items-center gap-4 sm:gap-7 ${expanded?staged?"-mt-12":"-mt-4":""}`}>
-        <BrandLogo size="lg" />
+      <div data-studio-route-group="home" className={`os-home-layout relative z-10 flex w-full max-w-[700px] flex-col items-center gap-4 sm:gap-7 ${expanded?staged?"-mt-12":"-mt-4":""}`}>
+        <BrandLogo size="lg" className="os-home-brandmark" />
         {planning ?? <div className="w-full space-y-3" data-composer-expanded={expanded?'true':'false'}
           onFocusCapture={event=>{if(event.target instanceof HTMLElement&&event.target.closest('form'))setFocusInside(true)}}
           onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setFocusInside(false)}}>
-          <form onSubmit={submit} data-composer-expanded={expanded?"true":"false"} data-home-composer-state={busy?"pending":expanded?"expanded":"idle"} className={`os-home-composer relative isolate flex w-full min-w-0 overflow-hidden rounded-2xl border border-white/15 bg-[#181818]/95 shadow-[0_20px_70px_#0007] transition-colors focus-within:border-white/40 ${fileDragging?"ring-1 ring-white/50":""} ${expanded?"flex-col p-2 sm:p-3":"flex-row items-center gap-1 p-1 sm:p-1.5"}`}>
-            {expanded&&suggestions.length>0&&<div className="os-home-pill-fold" data-pills-visible={showSuggestions?"true":"false"} inert={!showSuggestions} aria-hidden={!showSuggestions}><div className="min-h-0 overflow-hidden"><div aria-label="Suggested next actions" className="flex min-w-0 flex-wrap gap-1.5 px-1 pb-2">{suggestions.map(s=><button key={s.label} type="button" onClick={()=>{if(s.kind==='resume'&&selected)openSavedProject(selected.id);else{setValue(s.prompt);input.current?.focus()}}} className="min-h-8 max-w-full rounded-full border border-white/10 bg-[#181818]/60 px-2.5 text-xs text-white/65 hover:border-white/30 hover:text-white sm:px-3">{s.label}</button>)}</div></div></div>}
-            {staged&&<div className="flex min-w-0 items-center gap-2 border-b border-white/10 px-2 py-2 text-xs"><span className="min-w-0 flex-1 truncate">{staged.name}</span><span className="shrink-0 text-white/50">Local</span><button type="button" onClick={()=>setAttachment(null)} aria-label={`Remove ${staged.name}`} className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-white/10">×</button></div>}
+          <form onSubmit={submit} data-composer-expanded={expanded?"true":"false"} data-home-composer-state={sending?"sending":busy?"pending":expanded?"expanded":"idle"} data-home-composer-focused={focusInside?"true":"false"} aria-busy={sending||busy||undefined} className={`os-home-composer relative isolate flex w-full min-w-0 overflow-hidden rounded-2xl border border-white/[0.06] shadow-[0_20px_70px_#0007] transition-colors ${fileDragging?"ring-1 ring-white/50":""} ${expanded?"flex-col p-2 sm:p-3":"flex-row items-center gap-1 p-1 sm:p-1.5"}`}>
+            {expanded&&suggestions.length>0&&<div className="os-home-pill-fold" data-pills-visible={showSuggestions?"true":"false"} inert={!showSuggestions} aria-hidden={!showSuggestions}><div className="min-h-0 overflow-hidden"><div aria-label="Suggested next actions" className="flex min-w-0 flex-wrap gap-1.5 px-1 pb-2">{suggestions.map(s=><button key={s.label} type="button" onClick={()=>{if(sendLock.current)return;if(s.kind==='resume'&&selected)openSavedProject(selected.id);else{setValue(s.prompt);input.current?.focus()}}} className="min-h-8 max-w-full rounded-full border border-white/10 bg-white/[0.025] px-2.5 text-xs text-white/75 transition-colors hover:bg-white/[0.08] hover:text-white sm:px-3">{s.label}</button>)}</div></div></div>}
+            {staged&&<div className="flex min-w-0 items-center gap-2 border-b border-white/10 px-2 py-2 text-xs"><span className="min-w-0 flex-1 truncate">{staged.name}</span><span className="shrink-0 text-white/50">Local</span><button type="button" onClick={()=>setAttachment(null)} disabled={sending} aria-label={`Remove ${staged.name}`} className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-white/10">×</button></div>}
             <label htmlFor="studio-first-prompt" className="sr-only">What would you like to build?</label>
             <div className="relative min-w-0 flex-1">
-            <textarea ref={input} id="studio-first-prompt" rows={expanded?2:1} value={value} maxLength={1000} onChange={event=>setValue(event.target.value)}
+            <textarea ref={input} id="studio-first-prompt" rows={expanded?2:1} value={value} readOnly={sending} maxLength={1000} onChange={event=>setValue(event.target.value)}
               onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}
               placeholder={selected?(suggestions[0]?.label??'What should we improve next?'):'What would you like to build?'}
-              className={`block w-full min-w-0 resize-none bg-transparent px-2 py-2 text-base leading-6 text-white outline-none ${showPlaceholder?"placeholder:text-transparent":"placeholder:text-white/55"} ${expanded?"field-sizing-content min-h-16 max-h-48":"[field-sizing:fixed] h-10 min-h-10 max-h-10 overflow-hidden"}`}/>
+              className={`block w-full min-w-0 resize-none bg-transparent px-2 py-2 ${expanded?"text-base":"text-sm sm:text-base"} leading-6 text-white outline-none ${showPlaceholder?"placeholder:text-transparent":"placeholder:text-white/55"} ${expanded?"field-sizing-content min-h-16 max-h-48":"[field-sizing:fixed] h-10 min-h-10 max-h-10 overflow-hidden"}`}/>
             {showPlaceholder&&<HomeTypingPlaceholder phrases={phrases}/>}
             </div>
-            {!expanded&&<SendStopButton running={false} canSend={false} onStop={()=>{}}/>}
-            {expanded&&<div className="flex min-w-0 items-center justify-between gap-2">
-              <ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={e=>{const f=e.target.files?.[0];e.target.value='';return f?attach(f):false}} onMenuOpenChange={setAttachmentMenuOpen} signedIn={Boolean(authUser)} onSignIn={()=>onOpenAccount('signin')}/>
-              <div className="flex items-center gap-1"><PromptAssistActions draft={value}/><SendStopButton running={false} canSend={Boolean(value.trim()||selected&&staged)} onStop={()=>{}}/></div>
-            </div>}
+            <div className={`flex min-w-0 items-center gap-1 ${expanded?'justify-between':'shrink-0 justify-end'}`}>
+              {expanded&&<ComposerAttachmentButton disabled={sending} accept={HOME_MEDIA_ACCEPT} onChange={e=>{const f=e.target.files?.[0];e.target.value='';return f?attach(f):false}} onMenuOpenChange={setAttachmentMenuOpen} signedIn={Boolean(authUser)} onSignIn={()=>onOpenAccount('signin')}/>}
+              <div className="flex shrink-0 items-center gap-1"><PromptAssistActions draft={value} alwaysVisible/><SendStopButton running={false} canSend={!sending&&Boolean(value.trim()||selected&&staged)} onStop={()=>{}}/></div>
+            </div>
             {attachmentError&&<p role="alert" className="px-2 pb-1 text-xs text-red-300">{attachmentError}</p>}
             {staged&&<p className="px-2 pb-1 text-[11px] text-white/60">Local media. Place it explicitly in the editor; chat does not analyze or upload it.</p>}
           </form>
           <div ref={menu} className="os-home-project-chooser relative flex justify-start">
-            <button ref={menuTrigger} type="button" aria-label="Choose site" aria-expanded={menuOpen} aria-controls="index-project-menu" onClick={()=>{if(menuOpen)closeMenu();else setMenuOpen(true)}} className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.025] px-2.5 text-xs font-medium text-white/65 hover:bg-white/[0.05] hover:text-white ">
+            <button ref={menuTrigger} type="button" aria-label="Choose site" disabled={sending} aria-expanded={menuOpen} aria-controls="index-project-menu" onClick={()=>{if(menuOpen)closeMenu();else setMenuOpen(true)}} className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.025] px-2.5 text-xs font-medium text-white/65 hover:bg-white/[0.05] hover:text-white ">
               <span className="max-w-[60vw] truncate">{selected?.name??'New site'}</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 9 6 6 6-6"/></svg>
             </button>
             <AnimatedSiteMenu open={menuOpen} id="index-project-menu" label="Projects" onEscape={()=>{closeMenu();menuTrigger.current?.focus()}} className="os-home-project-menu absolute left-0 z-30 w-[min(100%,248px)] overflow-y-auto overscroll-contain rounded-xl border border-white/12 bg-[#191919] p-1 shadow-[0_12px_40px_#0008]">

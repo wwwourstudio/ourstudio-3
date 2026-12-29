@@ -552,29 +552,59 @@
 /* Homepage only: expand from the centered compact input, with no layout
    animation on the builder composer. A restrained silver rim indicates focus
    or actual pending work. No sparkle/particle overlay. */
+@media(min-width:1024px){.os-home-brandmark>svg{width:52px;height:52px}.os-home-brandmark>span{font-size:26px}}
 .os-home-layout { transition:margin-top 240ms cubic-bezier(.22,1,.36,1); }
-.os-home-composer { interpolate-size:allow-keywords; transition:height 260ms cubic-bezier(.22,1,.36,1),border-color 180ms ease,background-color 180ms ease; }
+.os-home-composer { background:color-mix(in srgb,var(--color-panel),white 4%); interpolate-size:allow-keywords; transition:height 260ms cubic-bezier(.22,1,.36,1),border-color 180ms ease,background-color 180ms ease; }
+.os-home-composer[data-home-composer-focused="true"] { background:color-mix(in srgb,var(--color-panel),white 6%); }
 .os-home-composer[data-composer-expanded="false"] { height:50px; }
 @media(min-width:640px){.os-home-composer[data-composer-expanded="false"] { height:54px; }}
 .os-home-composer[data-composer-expanded="true"] { height:auto; }
 .os-home-pill-fold { display:grid; grid-template-rows:1fr; opacity:1; transition:grid-template-rows .18s ease,opacity .14s ease; }
 .os-home-pill-fold[data-pills-visible="false"] { grid-template-rows:0fr; opacity:0; pointer-events:none; }
-.os-home-composer[data-home-composer-state="expanded"]::after,
-.os-home-composer[data-home-composer-state="pending"]::after,
-.os-home-composer:has(button[type="submit"]:enabled:active)::after {
-  content:""; position:absolute; inset:0; z-index:30; border-radius:inherit; pointer-events:none; padding:1px;
-  background:conic-gradient(from var(--os-thinking-angle), #ffffff10, #ffffff25 26%, #e3e3e37a 50%, #ffffff26 74%, #ffffff10);
-  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0); -webkit-mask-composite:xor; mask-composite:exclude;
-  animation:os-thinking-border 6s linear infinite;
+/* The global focus fill must not introduce a separate textbox inside
+   the home composer; the outer metallic rim indicates keyboard focus. */
+.os-home-composer textarea:focus-visible {background:transparent}
+.os-home-composer[data-composer-expanded="false"] .os-prompt-assist {flex-basis:40px}
+.os-home-composer::after {
+  content:""; position:absolute; inset:0; z-index:30; border-radius:inherit;
+  pointer-events:none; padding:1px; opacity:0;
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor; mask-composite:exclude;
 }
-.os-home-composer[data-home-composer-state="pending"]::after,
-.os-home-composer:has(button[type="submit"]:enabled:active)::after {
-  background:conic-gradient(from var(--os-thinking-angle), #b5d9ed32 0%, #8ab6e9a0 24%, #e9dcfdde 49%, #c6a2e79a 67%, #b5d9ed32 100%);
-  animation-duration:2s;
+.os-home-composer[data-home-composer-state="expanded"][data-home-composer-focused="true"]::after {
+  background:conic-gradient(from var(--os-thinking-angle), #707070 0%, #757575 26%, #f5f5f5 42%, #ababab 51%, #373737 68%, #bcbcbc 80%, #707070 100%);
+  animation:os-home-metallic-open .78s cubic-bezier(.24,.65,.32,1) both;
+}
+/* Distinct, finite send animation; the actual route loader takes over after
+   the handoff. It is neither an active processing loop nor a success signal. */
+.os-home-composer[data-home-composer-state="sending"] {animation:os-home-send-bloom .48s ease-out both}
+.os-home-composer[data-home-composer-state="sending"]::after {
+  background:conic-gradient(from var(--os-thinking-angle), #8261cf 0%, #8bc4ea 17%, #d8fff2 29%, #f1d7ff 43%, #e4abd3 58%, #8d87ed 73%, #a9e6e0 87%, #8261cf 100%);
+  animation:os-home-holographic-send .48s cubic-bezier(.24,.68,.3,1) both;
+}
+.os-home-composer[data-home-composer-state="pending"]::after {
+  background:conic-gradient(from var(--os-thinking-angle), #8261cf 0%, #8bc4ea 17%, #d8fff2 29%, #f1d7ff 43%, #e4abd3 58%, #8d87ed 73%, #a9e6e0 87%, #8261cf 100%);
+  opacity:.65;
+}
+@keyframes os-home-metallic-open {
+  0% {--os-thinking-angle:0deg;opacity:0}
+  36% {opacity:1}
+  100% {--os-thinking-angle:360deg;opacity:.30}
+}
+@keyframes os-home-send-bloom {
+  0%,100% {box-shadow:0 20px 70px #0007}
+  35% {box-shadow:0 20px 70px #0007,0 0 20px #b1bcec60,0 0 8px #dbc7f86e}
+}
+@keyframes os-home-holographic-send {
+  0% {--os-thinking-angle:0deg;opacity:.45}
+  34% {opacity:1}
+  100% {--os-thinking-angle:360deg;opacity:.15}
 }
 @media(prefers-reduced-motion:reduce){
   .os-home-pill-fold,.os-home-layout,.os-home-composer{transition:none}
-  .os-home-composer::after{animation:none!important}
+  .os-home-composer,.os-home-composer::after{animation:none!important}
+  .os-home-composer[data-home-composer-state="expanded"][data-home-composer-focused="true"]::after{opacity:.45}
+  .os-home-composer[data-home-composer-state="sending"]::after{opacity:.8}
 }
 
 /* True menu entry/exit without shrinking or warping text. Inert/aria-hidden

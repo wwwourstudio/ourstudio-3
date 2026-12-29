@@ -32,16 +32,29 @@ const starters:HomeSuggestion[]=[
   {label:'Online store',prompt:'Build an online store',idlePhrase:'Build an online store',kind:'prompt'},
   {label:'Photography site',prompt:'Build a photography website',idlePhrase:'Create a photography site',kind:'prompt'},
   {label:'App',prompt:'Build a custom app',idlePhrase:'Make a new app',kind:'prompt'},
+  {label:'Booking site',prompt:'Build a website with appointment booking',idlePhrase:'Build a booking site',kind:'prompt'},
+  {label:'Editorial site',prompt:'Build a custom editorial website with a blog',idlePhrase:'Build an editorial site',kind:'prompt'},
 ]
 const statusSuggestion:HomeSuggestion={label:'Review verification status',prompt:'What needs verification?',kind:'prompt'}
 const nextSuggestion:HomeSuggestion={label:'Choose the next improvement',prompt:'What should I improve next?',kind:'prompt'}
+const historySuggestion:HomeSuggestion={label:'Review recent changes',prompt:'Show recent changes',kind:'prompt'}
+const capabilitySuggestion:HomeSuggestion={label:'Capabilities',prompt:'Review current capabilities',kind:'prompt'}
+/** Up to five high-priority, actual recorded tasks, with a capability overview
+ * at the end. Read-only fallbacks keep empty or sparse histories useful. */
+function finishSuggestions(items:readonly HomeSuggestion[]):HomeSuggestion[]{
+  const ordered:HomeSuggestion[]=[]
+  for(const s of [...items,historySuggestion,statusSuggestion,nextSuggestion]){
+    if(!ordered.some(item=>item.label===s.label||s.kind==='prompt'&&item.kind==='prompt'&&item.prompt===s.prompt))ordered.push({...s})
+  }
+  return [...ordered.slice(0,5),{...capabilitySuggestion}]
+}
 export function homeSuggestions(project?: ProjectRecord): HomeSuggestion[] {
   if (!project) return starters.map(s=>({...s}))
   const version=project.versions[project.current]
-  if(!version)return [{...nextSuggestion}]
+  if(!version)return finishSuggestions([])
   const site=version.site,messages=scopedMessages(project),last=messages.at(-1),timeline=readSavedTimeline(last?.dependencyTimeline)
   const out:HomeSuggestion[]=[]
-  const put=(s:HomeSuggestion)=>{if(!out.some(item=>item.label===s.label))out.push(s)}
+  const put=(s:HomeSuggestion)=>{if(!out.some(item=>item.label===s.label||s.kind==='prompt'&&item.kind==='prompt'&&item.prompt===s.prompt))out.push(s)}
   const resume=(label:string,detail?:string)=>put({label,prompt:'',kind:'resume',detail})
   // Preserve the exact current questionnaire; do not invent answers or invoke Dojo.
   if(site.buildPhase==='awaiting-clarification'&&last?.clarifyingQuestions?.length&&!last.clarifySubmitted)
@@ -53,7 +66,7 @@ export function homeSuggestions(project?: ProjectRecord): HomeSuggestion[] {
   if(last?.todo?.failed||timeline?.state==='blocked')resume('Review the last blocked change','Open the saved failed change. No automatic repair is implied.')
   if(site.buildPhase==='awaiting-clarification'){
     if(!out.length)resume('Continue project brief','Required information or approval is still needed.')
-    put(statusSuggestion);return out.slice(0,2)
+    put(statusSuggestion);return finishSuggestions(out)
   }
   const blockers=capabilityReleaseBlockers(version.capabilityBindings,site)
   if(blockers.some(x=>x.startsWith('Store')))put({label:'Review store preview',prompt:'Review the existing store preview and its unresolved checkout requirements.',kind:'prompt'})
@@ -64,9 +77,9 @@ export function homeSuggestions(project?: ProjectRecord): HomeSuggestion[] {
     const label=item.label.length<=36?item.label:(item.state==='answer'?'Review required input':'Review current design check')
     put({label,prompt:'Review this saved check: '+item.label,kind:'prompt',detail:item.detail})
   }
-  if(project.messages.length||project.versions.length>1)put({label:'Review recent changes',prompt:'Show recent changes',kind:'prompt'})
+  if(project.messages.length||project.versions.length>1)put(historySuggestion)
   put(statusSuggestion);put(nextSuggestion)
-  return out.slice(0,2)
+  return finishSuggestions(out)
 }
 
 /** Bounded, read-only context commands. Free-form changes are handed to the exact editor. */
@@ -78,8 +91,15 @@ export function answerHomeContext(project:ProjectRecord, prompt:string):string|n
     const match=homeSuggestions(project).find(s=>s.prompt.trim().toLowerCase()===text&&s.detail)
     return match?.detail?match.detail+' Review the exact current dependency in the editor before changing it.':'That suggested check is no longer current on this revision. Review verification status or the saved checklist.'
   }
+  if(text==='review current capabilities'){
+    if(version.site.buildPhase==='awaiting-clarification')return 'This project is still in planning. No installed or connected capability can be confirmed. Continue the recorded brief before adding site features.'
+    const modules=version.site.modules??[]
+    const blockers=capabilityReleaseBlockers(version.capabilityBindings,version.site)
+    return (modules.length?'Recorded capability modules: '+modules.map(module=>module.name).join('; ')+'.':'No capability modules are recorded on this revision.')+
+      (blockers.length?' Unresolved requirements: '+blockers.join(' '):' No live service connection is implied by this draft.')
+  }
   if(text==='what should i improve next'){
-    const s=homeSuggestions(project).find(s=>s.label!=='Choose the next improvement')
+    const s=homeSuggestions(project).find(s=>!['Choose the next improvement','Review recent changes','Review verification status','Capabilities'].includes(s.label))
     return s?('The next recorded action is '+s.label+'. Review it before editing. '+(s.detail??'')):'No specific next action is recorded. Which area should we improve: copy, layout, or functionality?'
   }
   const scopedPreview = text.match(/^review the existing (store|booking|contact) preview and its unresolved (checkout|booking|delivery) requirements$/)
