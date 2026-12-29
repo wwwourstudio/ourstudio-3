@@ -17,10 +17,12 @@ import {
 } from 'firebase/auth'
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore'
 import firebaseConfig from '../firebase-applet-config.json'
+import { resolveFirebaseTarget } from './firebaseTarget'
 import { completeEmailSignup, requestOwnerVerification } from './emailVerificationFlow'
 
-const app = initializeApp(firebaseConfig)
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId)
+const firebaseTarget=resolveFirebaseTarget(import.meta.env,firebaseConfig,typeof window==='undefined'?undefined:window.location.origin)
+const app = initializeApp(firebaseTarget.config)
+export const db = firebaseTarget.mode==='staging'?getFirestore(app):getFirestore(app,firebaseTarget.config.firestoreDatabaseId)
 export const auth = getAuth(app)
 export const googleProvider = new GoogleAuthProvider()
 googleProvider.setCustomParameters({ prompt: 'select_account' })
@@ -71,7 +73,8 @@ async function testConnection() {
     }
   }
 }
-void testConnection()
+// Staging deliberately starts deny-all; do not probe arbitrary documents or imply connectivity.
+if(firebaseTarget.mode==='legacy')void testConnection()
 
 export function formatAuthError(error: unknown): string {
   const code = (error as { code?: string } | null)?.code || ''

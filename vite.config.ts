@@ -2,13 +2,21 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+import {stageBuildMarker,STAGE_BUILD_MARKER} from './src/server/renderStageContract';
 
-export default defineConfig(() => {
+export default defineConfig(({mode,command}) => {
+  const env=loadEnv(mode,process.cwd(),'VITE_');
+  // Vite exposes these exact prefixed values to the compiled browser bundle.
+  // Reject stage values in a normal build before hashing an artifact.
+  if(command==='build'&&mode!=='staging'&&Object.entries(env).some(([key,value])=>value&&(key==='VITE_OURSTUDIO_FIREBASE_TARGET'||key.startsWith('VITE_OURSTUDIO_STAGING_'))))throw Error('Staging configuration requires the staging build mode');
+  const marker=command==='build'&&mode==='staging'?stageBuildMarker(env,mode):null;
+  const stagePlugins:Plugin[]=marker?[{name:'emit-ourstudio-staging-build-marker',generateBundle(){this.emitFile({type:'asset',fileName:STAGE_BUILD_MARKER,source:JSON.stringify(marker)})}}]:[];
   return {
     plugins: [
       react(),
       tailwindcss(),
+      ...stagePlugins,
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
