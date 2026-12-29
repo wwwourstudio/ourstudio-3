@@ -3,17 +3,23 @@ export const STAGING_PROJECT='ourstudio-dojo-staging' as const
 export const LEGACY_PROJECT='able-cycling-33zd3' as const
 const LEGACY_HOST='ourstudio-builder.ai.studio'
 export type FirebaseTargetConfig={projectId:string;apiKey:string;authDomain:string;appId:string;messagingSenderId:string;firestoreDatabaseId:string;storageBucket?:string;measurementId?:string;databaseURL?:string}
-export type FirebaseTargetEnv={MODE?:unknown;VITE_OURSTUDIO_FIREBASE_TARGET?:unknown;VITE_OURSTUDIO_STAGING_PROJECT_ID?:unknown;VITE_OURSTUDIO_STAGING_DATABASE_ID?:unknown;VITE_OURSTUDIO_STAGING_API_KEY?:unknown;VITE_OURSTUDIO_STAGING_AUTH_DOMAIN?:unknown;VITE_OURSTUDIO_STAGING_APP_ID?:unknown;VITE_OURSTUDIO_STAGING_MESSAGING_SENDER_ID?:unknown;VITE_OURSTUDIO_STAGING_ORIGIN?:unknown;VITE_OURSTUDIO_STAGING_RENDER_ORIGIN?:unknown}
+export type FirebaseTargetEnv={MODE?:unknown;VITE_OURSTUDIO_FIREBASE_TARGET?:unknown;VITE_OURSTUDIO_STAGING_PROJECT_ID?:unknown;VITE_OURSTUDIO_STAGING_DATABASE_ID?:unknown;VITE_OURSTUDIO_STAGING_API_KEY?:unknown;VITE_OURSTUDIO_STAGING_AUTH_DOMAIN?:unknown;VITE_OURSTUDIO_STAGING_APP_ID?:unknown;VITE_OURSTUDIO_STAGING_MESSAGING_SENDER_ID?:unknown;VITE_OURSTUDIO_STAGING_ORIGIN?:unknown;VITE_OURSTUDIO_STAGING_RENDER_ORIGIN?:unknown;VITE_OURSTUDIO_STAGING_DRAFT_STORAGE?:unknown}
 const fail=(reason:string):never=>{throw Error('OurStudio Firebase configuration blocked: '+reason)}
 const value=(x:unknown):string=>typeof x==='string'?x:''
-export function resolveFirebaseTarget(env:FirebaseTargetEnv,legacy:FirebaseTargetConfig,origin:string|undefined):{mode:'legacy'|'staging';config:FirebaseTargetConfig}{
+export function resolveFirebaseTarget(env:FirebaseTargetEnv,legacy:FirebaseTargetConfig,origin:string|undefined):{mode:'legacy';config:FirebaseTargetConfig}|{mode:'staging';config:FirebaseTargetConfig;draftStorage:'server-review'|'firebase-owner-direct'}{
  const mode=value(env.MODE),target=value(env.VITE_OURSTUDIO_FIREBASE_TARGET)
  if(mode!=='staging'){
    if(target||Object.entries(env).some(([key,v])=>key.startsWith('VITE_OURSTUDIO_STAGING_')&&value(v)))fail('staging variables require the explicit staging build mode')
    if(legacy.projectId!==LEGACY_PROJECT||!legacy.firestoreDatabaseId||legacy.firestoreDatabaseId==='(default)')fail('legacy project identity changed')
    return {mode:'legacy',config:legacy}
  }
- return {mode:'staging',config:resolveStageFirebaseConfig(env,origin)}
+ return {mode:'staging',config:resolveStageFirebaseConfig(env,origin),draftStorage:resolveStageDraftStorage(env)}
+}
+export function resolveStageDraftStorage(env:FirebaseTargetEnv):'server-review'|'firebase-owner-direct'{
+ const mode=env.VITE_OURSTUDIO_STAGING_DRAFT_STORAGE
+ if(mode===undefined||mode==='server-review')return 'server-review'
+ if(mode==='firebase-owner-direct')return mode
+ return fail('unsupported staging draft storage mode')
 }
 export function resolveStageFirebaseConfig(env:FirebaseTargetEnv,origin:string|undefined):FirebaseTargetConfig{
  if(env.VITE_OURSTUDIO_FIREBASE_TARGET!=='staging'||env.VITE_OURSTUDIO_STAGING_PROJECT_ID!==STAGING_PROJECT||env.VITE_OURSTUDIO_STAGING_DATABASE_ID!=='(default)')fail('staging project and default database must be explicitly selected')

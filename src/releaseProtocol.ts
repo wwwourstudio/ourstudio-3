@@ -25,3 +25,14 @@ export function releaseVersionSnapshot(version: {site:unknown;label:string;time?
 
 export const RELEASE_UNAVAILABLE = 'Live publishing is unavailable until an authenticated release authority, private revision store, qualification compiler, and hosting adapter are connected. HTML download is still available.'
 export const REQUIRED_RELEASE_WIDTHS = [320, 390, 768, 1440] as const
+
+/** Only Firebase's provider-assigned Hosting root may be advertised as live by
+ * this static pilot. Custom domains require separate verified DNS/TLS authority. */
+export function isHostedPublicUrl(value:unknown):value is string {
+  if(typeof value!=='string')return false
+  try{
+    const u=new URL(value)
+    return u.protocol==='https:'&&/^[a-z][a-z0-9-]{2,62}\.web\.app$/.test(u.hostname)&&
+      u.pathname==='/'&&!u.port&&!u.username&&!u.password&&!u.search&&!u.hash&&u.href===value
+  }catch{return false}
+}

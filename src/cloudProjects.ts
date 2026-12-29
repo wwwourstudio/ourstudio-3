@@ -3,9 +3,15 @@ import { collection, doc, getDocFromServer, getDocsFromServer, limit, orderBy, q
 import type { User } from 'firebase/auth'
 import type { Message, Site, Version } from './builderData'
 import { canonicalJson } from './releaseProtocol'
-import { auth, OperationType, db, handleFirestoreError } from './firebase'
+import { auth, OperationType, db, handleFirestoreError, firebaseTarget } from './firebase'
 import type { ProjectRecord } from './projectStorage'
+import { createDirectStageDraftClient } from './directStageDraftClient'
+import { createStageOwnerClient } from './stageOwnerClient'
 import { preparePrivateProject, restorePrivateProject, type PrivateSnapshot } from './privateProjectManifest'
+
+const stageOwner=createStageOwnerClient(()=>auth.currentUser)
+const directStageOwner=createDirectStageDraftClient(db,()=>auth.currentUser)
+const selectedStageOwner=()=>firebaseTarget.mode==='staging'&&firebaseTarget.draftStorage==='firebase-owner-direct'?directStageOwner:stageOwner
 
 function assertCurrentOwner(user:User) {
   if(auth.currentUser?.uid!==user.uid)throw new Error('Private account changed; reopen the workspace.')
@@ -22,6 +28,7 @@ function safeId(raw:string):string {
 
 export async function syncUserProfile(user: User, activeProjectId?: string): Promise<void> {
   assertCurrentOwner(user)
+  if(firebaseTarget.mode==='staging')return selectedStageOwner().profile(user,activeProjectId)
   const path = `users/${user.uid}`
   const ref = doc(db, 'users', user.uid)
   try {
@@ -63,6 +70,7 @@ export type SaveCloudProjectResult={revision:string;compressedCount:number;saved
 
 export async function saveCloudProject(user:User,project:ProjectRecord):Promise<SaveCloudProjectResult>{
   assertCurrentOwner(user)
+  if(firebaseTarget.mode==='staging')return selectedStageOwner().save(user,project)
   const pid=safeId(project.id)
   const prepared=await preparePrivateProject(project)
   const projectRef=doc(db,'projects',pid)
@@ -97,6 +105,7 @@ export async function saveCloudProject(user:User,project:ProjectRecord):Promise<
 
 export async function loadCloudProjects(user:User):Promise<ProjectRecord[]>{
   assertCurrentOwner(user)
+  if(firebaseTarget.mode==='staging')return selectedStageOwner().list(user)
   // No offline cache reads or guessed merge with a local account.
   const snap=await getDocsFromServer(query(collection(db,'projects'),where('ownerId','==',user.uid)))
   assertCurrentOwner(user)
@@ -134,6 +143,7 @@ export async function loadCloudProjects(user:User):Promise<ProjectRecord[]>{
 
 export async function deleteCloudProject(user:User,projectId:string):Promise<void>{
   assertCurrentOwner(user)
+  if(firebaseTarget.mode==='staging')throw Error('Private stage deletion is unavailable; no project was deleted.')
   const ref=doc(db,'projects',safeId(projectId))
   const parent=await getDocFromServer(ref)
   if(!parent.exists()||parent.data()?.ownerId!==user.uid)throw new Error('Private project not found.')

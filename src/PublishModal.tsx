@@ -246,10 +246,10 @@ export function PublishModal({
       await unpublishSiteFromCloud(authUser, targetSlug)
       setPublishedList(prev => prev.filter(item => item.slug !== targetSlug))
       if(confirmedHere.current?.slug===targetSlug&&confirmedHere.current.owner===authUser.uid)confirmedHere.current=null
-      if (publishedUrl.includes(`preview=${encodeURIComponent(targetSlug)}`)) {
+      if (publishedUrl===publishedList.find(item=>item.slug===targetSlug)?.url) {
         setPublishedUrl('')
       }
-      setNotice(`Unpublished /?preview=${targetSlug}.`)
+      setNotice(`Unpublished verified release ${targetSlug}.`)
       onUnpublished?.(targetSlug)
     } catch (err) {
       setListError(err instanceof Error ? err.message : 'Could not unpublish this link.')

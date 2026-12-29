@@ -10,7 +10,8 @@ test('observed release stages cannot skip readback; only exact verified fixture 
  assert.equal(readback(pending,'http://localhost/?preview=demo','http://localhost'),pending)
  const receipt=received(pending);assert.equal(fraction(receipt),5/6)
  assert.equal(readback(receipt,'https://elsewhere.invalid/?preview=demo','http://localhost').phase,'blocked')
- const done=readback(receipt,'http://localhost/?preview=demo','http://localhost')
+ assert.equal(readback(receipt,'http://localhost/?preview=demo','http://localhost').phase,'blocked')
+ const done=readback(receipt,'https://synthetic-site.web.app/','http://localhost')
  assert.equal(done.phase,'confirmed');assert.equal(fraction(done),1);assert.equal(blocked(done,'late callback'),done)
 })
 test('configured authority cannot substitute for owner or compiler checks',()=>{

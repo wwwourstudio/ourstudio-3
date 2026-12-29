@@ -21,14 +21,14 @@ export function PublishedViewer({ slug }: { slug: string }) {
       .then(data => {
         if (!active) return
         if (!data) {
-          setError(`No published site was found at "${slug}".`)
+          setError(`No staged or retained preview was found at "${slug}".`)
         } else {
           setRecord(data)
         }
       })
       .catch(err => {
         if (!active) return
-        setError(err instanceof Error ? err.message : 'Unable to load published preview.')
+        setError(err instanceof Error ? err.message : 'Unable to load saved preview.')
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -78,7 +78,7 @@ export function PublishedViewer({ slug }: { slug: string }) {
         </a>
       </div>
       <iframe
-        title={`${record.title} published preview`}
+        title={`${record.title} saved preview`}
         sandbox="allow-scripts"
         srcDoc={record.html}
         className="min-h-0 flex-1 w-full bg-shell"

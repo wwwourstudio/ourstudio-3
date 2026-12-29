@@ -47,6 +47,10 @@ jobs:
           npm run test:compiler
           node --import tsx tests/firebase-dojo-staging-transport.test.mjs
           node --import tsx tests/private-dojo-staging.test.mjs
+          node --import tsx tests/catalog-dojo-pair.test.mjs
+          node --import tsx tests/worker-compiler-parity.mjs "${RUNNER_TEMP}/dojo-catalog-parity.json" generate
+          node --import tsx tests/private-dojo-staging.test.mjs catalog
+          node --import tsx tests/firebase-dojo-staging-transport.test.mjs catalog
       - name: Standalone review-only staging build and HTTP fixture
         run: |
           node --experimental-strip-types --test tests/render-stage-build.test.mjs

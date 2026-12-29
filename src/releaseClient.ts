@@ -1,6 +1,6 @@
 import type { User } from 'firebase/auth'
 import type { Site, Version } from './builderData'
-import { revisionDigest, sha256, canonicalJson, releaseVersionSnapshot } from './releaseProtocol'
+import { revisionDigest, sha256, canonicalJson, releaseVersionSnapshot, isHostedPublicUrl } from './releaseProtocol'
 import { auth } from './firebase'
 
 export type PublishedSiteRecord = { slug: string; title: string; versionLabel: string; html: string; artifactDigest: string }
@@ -8,7 +8,6 @@ export type PublishedSiteSummary = { slug: string; title: string; versionLabel: 
 export function sanitizeSlug(raw: string): string {
   return raw.toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,64) || 'site-'+Date.now().toString(36)
 }
-function previewUrl(slug: string) { return window.location.origin + '/?preview=' + encodeURIComponent(slug) }
 function abortable<T>(promise:Promise<T>,signal:AbortSignal):Promise<T>{
   return new Promise((resolve,reject)=>{
     const abort=()=>{cleanup();reject(signal.reason??new DOMException('Aborted','AbortError'))}
@@ -39,7 +38,7 @@ export async function checkReleaseAuthority(callerSignal?:AbortSignal):Promise<{
   try{
     const response=await fetch('/api/release/status',{cache:'no-store',signal:AbortSignal.any([AbortSignal.timeout(8000),...(callerSignal?[callerSignal]:[])])})
     const result=await response.json()
-    if(response.ok&&result.status==='available')return {configured:true,reason:''}
+    if(response.ok&&result.status==='available'&&result.mode==='hosted')return {configured:true,reason:''}
     return {configured:false,reason:'Release connection unavailable. No provider is verified.'}
   }catch(err){return {configured:false,reason:err instanceof Error&&err.name==='TimeoutError'?'Release connection timed out. No new release was requested.':'Release connection unavailable. No provider is verified.'}}
 }
@@ -49,19 +48,30 @@ export async function publishSiteToCloud(user: User, rawSlug: string, projectId:
   if(!versionSnapshot||canonicalJson(versionSnapshot.site)!==canonicalJson(site))throw new Error("Exact saved revision unavailable.")
   const digest=await revisionDigest(projectId,versionIndex,releaseVersionSnapshot(versionSnapshot))
   signal?.throwIfAborted()
-  const data=await request('/publish',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({slug,projectId,versionIndex,revisionDigest:digest})},user)
-  if(data.status!=='confirmed'||data.slug!==slug||data.revisionDigest!==digest||typeof data.releaseId!=='string'||!(/^[a-f0-9]{64}$/).test(data.releaseId)||!(/^[a-f0-9]{64}$/).test(data.artifactDigest)||!(/^[a-f0-9]{64}$/).test(data.provenanceDigest)) throw new Error('Exact release confirmation was not received.')
+  const stage=await request('/stage',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({slug,projectId,versionIndex,revisionDigest:digest})},user)
+  const hash=(value:unknown)=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value)
+  if(!(stage.status==='awaiting-confirmation'||stage.status==='readback-only')||stage.slug!==slug||stage.revisionDigest!==digest||![stage.runId,stage.releaseId,stage.artifactDigest,stage.provenanceDigest].every(hash)||!isHostedPublicUrl(stage.url))throw new Error('Exact staged hosting revision was not verified.')
+  // This function is only invoked by the explicit Publish action; stage is
+  // not live and cannot be displayed as successfully published.
   onReceipt?.()
+  signal?.throwIfAborted()
+  const data=stage.status==='readback-only'
+    ?await request('/hosted/'+stage.runId,{signal},user)
+    :await request('/publish',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:stage.runId})},user)
+  if(data.status!=='confirmed'||data.hostingVerified!==true||data.slug!==slug||data.revisionDigest!==digest||data.runId!==stage.runId||
+    data.releaseId!==stage.releaseId||data.artifactDigest!==stage.artifactDigest||data.provenanceDigest!==stage.provenanceDigest||
+    data.url!==stage.url||!isHostedPublicUrl(data.url))throw new Error('Exact provider HTTPS artifact was not confirmed.')
+  // Additional own-server record check alone is insufficient for a live claim.
   const artifact=await loadPublishedSite(slug,signal)
-  if(!artifact||artifact.artifactDigest!==data.artifactDigest||auth.currentUser?.uid!==user.uid)throw new Error('Exact public artifact readback failed.')
-  return {slug,url:previewUrl(slug),compressedCount:0,savedBytes:0}
+  if(!artifact||artifact.artifactDigest!==data.artifactDigest||auth.currentUser?.uid!==user.uid)throw new Error('Exact release record readback failed.')
+  return {slug,url:data.url,compressedCount:0,savedBytes:0}
 }
 export async function listPublishedSites(user: User): Promise<PublishedSiteSummary[]> {
   const data=await request('/owned',{},user)
   if(!Array.isArray(data)) throw new Error('Owned release list unavailable.')
   return data.filter(row=>row && typeof row.slug==='string' && sanitizeSlug(row.slug)===row.slug &&
-    typeof row.title==='string' && typeof row.versionLabel==='string' && typeof row.updatedAtLabel==='string')
-    .map(row=>({slug:row.slug,title:row.title,versionLabel:row.versionLabel,updatedAtLabel:row.updatedAtLabel,url:previewUrl(row.slug)}))
+    typeof row.title==='string' && typeof row.versionLabel==='string' && typeof row.updatedAtLabel==='string' && isHostedPublicUrl(row.url))
+    .map(row=>({slug:row.slug,title:row.title,versionLabel:row.versionLabel,updatedAtLabel:row.updatedAtLabel,url:row.url}))
 }
 export async function unpublishSiteFromCloud(user: User, rawSlug: string): Promise<void> {
   const data=await request('/owned/'+encodeURIComponent(sanitizeSlug(rawSlug)),{method:'DELETE'},user)
