@@ -15,7 +15,7 @@ export function validateHomeAttachment(file: Pick<File,'name'|'type'|'size'>): s
   return null
 }
 
-export type HomeSuggestion = { label: string; prompt: string; kind: 'prompt' | 'resume'; detail?:string }
+export type HomeSuggestion = { label: string; prompt: string; kind: 'prompt' | 'resume'; detail?:string; idlePhrase?:string }
 export function homeRevisionKey(project:ProjectRecord):string{
  const version=project.versions[project.current]
  return version?canonicalJson({projectId:project.id,index:project.current,version:releaseVersionSnapshot(version)}):''
@@ -28,10 +28,10 @@ function scopedMessages(project:ProjectRecord){
    (!m.localBuildPlan||m.localBuildPlan.projectId===project.id&&(m.localBuildPlan.baseVersion===project.current||!!m.localBuildReceipt)))
 }
 const starters:HomeSuggestion[]=[
-  {label:'Business site',prompt:'Build a website for my business',kind:'prompt'},
-  {label:'Online store',prompt:'Build an online store',kind:'prompt'},
-  {label:'Photography site',prompt:'Build a photography website',kind:'prompt'},
-  {label:'App',prompt:'Build a custom app',kind:'prompt'},
+  {label:'Business site',prompt:'Build a website for my business',idlePhrase:'Build a business website',kind:'prompt'},
+  {label:'Online store',prompt:'Build an online store',idlePhrase:'Build an online store',kind:'prompt'},
+  {label:'Photography site',prompt:'Build a photography website',idlePhrase:'Create a photography site',kind:'prompt'},
+  {label:'App',prompt:'Build a custom app',idlePhrase:'Make a new app',kind:'prompt'},
 ]
 const statusSuggestion:HomeSuggestion={label:'Review verification status',prompt:'What needs verification?',kind:'prompt'}
 const nextSuggestion:HomeSuggestion={label:'Choose the next improvement',prompt:'What should I improve next?',kind:'prompt'}
@@ -105,8 +105,8 @@ export function answerHomeContext(project:ProjectRecord, prompt:string):string|n
   return null
 }
 
-/** The same labels drive focused prompt pills and the idle typing animation. No
- * selected project means starter prompts, regardless of any other saved sites. */
+/** Starter pills and idle phrases refer to the same action. Selected projects
+ * retain their actual scoped action labels, never generic new-site prompts. */
 export function homePlaceholderPhrases(suggestions:readonly HomeSuggestion[]):readonly string[]{
- return suggestions.map(s=>s.label)
+ return suggestions.map(s=>s.idlePhrase??s.label)
 }

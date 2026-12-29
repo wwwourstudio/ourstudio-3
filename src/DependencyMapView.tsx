@@ -142,6 +142,7 @@ export function DependencyMapView({
   accountContext,
   responsiveEvidence,
   onRecheckResponsive,
+  onRetryCloudSync,
   onRestoreApprovedLeaf,
   onRequestOwnerInput,
   onApplyVerifiedRepair,
@@ -157,6 +158,7 @@ export function DependencyMapView({
   accountContext?: AccountDepContext
   responsiveEvidence?: ResponsiveEvidence | null
   onRecheckResponsive?: () => void
+  onRetryCloudSync?: () => Promise<void>
   onRestoreApprovedLeaf?: (nodeId: string) => Promise<void>
   onRequestOwnerInput?: (nodeId:string)=>void
   onApplyVerifiedRepair?: (site:Site,label:string,nodeIds:string[])=>boolean
@@ -198,6 +200,8 @@ export function DependencyMapView({
     fixesApplied: 0,
   })
   const timersRef = useRef<number[]>([])
+  const inspectorReturnFocus = useRef<HTMLElement | null>(null)
+  const mapDetailsToggle = useRef<HTMLButtonElement>(null)
 
   // Isolate dependency map immediately when opened from a specific Error / Warning / Info log entry
   useEffect(() => {
@@ -220,6 +224,16 @@ export function DependencyMapView({
       fixesApplied: 0,
     })
   }, [initialFocusNodeId])
+
+  // This account trace follows observed cloud status; a retry never clears
+  // the failure banner until the corresponding operation is confirmed.
+  useEffect(()=>{
+    if(selectedNodeId!=='leaf-account-session'||!accountContext?.signedIn)return
+    const node=tree.nodeMap[selectedNodeId];if(!node)return
+    setTrace({running:false,direction:node.issues.length?'down':'up',
+      message:node.issues[0]?.message??(accountContext.cloudStatus==='synced'?'Cloud sync confirmed.':'Cloud connection status: '+accountContext.cloudStatus),
+      activePath:getNodeAncestors(tree.parentMap,node.id),focusedId:node.id,fixesApplied:0})
+  },[selectedNodeId,accountContext?.cloudStatus,accountContext?.cloudFailureReason])
 
   // Keep focus/selection valid if pages/sections are removed
   useEffect(() => {
@@ -250,8 +264,22 @@ export function DependencyMapView({
   }
 
   function inspectNode(node: DepNode) {
+    if(document.activeElement instanceof HTMLElement)inspectorReturnFocus.current=document.activeElement
     setSelectedNodeId(node.id)
     setInspectorOpen(true)
+  }
+
+  function closeInspector(restoreFocus=true) {
+    setInspectorOpen(false)
+    if(!restoreFocus)return
+    requestAnimationFrame(()=>{
+      const opener=inspectorReturnFocus.current
+      if(opener?.isConnected&&!opener.closest('[inert],[aria-hidden="true"]')&&opener.getClientRects().length){
+        opener.focus({preventScroll:true})
+        if(document.activeElement===opener)return
+      }
+      mapDetailsToggle.current?.focus({preventScroll:true})
+    })
   }
 
   function drillInto(node: DepNode) {
@@ -262,6 +290,12 @@ export function DependencyMapView({
   }
 
   function handleFixLeaf(node:DepNode){
+    if(document.activeElement instanceof HTMLElement)inspectorReturnFocus.current=document.activeElement
+    if(node.accountRoute){
+      if(node.issues.some(i=>i.code==='CLOUD_SYNC_ERROR')){setSelectedNodeId(node.id);setInspectorOpen(true)}
+      else onOpenAccountView?.(node.accountRoute)
+      return
+    }
     if(node.id===RESPONSIVE_LEAF_ID){onRecheckResponsive?.();return}
     if(runtimeBlocked||!node.issues.length)return
     const result=fixDependencyNode(site,node)
@@ -387,7 +421,7 @@ export function DependencyMapView({
   return (
     <div data-dependency-map="true" className="os-fade-in relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-shell shadow-[0_12px_45px_#0007] [container-type:inline-size]">
       {/* Top toolbar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-panel px-3 py-2">
+      <div className="os-map-toolbar flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-panel px-3 py-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {onBackToSite && (
             <button
@@ -401,22 +435,9 @@ export function DependencyMapView({
           )}
           <GitBranch className="size-4 shrink-0 text-white" />
           <span className="text-xs font-semibold text-white">Dependency Map</span>
-          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-            tree.errorCount > 0
-              ? 'bg-red-500/15 text-red-300'
-              : tree.warningCount > 0
-                ? 'bg-amber-400/15 text-amber-200'
-                : 'bg-emerald-400/15 text-emerald-200'
-          }`}>
-            <span className={`size-1.5 rounded-full ${
-              tree.errorCount > 0 ? 'bg-red-400' : tree.warningCount > 0 ? 'bg-amber-400' : 'bg-emerald-400'
-            }`} />
-            {tree.errorCount > 0
-              ? `${tree.errorCount} ${tree.errorCount === 1 ? 'error' : 'errors'}`
-              : tree.warningCount > 0
-                ? `${tree.warningCount} ${tree.warningCount === 1 ? 'warning' : 'warnings'}`
-                : 'Static checks clear'}
-          </span>
+          {tree.errorCount>0&&<span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-red-300"><span className="size-1.5 rounded-full bg-red-400"/>{tree.errorCount} {tree.errorCount===1?'error':'errors'}</span>}
+          {tree.warningCount>0&&<span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200"><span className="size-1.5 rounded-full bg-amber-400"/>{tree.warningCount} {tree.warningCount===1?'warning':'warnings'}</span>}
+          {tree.errorCount===0&&tree.warningCount===0&&<span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200"><span className="size-1.5 rounded-full bg-emerald-400"/>Static checks clear</span>}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -429,9 +450,9 @@ export function DependencyMapView({
             <Play className="size-3" />
             <span>{trace.running ? 'Compiling…' : 'Compile'}</span>
           </button>
-          <button type="button" aria-controls="dependency-map-inspector" aria-expanded={inspectorOpen}
-            onClick={() => setInspectorOpen(open => !open)}
-            className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white">
+          <button ref={mapDetailsToggle} type="button" aria-controls={inspectorOpen?"dependency-map-inspector":undefined} aria-expanded={inspectorOpen}
+            onClick={() => {if(inspectorOpen)closeInspector(false);else{inspectorReturnFocus.current=mapDetailsToggle.current;setInspectorOpen(true)}}}
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white focus-visible:outline focus-visible:outline-white">
             {inspectorOpen ? 'Hide details' : 'Details'}
           </button>
           <details className="relative">
@@ -498,11 +519,16 @@ export function DependencyMapView({
         <div
           className={`flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px] ${
             trace.direction === 'down'
-              ? 'border-red-500/30 bg-red-500/10 text-red-200'
+              ? selectedNode.status==='warning'?'border-amber-400/25 bg-amber-400/[0.08] text-amber-100':'border-red-500/30 bg-red-500/10 text-red-200'
               : 'border-emerald-400/25 bg-emerald-400/10 text-emerald-200'
           }`}
         >
-          <span role="status" aria-live="polite" className="min-w-0 break-words font-medium">{trace.message}</span>
+          <details className="group min-w-0 flex-1" data-map-trace-disclosure="true">
+            <summary className="flex cursor-pointer list-none items-center gap-1 rounded-sm focus-visible:outline focus-visible:outline-white [&::-webkit-details-marker]:hidden">
+              <span role="status" aria-live="polite" className="min-w-0 flex-1 line-clamp-1 break-words font-medium group-open:line-clamp-none">{trace.message}</span>
+              <ChevronRight aria-hidden="true" className="size-3 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"/>
+            </summary>
+          </details>
           {!runtimeBlocked && trace.direction === 'down' && !trace.running && selectedNode.issues.length > 0 && (
             <button
               type="button"
@@ -516,7 +542,7 @@ export function DependencyMapView({
       )}
 
       {/* Main nested mindmap canvas + right inspector */}
-      <div className={`grid min-h-0 min-w-0 flex-1 grid-cols-1 ${inspectorOpen ? 'grid-rows-[minmax(0,1fr)_minmax(0,auto)] @[760px]:grid-cols-[minmax(0,1fr)_240px] @[760px]:grid-rows-[minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'}`}>
+      <div data-map-inspector-open={inspectorOpen?"true":"false"} className={`os-map-main grid min-h-0 min-w-0 flex-1 grid-cols-1 ${inspectorOpen ? 'grid-rows-[minmax(0,1fr)_minmax(0,auto)] @[760px]:grid-cols-[minmax(0,1fr)_224px] @[760px]:grid-rows-[minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'}`}>
         {/* Mindmap hierarchy area */}
         <div key={focusId} className="os-fade-up relative min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-4 [container-type:inline-size]">
           {/* Root of current dependency map */}
@@ -566,72 +592,39 @@ export function DependencyMapView({
                       const isOnTrace = trace.activePath.includes(child.id)
                       const hasSubMap = child.children.length > 0
                       return (
-                        <div key={child.id} data-dep-card={child.id} className="relative flex min-w-0 flex-col">
-                          <button
-                            type="button"
-                            data-map-child={child.id}
-                            onClick={() => inspectNode(child)}
-                            onDoubleClick={() => drillInto(child)}
-                            className={`flex min-w-0 flex-col rounded-lg border p-2.5 text-left transition-all ${tone.border} ${
-                              isSelected
-                                ? 'bg-white/[0.09] ring-1 ring-white/45'
-                                : 'bg-panel/90 hover:bg-panel hover:border-white/35'
-                            } ${isOnTrace ? 'shadow-[0_0_24px_rgba(248,113,113,0.22)]' : ''}`}
-                          >
-                            <div className="flex items-start justify-between gap-2">
+                        <article key={child.id} data-dep-card={child.id} data-map-child={child.id}
+                          className={`os-map-card relative flex min-w-0 flex-col rounded-lg border ${tone.border} ${isSelected?'bg-white/[0.09] ring-1 ring-white/45':'bg-panel/90'} ${isOnTrace?'shadow-[0_0_16px_rgba(248,113,113,0.14)]':''}`}>
+                          <button type="button" data-map-inspect={child.id} aria-expanded={isSelected&&inspectorOpen}
+                            onClick={() => inspectNode(child)} onDoubleClick={() => drillInto(child)}
+                            className="block min-w-0 rounded-t-lg px-2.5 pb-1 pt-2.5 text-left hover:bg-white/[0.035] focus-visible:outline focus-visible:outline-white">
+                            <div className="flex items-start justify-between gap-1.5">
                               <div className="flex min-w-0 items-center gap-1.5">
                                 <StatusIcon status={child.status} />
-                                <span className="break-words text-xs font-semibold text-white">
-                                  {child.label}
-                                </span>
+                                <span className="min-w-0 break-words text-xs font-semibold text-white">{child.label}</span>
                               </div>
-                              <span className="shrink-0 rounded bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-muted uppercase">
-                                {child.kind}
-                              </span>
+                              <span className="shrink-0 rounded bg-white/[0.05] px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide text-muted">{child.kind}</span>
                             </div>
-                            {(child.id.startsWith('leaf-hook-') || child.id.startsWith('leaf-view-')) && <span className="mt-1 self-start rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-200">Demo · not connected</span>}
-                            <p className="mt-1 line-clamp-1 text-[11px] text-muted/75">
-                              {child.sublabel}
-                            </p>
-                            {child.status !== 'ok' && (() => {
-                              const reason = getFailureSummary(child)
-                              if (!reason) return null
-                              return (
-                                <div
-                                  className={`mt-2 rounded-lg border px-2 py-1.5 text-[10px] leading-snug ${
-                                    child.status === 'error'
-                                      ? 'border-red-500/35 bg-red-500/10 text-red-200'
-                                      : 'border-amber-400/35 bg-amber-400/10 text-amber-100'
-                                  }`}
-                                >
-                                  <span className="font-semibold">
-                                    {child.status === 'error' ? 'Failing: ' : 'Warning: '}
-                                  </span>
-                                  <span>{reason}</span>
-                                </div>
-                              )
-                            })()}
-
-                            {/* Action row */}
-                            <div className="mt-2.5 flex items-center justify-between gap-2 pt-1 text-[10px]">
-                              {hasSubMap ? (
-                                <span className="text-muted">{child.children.length} dependencies</span>
-                              ) : (
-                                <span className={tone.text}>
-                                  {child.issues.length > 0
-                                    ? `${child.issues.length} ${child.issues.length === 1 ? 'issue' : 'issues'}`
-                                    : 'Static checks clear'}
-                                </span>
-                              )}
-
-                            </div>
+                            {(child.id.startsWith('leaf-hook-') || child.id.startsWith('leaf-view-')) && <span className="mt-1 inline-block rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-200">Demo · not connected</span>}
+                            <p className="mt-0.5 line-clamp-1 text-[11px] text-muted/80">{child.sublabel}</p>
                           </button>
-                          <div className="mt-1 flex flex-wrap items-center gap-1">
-                            {hasSubMap && <button type="button" onClick={() => drillInto(child)} className="inline-flex items-center gap-1 rounded border border-line px-2 py-1 text-[10px]">Open sub-map <ChevronRight className="size-3"/></button>}
-                            {!runtimeBlocked && child.issues.length > 0 && <button type="button" onClick={() => handleFixLeaf(child)} className="inline-flex items-center gap-1 rounded border border-line px-2 py-1 text-[10px]"><Wrench className="size-3"/>Fix</button>}
+                          <div className="px-2.5 pb-1.5 text-[10px]">
+                            {hasSubMap&&<p className="mb-1 text-muted">{child.children.length} dependencies</p>}
+                            {child.status!=='ok'?(
+                              <details data-map-issue-disclosure="true" className={`group rounded-md ${child.status==='error'?'bg-red-500/[0.08]':'bg-amber-400/[0.08]'}`}>
+                                <summary className={`flex min-h-7 cursor-pointer list-none items-center justify-between gap-1 rounded-md px-1.5 py-1 font-medium focus-visible:outline focus-visible:outline-white [&::-webkit-details-marker]:hidden ${tone.text}`}>
+                                  <span className="min-w-0 break-words">{[child.errorCount?`${child.errorCount} ${child.errorCount===1?'error':'errors'}`:null,child.warningCount?`${child.warningCount} ${child.warningCount===1?'warning':'warnings'}`:null].filter(Boolean).join(' · ')||tone.label}</span>
+                                  <ChevronRight aria-hidden="true" className="size-3 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"/>
+                                </summary>
+                                <p className={`break-words px-1.5 pb-1.5 leading-relaxed ${tone.text}`}>{getFailureSummary(child)||tone.label}</p>
+                              </details>
+                            ):!hasSubMap&&<p className={tone.text}>Static checks clear</p>}
                           </div>
-                          {!hasSubMap && <button type="button" onClick={() => inspectNode(child)} className="mt-1 self-start rounded border border-line px-2 py-1 text-[10px] text-muted hover:text-ink">Details</button>}
-                        </div>
+                          <div data-map-card-actions="true" className="flex min-w-0 flex-wrap items-center justify-end gap-1 border-t border-white/[0.06] px-2 py-1">
+                            {hasSubMap && <button type="button" onClick={() => drillInto(child)} className="os-map-action inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[10px] font-medium text-white/75 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-white">Open sub-map <ChevronRight className="size-3"/></button>}
+                            {!runtimeBlocked && child.issues.length > 0 && <button type="button" onClick={() => handleFixLeaf(child)} className="os-map-action inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md bg-white/[0.08] px-2 text-[10px] font-medium text-white hover:bg-white/[0.14] focus-visible:outline focus-visible:outline-white"><Wrench className="size-3"/>Fix</button>}
+                            <button type="button" aria-expanded={isSelected&&inspectorOpen} onClick={() => inspectNode(child)} className="os-map-action inline-flex min-h-8 items-center whitespace-nowrap rounded-md px-2 text-[10px] font-medium text-muted hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-white">Details</button>
+                          </div>
+                        </article>
                       )
                     })}
                   </div>
@@ -645,70 +638,47 @@ export function DependencyMapView({
         </div>
 
         {/* Selected node inspector panel */}
-        {inspectorOpen && <aside id="dependency-map-inspector" aria-label="Dependency details" className="flex min-h-0 min-w-0 max-h-[36vh] flex-col overflow-auto border-t border-line bg-panel @[760px]:max-h-none @[760px]:border-t-0 @[760px]:border-l">
-          <div className="border-b border-line px-3.5 py-2.5">
+        {inspectorOpen && <aside id="dependency-map-inspector" aria-label="Dependency details" onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();closeInspector()}}} className="os-map-inspector flex min-h-0 min-w-0 max-h-[36vh] flex-col overflow-hidden border-t border-line bg-panel @[760px]:max-h-none @[760px]:border-t-0 @[760px]:border-l">
+          <div className="shrink-0 border-b border-line px-2.5 py-1.5">
             <div className="flex items-center gap-1.5">
               <StatusIcon status={selectedNode.status} />
               <span className="min-w-0 flex-1 truncate text-xs font-semibold text-white">{selectedNode.label}</span>
-              <button type="button" aria-label="Close dependency details" onClick={() => setInspectorOpen(false)} className="shrink-0 rounded px-1 text-muted hover:text-white"><XCircle className="size-3.5" /></button>
+              <button type="button" aria-label="Close dependency details" onClick={() => closeInspector()} className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-white"><XCircle className="size-3.5" /></button>
             </div>
-            <div className="mt-0.5 text-[10px] text-muted/75 uppercase tracking-wide">
-              {selectedNode.kind} · {selectedNode.status === 'ok' ? 'Static checks clear' : statusTone(selectedNode.status).label}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] tabular-nums text-muted">
+              <span>{selectedNode.children.length} {selectedNode.children.length===1?'child':'children'}</span><span className={selectedNode.errorCount?'text-red-300':'text-muted'}>{selectedNode.errorCount} {selectedNode.errorCount===1?'error':'errors'}</span><span className={selectedNode.warningCount?'text-amber-200':'text-muted'}>{selectedNode.warningCount} {selectedNode.warningCount===1?'warning':'warnings'}</span>
             </div>
           </div>
 
           <div className="min-h-0 min-w-0 flex-1 space-y-2 overflow-y-auto p-2.5 text-[11px] [overflow-wrap:anywhere]">
-            <div>
-              <div className="text-[10px] font-semibold tracking-wider text-muted/70 uppercase">Summary</div>
-              <p className="mt-1 leading-relaxed text-ink/90">{selectedNode.sublabel}</p>
-              <p className="mt-1 leading-relaxed text-muted">{describeNodeRole(selectedNode)}</p>
-            </div>
-
-            <div className="grid grid-cols-3 gap-1.5">
-              <div className="rounded-lg border border-line bg-shell p-2 text-center">
-                <div className="text-sm font-bold text-white tabular-nums">{selectedNode.children.length}</div>
-                <div className="text-[9px] text-muted uppercase">Child</div>
-              </div>
-              <div className="rounded-lg border border-line bg-shell p-2 text-center">
-                <div className={`text-sm font-bold tabular-nums ${selectedNode.errorCount > 0 ? 'text-red-400' : 'text-emerald-400'}`}>
-                  {selectedNode.errorCount}
-                </div>
-                <div className="text-[9px] text-muted uppercase">Errors</div>
-              </div>
-              <div className="rounded-lg border border-line bg-shell p-2 text-center">
-                <div className={`text-sm font-bold tabular-nums ${selectedNode.warningCount > 0 ? 'text-amber-300' : 'text-muted'}`}>
-                  {selectedNode.warningCount}
-                </div>
-                <div className="text-[9px] text-muted uppercase">Warns</div>
-              </div>
-            </div>
+            <p className="break-words leading-relaxed text-muted">{selectedNode.sublabel}</p>
+            <details key={'summary-'+selectedNode.id} className="group min-w-0 rounded-md border border-line">
+              <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between rounded-md px-2 text-[11px] font-medium text-muted focus-visible:outline focus-visible:outline-white [&::-webkit-details-marker]:hidden">Summary <ChevronRight aria-hidden="true" className="size-3 transition-transform group-open:rotate-90 motion-reduce:transition-none"/></summary>
+              <p className="px-2 pb-2 leading-relaxed text-muted">{describeNodeRole(selectedNode)}</p>
+            </details>
 
             {selectedNode.issues.length > 0 ? (
-              <div className="space-y-2">
-                <div className="text-[10px] font-semibold tracking-wider text-muted/70 uppercase">
-                  Direct issues
-                </div>
-                {selectedNode.issues.map(issue => (
-                  <div
-                    key={issue.id}
-                    className={`rounded-lg border p-2.5 ${
-                      issue.severity === 'error'
-                        ? 'border-red-500/40 bg-red-500/10'
-                        : 'border-amber-400/35 bg-amber-400/10'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide">
-                      <span className={issue.severity === 'error' ? 'text-red-300' : 'text-amber-200'}>
-                        {issue.code}
-                      </span>
-                    </div>
-                    <p className="mt-1 leading-relaxed text-ink">{issue.message}</p>
+              <div className="space-y-1.5">
+                <details key={'issues-'+selectedNode.id} data-map-inspector-issues="true" className="group min-w-0 rounded-md border border-line">
+                  <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-white focus-visible:outline focus-visible:outline-white [&::-webkit-details-marker]:hidden">
+                    <span className="min-w-0 break-words"><span className={statusTone(selectedNode.status).text}>{selectedNode.issues.length} direct {selectedNode.issues.length===1?'issue':'issues'}</span>{selectedNode.issues.length===1&&<span className="block break-words text-[9px] text-muted">{selectedNode.issues[0].code}</span>}</span><ChevronRight aria-hidden="true" className="size-3 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"/>
+                  </summary>
+                  <div className="space-y-1.5 px-1.5 pb-1.5">
+                    {selectedNode.issues.map(issue => (
+                      <div key={issue.id} className={`rounded-md px-2 py-1.5 ${issue.severity==='error'?'bg-red-500/10':'bg-amber-400/10'}`}>
+                        <div className={`break-words text-[10px] font-semibold ${issue.severity==='error'?'text-red-300':'text-amber-200'}`}>{issue.code}</div>
+                        <p className="mt-0.5 leading-relaxed text-ink">{issue.message}</p>
+                      </div>
+                    ))}
                   </div>
-                ))}
-                {runtimeBlocked?<p className="text-muted">Connect a qualified private Dojo runtime before attempting a repair.</p>:selectedNode.id===RESPONSIVE_LEAF_ID?<button type="button" className="rounded-lg border border-line p-2 text-ink" onClick={onRecheckResponsive}>Recheck rendered layout</button>:<div className="flex flex-col gap-2">
+                </details>
+                {runtimeBlocked?<p className="text-muted">Connect a qualified private Dojo runtime before attempting a repair.</p>:selectedNode.accountRoute?<div className="flex flex-wrap items-center gap-1.5">
+                  {selectedNode.issues.some(i=>i.code==='CLOUD_SYNC_ERROR')&&accountContext?.cloudRetryable&&onRetryCloudSync&&<button type="button" disabled={accountContext.cloudStatus==='syncing'} className="inline-flex min-h-8 items-center rounded-md bg-white px-2 text-[11px] font-semibold text-black hover:bg-white/90 focus-visible:outline focus-visible:outline-white disabled:opacity-40" onClick={()=>void onRetryCloudSync()}>{accountContext.cloudStatus==='syncing'?'Checking cloud sync…':'Retry cloud sync'}</button>}
+                  <p className="basis-full text-muted">This is an account connection check, not a website content repair. Use the account page to review your access.</p>
+                </div>:selectedNode.id===RESPONSIVE_LEAF_ID?<button type="button" className="rounded-lg border border-line p-2 text-ink" onClick={onRecheckResponsive}>Recheck rendered layout</button>:<div className="flex flex-wrap items-center gap-1.5">
                   {canRequestOwnerAnswer(selectedNode)&&<button type="button" className="rounded-lg border border-line px-3 py-2 text-white" onClick={()=>onRequestOwnerInput?.(selectedNode.id)}>Answer in chat</button>}
                   {generated&&onRestoreApprovedLeaf&&(selectedNode.elementId==='about-body'||selectedNode.elementId==='footer-tagline')&&<button type="button" className="rounded-lg bg-white px-3 py-2 text-black" onClick={()=>handleFixLeaf(selectedNode)}>Restore approved value</button>}
-                  {!canRequestOwnerAnswer(selectedNode)&&<p className="text-amber-200">No qualified local repair. Separate verification or connection required.</p>}
+                  {!canRequestOwnerAnswer(selectedNode)&&<p className="basis-full text-amber-200">No qualified local repair. Separate verification or connection required.</p>}
                   <button type="button" className="rounded-lg border border-line px-3 py-2 text-white" onClick={()=>handleFixLeaf(selectedNode)}>Check local repair</button>
                 </div>}
               </div>
@@ -737,12 +707,12 @@ export function DependencyMapView({
             <GraphBinding node={selectedNode}/>
             {selectedNode.id==='leaf-brand-kit'&&<BrandKitSummary site={site} detail/>}
             {elementGraph && selectedNode.elementId && <GraphParameters graph={elementGraph} instances={findGraphInstances(elementGraph, selectedNode.elementId, selectedNode.pageId)} onStyleCommit={commitGraphStyle} />}
-            <div className="space-y-1.5 pt-1">
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
               {selectedNode.children.length > 0 && selectedNode.id !== focusNode.id && (
                 <button
                   type="button"
                   onClick={() => drillInto(selectedNode)}
-                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-shell text-[11px] font-medium text-white hover:border-white/35"
+                  className="inline-flex min-h-8 items-center justify-center gap-1 rounded-md border border-line bg-shell px-2 text-[11px] font-medium text-white hover:border-white/35"
                 >
                   <Layers className="size-3.5" />
                   <span>Open sub-map</span>
@@ -752,7 +722,7 @@ export function DependencyMapView({
                 <button
                   type="button"
                   onClick={() => onOpenAccountView(selectedNode.accountRoute!)}
-                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-white text-[11px] font-semibold text-black hover:bg-white/90"
+                  className={`inline-flex min-h-8 items-center justify-center gap-1 rounded-md px-2 text-[11px] font-semibold focus-visible:outline focus-visible:outline-white ${selectedNode.issues.some(i=>i.code==='CLOUD_SYNC_ERROR')&&accountContext?.cloudRetryable&&onRetryCloudSync?'border border-line bg-shell text-white hover:bg-white/10':'bg-white text-black hover:bg-white/90'}`}
                 >
                   <ArrowUpRight className="size-3.5" />
                   <span>Open account page</span>
@@ -762,7 +732,7 @@ export function DependencyMapView({
                 <button
                   type="button"
                   onClick={() => onInspectElement(selectedNode.elementId!, selectedNode.pageId)}
-                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-shell text-[11px] font-medium text-muted hover:border-white/35 hover:text-white"
+                  className="inline-flex min-h-8 items-center justify-center gap-1 rounded-md border border-line bg-shell px-2 text-[11px] font-medium text-muted hover:border-white/35 hover:text-white"
                 >
                   <ArrowUpRight className="size-3.5" />
                   <span>Edit in preview</span>
@@ -771,7 +741,7 @@ export function DependencyMapView({
             </div>
           </div>
 
-          <div className="border-t border-line px-3.5 py-2 text-[10px] text-muted/70 tabular-nums">
+          <div className="shrink-0 border-t border-line px-2.5 py-1 text-[10px] text-muted/70 tabular-nums">
             {tree.okCount}/{tree.totalNodes} nodes green
           </div>
         </aside>}

@@ -27,17 +27,21 @@ try{
    const rect=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,cy:r.y+r.height/2}}
    return {svg:rect(svg),send:rect(send),input:rect(input),form:rect(form),selector:rect(selector),texts:[...svg.querySelectorAll('text')].map(t=>({...rect(t),opacity:Number(getComputedStyle(t).opacity)}))}
   })
+  const phrases=['Build a business website','Build an online store','Create a photography site','Make a new app']
+  const verifyPhrase=async index=>{await page.waitForFunction(i=>{const s=document.querySelector('[data-home-placeholder=true]');return s?.getAttribute('data-phrase-index')===String(i)&&s.getAttribute('data-typing-phase')==='holding'},index);assert.equal(await page.locator('[data-home-placeholder=true]').textContent(),phrases[index]);assert(await page.locator('[data-home-placeholder=true]').evaluate(s=>s.querySelector('text').getBBox().width<=s.clientWidth+1),'phrase must fit its unchanged idle input')}
+  await verifyPhrase(0)
   const a=await measure();console.log('idle alignment',width,a)
   assert(a.form.height<=58)
   assert(Math.abs(a.svg.cy-a.send.cy)<=1);assert(Math.abs(a.input.cy-a.send.cy)<=1)
   assert(a.texts.every(t=>Math.abs(t.cy-a.send.cy)<=1),JSON.stringify(a))
   assert(a.selector.x-a.form.x>=0&&a.selector.x-a.form.x<12&&a.selector.y>=a.form.y+a.form.height)
   if(process.env.SCREENSHOT_DIR){await mkdir(process.env.SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:process.env.SCREENSHOT_DIR+'/idle-aligned-'+width+'.png'})}
-  await page.waitForFunction(()=>{const s=document.querySelector('[data-home-placeholder=true]');return s?.getAttribute('data-phrase-index')==='1'&&s.getAttribute('data-typing-phase')==='holding'})
+  await verifyPhrase(1)
   const b=await measure()
   assert(Math.abs(b.form.y-a.form.y)<1);assert(Math.abs(b.form.height-a.form.height)<1)
   assert(Math.abs(b.svg.cy-b.send.cy)<=1);assert(b.texts.every(t=>Math.abs(t.cy-b.send.cy)<=1))
   assert.equal(b.texts.length,1);assert(b.texts[0].opacity>0.8,'actual SVG second phrase cycle')
+  if(width===320){await verifyPhrase(2);await verifyPhrase(3)}
   assert.equal(await page.locator('[aria-label="Suggested next actions"]').count(),0)
   await home.focus();await page.getByRole('button',{name:'Add attachment'}).waitFor();await page.waitForFunction(()=>document.querySelector('.os-home-composer').getBoundingClientRect().height>100)
   const suggestions=page.locator('[aria-label="Suggested next actions"]')

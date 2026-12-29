@@ -133,7 +133,7 @@ export function DiagnosticsDrawer({
                         className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-white px-2 text-[11px] font-semibold text-black transition-colors hover:bg-white/90 sm:h-6"
                       >
                         <Icon name="check" size={11} />
-                        <span>{entry.depNodeId === DOJO_RUNTIME_NODE_ID ? 'Inspect' : 'Fix'}</span>
+                        <span>{entry.depNodeId === DOJO_RUNTIME_NODE_ID ? 'Inspect' : entry.depNodeId==='leaf-account-session'?'Review sync':'Fix'}</span>
                       </button>
                     )}
                     {canAskOwnerInput?.(entry)&&<button type="button" onClick={()=>onAskOwnerInput?.(entry)} className="min-h-8 rounded-md border border-line px-2 text-[11px] text-white">Answer in chat</button>}
