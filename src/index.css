@@ -771,3 +771,11 @@ body:has(#root > .os-builder-viewport) #root {
 @keyframes os-map-flow{to{stroke-dashoffset:-30}}
 .os-map-flow{animation:os-map-flow 1s linear 3}
 @media(prefers-reduced-motion:reduce){.os-map-card-enter,.os-map-flow{animation:none!important}}
+
+
+/* Vertical dependency to-do: neutral line between real leaf states, not an execution signal. */
+.os-map-todo-row:not(:last-child)::before {
+  content:""; position:absolute; inline-size:1px; inset-inline-start:8px;
+  inset-block-start:22px; inset-block-end:-22px; background:rgba(255,255,255,.16);
+  pointer-events:none;
+}
