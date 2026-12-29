@@ -13,6 +13,7 @@ import {discoverPrivateDojoStage,executePrivateDojoStage} from '../src/privateDo
 import {documentFor} from '../src/builderData.ts'
 const root=mkdtempSync(join(tmpdir(),'private-stage-'));chmodSync(root,0o700)
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
+const category=process.argv[2]??'clinic';assert.ok(['clinic','service','catalog'].includes(category));
 const project='proj-stage-alpha',uid='owner-alpha',siteId='stage-alpha'
 const secret=randomBytes(32).toString('hex'),foreign=randomBytes(32).toString('hex')
 const checks=[],ok=(name,value)=>{assert.ok(value,name);checks.push(name)}
@@ -34,7 +35,7 @@ const key=async()=>secret
 const raw=(path,body,token=secret)=>realFetch(base+'/api/private-dojo/'+path,{method:body===undefined?'GET':'POST',headers:{...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json'},...(body===undefined?{}:{body:typeof body==='string'?body:JSON.stringify(body)})})
 try{
  pair=new SitePairRegistry(pp);const A=pair.enroll(uid,siteId,true);pair.enroll('owner-beta','stage-beta',true);session=pair.session(siteId,uid);
- const prompt='build a doctor website',answers=questionsFor('clinic').map((v,i)=>({question:v.question,answer:['Example Clinic Synthetic','Synthetic public offering','Clinic contact only','Warm neutral'][i]}))
+ const prompt=category==='catalog'?'build a product catalog website':category==='service'?'build a service business website':'build a doctor website',answers=questionsFor(category).map((v,i)=>({question:v.question,answer:['Example Clinic Synthetic','Synthetic public offering','Clinic contact only','Warm neutral'][i]}))
  const binding=await encodePlanInputWithBinding({intent:'new-site',prompt,answeredAssumptions:answers});const advisory=runAdvisoryPlan(binding.input);assert.equal(advisory.stage,'planning-complete')
  const plan=await createLocalBuildPlan(project,0,advisory.evidence,binding)
  snapshot={projectId:project,ownerId:uid,index:0,revision:hash(['initial',plan]),site:{buildPhase:'awaiting-clarification'},plan}
@@ -47,7 +48,7 @@ try{
  ok('actual production client rejects fixture status',await discoverPrivateDojoStage(project,key).then(()=>false,()=>true))
  const status=await discoverPrivateDojoStage(project,key,'local-qualification-fixture');ok('explicit fixture client receives exact saved revision',status.index===0&&status.planSeal===plan.seal)
  const noApproval=await executePrivateDojoStage(status,key,'build',null,false).then(()=>false,()=>true);ok('no execution without explicit approval',noApproval)
- const built=await executePrivateDojoStage(status,key,'build',null,true);ok('actual eight-leaf worker result',built.site.title==='Example Clinic Synthetic'&&built.metrics.recipes===8&&built.receipt.rows.length===8)
+ const built=await executePrivateDojoStage(status,key,'build',null,true);ok('actual eight-leaf worker result',built.site.title==='Example Clinic Synthetic'&&built.metrics.recipes===8&&built.receipt.rows.length===8&&built.site.textOverrides['about-title']===(category==='catalog'?'Products':'Services')&&built.site.modules.length===0&&built.site.pricing.length===0)
  const again=await executePrivateDojoStage(status,key,'build',null,true);ok('exact replay',JSON.stringify(again)===JSON.stringify(built))
  const originalFetch=globalThis.fetch;globalThis.fetch=async(u,i)=>{const response=await originalFetch(u,i);if(typeof u==='string'&&u.endsWith('/execute')&&response.ok){const x=await response.json();x.result.site.title='tampered';return new Response(JSON.stringify(x),{status:200,headers:{'Content-Type':'application/json'}})}return response};ok('client rejects tampered completed result',await executePrivateDojoStage(status,key,'build',null,true).then(()=>false,()=>true));globalThis.fetch=originalFetch
  const exactFetch=globalThis.fetch;globalThis.fetch=async(u,i)=>{const response=await exactFetch(u,i);if(typeof u==='string'&&u.endsWith('/execute')&&response.ok){const x=await response.json();const {receiptHash,...basis}=x.receipt;basis.source='f17c0129764fd426407f593f61ce966f6f8d9fcf';x.receipt={...basis,receiptHash:hash(basis)};return new Response(JSON.stringify(x),{status:200,headers:{'Content-Type':'application/json'}})}return response};ok('old source receipt rejected even with recomputed hash',await executePrivateDojoStage(status,key,'build',null,true).then(()=>false,()=>true));globalThis.fetch=exactFetch

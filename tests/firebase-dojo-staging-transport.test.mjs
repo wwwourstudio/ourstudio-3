@@ -6,7 +6,8 @@ import {runAdvisoryPlan} from '../src/server/advisoryPlanner.ts'
 import {createLocalBuildPlan,compileApprovedGraph} from '../src/graphSiteCompiler.ts'
 const owner='fixture-owner',project='proj-fixture-alpha',checks=[]
 const ok=(n,x)=>{assert.ok(x,n);checks.push(n)}
-const binding=await encodePlanInputWithBinding({intent:'new-site',prompt:'build a doctor website',answeredAssumptions:questionsFor('clinic').map((q,i)=>({question:q.question,answer:['Clinic fixture','Public service','Contact fixture','Warm neutral'][i]}))})
+const category=process.argv[2]??'clinic';assert.ok(['clinic','service','catalog'].includes(category));
+const binding=await encodePlanInputWithBinding({intent:'new-site',prompt:category==='catalog'?'build a product catalog website':category==='service'?'build a service business website':'build a doctor website',answeredAssumptions:questionsFor(category).map((q,i)=>({question:q.question,answer:['Clinic fixture','Public service','Contact fixture','Warm neutral'][i]}))})
 const advisory=runAdvisoryPlan(binding.input);const plan=await createLocalBuildPlan(project,0,advisory.evidence,binding)
 const base={id:project,name:'Fixture',updatedAt:'now',current:0,versions:[{site:{buildPhase:'awaiting-clarification'},label:'draft'}],messages:[{prompt:'question',reply:'plan',localBuildPlan:plan}]}
 const docs=new Map,readPaths=[];const read=async p=>{readPaths.push(p);return docs.get(p)||null}

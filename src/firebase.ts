@@ -20,7 +20,7 @@ import firebaseConfig from '../firebase-applet-config.json'
 import { resolveFirebaseTarget } from './firebaseTarget'
 import { completeEmailSignup, requestOwnerVerification } from './emailVerificationFlow'
 
-const firebaseTarget=resolveFirebaseTarget(import.meta.env,firebaseConfig,typeof window==='undefined'?undefined:window.location.origin)
+export const firebaseTarget=resolveFirebaseTarget(import.meta.env,firebaseConfig,typeof window==='undefined'?undefined:window.location.origin)
 const app = initializeApp(firebaseTarget.config)
 export const db = firebaseTarget.mode==='staging'?getFirestore(app):getFirestore(app,firebaseTarget.config.firestoreDatabaseId)
 export const auth = getAuth(app)

@@ -39,7 +39,7 @@ export async function readApprovedStagingSnapshot(t:FirebaseDojoStagingTarget,re
   const version=await readExact(m.versionRefs[m.current],'version') as Version
   const message=await readExact(t.approvedPlanMessageDigest,'message') as Message
   const plan=message.localBuildPlan
-  if(!plan||plan.projectId!==project||!validHash(plan.seal)||!['clinic','service'].includes(plan.category)||!version.site)return null
+  if(!plan||plan.projectId!==project||!validHash(plan.seal)||!['clinic','service','catalog'].includes(plan.category)||!version.site)return null
   if(version.site.buildPhase==='awaiting-clarification'){
    if(message.localBuildReceipt||plan.baseVersion!==m.current||m.messageRefs.at(-1)!==t.approvedPlanMessageDigest)return null
   }else{

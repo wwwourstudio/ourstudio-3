@@ -1097,6 +1097,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
 
   function deleteProject(projectId: string) {
+    if (authUser && import.meta.env.MODE==='staging') {setNotice('Private stage deletion is unavailable; no project was deleted.');return}
     if (projects.length <= 1) return
     const target = projects.find(p => p.id === projectId)
     const remaining = projects.filter(p => p.id !== projectId)
@@ -5554,12 +5555,12 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         const idx = publishTarget?.versionIndex ?? current
         const target = JSON.stringify(normalizeSite(publishTarget?.site ?? site))
         setVersions(prev => prev.map((v, vi) => (vi === idx && JSON.stringify(normalizeSite(v.site)) === target ? { ...v, published: true } : v)))
-        setNotice(`Published live link: /?preview=${slug}`)
+        setNotice(`Published verified HTTPS link: ${url}`)
         addLog('info', 'Publish', `Published verified release link: ${url}`)
       }}
       onUnpublished={slug => {
-        setNotice(`Unpublished live link: /?preview=${slug}`)
-        addLog('info', 'Publish', `Unpublished verified release link: /?preview=${slug}`)
+        setNotice(`Unpublished verified release: ${slug}`)
+        addLog('info', 'Publish', `Unpublished verified release: ${slug}`)
       }}
     />
     <AuthModal

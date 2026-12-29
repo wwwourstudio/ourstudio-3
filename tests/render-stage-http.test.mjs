@@ -19,10 +19,10 @@ test('standalone staging entry serves exact built client and preserves all unava
   assert.deepEqual(await health.json(),{state:'ready',scope:'review-only-staging',runtime:'unavailable',productionAuthorized:false})
   const index=await fetch(url+'/');assert.equal(index.status,200);assert.equal(await index.text(),readFileSync(resolve('dist','index.html'),'utf8'))
   assert.equal((await fetch(url+'/ourstudio-render-stage.json')).status,404);assert.equal((await fetch(url+'/ourstudio-stage-build.json')).status,404)
-  for(const path of ['/api/private-dojo/status','/api/admin/engineering','/api/release/status','/api/repository/status']){
+  for(const path of ['/api/private-dojo/status','/api/stage-owner/session','/api/stage-owner/projects','/api/admin/engineering','/api/release/status','/api/repository/status']){
    const r=await fetch(url+path);assert.equal(r.status,503);assert.equal(r.headers.get('cache-control'),'no-store');assert.equal((await r.json()).productionAuthorized,false)
   }
-  for(const path of ['/api/ai/plan','/api/ai/edit','/api/ai/media/image','/api/ai/chat','/api/ai/video','/api/private-dojo/execute','/api/release/publish']){
+  for(const path of ['/api/ai/plan','/api/ai/edit','/api/ai/media/image','/api/ai/chat','/api/ai/video','/api/private-dojo/execute','/api/stage-owner/projects/proj-fixture-one','/api/release/publish']){
    const r=await fetch(url+path,{method:'POST',headers:{'content-type':'application/json'},body:'{synthetic malformed review body'});assert.equal(r.status,503,path);assert.equal(r.headers.get('cache-control'),'no-store')
   }
   const status=await fetch(url+'/api/ai/status');assert.equal(status.status,200);assert.equal(status.headers.get('cache-control'),'no-store')
