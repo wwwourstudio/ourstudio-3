@@ -1,3 +1,4 @@
+import { assistantPlainText, exactRewindVersion, messageTiming, reuseMessagePrompt, timestampAppendedMessages } from './chatMessageActions'
 import {cloudFailureFor,currentCloudFailures,runCloudRetry,settleCloudFailure,type CloudFailure,type CloudFailures,type CloudSyncPhase} from './cloudSyncRecovery'
 import {FooterSocialCard} from './components/FooterSocialCard'
 import {detectFooterSocialRequest,normalizeFooterSocialLinks,validSocialUrl,type FooterSocialLink} from './footerSocial'
@@ -20,7 +21,7 @@ import { elementGraphReference } from './elementGraph'
 import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, verifyResponsiveSite, type ResponsiveEvidence } from './responsiveVerification'
 import { createLocalBuildPlan, compileApprovedGraph, repairApprovedGraphLeaf, GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
 import { discoverPrivateDojoStage, executePrivateDojoStage } from './privateDojoStageClient'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type SetStateAction } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
   applyAiPatch,
@@ -186,13 +187,13 @@ function OurStudioSparkle({ working = false, size = 16 }: { working?: boolean; s
 
 function Assistant({ children, working = false, showLabel = false }: { children: ReactNode; working?: boolean; showLabel?: boolean }) {
   return <div className="os-fade-up flex items-start gap-3">
-    <span className="relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-shell/50 text-white">
+    <span data-assistant-icon className="relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-shell/50 text-white">
       <span className="relative z-10 inline-flex items-center justify-center">
         <OurStudioSparkle working={working} size={17} />
       </span>
     </span>
-    <div className="min-w-0 flex-1 pt-0.5">
-      {showLabel && <div className="mb-1.5 text-[11px] font-medium text-muted/65">OurStudio</div>}
+    <div className="min-w-0 flex-1">
+      {showLabel && <div data-assistant-label className="flex min-h-8 items-center text-[11px] font-medium text-muted/65">OurStudio</div>}
       {children}
     </div>
   </div>
@@ -291,7 +292,14 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
 
   const [versions, setVersions] = useState<Version[]>(activeProject.versions)
   const [current, setCurrent] = useState<number>(activeProject.current)
-  const [messages, setMessages] = useState<Message[]>(activeProject.messages)
+  const [messages, setStoredMessages] = useState<Message[]>(activeProject.messages)
+  const setMessages = useCallback((next:SetStateAction<Message[]>)=>{
+    if(typeof next!=='function'){setStoredMessages(next);return}
+    const now=Date.now()
+    setStoredMessages(previous=>timestampAppendedMessages(previous,next(previous),now))
+  },[])
+  const [messageClock,setMessageClock]=useState(()=>Date.now())
+  useEffect(()=>{const timer=window.setInterval(()=>setMessageClock(Date.now()),30000);return()=>window.clearInterval(timer)},[])
   const memoryProject=useMemo(()=>({...activeProject,id:activeProjectId,versions,current,messages}),[activeProjectId,activeProject.cloudRevision,activeProject.initialPrompt,versions,current,messages])
   const conversationMemory=usePrivateChatMemory(memoryProject,authUser?.uid??null,false)
   const [memoryExpanded,setMemoryExpanded]=useState(false)
@@ -380,7 +388,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   activeProjectIdRef.current = activeProjectId
   useEffect(() => { setPublishProgress('idle') }, [activeProjectId, current])
   const [publishTarget, setPublishTarget] = useState<{ site: Site; versionIndex: number } | null>(null)
-  const [rewindConfirmIdx, setRewindConfirmIdx] = useState<number | null>(null)
+  const [rewindConfirm,setRewindConfirm]=useState<{projectId:string;revision:number;messageIndex:number;message:Message;target:Version;targetIndex:number}|null>(null)
+  useEffect(()=>setRewindConfirm(null),[activeProjectId,current])
   const [pendingAttachment, setPendingAttachment] = useState<{ name: string; kind: 'image' | 'video'; file: File } | null>(null)
   const [activeRun, setActiveRun] = useState<{ prompt: string; target?: string; run: TodoRunState; dependencyTimeline?: GraphTimelineSnapshot } | null>(null)
   const queueSession=useRef('queue-'+Math.random().toString(36).slice(2))
@@ -953,6 +962,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       setNotice('This plan is stale. Review the current required information first.');return
     }
     const projectId=activeProjectId,version=currentRef.current,baseSite=siteRef.current
+    const buildStartedAt=performance.now()
     localBuildLock.current=true;setLocalBuildBusy(true);setLocalBuildError('')
     try {
       // Remote private execution is optional and only discovered for a verified owner. No graph or prompt is uploaded.
@@ -972,7 +982,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       const structuralErrors = Object.values(compiled.nodeMap).some(node=>node.id!==RESPONSIVE_LEAF_ID && node.issues.some(issue=>issue.severity==='error'))
       if(structuralErrors) throw new Error('The generated draft still has unresolved dependency errors.')
       commitSite(approved.site,'Built approved website draft','Dojo','Verified bounded text-only dependency graph. No external generation or publication.')
-      setMessages(prev=>[...prev,{prompt:'Approve & Build',reply:'Your approved website draft is built and editable. It uses only the public details and visual direction you supplied; no stock media, bookings, payments or publication implied.',localBuildPlan:plan,localBuildReceipt:approved.receipt,versionIndex:versionsRef.current.length-1,dependencyTimeline:{state:'draft-ready',steps:['complete','complete','complete','complete']}}])
+      const measuredElapsedMs=Math.max(0,Math.round(performance.now()-buildStartedAt))
+      setMessages(prev=>[...prev,{prompt:'Approve & Build',processingElapsedMs:measuredElapsedMs,reply:'Your approved website draft is built and editable. It uses only the public details and visual direction you supplied; no stock media, bookings, payments or publication implied.',localBuildPlan:plan,localBuildReceipt:approved.receipt,versionIndex:versionsRef.current.length-1,dependencyTimeline:{state:'draft-ready',steps:['complete','complete','complete','complete']}}])
       setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name:approved.site.title,homePlanning:false}:p))
       setMobilePanel('preview');setSelectedItems([]);setEditMode(false)
       navigateWorkspace(projectId,false,true)
@@ -2023,7 +2034,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     if(!action)return
     if(action.kind==='message'){
       setMobilePanel('chat');setMemoryExpanded(true)
-      window.requestAnimationFrame(()=>document.getElementById('studio-chat-message-'+action.index)?.scrollIntoView({block:'start'}))
+      window.requestAnimationFrame(()=>{
+        const dock=chat.current, message=document.getElementById('studio-chat-message-'+action.index)
+        if(dock&&message&&dock.contains(message))dock.scrollTo({top:dock.scrollTop+message.getBoundingClientRect().top-dock.getBoundingClientRect().top})
+      })
     } else if(action.kind==='composer'){setMobilePanel('chat');input.current?.focus()}
     else if(action.kind==='map'){openDepMapForNode({level:'error',depNodeId:action.nodeId})}
     else if(action.kind==='responsive'){setResponsiveRecheck(n=>n+1);openDepMapForNode({level:'error',depNodeId:RESPONSIVE_LEAF_ID})}
@@ -2240,7 +2254,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       activeAbortRef.current?.abort()
       activeAbortRef.current = expandAbort
       const expandSteps: TodoStepItem[] = [
-        { label: `Locked Homepage ${choice} (${chosen.title})`, status: 'done', durationMs: 120 },
+        { label: `Locked Homepage ${choice} (${chosen.title})`, status: 'done' },
         { label: 'Generating top-level module blueprints', status: 'in_progress', detail: 'Calling architect to craft domain-specific modules.' },
         { label: 'Attaching data, views & runtime hooks', status: 'pending' },
         { label: 'Compiling full dependency map', status: 'pending' },
@@ -2288,7 +2302,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           expandSteps[1] = {
             ...expandSteps[1],
             status: 'done',
-            durationMs: Math.max(100, Math.round(performance.now() - stepStartedAt)),
+            durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
             detail: `Planned ${expanded.modules.length} module blueprint${expanded.modules.length === 1 ? '' : 's'}.`,
           }
           activeIdx = 2
@@ -2312,7 +2326,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           expandSteps[2] = {
             ...expandSteps[2],
             status: 'done',
-            durationMs: Math.max(80, Math.round(performance.now() - stepStartedAt)),
+            durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
             detail: builtNames.length ? builtNames.join(', ') : 'No extra modules attached.',
           }
           activeIdx = 3
@@ -2324,10 +2338,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           expandSteps[3] = {
             ...expandSteps[3],
             status: 'done',
-            durationMs: Math.max(50, Math.round(performance.now() - stepStartedAt)),
+            durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
             detail: `${compileReport.compiled.errorCount} errors, ${compileReport.fixesApplied.length} auto-fix${compileReport.fixesApplied.length === 1 ? '' : 'es'}.`,
           }
-          const durationMs = Math.max(300, Math.round(performance.now() - startedAt))
+          const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
           const committedVersionIndex = versionsRef.current.length
           commitSite(
             compileReport.site,
@@ -2337,6 +2351,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             'site-root',
           )
           setActiveRun(null)
+          const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
           setMessages(prev => [
             ...prev,
             {
@@ -2344,6 +2359,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               reply: `${expanded.reply}${builtNames.length ? ` Added ${builtNames.join(', ')}.` : ''}`,
               siteSnapshot: compileReport.site,
               versionIndex: committedVersionIndex,
+              processingElapsedMs:measuredElapsedMs,
               todo: {
                 steps: expandSteps.map(s => s.label),
                 stepItems: expandSteps.map(s => ({ ...s })),
@@ -2357,21 +2373,23 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         } catch (error) {
           if (expandAbort.signal.aborted) return
           const errMsg = error instanceof Error ? error.message : 'Unable to expand module graph.'
-          const durationMs = Math.max(300, Math.round(performance.now() - startedAt))
+          const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
           expandSteps[activeIdx] = {
             ...expandSteps[activeIdx],
             status: 'failed',
-            durationMs: Math.max(80, Math.round(performance.now() - stepStartedAt)),
+            durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
             error: errMsg,
           }
           addLog('error', 'Graph Compiler', errMsg)
           setNotice(errMsg)
           setActiveRun(null)
+          const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
           setMessages(prev => [
             ...prev,
             {
               prompt: `Expand graph for Option ${choice}`,
               reply: errMsg,
+              processingElapsedMs:measuredElapsedMs,
               todo: {
                 steps: expandSteps.map(s => s.label),
                 stepItems: expandSteps.map(s => ({ ...s })),
@@ -2743,42 +2761,63 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }
   }
 
-  function handleRewindPreview(msgIndex: number) {
-    const msg = messages[msgIndex]
-    if (!msg) return
-    const targetVersionIdx =
-      typeof msg.versionIndex === 'number' && msg.versionIndex >= 0 && msg.versionIndex < versions.length
-        ? msg.versionIndex
-        : -1
-    if (targetVersionIdx >= 0) {
-      rollbackToVersion(targetVersionIdx)
-    } else if (msg.siteSnapshot) {
-      commitSite(msg.siteSnapshot, `Rewound to edit #${msgIndex + 1}`, 'Rewind')
-    } else if (versions.length > 0) {
-      rollbackToVersion(Math.min(msgIndex + 1, versions.length - 1))
+  function messageActionCurrent(projectId:string,messageIndex:number,message:Message){
+    return activeProjectIdRef.current===projectId && localMessagesRef.current[messageIndex]===message
+  }
+  async function copyAssistantMessage(projectId:string,index:number,message:Message){
+    if(!messageActionCurrent(projectId,index,message)||!assistantPlainText(message))return
+    try{
+      await navigator.clipboard.writeText(assistantPlainText(message))
+      if(messageActionCurrent(projectId,index,message))setNotice('Response copied.')
+    }catch{
+      if(messageActionCurrent(projectId,index,message))setNotice('Clipboard is unavailable. Select the response text to copy it.')
     }
-    setRewindConfirmIdx(null)
+  }
+  function reuseAssistantMessage(projectId:string,index:number,message:Message){
+    if(!messageActionCurrent(projectId,index,message)||activeRun||localBuildBusy)return
+    if(prompt.length||input.current?.value.length||repairDraftRef.current||pendingAttachment||selectedItems.length){setNotice('Your current draft is protected. Clear the composer and its attachments or selection before reusing this response.');return}
+    const text=reuseMessagePrompt(message)
+    setPrompt(previous=>previous.length?previous:text)
+    setMobilePanel('chat')
+    input.current?.focus()
+  }
+  function requestRewind(messageIndex:number,message:Message){
+    if(activeRun||localBuildBusy||!messageActionCurrent(activeProjectId,messageIndex,message))return
+    const targetIndex=exactRewindVersion(message,versionsRef.current)
+    if(targetIndex===null)return
+    setRewindConfirm(previous=>previous?.messageIndex===messageIndex?null:{projectId:activeProjectId,revision:currentRef.current,messageIndex,message,target:versionsRef.current[targetIndex],targetIndex})
+  }
+  function currentRewind(messageIndex:number){
+    const selection=rewindConfirm
+    if(activeRun||localBuildBusy||!selection||selection.messageIndex!==messageIndex||selection.revision!==currentRef.current||
+      !messageActionCurrent(selection.projectId,messageIndex,selection.message)||versionsRef.current[selection.targetIndex]!==selection.target||
+      exactRewindVersion(selection.message,versionsRef.current)!==selection.targetIndex){
+      setRewindConfirm(null);return null
+    }
+    return selection
+  }
+  function handleRewindPreview(msgIndex: number) {
+    const selection=currentRewind(msgIndex)
+    if(!selection)return
+    rollbackToVersion(selection.targetIndex)
+    setRewindConfirm(null)
     setDrawerView('logs')
     setNotice(`Rewound preview to edit #${msgIndex + 1}.`)
   }
 
   function handleRewindResetSiteAndChat(msgIndex: number) {
-    const msg = messages[msgIndex]
-    if (!msg) return
-    const baseSite =
-      msg.siteSnapshot ??
-      (typeof msg.versionIndex === 'number' && versions[msg.versionIndex]
-        ? versions[msg.versionIndex].site
-        : versions[0]?.site ?? original)
-
-    setVersions([{ site: normalizeSite(baseSite), label: `Reset to edit #${msgIndex + 1}`, time: formatTime() }])
+    const selection=currentRewind(msgIndex)
+    if(!selection)return
+    const restored={...selection.target,site:normalizeSite(selection.target.site),label:`Reset to edit #${msgIndex+1}`,time:formatTime(),published:false}
+    setVersions([restored])
     setCurrent(0)
-    setMessages(prev => prev.slice(0, msgIndex + 1))
+    // Old version indices cannot point into the new one-version history.
+    setMessages(prev=>prev.slice(0,msgIndex+1).map((message,index)=>({...message,versionIndex:index===msgIndex?0:undefined})))
     setSelectedItems([])
     setEditMode(false)
     setEditDirty(false)
     setHoverPreviewSite(null)
-    setRewindConfirmIdx(null)
+    setRewindConfirm(null)
     setDrawerView('logs')
     setRevision(r => r + 1)
     setWavePulse(p => p + 1)
@@ -2908,7 +2947,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const steps: TodoStepItem[] =
       phase === 'build'
         ? [
-            { label: 'Plan approved', status: 'done', durationMs: 80 },
+            { label: 'Plan approved', status: 'done' },
             {
               label:
                 plannedStepLabels?.[0] ||
@@ -2923,7 +2962,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           ]
         : phase === 'review'
           ? [
-              { label: 'Collected questionnaire answers', status: 'done', durationMs: 60 },
+              { label: 'Collected questionnaire answers', status: 'done' },
               { label: 'Drafting readable build plan', status: 'in_progress', detail: 'Summarizing scope, decisions, and execution steps.' },
               { label: 'Queuing live todo list', status: 'pending' },
             ]
@@ -3014,12 +3053,14 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             ? await createLocalBuildPlan(activeProjectIdRef.current,currentRef.current,planResult.evidence,planResult.localBinding) : undefined
           if(planAbort.signal.aborted || activeAbortRef.current!==planAbort) return
           setActiveRun(null)
+          const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
           setMessages(prev => [...prev, {
             prompt: phase === 'review' ? 'Answers submitted' : originalPrompt,
             reply: planResult.reply + (localBuildPlan ? ' The explicit approval will use the '+localBuildPlan.paletteChoice+' visual direction and a real text-only draft.' : ''),
             dependencyTimeline,
             implementationPlan,
             localBuildPlan,
+            processingElapsedMs:measuredElapsedMs,
           }])
           return
         }
@@ -3028,13 +3069,14 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           steps[0] = {
             ...steps[0],
             status: 'done',
-            durationMs: Math.max(80, Math.round(performance.now() - stepStartedAt)),
+            durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
             detail: `Identified ${planResult.questions.length} unspecified detail${planResult.questions.length === 1 ? '' : 's'}.`,
           }
-          steps[1] = { ...steps[1], status: 'done', durationMs: 40 }
+          steps[1] = { ...steps[1], status: 'done' }
           steps[2] = { ...steps[2], status: 'waiting', detail: 'Answer below (or write your own) then click Generate Plan.' }
           setActiveRun(null)
           addLog('info', 'Planner', `Paused before build — waiting for ${planResult.questions.length} assumption answer(s).`)
+          const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
           setMessages(prev => [
             ...prev,
             {
@@ -3052,6 +3094,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 question: q.question,
                 options: q.options,
               })),
+              processingElapsedMs:measuredElapsedMs,
               todo: {
                 steps: steps.map(s => s.label),
                 stepItems: steps.map(s => ({ ...s })),
@@ -3068,15 +3111,16 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           steps[activeIdx] = {
             ...steps[activeIdx],
             status: 'done',
-            durationMs: Math.max(80, Math.round(performance.now() - stepStartedAt)),
+            durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
           }
           if (phase === 'auto') {
-            steps[1] = { ...steps[1], status: 'done', durationMs: 40 }
+            steps[1] = { ...steps[1], status: 'done' }
             steps[2] = { ...steps[2], status: 'waiting', detail: 'Read the plan below and click Approve & Build.' }
           } else {
             steps[2] = { ...steps[2], status: 'waiting', detail: 'Click Approve & Build to run the live todo list.' }
           }
           setActiveRun(null)
+          const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
           setMessages(prev => [
             ...prev,
             {
@@ -3105,6 +3149,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 status: 'pending',
                 clarifyMsgIndex,
               },
+              processingElapsedMs:measuredElapsedMs,
               todo: {
                 steps: steps.map(s => s.label),
                 stepItems: steps.map(s => ({ ...s })),
@@ -3120,7 +3165,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           steps[1] = {
             ...steps[1],
             status: 'done',
-            durationMs: Math.max(80, Math.round(performance.now() - stepStartedAt)),
+            durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
             detail: `Prepared "${planResult.variantA.title}" and "${planResult.variantB.title}".`,
           }
           activeIdx = 2
@@ -3144,7 +3189,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           steps[2] = {
             ...steps[2],
             status: 'done',
-            durationMs: Math.max(50, Math.round(performance.now() - stepStartedAt)),
+            durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
             detail: `${compileA.compiled.errorCount} errors on Option A, ${compileB.compiled.errorCount} on Option B.`,
           }
           const committedVersionIndex = versionsRef.current.length
@@ -3157,6 +3202,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             'site-root',
           )
           setActiveRun(null)
+          const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
           setMessages(prev => [
             ...prev,
             {
@@ -3164,11 +3210,12 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               reply: planResult.reply,
               siteSnapshot: compileA.site,
               versionIndex: committedVersionIndex,
+              processingElapsedMs:measuredElapsedMs,
               todo: {
                 steps: steps.map(s => s.label),
                 stepItems: steps.map(s => ({ ...s })),
                 thoughts: ['Only App Core and Home exist so far—remaining module graphs expand once you pick A or B.'],
-                durationMs: Math.max(300, Math.round(performance.now() - startedAt)),
+                durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
               },
               abChoices: {
                 selected: 'A',
@@ -3197,7 +3244,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         steps[1] = {
           ...steps[1],
           status: 'done',
-          durationMs: Math.max(80, Math.round(performance.now() - stepStartedAt)),
+          durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
           detail: `Drafted ${planResult.module.name} module blueprint.`,
         }
         activeIdx = 2
@@ -3213,7 +3260,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         steps[2] = {
           ...steps[2],
           status: 'done',
-          durationMs: Math.max(50, Math.round(performance.now() - stepStartedAt)),
+          durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
           detail: `Attached ${depCount} deps (${compileReport.compiled.errorCount} errors).`,
         }
         const committedVersionIndex = versionsRef.current.length
@@ -3226,6 +3273,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           `page-${newModule.rootPageId}`,
         )
         setActiveRun(null)
+        const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
         setMessages(prev => [
           ...prev,
           {
@@ -3233,27 +3281,29 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             reply: `${planResult.reply} Added ${newModule.name} with ${depCount} connected dependencies.`,
             siteSnapshot: compileReport.site,
             versionIndex: committedVersionIndex,
+            processingElapsedMs:measuredElapsedMs,
             todo: {
               steps: steps.map(s => s.label),
               stepItems: steps.map(s => ({ ...s })),
               thoughts: [`Asking "Delete ${newModule.name}" in chat will cascade-delete all ${depCount} owned dependencies cleanly.`],
-              durationMs: Math.max(300, Math.round(performance.now() - startedAt)),
+              durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
             },
           },
         ])
       } catch (error) {
         if (planAbort.signal.aborted) return
         const errMsg = error instanceof Error ? error.message : 'Unable to reach AI planner.'
-        const durationMs = Math.max(300, Math.round(performance.now() - startedAt))
+        const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
         addLog('error', 'Planner', errMsg)
         steps[activeIdx] = {
           ...steps[activeIdx],
           status: 'failed',
-          durationMs: Math.max(80, Math.round(performance.now() - stepStartedAt)),
+          durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
           error: errMsg,
         }
         setActiveRun(null)
         setNotice(`Planning failed: ${errMsg}`)
+        const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
         setMessages(prev => [
           ...prev,
           {
@@ -3265,6 +3315,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                   : originalPrompt,
             reply: `Planning failed: ${errMsg}`,
             dependencyTimeline: graphTimelineBlocked(),
+            processingElapsedMs:measuredElapsedMs,
             todo: {
               steps: steps.map(s => s.label),
               stepItems: steps.map(s => ({ ...s })),
@@ -3350,7 +3401,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     if (!meta && !activeRun) return
     const promptLabel = meta?.prompt ?? activeRun?.prompt ?? 'Current request'
     const targetLabel = meta?.target ?? activeRun?.target
-    const durationMs = Math.max(120, Math.round(performance.now() - (meta?.startedAt ?? performance.now())))
+    const stopStartedAt=meta?.startedAt??activeRun?.run.startedAt
+    const stopElapsed=typeof stopStartedAt==='number'?Math.max(0,Math.round(performance.now()-stopStartedAt)):undefined
+    const durationMs=stopElapsed??0
     const baseSteps = (meta?.steps ?? activeRun?.run.steps ?? []).map(s =>
       s.status === 'in_progress' ? { ...s, status: 'pending' as const, detail: 'Stopped by user.' } : { ...s },
     )
@@ -3364,6 +3417,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         reply: 'Stopped before finishing. No changes were applied.',
         target: targetLabel,
         dependencyTimeline: meta?.retryAction?.kind === 'plan' ? graphTimelineBlocked('stopped') : undefined,
+        processingElapsedMs:stopElapsed,
         todo: {
           steps: baseSteps.map(s => s.label),
           stepItems: baseSteps,
@@ -3616,7 +3670,6 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             ? `Inspect ${snapshotItems.length === 1 ? snapshotItems[0].label : `${snapshotItems.length} selected items`}`
             : 'Review current page layout',
         status: 'done',
-        durationMs: 60,
       },
       {
         label: 'Draft Option A & Option B variations',
@@ -3703,7 +3756,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         editSteps[1] = {
           ...editSteps[1],
           status: 'done',
-          durationMs: Math.max(80, Math.round(performance.now() - stepStartedAt)),
+          durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
           detail: `Prepared "${aiResult.variantA.title}" and "${aiResult.variantB.title}" (${targetScope.sectionLabel}).`,
         }
         activeIdx = 2
@@ -3721,7 +3774,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         editSteps[2] = {
           ...editSteps[2],
           status: 'done',
-          durationMs: Math.max(40, Math.round(performance.now() - stepStartedAt)),
+          durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
         }
         activeIdx = 3
         stepStartedAt = performance.now()
@@ -3741,7 +3794,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         editSteps[3] = {
           ...editSteps[3],
           status: 'done',
-          durationMs: Math.max(40, Math.round(performance.now() - stepStartedAt)),
+          durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
           detail:
             compileA.fixesApplied.length > 0
               ? `${compileA.fixesApplied.length} auto-fix${compileA.fixesApplied.length === 1 ? '' : 'es'} applied (${compileA.compiled.errorCount} errors).`
@@ -3786,7 +3839,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             ? [`Auto-repaired leaves before committing: ${compileA.fixesApplied.slice(0, 3).join('; ')}.`]
             : ['Dependency Map compilation passed cleanly before commit.']
 
-        const durationMs = Math.max(300, Math.round(performance.now() - startedAt))
+        const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
         const committedVersionIndex = versionsRef.current.length
         const abEntries: SavedElementStyle[] = []
         const touchedIds = new Set<string>([
@@ -3834,6 +3887,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           setNoticeUndoIndex(Math.max(0, versionsRef.current.length - 2))
           setNotice(`Auto-applied "${aiResult.variantA.title}" using your brand kit & past picks.`)
         }
+        const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
         setMessages(prev => [
           ...prev,
           {
@@ -3844,6 +3898,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             target: targetSummary,
             siteSnapshot: siteA,
             versionIndex: committedVersionIndex,
+            processingElapsedMs:measuredElapsedMs,
             todo: {
               steps: editSteps.map(s => s.label),
               stepItems: editSteps.map(s => ({ ...s })),
@@ -3887,23 +3942,25 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       } catch (error) {
         if (editAbort.signal.aborted) return
         const errMsg = error instanceof Error ? error.message : 'Unable to reach AI editor.'
-        const durationMs = Math.max(300, Math.round(performance.now() - startedAt))
+        const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
         addLog('error', 'AI Edit', errMsg)
         editSteps[activeIdx] = {
           ...editSteps[activeIdx],
           status: 'failed',
-          durationMs: Math.max(60, Math.round(performance.now() - stepStartedAt)),
+          durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
           error: errMsg,
         }
         clearAiSkeleton()
         setActiveRun(null)
         setNotice(`AI edit failed: ${errMsg}`)
+        const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
         setMessages(prev => [
           ...prev,
           {
             prompt: text,
             reply: `AI edit failed: ${errMsg}`,
             target: targetSummary,
+            processingElapsedMs:measuredElapsedMs,
             todo: {
               steps: editSteps.map(s => s.label),
               stepItems: editSteps.map(s => ({ ...s })),
@@ -4139,7 +4196,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     </div>{routeOverlay}</>
   }
 
-  return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="builder" className="os-route-target flex h-dvh min-h-[430px] flex-col overflow-clip bg-shell text-sm text-ink">
+  return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="builder" className="os-route-target os-builder-viewport flex min-h-0 flex-col overflow-clip bg-shell text-sm text-ink">
     <BuilderHeader
       projectsRef={projectsRef}
       accountRef={accountRef}
@@ -4190,7 +4247,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           setMobilePanel('preview'); mobileChatToggle.current?.focus()
         }
       }} className={`os-studio-chat ${expanded ? 'hidden' : mobilePanel === 'chat' ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-col bg-panel lg:border-r lg:border-line`}>
-        <div ref={chat} className="min-h-0 flex-1 overflow-y-auto p-[15px] text-[12px]">
+        <div ref={chat} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-[15px] text-[12px]">
           <div role="log" aria-label="Conversation" className="space-y-5">
             {messages.length === 0 && !activeRun && (
               <Assistant showLabel>
@@ -4222,13 +4279,13 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                   }
                   run={{
                     phaseLabel: message.todo.stopped ? 'Stopped' : message.todo.failed ? 'Failed' : 'Done',
-                    elapsedMs: message.todo.durationMs,
+                    elapsedMs: message.processingElapsedMs,
                     running: false,
                     failed: message.todo.failed,
                     stopped: message.todo.stopped,
                     steps:
                       message.todo.stepItems && message.todo.stepItems.length > 0
-                        ? message.todo.stepItems
+                        ? message.todo.stepItems.map(step=>({...step,durationMs:message.processingElapsedMs===undefined?undefined:step.durationMs}))
                         : message.todo.steps.map(label => ({
                             label,
                             status: message.todo?.failed ? ('failed' as const) : ('done' as const),
@@ -4378,67 +4435,35 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                     onShowMap={depNodeId => openDepMapForNode({ level: 'warning', depNodeId })}
                   />
                 )}
-                {/* Rewind icon bar under earlier assistant turns (not the newest reply) */}
-                {i < messages.length - 1 && (
-                  <>
-                    <div className="mt-2.5 flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setRewindConfirmIdx(rewindConfirmIdx === i ? null : i)}
-                        title="Rewind site to this edit"
-                        aria-label={`Rewind site to edit ${i + 1}`}
-                        className={`inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[10px] font-medium transition-colors ${
-                          rewindConfirmIdx === i
-                            ? 'bg-white/15 text-white'
-                            : 'text-muted/65 hover:bg-white/[0.08] hover:text-white'
-                        }`}
-                      >
-                        <Icon name="rewind" size={12} />
-                        <span>Rewind</span>
-                      </button>
-                      {typeof message.versionIndex === 'number' && (
-                        <span className="text-[10px] text-muted/45 tabular-nums">
-                          V{Math.min(versions.length, message.versionIndex + 1)}
-                        </span>
-                      )}
+                {(() => {
+                  const targetIndex=exactRewindVersion(message,versions)
+                  const timing=messageTiming(message,Math.max(messageClock,Date.now()))
+                  const confirm=rewindConfirm?.projectId===activeProjectId&&rewindConfirm.messageIndex===i&&rewindConfirm.message===message
+                  return <div className="mt-2.5 space-y-2">
+                    <div role="group" aria-label={`Actions for response ${i+1}`} className="flex min-w-0 flex-wrap items-center gap-1 text-muted/65">
+                      {i<messages.length-1&&targetIndex!==null&&<button type="button" onClick={()=>requestRewind(i,message)}
+                        title="Rewind to this saved revision" aria-label={`Rewind site to edit ${i+1}`} aria-pressed={confirm}
+                        disabled={Boolean(activeRun||localBuildBusy)}
+                        className={`${minimalIcon} disabled:opacity-40 ${confirm?'bg-white/10 text-white':''}`}><Icon name="rewind" size={16}/></button>}
+                      <button type="button" title="Copy response" aria-label="Copy response" disabled={!assistantPlainText(message)} onClick={()=>void copyAssistantMessage(activeProjectId,i,message)} className={`${minimalIcon} disabled:opacity-40`}><Icon name="copy" size={15}/></button>
+                      <button type="button" title="Reuse as prompt" aria-label="Reuse as prompt" disabled={Boolean(activeRun||localBuildBusy)} onClick={()=>reuseAssistantMessage(activeProjectId,i,message)} className={`${minimalIcon} disabled:opacity-40`}><Icon name="reuse" size={16}/></button>
+                      {targetIndex!==null&&<span className="px-1 text-[10px] tabular-nums">V{targetIndex+1}</span>}
+                      {(timing.processing||timing.relative)&&<div className="ml-auto flex min-w-0 flex-wrap items-center gap-x-1.5 text-[10px] tabular-nums">
+                        {timing.processing&&<span aria-label="Measured processing time">{timing.processing}</span>}
+                        {timing.processing&&timing.relative&&<span aria-hidden="true">·</span>}
+                        {timing.relative&&<time dateTime={new Date(message.recordedAtMs!).toISOString()} title={new Date(message.recordedAtMs!).toLocaleString()}>{timing.relative}</time>}
+                      </div>}
                     </div>
-                    {rewindConfirmIdx === i && (
-                      <div className="os-fade-in mt-2 rounded-xl bg-white/[0.045] px-3 py-2.5 text-[11px]">
-                        <p className="text-[11.5px] font-medium text-ink">
-                          Rewind to edit #{i + 1}?
-                          {typeof message.versionIndex === 'number' && (
-                            <span className="ml-1.5 font-normal text-muted/70 tabular-nums">
-                              V{Math.min(versions.length, message.versionIndex + 1)}
-                            </span>
-                          )}
-                        </p>
-                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleRewindPreview(i)}
-                            className="rounded-lg bg-white/[0.09] px-2.5 py-1.5 text-[10.5px] font-medium text-ink transition-colors hover:bg-white/[0.15]"
-                          >
-                            Keep history
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRewindResetSiteAndChat(i)}
-                            className="rounded-lg bg-white px-2.5 py-1.5 text-[10.5px] font-semibold text-black transition-colors hover:bg-white/90"
-                          >
-                            Reset here
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setRewindConfirmIdx(null)}
-                            className="ml-auto rounded-lg px-2 py-1 text-[10.5px] text-muted/75 transition-colors hover:text-ink"
-                          >
-                            Cancel
-                          </button>
-                        </div>
+                    {confirm&&<div className="os-fade-in rounded-xl bg-white/[0.045] px-3 py-2.5 text-[11px]">
+                      <p className="text-[11.5px] font-medium text-ink">Rewind to edit #{i+1}? <span className="font-normal text-muted/70 tabular-nums">V{rewindConfirm!.targetIndex+1}</span></p>
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        <button type="button" onClick={()=>handleRewindPreview(i)} className="rounded-lg bg-white/[0.09] px-2.5 py-1.5 text-[10.5px] font-medium text-ink transition-colors hover:bg-white/[0.15]">Keep history</button>
+                        <button type="button" onClick={()=>handleRewindResetSiteAndChat(i)} className="rounded-lg bg-white px-2.5 py-1.5 text-[10.5px] font-semibold text-black transition-colors hover:bg-white/90">Reset here</button>
+                        <button type="button" onClick={()=>setRewindConfirm(null)} className="ml-auto rounded-lg px-2 py-1 text-[10.5px] text-muted/75 transition-colors hover:text-ink">Cancel</button>
                       </div>
-                    )}
-                  </>
-                )}
+                    </div>}
+                  </div>
+                })()}
               </Assistant>
             </div>)}
             {!activeRun && <ProjectChecklistCard key={activeProjectId} checklist={checklist} onAction={openChecklistItem} disabled={localBuildBusy}/>}
@@ -5469,7 +5494,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         />
       )
     })()}
-    <div role="status" className={notice ? 'os-studio-notice fixed right-3 top-[72px] z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-xl bg-[#1a1a1c]/95 px-3 py-2 text-xs text-white shadow-[0_14px_40px_rgba(0,0,0,0.62)] backdrop-blur-xl lg:bottom-12 lg:top-auto lg:gap-3 lg:px-4 lg:py-2.5 lg:text-sm' : 'sr-only'}>
+    <div role="status" className={notice ? 'os-studio-notice absolute right-3 top-[72px] z-10 flex max-w-[calc(100%-1.5rem)] max-h-[calc(100%-5rem)] overflow-y-auto overscroll-contain items-center gap-2 rounded-xl bg-[#1a1a1c]/95 px-3 py-2 text-xs text-white shadow-[0_14px_40px_rgba(0,0,0,0.62)] backdrop-blur-xl lg:bottom-12 lg:top-auto lg:gap-3 lg:px-4 lg:py-2.5 lg:text-sm' : 'sr-only top-0 left-0'}>
       <span className="min-w-0 break-words">{notice}</span>
       {notice && noticeUndoIndex !== null && (
         <button

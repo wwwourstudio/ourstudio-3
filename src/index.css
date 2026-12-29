@@ -740,3 +740,26 @@ label:has(> :is(input[type=checkbox],input[type=radio],input[type=color]):focus-
     caret-color:HighlightText;
   }
 }
+
+
+/* The editor is a viewport-bound workspace, not a scrolling web page.
+   Keep wheel/focus/scroll chaining inside its independently scrollable
+   conversation, diagnostics and preview. Published sites and home retain
+   their own document scrolling behavior. The notice is an overlay anchored
+   to this shell and cannot create a new document layout region. */
+html:has(#root > .os-builder-viewport),
+body:has(#root > .os-builder-viewport) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body:has(#root > .os-builder-viewport) #root {
+  height: 100dvh;
+  overflow: clip;
+}
+.os-builder-viewport {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+}
