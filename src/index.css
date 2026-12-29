@@ -481,13 +481,23 @@
   background: #101012; pointer-events: auto; touch-action: none;
   --portal-progress: 0; --portal-radius: 0vmax; --portal-fade: 1;
 }
-.os-portal-reveal { background: transparent; }
+.os-portal-reveal { background:#101012; }
+.os-portal-fade { background:#101012; animation:os-portal-cover-fade 420ms ease-in-out both; }
+@keyframes os-portal-cover-fade { from {opacity:1} to {opacity:0} }
 .os-portal-cover .os-studio-loader { color: white; }
 .os-portal-canvas, .os-portal-fallback { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+/* Same silver front when WebGL is unavailable: a sparse dotted radial mask
+   follows the exact viewport radius, while the cover stays dark until fade. */
 .os-portal-fallback {
-  background: radial-gradient(circle at center, transparent max(0px,calc(var(--portal-radius) - 40px)),
-    rgb(99 105 118 / .10) var(--portal-radius), #101012 calc(var(--portal-radius) + 30px));
-  opacity: var(--portal-fade);
+  background:radial-gradient(circle at center, #101012 max(0px,calc(var(--portal-radius) - 38px)),
+    rgb(37 37 42) var(--portal-radius), #101012 calc(var(--portal-radius) + 38px));
+}
+.os-portal-fallback::before {
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background-image:radial-gradient(circle,rgb(211 212 220 / .75) 0 1px,transparent 1.6px),radial-gradient(circle,rgb(172 174 185 / .55) 0 .8px,transparent 1.5px);
+  background-size:23px 23px; background-position:0 0,12px 12px;
+  mask-image:radial-gradient(circle at center,transparent max(0px,calc(var(--portal-radius) - 70px)),#000 var(--portal-radius),transparent calc(var(--portal-radius) + 70px));
+  opacity:var(--portal-fade);
 }
 .os-portal-reveal[data-portal-renderer="webgl"] .os-portal-fallback { display:none; }
 .os-portal-reveal:not([data-portal-renderer="webgl"]) .os-portal-canvas { display:none; }
@@ -495,6 +505,7 @@
 @media (prefers-reduced-motion: reduce) {
   .os-portal-cover .os-studio-loader { animation:none !important; }
   .os-portal-reveal { background:transparent; }
+  .os-portal-fade { animation:none!important; }
   .os-portal-canvas,.os-portal-fallback { display:none !important; }
 }
 
@@ -621,13 +632,13 @@
 .os-route-target[data-studio-route-scene="loading"] > aside { opacity:0;pointer-events:none; }
 .os-portal-reveal[data-portal-renderer="none"] { background:#101012; }
 .os-route-mark { animation:none; opacity:1; transform:none; }
-.os-route-mark svg .os-page-mark-outline { animation:os-page-mark-outline 590ms ease-out both; }
-.os-route-mark svg .os-page-mark-stroke { animation:os-page-mark-reveal 360ms cubic-bezier(.22,.64,.38,1) both; }
-.os-route-mark svg .os-page-mark-stroke-second { animation-delay:230ms; }
+.os-route-mark svg .os-page-mark-outline { animation:os-page-mark-outline 1.35s ease-out both; }
+.os-route-mark svg .os-page-mark-stroke { animation:os-page-mark-reveal 900ms cubic-bezier(.22,.64,.38,1) both; }
+.os-route-mark svg .os-page-mark-stroke-second { animation-delay:440ms; }
 [data-studio-route-scene] :is([data-studio-route-group],.os-studio-chat,.os-studio-preview),
 .os-route-target[data-studio-route-scene] > header,
 .os-route-target[data-studio-route-view="admin"] > [role="dialog"] > :is(header,main,form) {
-  transition:opacity 280ms ease-out,translate 320ms cubic-bezier(.22,.7,.36,1);
+  transition:opacity 460ms ease-out,translate 520ms cubic-bezier(.22,.7,.36,1);
 }
 [data-studio-route-scene="loading"] :is([data-studio-route-group],.os-studio-chat,.os-studio-preview),
 .os-route-target[data-studio-route-scene="loading"] > header,
@@ -647,7 +658,7 @@
   .os-route-mark svg :is(.os-page-mark-outline,.os-page-mark-stroke) {animation:none!important;}
 }
 
-[data-studio-route-scene] :is([data-studio-route-group="account-vignette"],[data-studio-route-group="home-vignette"]){translate:none!important;transition:opacity 280ms ease-out;}
+[data-studio-route-scene] :is([data-studio-route-group="account-vignette"],[data-studio-route-group="home-vignette"]){translate:none!important;transition:opacity 460ms ease-out;}
 
 
 /* Map only: short landscape uses compact toolbar spacing and keeps details

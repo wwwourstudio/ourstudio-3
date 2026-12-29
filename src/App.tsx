@@ -18,7 +18,7 @@ import { elementGraphReference } from './elementGraph'
 import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, verifyResponsiveSite, type ResponsiveEvidence } from './responsiveVerification'
 import { createLocalBuildPlan, compileApprovedGraph, repairApprovedGraphLeaf, GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
 import { discoverPrivateDojoStage, executePrivateDojoStage } from './privateDojoStageClient'
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
   applyAiPatch,
@@ -225,6 +225,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const workspaceViewRef = useRef(workspaceView)
   const workspaceProjectRef=useRef<string|null>(workspaceView==='builder'?activeProjectId:null)
   const routeTargetRef = useRef<HTMLDivElement>(null)
+  const completedEntranceRef=useRef<RouteEntrance|null>(null)
   const [routeLoading,setRouteLoading]=useState<RouteEntrance|null>(()=>({id:0,portal:workspaceView==='builder',waitForPreview:workspaceView==='builder'}))
   const [routePreviewReady,setRoutePreviewReady]=useState<number|null>(null)
   const [routeSettledId,setRouteSettledId]=useState<number|null>(null)
@@ -232,6 +233,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const routeScene=routeLoading?'loading':routeSettledId===routeSequence.current?'settled':'entering'
   function showRouteLoader(options:Omit<RouteEntrance,'id'>) {
     if(routeTargetRef.current?.contains(document.activeElement)&&document.activeElement instanceof HTMLElement)document.activeElement.blur()
+    completedEntranceRef.current=null
     setRouteLoading({id:++routeSequence.current,...options})
   }
   function transitionWorkspace(nextView:'home'|'builder',nextProject:string|null,verifiedBuild=false,opening:'new'|'saved'='saved') {
@@ -244,32 +246,44 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
   function finishRouteLoader(entrance:RouteEntrance) {
     if(routeSequence.current!==entrance.id)return
+    completedEntranceRef.current=entrance
     setRouteLoading(null)
-    requestAnimationFrame(()=>{
-      const root=routeTargetRef.current
-      if(routeSequence.current!==entrance.id||!root||root.inert)return
-      const focus=()=>{
-        if(routeSequence.current!==entrance.id||routeTargetRef.current!==root||root.inert)return
-        setRouteSettledId(entrance.id)
-        // The destination pulse is separate, once, after the actual UI reveal,
-        // and only on the home/preview canvas. Reduced motion remains static.
-        if(['home','builder'].includes(root.dataset.studioRouteView??'')&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)setRouteParticleKey(entrance.id+1)
-        // Never steal focus if the owner began interacting during entrance.
-        if(document.activeElement!==root&&root.contains(document.activeElement))return
-        const account=entrance.restoreAccount?root.querySelector<HTMLElement>('[aria-label="Account menu"]'):null
-        ;(account??root).focus({preventScroll:true})
-      }
-      // Wait for the actual major-group transition (not a synthetic duration).
-      // Static/reduced-motion browsers simply have no such animations.
+  }
+  // Commit the uncovered destination first. A RAF scheduled by the loader's
+  // animationend can otherwise run before React removes its inert overlay,
+  // leaving the route stuck in entering forever. Monitor only committed groups.
+  useLayoutEffect(()=>{
+    const entrance=completedEntranceRef.current,root=routeTargetRef.current
+    if(routeScene!=='entering'||!entrance||!root||routeSequence.current!==entrance.id)return
+    let cancelled=false,frame=0,frame2=0
+    const complete=()=>{
+      if(cancelled||routeSequence.current!==entrance.id||routeTargetRef.current!==root)return
+      setRouteSettledId(entrance.id)
+      if(['home','builder'].includes(root.dataset.studioRouteView??'')&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)setRouteParticleKey(entrance.id+1)
+    }
+    const inspect=()=>{
+      if(cancelled)return
       const moving=root.getAnimations?.({subtree:true}).filter(animation=>{
         if(typeof CSSTransition==='undefined'||!(animation instanceof CSSTransition))return false
         const element=(animation.effect as KeyframeEffect|null)?.target
         return element instanceof Element&&element.matches('[data-studio-route-group],.os-studio-chat,.os-studio-preview,header')&&['opacity','translate'].includes(animation.transitionProperty)
       })??[]
-      if(moving.length)void Promise.allSettled(moving.map(animation=>animation.finished)).then(focus)
-      else focus()
-    })
-  }
+      if(moving.length)void Promise.allSettled(moving.map(animation=>animation.finished)).then(complete)
+      else complete()
+    }
+    frame=requestAnimationFrame(()=>{frame2=requestAnimationFrame(inspect)})
+    // A suspended browser must not leave the workspace permanently inert.
+    const deadline=window.setTimeout(complete,900)
+    return()=>{cancelled=true;cancelAnimationFrame(frame);cancelAnimationFrame(frame2);window.clearTimeout(deadline)}
+  },[routeScene])
+  useLayoutEffect(()=>{
+    const entrance=completedEntranceRef.current,root=routeTargetRef.current
+    if(routeScene!=='settled'||!entrance||!root||root.inert||routeSequence.current!==entrance.id)return
+    completedEntranceRef.current=null
+    if(document.activeElement!==root&&root.contains(document.activeElement))return
+    const account=entrance.restoreAccount?root.querySelector<HTMLElement>('[aria-label="Account menu"]'):null
+    ;(account??root).focus({preventScroll:true})
+  },[routeScene])
   const launchLockRef = useRef(false)
   const homeHandoffRef=useRef<{projectId:string;owner:string|null;text:string;revisionKey:string}|null>(null)
   const activeProject = projects.find(p => p.id === activeProjectId) ?? projects[0]
@@ -4085,12 +4099,12 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
   const privateAdminActive=Boolean(authUser&&privateAdminOwner===authUser.uid)
   const routeOverlay=routeLoading ? <PortalTransition key={routeLoading.id} entrance={routeLoading} ready={!routeLoading.waitForPreview||privateAdminActive||workspaceView==='home'||!hasDraft||routePreviewReady===routeLoading.id} target={routeTargetRef} progress={activeRun?.dependencyTimeline} onDone={()=>finishRouteLoader(routeLoading)} /> : null
-  if(authUser&&privateAdminActive)return <><div ref={routeTargetRef} tabIndex={-1} inert={routeLoading!==null} data-studio-route-scene={routeScene} data-studio-route-view="admin" className="os-route-target min-h-dvh"><AdminDojoChat key={authUser.uid} getToken={privateAdminToken} onClose={closePrivateAdmin}/></div>{routeOverlay}</>
+  if(authUser&&privateAdminActive)return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="admin" className="os-route-target min-h-dvh"><AdminDojoChat key={authUser.uid} getToken={privateAdminToken} onClose={closePrivateAdmin}/></div>{routeOverlay}</>
 
   if (workspaceView === 'home') {
     const resume = projects.find(p => p.id === activeProjectId && !isEmptyPlanningProject(p))
       ?? projects.find(p => !isEmptyPlanningProject(p))
-    return <><div ref={routeTargetRef} tabIndex={-1} inert={routeLoading!==null} data-studio-route-scene={routeScene} data-studio-route-view="home" className="min-h-dvh os-route-target"><StudioHome
+    return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="home" className="min-h-dvh os-route-target"><StudioHome
       onStart={startFromHome}
       routeScene={routeScene}
       routeParticlePulse={routeParticleKey}
@@ -4120,7 +4134,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     </div>{routeOverlay}</>
   }
 
-  return <><div ref={routeTargetRef} tabIndex={-1} inert={routeLoading!==null} data-studio-route-scene={routeScene} data-studio-route-view="builder" className="os-route-target flex h-dvh min-h-[430px] flex-col overflow-clip bg-shell text-sm text-ink">
+  return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="builder" className="os-route-target flex h-dvh min-h-[430px] flex-col overflow-clip bg-shell text-sm text-ink">
     <BuilderHeader
       projectsRef={projectsRef}
       accountRef={accountRef}

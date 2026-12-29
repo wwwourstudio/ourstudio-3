@@ -15,7 +15,7 @@ try{
   await page.goto(origin+'/tests/account-pages-fixture.html')
   const trigger=page.getByRole('button',{name:'Account menu'});await trigger.click()
   await page.getByRole('menuitem',{name:'Profile',exact:true}).click()
-  const dialog=page.getByRole('dialog',{name:'OurStudio account'});await dialog.getByRole('heading',{name:'Profile'}).waitFor()
+  const dialog=page.getByRole('dialog',{name:'OurStudio account'});await dialog.getByRole('heading',{name:'Profile'}).waitFor();await page.waitForFunction(()=>document.querySelector('[aria-label="OurStudio account"]')?.dataset.studioRouteScene==='settled')
   const tabs=dialog.getByRole('tablist',{name:'Account pages'})
   const stops=await tabs.getByRole('tab').evaluateAll(els=>els.filter(e=>e.tabIndex===0).length)
   await tabs.getByRole('tab',{name:'Profile',exact:true}).focus();await page.keyboard.press('ArrowRight')
