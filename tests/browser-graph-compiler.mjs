@@ -62,7 +62,8 @@ try{
  assert.equal(await frame.locator('[data-el="about-body"]').innerText(),'Synthetic public wellness services')
  // The same approved leaf may be restored directly from the selected dependency inspector.
  await edit('about-body','')
- const showMap=page.getByRole('button',{name:'Show map',exact:true}).last()
+ const exactRepairRow=page.getByRole('button',{name:'Restore approved value',exact:true}).first().locator('..')
+ const showMap=exactRepairRow.getByRole('button',{name:'Show map',exact:true})
  await showMap.waitFor();await showMap.click()
  const restore=page.getByRole('button',{name:'Restore approved value',exact:true});await restore.waitFor();await restore.click()
  await page.waitForFunction(()=>{const p=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')).find(x=>x.id===localStorage.getItem('ourstudio.guest.activeProject.v2'));return p.versions[p.current].site.textOverrides['about-body']==='Synthetic public wellness services'})
