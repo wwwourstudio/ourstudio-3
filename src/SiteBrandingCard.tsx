@@ -367,7 +367,7 @@ export function SiteBrandingCard({
                   }}
                   placeholder="NORTHLINE"
                   aria-label="Logo brand text"
-                  className="h-8 w-full rounded-lg bg-white/[0.04] px-2.5 text-[11.5px] font-medium tracking-wide text-white outline-none ring-1 ring-white/[0.07] transition-colors placeholder:text-muted/40 focus-visible:bg-white/[0.07] focus-visible:ring-white/25"
+                  className="h-8 w-full rounded-lg bg-white/[0.04] px-2.5 text-[11.5px] font-medium tracking-wide text-white outline-none ring-1 ring-white/[0.07] transition-colors placeholder:text-muted/40 focus-visible:bg-white/[0.07] "
                 />
               </label>
 
@@ -405,15 +405,12 @@ export function SiteBrandingCard({
                         key={swatch}
                         type="button"
                         aria-label={`Set logo mark color ${swatch}`}
+                        aria-pressed={active}
                         onClick={() => {
                           setLogoAccent(swatch)
                           syncCustomLogoField({ accent: swatch })
                         }}
-                        className={`size-4.5 rounded-full transition-transform hover:scale-110 ${
-                          active
-                            ? 'ring-2 ring-white/80 ring-offset-2 ring-offset-panel'
-                            : 'ring-1 ring-white/15'
-                        }`}
+                        className="os-focus-swatch size-4.5 rounded-full transition-transform hover:scale-110"
                         style={{ backgroundColor: swatch }}
                       />
                     )
@@ -425,13 +422,12 @@ export function SiteBrandingCard({
                       key={col}
                       type="button"
                       aria-label={`Set logo text color ${col}`}
+                      aria-pressed={logoTextColor.toLowerCase()===col}
                       onClick={() => {
                         setLogoTextColor(col)
                         syncCustomLogoField({ textColor: col })
                       }}
-                      className={`size-4 rounded-sm transition-transform hover:scale-105 ${
-                        logoTextColor.toLowerCase() === col ? 'ring-2 ring-white/80' : 'ring-1 ring-white/20'
-                      }`}
+                      className="os-focus-swatch size-4 rounded-sm transition-transform hover:scale-105"
                       style={{ backgroundColor: col }}
                     />
                   ))}
@@ -471,7 +467,7 @@ export function SiteBrandingCard({
                   }}
                   placeholder="e.g. minimal twin peak & rising sun"
                   aria-label="Describe vector SVG logo mark"
-                  className="h-8 min-w-0 flex-1 rounded-lg bg-white/[0.04] px-2.5 text-[11px] text-white outline-none ring-1 ring-white/[0.07] transition-colors placeholder:text-muted/40 focus-visible:bg-white/[0.07] focus-visible:ring-white/25"
+                  className="h-8 min-w-0 flex-1 rounded-lg bg-white/[0.04] px-2.5 text-[11px] text-white outline-none ring-1 ring-white/[0.07] transition-colors placeholder:text-muted/40 focus-visible:bg-white/[0.07] "
                 />
                 <button
                   type="button"

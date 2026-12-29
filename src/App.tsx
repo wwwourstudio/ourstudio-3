@@ -4198,7 +4198,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               </Assistant>
             )}
             {hasDraft&&!logoStudioOpen&&<BrandKitSummary site={site} onOpen={()=>{setBrandingTab('colors');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
-            {guest&&hasDraft&&!isEmptyPlanningProject(activeProject)&&<div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] px-2.5 py-2 text-[11px] text-muted" role="note"><span className="min-w-0 flex-1">Guest draft stays on this device.</span><button type="button" className="rounded-md px-1.5 py-1 font-medium text-white/80 hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-white" onClick={()=>openAuthModal('signin')}>Sign in to save your work</button></div>}
+            {guest&&hasDraft&&!isEmptyPlanningProject(activeProject)&&<div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] px-2.5 py-2 text-[11px] text-muted" role="note"><span className="min-w-0 flex-1">Guest draft stays on this device.</span><button type="button" className="rounded-md px-1.5 py-1 font-medium text-white/80 hover:bg-white/5 hover:text-white " onClick={()=>openAuthModal('signin')}>Sign in to save your work</button></div>}
             {conversationMemory && <PrivateChatMemoryCard memory={conversationMemory} open={memoryExpanded} onToggle={()=>setMemoryExpanded(v=>!v)}/> }
             {messages.map((message, i) => conversationMemory&&!memoryExpanded&&i<conversationMemory.artifact.recent.start?null:<div key={i} id={'studio-chat-message-'+i} className="space-y-4">
               <div className="ml-7 space-y-1">
@@ -4925,7 +4925,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                       {isActive && selectedItems.length === 1 && <button type="button" aria-label={`Actions for ${item.label}`} aria-haspopup="menu" onClick={event => {
                         const box=event.currentTarget.getBoundingClientRect()
                         setContextMenu({x:box.left,y:box.bottom,elementId:item.id})
-                      }} className="inline-flex size-6 shrink-0 items-center justify-center rounded text-white/70 hover:bg-white/10 focus-visible:outline-1 focus-visible:outline-white"><span aria-hidden="true">···</span></button>}
+                      }} className="inline-flex size-6 shrink-0 items-center justify-center rounded text-white/70 hover:bg-white/10 "><span aria-hidden="true">···</span></button>}
                       <button
                         type="button"
                         onClick={() => removeSelectedItem(item.id)}
@@ -5064,7 +5064,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                   }
                 }}
                 rows={1}
-                className="field-sizing-content max-h-32 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-[13px] leading-5 text-white placeholder:text-muted/50 focus-visible:outline-none"
+                className="field-sizing-content max-h-32 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-[13px] leading-5 text-white placeholder:text-muted/50 "
               />
               <PromptAssistActions draft={prompt}/>
               <SendStopButton
@@ -5074,7 +5074,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 onStop={stopActiveRun}
               />
             </div>
-            {repairDraftRef.current?<div className="px-2 pb-1"><button type="button" onClick={()=>{repairDraftRef.current=null;setPrompt('');setNotice('Scoped repair canceled. No dependency changed.')}} className="min-h-8 rounded-md px-2 text-xs text-muted hover:text-white focus-visible:outline focus-visible:outline-white">Cancel scoped repair</button></div>:null}
+            {repairDraftRef.current?<div className="px-2 pb-1"><button type="button" onClick={()=>{repairDraftRef.current=null;setPrompt('');setNotice('Scoped repair canceled. No dependency changed.')}} className="min-h-8 rounded-md px-2 text-xs text-muted hover:text-white ">Cancel scoped repair</button></div>:null}
           </form>
         </div>
       </aside>
@@ -5465,7 +5465,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           Undo
         </button>
       )}
-      {notice && <button type="button" aria-label="Dismiss notification" onClick={()=>{setNotice('');setNoticeUndoIndex(null)}} className="grid size-7 shrink-0 place-items-center rounded-md text-white/65 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-white"><Icon name="close" size={13}/></button>}
+      {notice && <button type="button" aria-label="Dismiss notification" onClick={()=>{setNotice('');setNoticeUndoIndex(null)}} className="grid size-7 shrink-0 place-items-center rounded-md text-white/65 hover:bg-white/10 hover:text-white "><Icon name="close" size={13}/></button>}
     </div>
   </div>{routeOverlay}</>
 }

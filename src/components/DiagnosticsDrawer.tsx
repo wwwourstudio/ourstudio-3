@@ -218,9 +218,9 @@ export function DiagnosticsDrawer({
               <Icon name="chevron" size={14} />
             </span>
           </button>
-          {responsiveStatus && <button type="button" aria-label="Responsive layout check" title={responsiveStatus === 'verified' ? 'Responsive layout checked' : responsiveStatus === 'failed' ? 'Responsive layout failed' : 'Responsive layout pending'} onClick={onShowResponsive} className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] hover:bg-raised ${responsiveStatus === 'verified' ? 'text-emerald-300' : responsiveStatus === 'failed' ? 'text-red-300' : 'text-amber-300'}`}>
-            <Icon name={responsiveStatus === 'verified' ? 'check' : 'warning'} size={14} />
-            <span className="sr-only xl:not-sr-only">{responsiveStatus === 'verified' ? 'Responsive layout checked' : responsiveStatus === 'failed' ? 'Responsive layout failed' : 'Responsive layout pending'}</span>
+          {responsiveStatus && <button type="button" data-responsive-status={responsiveStatus} aria-label="Responsive layout check" title={responsiveStatus === 'verified' ? 'Open responsive dependency map' : responsiveStatus === 'failed' ? 'Responsive layout failed' : 'Responsive layout pending'} onClick={onShowResponsive} className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] hover:bg-raised ${responsiveStatus === 'verified' ? 'text-muted hover:text-white' : responsiveStatus === 'failed' ? 'text-red-300' : 'text-amber-300'}`}>
+            <Icon name={responsiveStatus === 'verified' ? 'map' : 'warning'} size={14} />
+            {responsiveStatus !== 'verified' && <span className="sr-only xl:not-sr-only">{responsiveStatus === 'failed' ? 'Responsive layout failed' : 'Responsive layout pending'}</span>}
           </button>}
         </div>
         <span className="min-w-0 truncate text-right tabular-nums" aria-label={`Version ${currentVersionNumber} · Local session`}>

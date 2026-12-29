@@ -46,7 +46,7 @@ export function DomainChoicePanel({integration,draft,onDraftChange}:{integration
    <legend className="sr-only">Domain</legend>
    <div className="flex items-center justify-between gap-3">
      <label htmlFor={group} className="text-xs text-white/65">Domain <span className="text-[10px] text-white/40">(optional)</span></label>
-     <select id={group} value={mode} onChange={e=>choose(e.target.value as DomainMode)} className="min-h-9 min-w-0 max-w-[61%] rounded-lg border border-white/10 bg-[#242424] px-2 text-xs text-white outline-none focus:ring-1 focus:ring-white/40">
+     <select id={group} value={mode} onChange={e=>choose(e.target.value as DomainMode)} className="min-h-9 min-w-0 max-w-[61%] rounded-lg border border-white/10 bg-[#242424] px-2 text-xs text-white outline-none ">
        <option value="platform">Platform preview</option><option value="existing">Connect existing</option><option value="buy">Buy new</option>
      </select>
    </div>
@@ -54,7 +54,7 @@ export function DomainChoicePanel({integration,draft,onDraftChange}:{integration
       {(!state||state.status==='idle'||state.status==='failed')&&<>
       <label htmlFor={field} className="block text-[10px] font-medium text-white/65">{mode==='buy'?'Find a domain':'Your domain'}</label>
       <div className="flex gap-1.5">
-        <input id={field} autoComplete="off" spellCheck={false} type="text" value={host} onChange={e=>{update({hostname:e.target.value,consent:false})}} placeholder="example.com" className="min-w-0 flex-1 rounded-md bg-white/[.07] px-2 py-2 text-xs outline-none ring-1 ring-white/10 focus:ring-white/35"/>
+        <input id={field} autoComplete="off" spellCheck={false} type="text" value={host} onChange={e=>{update({hostname:e.target.value,consent:false})}} placeholder="example.com" className="min-w-0 flex-1 rounded-md bg-white/[.07] px-2 py-2 text-xs outline-none ring-1 ring-white/10 "/>
         <button type="button" disabled={!integration||!validHostname(host.trim())} onClick={()=>mode==='buy'?integration?.search(host.trim().toLowerCase()):integration?.connect(host.trim().toLowerCase())} className="min-h-9 shrink-0 rounded-md bg-white px-2.5 text-[11px] font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40">{mode==='buy'?'Search':'Connect'}</button>
       </div></>}
       {quote&&<div className="space-y-2">

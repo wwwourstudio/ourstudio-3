@@ -36,9 +36,9 @@ function StyleInput({ instance, styleKey, value, onCommit }: { instance: Paramet
   return <form onSubmit={submit} data-writable-css={property} className="min-w-0 space-y-0.5">
     <label className="block min-w-0 space-y-0.5">
       <span className="block break-words text-[10px] text-muted [overflow-wrap:anywhere]">{property}:</span>
-      <input aria-label={property} type="text" aria-invalid={Boolean(error)} value={draft} onChange={event => { setDraft(event.target.value); setError('') }} className="block min-w-0 w-full rounded border border-line bg-shell px-2 py-1.5 text-[11px] text-ink focus-visible:outline-1 focus-visible:outline-white" />
+      <input aria-label={property} type="text" aria-invalid={Boolean(error)} value={draft} onChange={event => { setDraft(event.target.value); setError('') }} className="block min-w-0 w-full rounded border border-line bg-shell px-2 py-1.5 text-[11px] text-ink " />
     </label>
-    {changed && <button type="submit" className="min-h-8 rounded border border-line px-2 text-[10px] font-medium text-ink hover:bg-white/10 focus-visible:outline-1 focus-visible:outline-white">Save {property}</button>}
+    {changed && <button type="submit" className="min-h-8 rounded border border-line px-2 text-[10px] font-medium text-ink hover:bg-white/10 ">Save {property}</button>}
     {error && <p role="alert" className="text-[10px] text-amber-200">{error}</p>}
   </form>
 }
@@ -53,7 +53,7 @@ function InstanceStyles({ instance, graph, onStyleCommit }: { instance: Paramete
   return <>
     <details className="rounded border border-line p-1.5"><summary className="cursor-pointer text-[10px] font-semibold">CSS &amp; layout</summary>
       <div role="group" aria-label="Parameter view" className="my-2 grid grid-cols-2 rounded-md border border-line bg-shell/60 p-0.5">
-        {(['simple','code'] as const).map(choice => <button key={choice} type="button" aria-pressed={mode === choice} onClick={() => setMode(choice)} className={`min-h-9 rounded px-2 text-[11px] font-medium focus-visible:outline-1 focus-visible:outline-white ${mode === choice ? 'bg-white/10 text-ink' : 'text-muted'}`}>{choice === 'simple' ? 'Simple' : 'Code'}</button>)}
+        {(['simple','code'] as const).map(choice => <button key={choice} type="button" aria-pressed={mode === choice} onClick={() => setMode(choice)} className={`min-h-9 rounded px-2 text-[11px] font-medium ${mode === choice ? 'bg-white/10 text-ink' : 'text-muted'}`}>{choice === 'simple' ? 'Simple' : 'Code'}</button>)}
       </div>
       <p className="mb-1 text-[10px] text-muted">Saved style settings · mapped element values only</p>
       {onStyleCommit && declared.some(([key]) => canEditDeclaredStyle(instance,key)) && <p className="mb-2 text-[10px] text-muted">Edits update this saved element ID wherever it appears. Other declarations are read-only.</p>}

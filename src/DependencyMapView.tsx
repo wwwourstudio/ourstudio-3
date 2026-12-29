@@ -452,7 +452,7 @@ export function DependencyMapView({
           </button>
           <button ref={mapDetailsToggle} type="button" aria-controls={inspectorOpen?"dependency-map-inspector":undefined} aria-expanded={inspectorOpen}
             onClick={() => {if(inspectorOpen)closeInspector(false);else{inspectorReturnFocus.current=mapDetailsToggle.current;setInspectorOpen(true)}}}
-            className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white focus-visible:outline focus-visible:outline-white">
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white ">
             {inspectorOpen ? 'Hide details' : 'Details'}
           </button>
           <details className="relative">
@@ -524,7 +524,7 @@ export function DependencyMapView({
           }`}
         >
           <details className="group min-w-0 flex-1" data-map-trace-disclosure="true">
-            <summary className="flex cursor-pointer list-none items-center gap-1 rounded-sm focus-visible:outline focus-visible:outline-white [&::-webkit-details-marker]:hidden">
+            <summary className="flex cursor-pointer list-none items-center gap-1 rounded-sm [&::-webkit-details-marker]:hidden">
               <span role="status" aria-live="polite" className="min-w-0 flex-1 line-clamp-1 break-words font-medium group-open:line-clamp-none">{trace.message}</span>
               <ChevronRight aria-hidden="true" className="size-3 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"/>
             </summary>
@@ -550,10 +550,10 @@ export function DependencyMapView({
             <MindMapConnectors container={mapLayoutRef} layoutId={focusId + ':' + visibleChildren.map(child=>child.id).join('|')} traceIds={trace.activePath}/>
             <button
               type="button"
-              data-map-root="true"
+              data-map-root="true" aria-current={selectedNodeId===focusNode.id ? 'true' : undefined}
               onClick={() => inspectNode(focusNode)}
               className={`group relative z-10 flex w-full min-w-0 max-w-[280px] flex-col items-center rounded-xl border px-3 py-2 text-center transition-all ${rootTone.border} ${rootTone.bg} ${
-                selectedNodeId === focusNode.id ? 'ring-2 ring-white/40' : 'hover:border-white/50'
+                selectedNodeId === focusNode.id ? 'brightness-125' : 'hover:border-white/50'
               }`}
             >
               <div className="flex items-center gap-2">
@@ -596,7 +596,7 @@ export function DependencyMapView({
                           className={`os-map-card relative flex min-w-0 flex-col rounded-lg border ${tone.border} ${isSelected?'bg-white/[0.09] ring-1 ring-white/45':'bg-panel/90'} ${isOnTrace?'shadow-[0_0_16px_rgba(248,113,113,0.14)]':''}`}>
                           <button type="button" data-map-inspect={child.id} aria-expanded={isSelected&&inspectorOpen}
                             onClick={() => inspectNode(child)} onDoubleClick={() => drillInto(child)}
-                            className="block min-w-0 rounded-t-lg px-2.5 pb-1 pt-2.5 text-left hover:bg-white/[0.035] focus-visible:outline focus-visible:outline-white">
+                            className="block min-w-0 rounded-t-lg px-2.5 pb-1 pt-2.5 text-left hover:bg-white/[0.035] ">
                             <div className="flex items-start justify-between gap-1.5">
                               <div className="flex min-w-0 items-center gap-1.5">
                                 <StatusIcon status={child.status} />
@@ -611,7 +611,7 @@ export function DependencyMapView({
                             {hasSubMap&&<p className="mb-1 text-muted">{child.children.length} dependencies</p>}
                             {child.status!=='ok'?(
                               <details data-map-issue-disclosure="true" className={`group rounded-md ${child.status==='error'?'bg-red-500/[0.08]':'bg-amber-400/[0.08]'}`}>
-                                <summary className={`flex min-h-7 cursor-pointer list-none items-center justify-between gap-1 rounded-md px-1.5 py-1 font-medium focus-visible:outline focus-visible:outline-white [&::-webkit-details-marker]:hidden ${tone.text}`}>
+                                <summary className={`flex min-h-7 cursor-pointer list-none items-center justify-between gap-1 rounded-md px-1.5 py-1 font-medium [&::-webkit-details-marker]:hidden ${tone.text}`}>
                                   <span className="min-w-0 break-words">{[child.errorCount?`${child.errorCount} ${child.errorCount===1?'error':'errors'}`:null,child.warningCount?`${child.warningCount} ${child.warningCount===1?'warning':'warnings'}`:null].filter(Boolean).join(' · ')||tone.label}</span>
                                   <ChevronRight aria-hidden="true" className="size-3 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"/>
                                 </summary>
@@ -620,9 +620,9 @@ export function DependencyMapView({
                             ):!hasSubMap&&<p className={tone.text}>Static checks clear</p>}
                           </div>
                           <div data-map-card-actions="true" className="flex min-w-0 flex-wrap items-center justify-end gap-1 border-t border-white/[0.06] px-2 py-1">
-                            {hasSubMap && <button type="button" onClick={() => drillInto(child)} className="os-map-action inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[10px] font-medium text-white/75 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-white">Open sub-map <ChevronRight className="size-3"/></button>}
-                            {!runtimeBlocked && child.issues.length > 0 && <button type="button" onClick={() => handleFixLeaf(child)} className="os-map-action inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md bg-white/[0.08] px-2 text-[10px] font-medium text-white hover:bg-white/[0.14] focus-visible:outline focus-visible:outline-white"><Wrench className="size-3"/>Fix</button>}
-                            <button type="button" aria-expanded={isSelected&&inspectorOpen} onClick={() => inspectNode(child)} className="os-map-action inline-flex min-h-8 items-center whitespace-nowrap rounded-md px-2 text-[10px] font-medium text-muted hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-white">Details</button>
+                            {hasSubMap && <button type="button" onClick={() => drillInto(child)} className="os-map-action inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[10px] font-medium text-white/75 hover:bg-white/10 hover:text-white ">Open sub-map <ChevronRight className="size-3"/></button>}
+                            {!runtimeBlocked && child.issues.length > 0 && <button type="button" onClick={() => handleFixLeaf(child)} className="os-map-action inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md bg-white/[0.08] px-2 text-[10px] font-medium text-white hover:bg-white/[0.14] "><Wrench className="size-3"/>Fix</button>}
+                            <button type="button" aria-expanded={isSelected&&inspectorOpen} onClick={() => inspectNode(child)} className="os-map-action inline-flex min-h-8 items-center whitespace-nowrap rounded-md px-2 text-[10px] font-medium text-muted hover:bg-white/10 hover:text-white ">Details</button>
                           </div>
                         </article>
                       )
@@ -643,7 +643,7 @@ export function DependencyMapView({
             <div className="flex items-center gap-1.5">
               <StatusIcon status={selectedNode.status} />
               <span className="min-w-0 flex-1 truncate text-xs font-semibold text-white">{selectedNode.label}</span>
-              <button type="button" aria-label="Close dependency details" onClick={() => closeInspector()} className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-white"><XCircle className="size-3.5" /></button>
+              <button type="button" aria-label="Close dependency details" onClick={() => closeInspector()} className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-white/10 hover:text-white "><XCircle className="size-3.5" /></button>
             </div>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] tabular-nums text-muted">
               <span>{selectedNode.children.length} {selectedNode.children.length===1?'child':'children'}</span><span className={selectedNode.errorCount?'text-red-300':'text-muted'}>{selectedNode.errorCount} {selectedNode.errorCount===1?'error':'errors'}</span><span className={selectedNode.warningCount?'text-amber-200':'text-muted'}>{selectedNode.warningCount} {selectedNode.warningCount===1?'warning':'warnings'}</span>
@@ -653,14 +653,14 @@ export function DependencyMapView({
           <div className="min-h-0 min-w-0 flex-1 space-y-2 overflow-y-auto p-2.5 text-[11px] [overflow-wrap:anywhere]">
             <p className="break-words leading-relaxed text-muted">{selectedNode.sublabel}</p>
             <details key={'summary-'+selectedNode.id} className="group min-w-0 rounded-md border border-line">
-              <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between rounded-md px-2 text-[11px] font-medium text-muted focus-visible:outline focus-visible:outline-white [&::-webkit-details-marker]:hidden">Summary <ChevronRight aria-hidden="true" className="size-3 transition-transform group-open:rotate-90 motion-reduce:transition-none"/></summary>
+              <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between rounded-md px-2 text-[11px] font-medium text-muted [&::-webkit-details-marker]:hidden">Summary <ChevronRight aria-hidden="true" className="size-3 transition-transform group-open:rotate-90 motion-reduce:transition-none"/></summary>
               <p className="px-2 pb-2 leading-relaxed text-muted">{describeNodeRole(selectedNode)}</p>
             </details>
 
             {selectedNode.issues.length > 0 ? (
               <div className="space-y-1.5">
                 <details key={'issues-'+selectedNode.id} data-map-inspector-issues="true" className="group min-w-0 rounded-md border border-line">
-                  <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-white focus-visible:outline focus-visible:outline-white [&::-webkit-details-marker]:hidden">
+                  <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-white [&::-webkit-details-marker]:hidden">
                     <span className="min-w-0 break-words"><span className={statusTone(selectedNode.status).text}>{selectedNode.issues.length} direct {selectedNode.issues.length===1?'issue':'issues'}</span>{selectedNode.issues.length===1&&<span className="block break-words text-[9px] text-muted">{selectedNode.issues[0].code}</span>}</span><ChevronRight aria-hidden="true" className="size-3 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"/>
                   </summary>
                   <div className="space-y-1.5 px-1.5 pb-1.5">
@@ -673,7 +673,7 @@ export function DependencyMapView({
                   </div>
                 </details>
                 {runtimeBlocked?<p className="text-muted">Connect a qualified private Dojo runtime before attempting a repair.</p>:selectedNode.accountRoute?<div className="flex flex-wrap items-center gap-1.5">
-                  {selectedNode.issues.some(i=>i.code==='CLOUD_SYNC_ERROR')&&accountContext?.cloudRetryable&&onRetryCloudSync&&<button type="button" disabled={accountContext.cloudStatus==='syncing'} className="inline-flex min-h-8 items-center rounded-md bg-white px-2 text-[11px] font-semibold text-black hover:bg-white/90 focus-visible:outline focus-visible:outline-white disabled:opacity-40" onClick={()=>void onRetryCloudSync()}>{accountContext.cloudStatus==='syncing'?'Checking cloud sync…':'Retry cloud sync'}</button>}
+                  {selectedNode.issues.some(i=>i.code==='CLOUD_SYNC_ERROR')&&accountContext?.cloudRetryable&&onRetryCloudSync&&<button type="button" disabled={accountContext.cloudStatus==='syncing'} className="inline-flex min-h-8 items-center rounded-md bg-white px-2 text-[11px] font-semibold text-black hover:bg-white/90 disabled:opacity-40" onClick={()=>void onRetryCloudSync()}>{accountContext.cloudStatus==='syncing'?'Checking cloud sync…':'Retry cloud sync'}</button>}
                   <p className="basis-full text-muted">This is an account connection check, not a website content repair. Use the account page to review your access.</p>
                 </div>:selectedNode.id===RESPONSIVE_LEAF_ID?<button type="button" className="rounded-lg border border-line p-2 text-ink" onClick={onRecheckResponsive}>Recheck rendered layout</button>:<div className="flex flex-wrap items-center gap-1.5">
                   {canRequestOwnerAnswer(selectedNode)&&<button type="button" className="rounded-lg border border-line px-3 py-2 text-white" onClick={()=>onRequestOwnerInput?.(selectedNode.id)}>Answer in chat</button>}
@@ -722,7 +722,7 @@ export function DependencyMapView({
                 <button
                   type="button"
                   onClick={() => onOpenAccountView(selectedNode.accountRoute!)}
-                  className={`inline-flex min-h-8 items-center justify-center gap-1 rounded-md px-2 text-[11px] font-semibold focus-visible:outline focus-visible:outline-white ${selectedNode.issues.some(i=>i.code==='CLOUD_SYNC_ERROR')&&accountContext?.cloudRetryable&&onRetryCloudSync?'border border-line bg-shell text-white hover:bg-white/10':'bg-white text-black hover:bg-white/90'}`}
+                  className={`inline-flex min-h-8 items-center justify-center gap-1 rounded-md px-2 text-[11px] font-semibold ${selectedNode.issues.some(i=>i.code==='CLOUD_SYNC_ERROR')&&accountContext?.cloudRetryable&&onRetryCloudSync?'border border-line bg-shell text-white hover:bg-white/10':'bg-white text-black hover:bg-white/90'}`}
                 >
                   <ArrowUpRight className="size-3.5" />
                   <span>Open account page</span>

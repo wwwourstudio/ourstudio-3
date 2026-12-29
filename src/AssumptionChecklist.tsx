@@ -63,10 +63,10 @@ export function AssumptionChecklist({
   if (submitted) return (
     <section aria-label="Submitted questionnaire" className="mt-3 rounded-xl border border-white/[0.09] bg-white/[0.025] p-3">
       <div className="flex items-center justify-between gap-2">
-        <button type="button" aria-expanded={submittedOpen} onClick={() => setSubmittedOpen(value => !value)} className="flex min-h-9 min-w-0 items-center gap-1.5 text-left text-[11px] font-medium text-muted hover:text-white focus-visible:outline-2 focus-visible:outline-white">
+        <button type="button" aria-expanded={submittedOpen} onClick={() => setSubmittedOpen(value => !value)} className="flex min-h-9 min-w-0 items-center gap-1.5 text-left text-[11px] font-medium text-muted hover:text-white ">
           Asked {items.length} question{items.length === 1 ? '' : 's'} <ChevronDown aria-hidden="true" className={`size-3 shrink-0 ${submittedOpen ? 'rotate-180' : ''}`} />
         </button>
-        {onEdit && <button type="button" disabled={disabled} onClick={onEdit} className="min-h-9 shrink-0 rounded-md px-2 text-[11px] font-medium text-white/85 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40">Edit answers</button>}
+        {onEdit && <button type="button" disabled={disabled} onClick={onEdit} className="min-h-9 shrink-0 rounded-md px-2 text-[11px] font-medium text-white/85 hover:bg-white/5 disabled:opacity-40">Edit answers</button>}
       </div>
       {submittedOpen && <dl className="space-y-3">
         {items.map((item, index) => <div key={index} className="border-l-2 border-white/15 pl-3 break-words">
@@ -269,7 +269,7 @@ export function AssumptionChecklist({
                         }
                       }}
                       placeholder="Write your own answer…"
-                      className="min-w-0 min-h-10 flex-1 rounded-lg border border-line bg-shell px-2.5 py-1.5 text-[11px] text-white placeholder:text-muted/50 focus:border-white/45 focus:outline-none"
+                      className="min-w-0 min-h-10 flex-1 rounded-lg border border-line bg-shell px-2.5 py-1.5 text-[11px] text-white placeholder:text-muted/50 "
                     />
                     <button
                       type="button"
