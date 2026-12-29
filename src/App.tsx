@@ -1,3 +1,5 @@
+import {FooterSocialCard} from './components/FooterSocialCard'
+import {detectFooterSocialRequest,normalizeFooterSocialLinks,validSocialUrl,type FooterSocialLink} from './footerSocial'
 import {draftRepairQuestion,resolveRepairQuestion,applyRepairAnswer,validRepairAnswer,type RepairQuestionBinding} from './repairQuestion'
 import {canRequestOwnerAnswer} from './dependencyMap'
 import {deriveProjectChecklist,type ChecklistItem} from './projectChecklist'
@@ -1940,7 +1942,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   useEffect(()=>{
     if(!guest||auth.currentUser||!hasDraft||workspaceView!=='builder'||routeLoading!==null||activeRun||localBuildBusy||editMode||hoverPreviewSite||repairDraftRef.current)return
     const latest=messages.at(-1)
-    if(latest&&(latest.clarifyingQuestions?.length&&!latest.clarifySubmitted||latest.capabilityInstall?.status==='pending'||latest.capabilityRemove?.status==='pending'||latest.planReview?.status==='pending'||latest.localBuildPlan&&!latest.localBuildReceipt))return
+    if(latest&&(latest.clarifyingQuestions?.length&&!latest.clarifySubmitted||latest.footerSocialRequest?.status==='pending'||latest.capabilityInstall?.status==='pending'||latest.capabilityRemove?.status==='pending'||latest.planReview?.status==='pending'||latest.localBuildPlan&&!latest.localBuildReceipt))return
     const base=siteRef.current,initial=buildDependencyMap(base)
     const signature=activeProjectId+':'+current+':'+Object.values(initial.nodeMap).filter(n=>n.issues.length).map(n=>n.id+':'+n.issues.map(i=>i.id+':'+i.code).join(',')).join('|')
     if(attemptedAutomaticRepairs.current.has(signature))return
@@ -3264,6 +3266,30 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     input.current?.focus()
   }
 
+  function commitFooterSocialLinks(links:FooterSocialLink[]):boolean {
+    if(!guest||auth.currentUser||activeProjectIdRef.current!==activeProjectId){setNotice('Private social-link storage is not qualified for this account. No change applied.');return false}
+    const base=siteRef.current,normalized=normalizeFooterSocialLinks(links)
+    if(JSON.stringify(normalized)===JSON.stringify(normalizeFooterSocialLinks(base.footerSocialLinks)))return true
+    const candidate:Site={...base,footerSocialLinks:normalized}
+    const previous=versionsRef.current[currentRef.current]?.capabilityBindings
+    const next=[...versionsRef.current,{site:candidate,label:'Updated footer social links',elementGraph:elementGraphReference(),...(previous?{capabilityBindings:previous}:{})}]
+    const records=projects.map(p=>p.id===activeProjectId?{...p,versions:next,current:next.length-1,messages,updatedAt:new Date().toISOString()}:p)
+    if(!saveProjectsState(records,activeProjectId)){setNotice('Private storage unavailable; no footer change applied.');return false}
+    const saved=loadProjectsState().projects.find(p=>p.id===activeProjectId)
+    if(saved?.current!==next.length-1||JSON.stringify(saved.versions[saved.current]?.site)!==JSON.stringify(candidate)){setNotice('Could not verify the saved footer revision. No current change applied.');return false}
+    const missing=normalized.filter(l=>!validSocialUrl(l.platform,l.url)).length
+    commitSite(candidate,'Updated footer social links','Dojo local footer graph',missing?missing+' required URL leaves remain unresolved; no claim of successful compilation.':'Owner URLs pass local HTTPS and platform checks; remote profile reachability is unverified.')
+    return true
+  }
+  function saveFooterSocialRequest(index:number,links:FooterSocialLink[]):boolean{
+    const request=messages[index]?.footerSocialRequest
+    if(!request||request.status!=='pending'||request.projectId!==activeProjectIdRef.current||request.versionIndex!==currentRef.current||activeRun||localBuildBusy){setNotice('The project revision changed. Open a fresh social links questionnaire.');return false}
+    if(!commitFooterSocialLinks(links))return false
+    const normalized=normalizeFooterSocialLinks(links),missing=normalized.filter(l=>!validSocialUrl(l.platform,l.url)).length
+    setMessages(prev=>prev.map((m,i)=>i===index?{...m,footerSocialRequest:{...request,versionIndex:currentRef.current,links:normalized,status:missing?'pending':'complete'},reply:missing?'Saved your requested links. Provide '+missing+' required URL value(s) before publishing.':'Saved your selected footer links. URL syntax and platform match checked locally; remote profile reachability is not verified.'}:m))
+    return true
+  }
+
   function finishCapabilityQuestionnaire(index: number, answers: InstallAnswers): string | null {
     const request = messages[index]?.capabilityInstall
     if (!request || request.status !== 'pending' || request.projectId !== activeProjectIdRef.current || request.versionIndex !== currentRef.current || activeRun) return 'This request belongs to a different or edited project version. Start a fresh capability request.'
@@ -3346,6 +3372,16 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     // A project without a homepage always uses the planning/assumption flow.
     if (snapshotSite.buildPhase === 'awaiting-clarification') {
       runPlanFlow('auto', 'new-site', text)
+      return
+    }
+
+    const socialNetworks=detectFooterSocialRequest(text,snapshotItems.length>0)
+    if(socialNetworks!==null){
+      setPrompt('');setMobilePanel('chat')
+      const links=normalizeFooterSocialLinks(snapshotSite.footerSocialLinks)
+      for(const platform of socialNetworks)if(!links.some(l=>l.platform===platform))links.push({platform,url:''})
+      if(!commitFooterSocialLinks(links))return
+      setMessages(prev=>[...prev.map(m=>m.footerSocialRequest?.status==='pending'?{...m,footerSocialRequest:{...m.footerSocialRequest,status:'cancelled' as const}}:m),{prompt:text,reply:'Choose the social platforms and enter their actual profile URLs. Requested links remain unresolved until valid; no profiles are guessed.',footerSocialRequest:{projectId:activeProjectIdRef.current,versionIndex:currentRef.current,status:'pending',links}}])
       return
     }
 
@@ -4089,6 +4125,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               )}
               <Assistant showLabel={!message.todo}>
                 <p className="leading-relaxed text-muted">{message.reply}</p>
+                {message.footerSocialRequest?.status==='pending'&&<FooterSocialCard key={i+'-'+message.footerSocialRequest.versionIndex} initial={message.footerSocialRequest.links} disabled={Boolean(activeRun||localBuildBusy)||message.footerSocialRequest.projectId!==activeProjectId||message.footerSocialRequest.versionIndex!==current} onSave={links=>saveFooterSocialRequest(i,links)} onCancel={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.footerSocialRequest?{...m,footerSocialRequest:{...m.footerSocialRequest,status:'cancelled'},reply:'Questionnaire closed. Any saved requested links remain; reopen social links to complete or remove them.'}:m))}/>}
                 {message.capabilityInstall?.status==='pending' && <CapabilityInstallCard key={i+'-'+message.capabilityInstall.kind} initialKind={message.capabilityInstall.kind} disabled={Boolean(activeRun)} onInstall={answers=>finishCapabilityQuestionnaire(i,answers)} onCancel={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.capabilityInstall?{...m,capabilityInstall:{...m.capabilityInstall,status:'cancelled'},dependencyTimeline:undefined,reply:'Capability request cancelled. No site changes made.'}:m))}/>}
                 {message.capabilityRemove?.status==='pending' && <div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={()=>confirmCapabilityRemoval(i)} className="rounded bg-white px-3 py-2 text-xs font-semibold text-black">Confirm remove preview</button><button type="button" className="rounded border border-line px-3 py-2 text-xs" onClick={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.capabilityRemove?{...m,capabilityRemove:{...m.capabilityRemove,status:'cancelled'},reply:'Removal cancelled. No site changes made.'}:m))}>Cancel</button></div>}
 

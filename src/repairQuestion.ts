@@ -1,3 +1,4 @@
+import {normalizeFooterSocialLinks,socialLeafId,validSocialUrl} from './footerSocial'
 import type {Site} from './builderData'
 import {buildDependencyMap,buildAssumptionFromNode,canRequestOwnerAnswer} from './dependencyMap'
 export type RepairQuestionBinding={projectId:string;versionIndex:number;nodeId:string;issueIds:string[];prompt:string}
@@ -19,8 +20,14 @@ export function applyRepairAnswer(site:Site,projectId:string,versionIndex:number
  const current=resolveRepairQuestion(site,projectId,versionIndex,binding),text=answer.trim()
  if(!current||!validRepairAnswer(text))return null
  const {node}=current
- if(!node.elementId||node.issues.some(i=>i.code!=='EMPTY_COPY'))return null
- const candidate={...site,textOverrides:{...site.textOverrides,[node.elementId]:text}}
+ if(!node.elementId)return null
+ let candidate:Site
+ if(node.issues.every(i=>i.code==='SOCIAL_URL_REQUIRED')){
+  const links=normalizeFooterSocialLinks(site.footerSocialLinks),target=links.find(l=>socialLeafId(l.platform)===node.id)
+  if(!target||!validSocialUrl(target.platform,text))return null
+  candidate={...site,footerSocialLinks:links.map(l=>l.platform===target.platform?{...l,url:text}:l)}
+ }else if(node.issues.every(i=>i.code==='EMPTY_COPY'))candidate={...site,textOverrides:{...site.textOverrides,[node.elementId]:text}}
+ else return null
  const before=buildDependencyMap(site),after=buildDependencyMap(candidate)
  if(after.nodeMap[node.id]?.issues.length!==0)return null
  const oldIssues=new Set(Object.values(before.nodeMap).flatMap(n=>n.issues.map(i=>n.id+':'+i.id+':'+i.code)))
