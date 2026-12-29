@@ -31,16 +31,16 @@ try{
   assert.equal(await input.inputValue(),'')
   if(width===320){
     assert.equal(await place.getAttribute('data-typing-phase'),'static')
-    assert.equal(await place.textContent(),'Business site')
+    assert.equal(await place.textContent(),'Build a business website')
     assert.equal(await place.locator('tspan').first().evaluate(e=>getComputedStyle(e).animationName),'none')
   }else{
     await page.waitForFunction(()=>{const el=document.querySelector('[data-home-placeholder=true]');return el?.getAttribute('data-typing-phase')==='typing'&&el.querySelectorAll('tspan').length>=2&&el.querySelectorAll('tspan').length<12})
-    const prefix=await place.textContent();assert('Business site'.startsWith(prefix))
+    const prefix=await place.textContent();assert('Build a business website'.startsWith(prefix))
     assert.equal(await place.locator('tspan').last().evaluate(e=>getComputedStyle(e).animationName),'os-home-letter-in')
     await page.waitForFunction(n=>{const el=document.querySelector('[data-home-placeholder=true]');return el?.getAttribute('data-phrase-index')==='0'&&el.querySelectorAll('tspan').length>n},prefix.length)
     await page.waitForFunction(()=>document.querySelector('[data-home-placeholder=true]')?.getAttribute('data-typing-phase')==='fading')
     await page.waitForFunction(()=>{const el=document.querySelector('[data-home-placeholder=true]');return el?.getAttribute('data-phrase-index')==='1'&&el.getAttribute('data-typing-phase')==='holding'})
-    assert.equal(await place.textContent(),'Online store')
+    assert.equal(await place.textContent(),'Build an online store')
   }
   await page.screenshot({path:screens+'/idle-'+width+'.png'})
   await trigger.hover();if(width!==320)assert.equal(await trigger.locator('path').first().evaluate(e=>getComputedStyle(e).animationName),'os-account-reveal')

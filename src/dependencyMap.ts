@@ -49,6 +49,8 @@ export type AccountDepContext = {
   providerLabel?: string
   isPasswordUser?: boolean
   cloudStatus?: 'idle' | 'syncing' | 'synced' | 'error'
+  cloudFailureReason?: string
+  cloudRetryable?: boolean
 }
 
 export type DepNode = {
@@ -1315,14 +1317,14 @@ export function buildDependencyMap(
       : []
 
   const syncIssues: DepIssue[] =
-    acctSignedIn && acctCloudStatus === 'error'
+    acctSignedIn && (acctCloudStatus === 'error' || Boolean(accountContext?.cloudFailureReason))
       ? [
           {
             id: 'acct-cloud-sync-err',
             severity: 'warning',
             code: 'CLOUD_SYNC_ERROR',
-            message: 'Cloud project sync reported an error. Check your account verification or connection.',
-            fixLabel: 'Open Account settings',
+            message: accountContext?.cloudFailureReason || 'Cloud project sync could not be confirmed. Review your account connection.',
+            fixLabel: accountContext?.cloudRetryable ? 'Retry cloud sync' : 'Open Account settings',
           },
         ]
       : []

@@ -1,3 +1,4 @@
+import {cloudFailureFor,currentCloudFailures,runCloudRetry,settleCloudFailure,type CloudFailure,type CloudFailures,type CloudSyncPhase} from './cloudSyncRecovery'
 import {FooterSocialCard} from './components/FooterSocialCard'
 import {detectFooterSocialRequest,normalizeFooterSocialLinks,validSocialUrl,type FooterSocialLink} from './footerSocial'
 import {draftRepairQuestion,resolveRepairQuestion,applyRepairAnswer,validRepairAnswer,type RepairQuestionBinding} from './repairQuestion'
@@ -381,6 +382,17 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const [showUpgradePills, setShowUpgradePills] = useState(false)
   const [authTick, setAuthTick] = useState(0)
   const [cloudStatus, setCloudStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>(guest ? 'idle' : 'syncing')
+  const [cloudFailures,setCloudFailures]=useState<CloudFailures>({})
+  const cloudFailuresRef=useRef<CloudFailures>({})
+  const cloudRetryInFlight=useRef(false)
+  function settleCloudPhase(phase:CloudSyncPhase,failure?:CloudFailure,projectId?:string){
+    const next=settleCloudFailure(cloudFailuresRef.current,phase,failure,projectId)
+    cloudFailuresRef.current=next;setCloudFailures(next)
+    setCloudStatus(currentCloudFailures(next).length?'error':'synced')
+  }
+  function recordCloudFailure(phase:CloudSyncPhase,error:unknown,projectId?:string){
+    const failure=cloudFailureFor(phase,error,projectId);settleCloudPhase(phase,failure);return failure.reason
+  }
   const accountDepContext = useMemo<AccountDepContext>(() => {
     void authTick
     const providerId = authUser?.providerData[0]?.providerId
@@ -400,8 +412,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       providerLabel,
       isPasswordUser: Boolean(authUser?.providerData.some(p => p.providerId === 'password')),
       cloudStatus,
+      cloudFailureReason: currentCloudFailures(cloudFailures).map(f=>f.projectId&&f.projectId!==activeProjectId?'Another private project save was not confirmed. Open that project to retry.':f.reason).join(' '),
+      cloudRetryable: currentCloudFailures(cloudFailures).some(f=>f.retryable&&f.phase!=='hydrate'&&(!f.projectId||f.projectId===activeProjectId)),
     }
-  }, [authUser, authTick, cloudStatus])
+  }, [authUser, authTick, cloudStatus,cloudFailures,activeProjectId])
   const openAuthModal = (view: AccountViewId = 'signin') => {
     setAuthModalView(view)
     setAuthModalOpen(true)
@@ -616,11 +630,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         setRevision(r => r + 1)
         cloudHydratedRef.current = true
         await syncUserProfile(authUser, chosen.id)
-        if(sameOwner())setCloudStatus('synced')
-      } catch {
+        if(sameOwner())settleCloudPhase('profile')
+      } catch(error) {
         if (!sameOwner()) return
-        setCloudStatus('error')
-        setNotice(cloudHydratedRef.current?'Your workspace loaded, but cloud profile sync could not be confirmed.':'Could not load your private cloud projects. Reopen the app or sign out to edit local drafts.')
+        setNotice(recordCloudFailure(cloudHydratedRef.current?'profile':'hydrate',error))
       }
     })()
     return () => {
@@ -633,6 +646,54 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }, [authUser,verifiedAccountReady])
 
   // Serialize autosaves to avoid stale writes winning over newer local revisions.
+  const cloudSnapshotRef=useRef({projects,versions,current,messages})
+  cloudSnapshotRef.current={projects,versions,current,messages}
+  // Explicit user action only. Uses the same private CAS-guarded save as
+  // autosave, and never rehydrates/overwrites the current local editor.
+  async function retryCloudSync(){
+    if(!authUser||!verifiedAccountReady||!cloudHydratedRef.current||auth.currentUser?.uid!==authUser.uid){openAuthModal(authUser?'profile':'signin');return}
+    if(cloudRetryInFlight.current||cloudStatus==='syncing')return
+    const owner=authUser.uid,projectId=activeProjectIdRef.current
+    const scopeCurrent=()=>auth.currentUser?.uid===owner&&activeProjectIdRef.current===projectId&&cloudHydratedRef.current
+    const failures=currentCloudFailures(cloudFailuresRef.current).filter(f=>f.retryable&&f.phase!=='hydrate'&&(!f.projectId||f.projectId===projectId))
+    if(!failures.length){setNotice('Cloud sync needs account review before another save. Preserve a private backup and open account settings.');openAuthModal('profile');return}
+    cloudRetryInFlight.current=true;setCloudStatus('syncing')
+    const work=cloudWrites.current.catch(()=>{}).then(async()=>{
+      for(const original of failures){
+        const failure=cloudFailuresRef.current[original.phase]
+        if(!failure||!scopeCurrent())continue
+        const retrySnapshot:{value:typeof cloudSnapshotRef.current|null}={value:null}
+        const result=await runCloudRetry(failure,scopeCurrent,async()=>{
+          if(failure.phase==='profile'){await syncUserProfile(authUser,projectId);return}
+          const data=cloudSnapshotRef.current
+          retrySnapshot.value=data;const project=data.projects.find(p=>p.id===projectId)
+          if(!project)throw Error('Private project not found.')
+          const snapshot={...project,versions:data.versions,current:data.current,messages:data.messages,cloudRevision:acknowledgedCloud.current.get(projectId)??project.cloudRevision}
+          if(isEmptyPlanningProject(snapshot))throw Error('Private project not found.')
+          const result=await saveCloudProject(authUser,snapshot)
+          if(!scopeCurrent())return
+          acknowledgedCloud.current.set(projectId,result.revision)
+          setProjects(prev=>prev.map(p=>p.id===projectId?{...p,cloudRevision:result.revision}:p))
+        })
+        if(!scopeCurrent())break
+        if(result.kind==='failure'){settleCloudPhase(failure.phase,result.failure);setNotice(result.failure.reason);continue}
+        if(result.kind==='success'){
+          // A newer local edit is not proven synced by an older save receipt.
+          if(failure.phase==='save'&&retrySnapshot.value){
+            const exactSnapshot=retrySnapshot.value,latest=cloudSnapshotRef.current
+            if(latest.versions!==exactSnapshot.versions||latest.current!==exactSnapshot.current||latest.messages!==exactSnapshot.messages)continue
+          }
+          settleCloudPhase(failure.phase,undefined,projectId);setNotice(currentCloudFailures(cloudFailuresRef.current).length?'One cloud operation confirmed; another still needs attention.':'Cloud sync confirmed.')
+        }
+      }
+    })
+    cloudWrites.current=work
+    try{await work}finally{
+      cloudRetryInFlight.current=false
+      if(auth.currentUser?.uid===owner)setCloudStatus(currentCloudFailures(cloudFailuresRef.current).length?'error':'synced')
+    }
+  }
+
   const cloudWrites = useRef<Promise<unknown>>(Promise.resolve())
   const acknowledgedCloud = useRef(new Map<string,string>())
   useEffect(() => {
@@ -652,12 +713,11 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           if(auth.currentUser?.uid!==authUser.uid)return
           acknowledgedCloud.current.set(snapshot.id,result.revision)
           setProjects(prev=>prev.map(p=>p.id===snapshot.id?{...p,cloudRevision:result.revision}:p))
-          if(sameOwner()) setCloudStatus('synced')
+          if(sameOwner()) settleCloudPhase('save',undefined,snapshot.id)
         }catch(error){
           if(!sameOwner()) return
-          setCloudStatus('error')
-          const msg=error instanceof Error?error.message:'Cloud sync failed.'
-          setNotice(msg); addLog('error','Cloud Sync',msg)
+          const msg=recordCloudFailure('save',error,snapshot.id)
+          setNotice(msg); addLog('error','Cloud Sync',msg,'leaf-account-session')
         }
       })
     },1800)
@@ -2500,8 +2560,13 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       const resolved=resolveRepairQuestion(base,activeProjectIdRef.current,currentRef.current,binding)
       if(!resolved){setNotice('This dependency changed. Open the current fix again.');return}
       const answer=questions[0].answered!.trim()
-      if(!validRepairAnswer(answer)){setNotice('Provide the exact required value; an unknown or skipped answer cannot satisfy this dependency.');return}
+      const isSocial=resolved.node.issues.every(i=>i.code==='SOCIAL_URL_REQUIRED')
+      const rejectSocial=()=>{setMessages(prev=>prev.map((m,i)=>i===msgIndex?{...m,clarifySubmitted:false,clarifyingQuestions:m.clarifyingQuestions?.map(q=>({...q,answered:undefined,isCustom:false,detail:'Enter the correct HTTPS profile URL for this platform. No incorrect URL has been applied.'}))}:m));setNotice('Enter the correct HTTPS profile URL for this platform. The question remains open.')}
+      if(!validRepairAnswer(answer)){if(isSocial)rejectSocial();else setNotice('Provide the exact required value; an unknown or skipped answer cannot satisfy this dependency.');return}
       const candidate=applyRepairAnswer(base,activeProjectIdRef.current,currentRef.current,binding,answer)
+      if(!candidate&&resolved.node.issues.every(i=>i.code==='SOCIAL_URL_REQUIRED'||i.code==='EMPTY_COPY')){
+        if(isSocial)rejectSocial();else setNotice('Provide the exact required value. The question remains open.');return
+      }
       if(candidate&&!commitVerifiedLocalRepair(base,candidate,'Applied exact owner answer',[binding.nodeId]))return
       setMessages(prev=>prev.map((m,i)=>i===msgIndex?{...m,clarifySubmitted:true,reply:candidate?'Exact owner answer applied and the local leaf rechecked.':'Your answer is recorded. This dependency still needs a qualified operation; no site change was made.'}:m))
       return
@@ -2703,6 +2768,11 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
 
   async function handleQuickFixFromLog(entry: LogEntry) {
+    if(entry.depNodeId==='leaf-account-session'){
+      openDepMapForNode(entry)
+      return
+    }
+    if(entry.depNodeId==='leaf-account-verify'){openAuthModal('verify');return}
     if (entry.depNodeId === DOJO_RUNTIME_NODE_ID) {
       setNotice(DOJO_UNAVAILABLE)
       openDepMapForNode(entry)
@@ -5052,6 +5122,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               accountContext={accountDepContext}
               responsiveEvidence={responsiveEvidence}
               onRecheckResponsive={() => { setResponsiveEvidence(null); setResponsiveRecheck(n => n+1) }}
+              onRetryCloudSync={retryCloudSync}
               onRequestOwnerInput={prefillOwnerRepair}
               onApplyVerifiedRepair={(next,label,ids)=>commitVerifiedLocalRepair(site,next,label,ids)}
               onRestoreApprovedLeaf={site.sourceKind===GRAPH_RECIPE_VERSION && messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)? (nodeId)=>handleQuickFixFromLog({id:0,level:'error',source:'Dependency Map',message:'Restore exact approved value',time:formatTime(),depNodeId:nodeId}) : undefined}

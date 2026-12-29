@@ -648,3 +648,15 @@
 }
 
 [data-studio-route-scene] :is([data-studio-route-group="account-vignette"],[data-studio-route-group="home-vignette"]){translate:none!important;transition:opacity 280ms ease-out;}
+
+
+/* Map only: short landscape uses compact toolbar spacing and keeps details
+   beside the scrollable diagram when there is sufficient actual map width. */
+@media (orientation:landscape) and (max-height:429px) {
+  .os-map-toolbar {padding:4px 6px;gap:4px}
+  .os-map-toolbar>div {gap:4px}
+  @container (min-width:500px) {
+    .os-map-main[data-map-inspector-open="true"] {grid-template-columns:minmax(0,1fr) 224px;grid-template-rows:minmax(0,1fr)}
+    .os-map-inspector {max-height:none;border-top:0;border-left:1px solid var(--color-line)}
+  }
+}

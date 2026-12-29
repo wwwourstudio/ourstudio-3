@@ -40,7 +40,7 @@ test('bounded context answers use exact selected history, distinguish unknown re
 test('idle prompt phrases derive only from current structured site types, not private labels or history',()=>{
  const p=createDefaultProject('Private client ABC',attachModuleToSite(structuredClone(original),createDefaultModule('booking')))
  p.messages=[{prompt:'Private name',reply:'Private note'}]
- assert.deepEqual(homePlaceholderPhrases(homeSuggestions()),['Business site','Online store','Photography site','App'])
+ assert.deepEqual(homePlaceholderPhrases(homeSuggestions()),['Build a business website','Build an online store','Create a photography site','Make a new app'])
  assert.equal(homePlaceholderPhrases(homeSuggestions(p))[0],'Review booking preview')
  assert(!JSON.stringify(homePlaceholderPhrases(homeSuggestions(p))).includes('Private'))
  const key=homeRevisionKey(p);p.versions[0]={...p.versions[0],site:{...p.versions[0].site,title:'New revision'}};assert.notEqual(homeRevisionKey(p),key)
