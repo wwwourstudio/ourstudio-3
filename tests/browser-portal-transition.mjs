@@ -15,26 +15,26 @@ const screens=process.env.SCREENSHOT_DIR
 const snap=async(page,name)=>{if(screens){await mkdir(screens,{recursive:true});await page.screenshot({path:screens+'/'+name+'.png'})}}
 try {
  browser=await chromium.launch({headless:true,...(packaged?{executablePath:await packaged.executablePath(),args:[...packaged.args,'--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{executablePath:process.env.CHROMIUM_EXECUTABLE,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']})})
- const scenario=async({seed=true,noWebGL=false,reducedMotion='no-preference',width=1280,holdAsset=false,holdBundle=false,delayPlan=false,loseContext=false}={})=>{
+ const scenario=async({seed=true,noWebGL=false,noCanvas2D=false,reducedMotion='no-preference',width=1280,holdAsset=false,holdBundle=false,delayPlan=false,loseContext=false}={})=>{
    const context=await browser.newContext({viewport:{width,height:width<500?844:720},reducedMotion})
-   await context.addInitScript(({seed,site,noWebGL,loseContext})=>{
+   await context.addInitScript(({seed,site,noWebGL,noCanvas2D,loseContext})=>{
       if(window!==window.top)return
       if(seed&&!localStorage.getItem('ourstudio.guest.projects.v2')){
         localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([{id:'portal-demo',name:'Northline',updatedAt:'fixture',versions:[{site,label:'Original'}],current:0,messages:[]}]))
         localStorage.setItem('ourstudio.guest.activeProject.v2','portal-demo')
       }
-      if(noWebGL){const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl'||type==='webgl2'||type==='experimental-webgl'?null:original.call(this,type,...args)}}
+      if(noWebGL||noCanvas2D){const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return (noWebGL&&['webgl','webgl2','experimental-webgl'].includes(type))||(noCanvas2D&&type==='2d'&&this.dataset.waveField==='route-once')?null:original.call(this,type,...args)}}
       const observed=[];window.portalPhases=observed;window.portalEvidence=[];window.loadingEvidence=[];let contextRemoved=false
       const record=()=>{
         const node=document.querySelector('[data-portal-phase]'),phase=node?.getAttribute('data-portal-phase')
         if(phase&&observed.at(-1)!==phase)observed.push(phase)
         const renderer=node?.getAttribute('data-portal-renderer'),root=document.querySelector('.os-route-target'),canvas=node?.querySelector('canvas'),href=node?.querySelector('feImage')?.getAttribute('href')
         if(phase==='loading')window.loadingEvidence.push({inert:root?.inert===true,label:node?.textContent||'',canvases:node?.querySelectorAll('canvas').length||0,visibleLabels:node?.querySelectorAll('p:not(.sr-only),ol,[data-portal-stage]').length||0})
-        if(renderer==='webgl'||renderer==='fallback')window.portalEvidence.push({renderer,departure:node?.querySelectorAll('.os-portal-mark-departure path').length||0,filter:root?.style.filter||'',href:href?.startsWith('data:image/png')||false,pixels:(canvas?.width||0)*(canvas?.height||0)})
-        if(loseContext&&renderer==='webgl'&&!contextRemoved&&canvas){contextRemoved=true;const ext=canvas.getContext('webgl')?.getExtension('WEBGL_lose_context');window.lostActual=Boolean(ext);ext?.loseContext()}
+        if(renderer==='canvas2d'||renderer==='fallback')window.portalEvidence.push({renderer,departure:node?.querySelectorAll('.os-portal-mark-departure path').length||0,filter:root?.style.filter||'',href:href?.startsWith('data:image/png')||false,pixels:(canvas?.width||0)*(canvas?.height||0)})
+        if(loseContext&&renderer==='canvas2d'&&!contextRemoved&&canvas){contextRemoved=true;window.lostFixture=Boolean(canvas.getContext('2d'));canvas.dispatchEvent(new Event('contextlost'))}
       }
       new MutationObserver(record).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['data-portal-phase','data-portal-renderer','style','href','width','height','inert']})
-   },{seed,site:original,noWebGL,loseContext})
+   },{seed,site:original,noWebGL,noCanvas2D,loseContext})
    const page=await context.newPage(),errors=[],outbound=[],calls=[]
    page.setDefaultTimeout(12000)
    page.on('pageerror',e=>errors.push(e.message))
@@ -73,9 +73,9 @@ try {
    // bounded shell fallback with several driver roundtrips on slow CPUs.
    await page.waitForFunction(()=>window.loadingEvidence.some(x=>x.inert&&x.label.includes('Opening saved project')&&x.canvases===0&&x.visibleLabels===0))
    finishAsset()
-   await page.waitForFunction(()=>window.portalEvidence.some(x=>x.renderer==='webgl'))
+   await page.waitForFunction(()=>window.portalEvidence.some(x=>x.renderer==='canvas2d'))
    await snap(page,'portal-ripple-webgl')
-   await page.waitForFunction(()=>window.portalEvidence.some(x=>x.renderer==='webgl'&&x.departure===4&&x.filter.startsWith('url(')&&x.href&&x.pixels>100&&x.pixels<=730000))
+   await page.waitForFunction(()=>window.portalEvidence.some(x=>x.renderer==='canvas2d'&&x.departure===4&&!x.filter&&!x.href&&x.pixels>100))
    await finish(page)
    if(captureClient){await captureClient.send('Page.stopScreencast');await captureClient.detach();for(let i=0;i<frames.length;i++)await writeFile(screens+'/portal-cast-'+String(i).padStart(3,'0')+'.jpg',Buffer.from(frames[i],'base64'))}
    await page.waitForFunction(()=>document.activeElement===document.querySelector('.os-route-target'))
@@ -89,22 +89,29 @@ try {
    assert.deepEqual(errors,[])
    await snap(page,'portal-builder-settled')
    await context.close()
-   console.log('PASS hard SVG-only startup, slow actual preview asset waits, real GLSL portal & procedural DOM warp, cached index reopen/back/forward/hard builder reload, restored focus/click and no edit restart')
+   console.log('PASS hard SVG-only startup, slow actual preview asset waits, real shared Canvas2D particle field, cached index reopen/back/forward/hard builder reload, restored focus/click and no edit restart')
+ }
+ if(!process.env.PORTAL_CASE||process.env.PORTAL_CASE==='no-webgl'){
+   const {context,page,errors}=await scenario({noWebGL:true,width:390})
+   await page.goto(base);await open(page)
+   await page.waitForFunction(()=>window.portalEvidence.some(x=>x.renderer==='canvas2d'))
+   await finish(page);assert.deepEqual(errors,[]);await context.close()
+   console.log('PASS no WebGL still renders the actual shared Canvas2D wave')
  }
  if(!process.env.PORTAL_CASE||process.env.PORTAL_CASE==='fallback'){
-   const {context,page,errors}=await scenario({noWebGL:true,width:390})
+   const {context,page,errors}=await scenario({noWebGL:true,noCanvas2D:true,width:390})
    await page.goto(base);await page.getByRole('textbox',{name:'What would you like to build?'}).waitFor();await open(page)
    await page.locator('[data-portal-phase=reveal][data-portal-renderer=fallback]').waitFor()
    assert.equal(await page.locator('.os-route-target').evaluate(e=>e.style.filter), '')
    await snap(page,'portal-fallback-mobile');await finish(page);assert.deepEqual(errors,[]);await context.close()
-   console.log('PASS mobile WebGL unavailable CSS radial fallback')
+   console.log('PASS mobile Canvas2D unavailable matching CSS grid fallback')
  }
  if(!process.env.PORTAL_CASE||process.env.PORTAL_CASE==='lost'){
    const {context,page,errors}=await scenario({loseContext:true,width:390})
    await page.goto(base);await page.getByRole('textbox',{name:'What would you like to build?'}).waitFor();await open(page)
-   try{await page.waitForFunction(()=>window.lostActual&&window.portalEvidence.some(x=>x.renderer==='fallback'&&!x.filter))}catch(e){console.log('context loss evidence',await page.evaluate(()=>({lost:window.lostActual,phases:window.portalPhases,evidence:window.portalEvidence.slice(0,6),last:window.portalEvidence.slice(-3)})));throw e}
+   try{await page.waitForFunction(()=>window.lostFixture&&window.portalEvidence.some(x=>x.renderer==='fallback'&&!x.filter))}catch(e){console.log('context loss evidence',await page.evaluate(()=>({lost:window.lostFixture,phases:window.portalPhases,evidence:window.portalEvidence.slice(0,6),last:window.portalEvidence.slice(-3)})));throw e}
    await finish(page);assert.deepEqual(errors,[]);await context.close()
-   console.log('PASS actual WebGL context loss releases DOM distortion and falls back')
+   console.log('PASS synthetic Canvas2D contextloss event switches actual route to fallback')
  }
  if(!process.env.PORTAL_CASE||process.env.PORTAL_CASE==='reduced'){
    const {context,page,errors}=await scenario({reducedMotion:'reduce',width:390})
