@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 type Props = {
   running: boolean
   canSend: boolean
+  queueMode?: boolean
   onStop: () => void
 }
 
@@ -11,7 +12,7 @@ type Props = {
  * Pressing Send fires a crisp upward arrow launch + expanding SVG burst ring
  * that morphs smoothly into an orbiting rounded-square Stop button.
  */
-export function SendStopButton({ running, canSend, onStop }: Props) {
+export function SendStopButton({ running, canSend, queueMode=false, onStop }: Props) {
   const [burstKey, setBurstKey] = useState(0)
   const [phase, setPhase] = useState<'idle' | 'launching' | 'stopping' | 'returning'>(
     running ? 'stopping' : 'idle',
@@ -36,15 +37,15 @@ export function SendStopButton({ running, canSend, onStop }: Props) {
     }
   }, [running])
 
-  const showStop = running || phase === 'stopping'
-  const showLaunch = phase === 'launching'
-  const isDisabled = !running && !canSend
+  const showStop = !queueMode && (running || phase === 'stopping')
+  const showLaunch = !queueMode && phase === 'launching'
+  const isDisabled = !queueMode && !running && !canSend
 
   return (
     <button
-      type={running ? 'button' : 'submit'}
+      type={running && !queueMode ? 'button' : 'submit'}
       onClick={
-        running
+        queueMode ? undefined : running
           ? event => {
               event.preventDefault()
               onStop()
@@ -56,14 +57,14 @@ export function SendStopButton({ running, canSend, onStop }: Props) {
               }
             }
       }
-      aria-label={running ? 'Stop generation' : 'Send prompt'}
-      title={running ? 'Stop generation' : 'Send prompt (Enter)'}
+      aria-label={queueMode ? 'Queue message' : running ? 'Stop generation' : 'Send prompt'}
+      title={queueMode ? 'Keep as an unsent draft (Enter)' : running ? 'Stop generation' : 'Send prompt (Enter)'}
       disabled={isDisabled}
       className="group relative grid size-10 shrink-0 place-items-center rounded-xl transition-transform duration-150 enabled:active:scale-90"
     >
       <span
         className={`relative grid size-8 place-items-center overflow-visible rounded-lg transition-all duration-200 ${
-          running
+          running && !queueMode
             ? 'bg-white text-black shadow-[0_0_0_1px_rgba(255,255,255,0.2)] hover:bg-white/90'
             : canSend
               ? 'bg-white text-black hover:bg-white/85'
@@ -71,7 +72,7 @@ export function SendStopButton({ running, canSend, onStop }: Props) {
         }`}
       >
         {/* Expanding burst ring played on Send → Stop */}
-        {burstKey > 0 && (showLaunch || phase === 'stopping') && (
+        {!queueMode && burstKey > 0 && (showLaunch || phase === 'stopping') && (
           <svg
             key={`burst-${burstKey}`}
             aria-hidden="true"
@@ -120,7 +121,7 @@ export function SendStopButton({ running, canSend, onStop }: Props) {
           )}
 
           {/* Send arrow launching up & away */}
-          {(!showStop || showLaunch) && (
+          {!queueMode && (!showStop || showLaunch) && (
             <g
               className={
                 showLaunch
@@ -140,6 +141,7 @@ export function SendStopButton({ running, canSend, onStop }: Props) {
             </g>
           )}
 
+          {queueMode && <path d="M5 7h14M5 12h14M5 17h7M16 15v5M13.5 17.5h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>}
           {/* Stop square morphing in and subtly breathing */}
           {(showLaunch || showStop) && (
             <g className={showLaunch ? 'os-stop-morph-in' : 'os-stop-core-breathe'}>

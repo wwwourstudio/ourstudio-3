@@ -195,7 +195,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
             {!expanded&&<SendStopButton running={false} canSend={false} onStop={()=>{}}/>}
             {expanded&&<div className="flex min-w-0 items-center justify-between gap-2">
               <ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={e=>{const f=e.target.files?.[0];e.target.value='';return f?attach(f):false}} onMenuOpenChange={setAttachmentMenuOpen} signedIn={Boolean(authUser)} onSignIn={()=>onOpenAccount('signin')}/>
-              <div className="flex items-center gap-1"><PromptAssistActions hasText={Boolean(value.trim())}/><SendStopButton running={false} canSend={Boolean(value.trim()||selected&&staged)} onStop={()=>{}}/></div>
+              <div className="flex items-center gap-1"><PromptAssistActions draft={value}/><SendStopButton running={false} canSend={Boolean(value.trim()||selected&&staged)} onStop={()=>{}}/></div>
             </div>}
             {attachmentError&&<p role="alert" className="px-2 pb-1 text-xs text-red-300">{attachmentError}</p>}
             {staged&&<p className="px-2 pb-1 text-[11px] text-white/60">Local media. Place it explicitly in the editor; chat does not analyze or upload it.</p>}
