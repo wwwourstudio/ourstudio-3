@@ -18,6 +18,9 @@ try{
   await context.route('**/*',route=>{const req=route.request(),url=new URL(req.url());if(url.origin!==base)return route.abort();if(req.method()==='POST'&&url.pathname.startsWith('/api/'))posts.push(url.pathname);return route.continue()})
   const page=await context.newPage()
   await page.goto(base);const home=page.getByRole('textbox',{name:'What would you like to build?'});await home.waitFor();await page.getByRole('status',{name:'Loading OurStudio'}).waitFor({state:'hidden'})
+  // Measure the actual settled layout, after the shared page entrance has
+  // completed and its destination particle pulse has been emitted.
+  await page.waitForFunction(()=>Number(document.querySelector('.os-route-target [data-wave-pulse-key]')?.getAttribute('data-wave-pulse-key'))>0)
   await page.evaluate(()=>document.fonts.load('700 22px Kodchasan','OurStudio'))
   const measure=()=>page.evaluate(()=>{
    const svg=document.querySelector('[data-home-placeholder=true]'),send=document.querySelector('button[aria-label="Send prompt"]'),input=document.querySelector('#studio-first-prompt'),form=input.closest('form'),selector=document.querySelector('button[aria-label="Choose site"]')

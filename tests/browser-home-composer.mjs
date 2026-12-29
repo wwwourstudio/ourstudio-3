@@ -35,8 +35,8 @@ try{
   const snap=async label=>{if(process.env.SCREENSHOT_DIR){await mkdir(process.env.SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:process.env.SCREENSHOT_DIR+'/'+label+'-'+width+'.png'})}}
   const chat=page.getByRole('complementary',{name:'Studio chat'})
   const record=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')))
-  const goHome=async()=>{await page.getByRole('button',{name:'OurStudio home'}).click();await home.waitFor()}
-  await home.waitFor()
+  const goHome=async()=>{await page.getByRole('button',{name:'OurStudio home'}).click();await home.waitFor();await page.waitForFunction(()=>document.querySelector('.os-route-target')?.dataset.studioRouteScene==='settled')}
+  await home.waitFor();await page.waitForFunction(()=>document.querySelector('.os-route-target')?.dataset.studioRouteScene==='settled')
   assert(await chooser.isVisible());assert.equal(await attach.count(),0);assert(await page.getByRole('button',{name:'Send prompt'}).isVisible());assert(await page.getByRole('button',{name:'Send prompt'}).isDisabled())
   assert.equal(await page.locator('[aria-label="Suggested next actions"]').count(),0)
   const placeholder=page.locator('[data-home-placeholder=true]')

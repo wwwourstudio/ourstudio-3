@@ -6,6 +6,8 @@ type WaveguideBackgroundProps = {
   pulseKey: number
   mode?: WaveMode
   interactive?: boolean
+  active?: boolean
+  background?: string
 }
 
 type Ripple = {
@@ -19,9 +21,12 @@ export function WaveguideBackground({
   pulseKey,
   mode = 'ambient',
   interactive = true,
+  active = true,
+  background = '#141414',
 }: WaveguideBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const pulseStartRef = useRef<number | null>(pulseKey > 0 ? performance.now() : null)
+  const pulseStartRef = useRef<number | null>(pulseKey > 0 && active ? performance.now() : null)
+  const interactiveRef=useRef(interactive)
   const prevPulseKeyRef = useRef(pulseKey)
   const modeRef = useRef<WaveMode>(mode)
   const energyRef = useRef(mode === 'success' ? 1 : mode === 'active' ? 0.65 : 0)
@@ -30,17 +35,19 @@ export function WaveguideBackground({
   useEffect(() => {
     modeRef.current = mode
   }, [mode])
+  useEffect(()=>{interactiveRef.current=interactive},[interactive])
 
   useEffect(() => {
     if (pulseKey !== prevPulseKeyRef.current) {
       prevPulseKeyRef.current = pulseKey
-      pulseStartRef.current = performance.now()
+      pulseStartRef.current = active?performance.now():null
     }
-  }, [pulseKey])
+    if(!active)pulseStartRef.current=null
+  }, [pulseKey,active])
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas) return
+    if (!canvas || !active) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
@@ -65,7 +72,7 @@ export function WaveguideBackground({
     }
 
     const onPointerMove = (event: PointerEvent) => {
-      if (!interactive || reducedMotion) return
+      if (!interactiveRef.current || reducedMotion) return
       const now = performance.now()
       if (now - lastPointerSpawn < 95) return
       const rect = canvas.getBoundingClientRect()
@@ -80,7 +87,7 @@ export function WaveguideBackground({
     }
 
     const drawFrame = (now: number) => {
-      ctx.fillStyle = '#141414'
+      ctx.fillStyle = background
       ctx.fillRect(0, 0, width, height)
 
       const cx = width * 0.5
@@ -248,12 +255,14 @@ export function WaveguideBackground({
         window.cancelAnimationFrame(rafId)
       }
     }
-  }, [interactive])
+  }, [active,background])
 
   return (
     <canvas
       ref={canvasRef}
       aria-hidden="true"
+      data-wave-active={active?"true":"false"}
+      data-wave-pulse-key={pulseKey}
       className="pointer-events-none absolute inset-0 size-full"
     />
   )

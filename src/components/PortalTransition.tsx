@@ -3,10 +3,10 @@ import { BrandLogo } from './BrandLogo'
 import { LoaderPointerLens } from './LoaderPointerLens'
 import type { GraphTimelineSnapshot } from '../dependencyTimeline'
 
-export type RouteEntrance = { id: number; portal: boolean; verifiedBuild?: boolean; opening?: 'new'|'saved' }
-const MIN_MARK_MS = 145
+export type RouteEntrance = { id: number; portal: boolean; verifiedBuild?: boolean; opening?: 'new'|'saved'; waitForPreview?: boolean; restoreAccount?: boolean }
+const MIN_MARK_MS = 620
 const MAX_SHELL_WAIT_MS = 1650 // If a preview asset stalls, reveal its shell rather than trapping the user.
-const REVEAL_MS = 510
+const REVEAL_MS = 550
 
 const vertex = `
 attribute vec2 aPosition;
@@ -38,13 +38,13 @@ void main(){
   float particle=dotMask*wide*(.15+.20*hash(cell+6.))*fade;
   float filament=halo*.075;
   float alpha=max((1.-open)*fade,max(particle,filament*fade));
-  vec3 dark=vec3(.058,.058,.065);
+  vec3 dark=vec3(.062745,.062745,.070588);
   vec3 shimmer=vec3(.24,.25,.28)*min(1.,particle+filament);
   gl_FragColor=vec4(dark+shimmer,alpha);
 }
 `
 type Renderer = { draw:(progress:number)=>void; dispose:()=>void }
-function makeRenderer(canvas:HTMLCanvasElement):Renderer|null {
+function makeRenderer(canvas:HTMLCanvasElement,pixelCap:number):Renderer|null {
   const context=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,depth:false,stencil:false,antialias:false, preserveDrawingBuffer:false})
   if(!context)return null
   const gl=context
@@ -68,7 +68,7 @@ function makeRenderer(canvas:HTMLCanvasElement):Renderer|null {
   function draw(t:number){
     if(gl.isContextLost())throw new Error('WebGL context lost')
     const width=Math.max(1,window.innerWidth),height=Math.max(1,window.innerHeight)
-    const ratio=Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(720_000/(width*height)))
+    const ratio=Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(pixelCap/(width*height)))
     const w=Math.max(1,Math.round(width*ratio)),h=Math.max(1,Math.round(height*ratio))
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
     gl.viewport(0,0,w,h);gl.uniform2f(resolution,w,h);gl.uniform1f(progress,t)
@@ -130,17 +130,19 @@ function PortalGraphProgress({ snapshot,title }: {snapshot:GraphTimelineSnapshot
  * short reveal starts only after the route shell and initial preview are ready
  * (or the shell wait limit; slow assets may continue normally).
  */
-export function PortalTransition({ entrance, ready, target, progress, onDone }: {
+export function PortalTransition({ entrance, ready, target, progress, onReveal, onDone }: {
   entrance:RouteEntrance
   ready:boolean
   target:RefObject<HTMLDivElement|null>
   progress?:GraphTimelineSnapshot
+  onReveal?:()=>void
   onDone:()=>void
 }) {
   const [phase,setPhase]=useState<'loading'|'reveal'>('loading')
-  const started=useRef(performance.now())
+  const started=useRef<number|null>(null)
   const doneRef=useRef(onDone)
   doneRef.current=onDone
+  const revealRef=useRef(onReveal);revealRef.current=onReveal
   const [reduced,setReduced]=useState(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [renderer,setRenderer]=useState<'none'|'webgl'|'fallback'>('none')
   const canvasRef=useRef<HTMLCanvasElement>(null)
@@ -155,16 +157,17 @@ export function PortalTransition({ entrance, ready, target, progress, onDone }: 
   },[])
   useEffect(()=>{
     if(phase!=='loading')return
+    started.current??=performance.now()
     let frame=0,frame2=0
     const advance=()=>{
       // Two rendered frames ensure the actual target has mounted / painted.
       frame=requestAnimationFrame(()=>{frame2=requestAnimationFrame(()=>{
-        if(entrance.portal&&!reduced)setPhase('reveal')
+        if(!reduced)setPhase('reveal')
         else doneRef.current()
       })})
     }
     const elapsed=performance.now()-started.current
-    const timer=window.setTimeout(advance,ready?Math.max(0,(reduced?100:MIN_MARK_MS)-elapsed):Math.max(0,MAX_SHELL_WAIT_MS-elapsed))
+    const timer=window.setTimeout(advance,ready?(reduced?0:Math.max(0,MIN_MARK_MS-elapsed)):Math.max(0,MAX_SHELL_WAIT_MS-elapsed))
     return ()=>{window.clearTimeout(timer);cancelAnimationFrame(frame);cancelAnimationFrame(frame2)}
   },[phase,ready,entrance.portal,reduced])
   useEffect(()=>{
@@ -173,13 +176,15 @@ export function PortalTransition({ entrance, ready, target, progress, onDone }: 
     const canvas=canvasRef.current,cover=coverRef.current,root=target.current
     if(!canvas||!cover){doneRef.current();return}
     let gl:Renderer|null=null
-    try{gl=makeRenderer(canvas)}catch{/* unsupported or denied WebGL */}
+    try{gl=makeRenderer(canvas,entrance.portal?720_000:300_000);gl?.draw(0)}catch{gl?.dispose();gl=null}
+    // The first pulse frame is painted before the solid matching cover opens.
     cover.dataset.portalRenderer=gl?'webgl':'fallback'
     setRenderer(gl?'webgl':'fallback')
     let warp:ReturnType<typeof makeWarpMap>=null
-    try{warp=makeWarpMap()}catch{/* CSS reveal remains available */}
+    try{if(entrance.portal)warp=makeWarpMap()}catch{/* CSS reveal remains available */}
     const previousFilter=root?.style.filter||''
-    let frame=0,animationStart=performance.now(),lastWarp=-100,finished=false
+    let frame=0,animationStart=performance.now(),lastWarp=-100,finished=false,revealed=false
+    const revealOnce=()=>{if(!revealed){revealed=true;revealRef.current?.()}}
     const restore=()=>{if(root)root.style.filter=previousFilter}
     const fallback=()=>{gl?.dispose();gl=null;restore();cover.dataset.portalRenderer='fallback';setRenderer('fallback')}
     const contextLost=(event:Event)=>{event.preventDefault();fallback()}
@@ -188,6 +193,8 @@ export function PortalTransition({ entrance, ready, target, progress, onDone }: 
     const render=(now:number)=>{
       if(finished)return
       const t=Math.min(1,(now-animationStart)/REVEAL_MS)
+      // Keep the prepared destination hidden for the entire single pulse.
+      // The shared callback reveals the UI only once the loader has finished.
       cover.style.setProperty('--portal-progress',String(t))
       // CSS fallback expands a genuine local radial reveal; no pretend shader.
       cover.style.setProperty('--portal-radius',`${Math.round(t*145)}vmax`)
@@ -197,26 +204,26 @@ export function PortalTransition({ entrance, ready, target, progress, onDone }: 
         catch{fallback()}
       }
       if(t<1)frame=requestAnimationFrame(render)
-      else{finished=true;restore();doneRef.current()}
+      else{finished=true;revealOnce();restore();doneRef.current()}
     }
     // A suspended tab / paused RAF must not leave an inert overlay forever.
-    const deadline=window.setTimeout(()=>{if(!finished){finished=true;restore();doneRef.current()}},REVEAL_MS+140)
+    const deadline=window.setTimeout(()=>{if(!finished){finished=true;revealOnce();restore();doneRef.current()}},REVEAL_MS+140)
     frame=requestAnimationFrame(render)
     return ()=>{finished=true;cancelAnimationFrame(frame);window.clearTimeout(deadline);canvas.removeEventListener('webglcontextlost',contextLost);gl?.dispose();restore()}
-  },[phase,reduced,id,target])
+  },[phase,reduced,id,target,entrance.portal])
   return (
-    <div ref={coverRef} role="status" aria-label="Loading OurStudio" data-portal-phase={phase} data-portal-renderer={renderer} className={`os-portal-cover os-portal-${phase}`}>
-      <span className="sr-only">{phase==='loading'?'Loading OurStudio':'Opening the site builder'}</span>
+    <div ref={coverRef} role="status" aria-label="Loading OurStudio" data-portal-phase={phase} data-portal-renderer={renderer} data-route-pulse={phase==='reveal'?'once':undefined} className={`os-portal-cover os-portal-${phase}`}>
+      <span className="sr-only">{phase==='loading'?'Loading OurStudio':'Revealing OurStudio'}</span>
       {phase==='loading' ? <><LoaderPointerLens/><div className="relative z-10 flex flex-col items-center gap-5">
-        <div className="os-studio-loader os-page-mark"><BrandLogo size="lg" showWordmark={false} animated/></div>
+        <div className="os-studio-loader os-page-mark os-route-mark"><BrandLogo size="lg" showWordmark={false} animated/></div>
         {entrance.verifiedBuild ? <PortalGraphProgress snapshot={{state:'draft-ready',steps:['complete','complete','complete','complete']}} title="Dependency graph built · Success!" /> : entrance.portal && entrance.opening==='new' && progress?.state==='working'? <PortalGraphProgress snapshot={progress} title="Preparing dependency graph"/> : entrance.portal && <p className="text-xs text-white/65">{entrance.opening==='new'?'Opening builder':'Opening saved project'}</p>}
       </div></> : <>
-        <svg aria-hidden="true" width="0" height="0" className="absolute" focusable="false">
+        {entrance.portal&&<svg aria-hidden="true" width="0" height="0" className="absolute" focusable="false">
           <filter id={id} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
             <feImage ref={warpRef} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="wave"/>
             <feDisplacementMap in="SourceGraphic" in2="wave" scale="16" xChannelSelector="R" yChannelSelector="G"/>
           </filter>
-        </svg>
+        </svg>}
         <div className="os-portal-fallback" aria-hidden="true"/>
         <canvas ref={canvasRef} className="os-portal-canvas" aria-hidden="true"/>
         <div className="os-portal-mark-departure" aria-hidden="true"><BrandLogo size="lg" showWordmark={false} departing/></div>

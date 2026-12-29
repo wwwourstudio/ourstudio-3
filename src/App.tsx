@@ -215,21 +215,55 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const [activeProjectId, setActiveProjectId] = useState<string>(() =>
     initialStore.projects.some(p => p.id === initialLocation.projectId) ? initialLocation.projectId! : initialStore.activeId,
   )
-  // Only entry from index to builder gets the spatial reveal. Underlying
-  // editor mounts while the actual SVG loading cover waits for readiness.
+  // A single loader follows actual workspace page identity, not edits, modal
+  // controls, preview navigation, or other ordinary in-page interactions.
   const routeSequence = useRef(0)
   const workspaceViewRef = useRef(workspaceView)
-  workspaceViewRef.current=workspaceView
+  const workspaceProjectRef=useRef<string|null>(workspaceView==='builder'?activeProjectId:null)
   const routeTargetRef = useRef<HTMLDivElement>(null)
-  const [routeLoading,setRouteLoading]=useState<RouteEntrance|null>(()=>({id:0,portal:workspaceView==='builder'}))
+  const [routeLoading,setRouteLoading]=useState<RouteEntrance|null>(()=>({id:0,portal:workspaceView==='builder',waitForPreview:workspaceView==='builder'}))
   const [routePreviewReady,setRoutePreviewReady]=useState<number|null>(null)
-  function showRouteLoader(verifiedBuild=false,opening:'new'|'saved'='saved') { setRouteLoading({id:++routeSequence.current,portal:true,verifiedBuild,opening}) }
-  function cancelRouteLoader() { ++routeSequence.current;setRouteLoading(null) }
+  const [routeSettledId,setRouteSettledId]=useState<number|null>(null)
+  const [routeParticleKey,setRouteParticleKey]=useState(0)
+  const routeScene=routeLoading?'loading':routeSettledId===routeSequence.current?'settled':'entering'
+  function showRouteLoader(options:Omit<RouteEntrance,'id'>) {
+    if(routeTargetRef.current?.contains(document.activeElement)&&document.activeElement instanceof HTMLElement)document.activeElement.blur()
+    setRouteLoading({id:++routeSequence.current,...options})
+  }
+  function transitionWorkspace(nextView:'home'|'builder',nextProject:string|null,verifiedBuild=false,opening:'new'|'saved'='saved') {
+    const previous=workspaceViewRef.current
+    const changed=previous!==nextView||(nextView==='builder'&&workspaceProjectRef.current!==nextProject)
+    if(changed)showRouteLoader({portal:previous==='home'&&nextView==='builder',waitForPreview:nextView==='builder',verifiedBuild,opening})
+    workspaceViewRef.current=nextView
+    workspaceProjectRef.current=nextProject
+    return changed
+  }
   function finishRouteLoader(entrance:RouteEntrance) {
     if(routeSequence.current!==entrance.id)return
     setRouteLoading(null)
-    if(entrance.portal)requestAnimationFrame(()=>{
-      if(routeSequence.current===entrance.id && !routeTargetRef.current?.inert)routeTargetRef.current?.focus({preventScroll:true})
+    requestAnimationFrame(()=>{
+      const root=routeTargetRef.current
+      if(routeSequence.current!==entrance.id||!root||root.inert)return
+      const focus=()=>{
+        if(routeSequence.current!==entrance.id||routeTargetRef.current!==root||root.inert)return
+        setRouteSettledId(entrance.id)
+        // The destination pulse is separate, once, after the actual UI reveal,
+        // and only on the home/preview canvas. Reduced motion remains static.
+        if(['home','builder'].includes(root.dataset.studioRouteView??'')&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)setRouteParticleKey(entrance.id+1)
+        // Never steal focus if the owner began interacting during entrance.
+        if(document.activeElement!==root&&root.contains(document.activeElement))return
+        const account=entrance.restoreAccount?root.querySelector<HTMLElement>('[aria-label="Account menu"]'):null
+        ;(account??root).focus({preventScroll:true})
+      }
+      // Wait for the actual major-group transition (not a synthetic duration).
+      // Static/reduced-motion browsers simply have no such animations.
+      const moving=root.getAnimations?.({subtree:true}).filter(animation=>{
+        if(typeof CSSTransition==='undefined'||!(animation instanceof CSSTransition))return false
+        const element=(animation.effect as KeyframeEffect|null)?.target
+        return element instanceof Element&&element.matches('[data-studio-route-group],.os-studio-chat,.os-studio-preview,header')&&['opacity','translate'].includes(animation.transitionProperty)
+      })??[]
+      if(moving.length)void Promise.allSettled(moving.map(animation=>animation.finished)).then(focus)
+      else focus()
     })
   }
   const launchLockRef = useRef(false)
@@ -279,8 +313,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     if(auth.currentUser?.uid!==authUser.uid)throw Error('Account changed.')
     return token
   },[authUser])
-  const openPrivateAdmin=useCallback(()=>{if(authUser&&auth.currentUser?.uid===authUser.uid)setPrivateAdminOwner(authUser.uid)},[authUser])
-  const closePrivateAdmin=()=>{setPrivateAdminOwner(null);requestAnimationFrame(()=>document.querySelector<HTMLElement>('[aria-label="Account menu"]')?.focus())}
+  const openPrivateAdmin=useCallback(()=>{if(authUser&&auth.currentUser?.uid===authUser.uid){showRouteLoader({portal:false});setPrivateAdminOwner(authUser.uid)}},[authUser])
+  const closePrivateAdmin=()=>{showRouteLoader({portal:false,waitForPreview:workspaceViewRef.current==='builder',restoreAccount:true});setPrivateAdminOwner(null)}
 
   const [projectsOpen, setProjectsOpen] = useState(false)
   const [pagesOpen, setPagesOpen] = useState(false)
@@ -458,7 +492,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
 
   function handleIframeLoad() {
-    if(routeLoading?.portal)setRoutePreviewReady(routeLoading.id)
+    if(routeLoading?.waitForPreview)setRoutePreviewReady(routeLoading.id)
     const win = iframeRef.current?.contentWindow
     if (!win) return
     win.postMessage(
@@ -686,9 +720,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   function navigateWorkspace(projectId?: string, replace = false, verifiedBuild = false, opening:'new'|'saved'='saved') {
     const href = workspaceHref(projectId)
     const nextView=projectId?'builder':'home'
-    if(nextView==='builder'&&workspaceViewRef.current==='home')showRouteLoader(verifiedBuild,opening)
-    else if(nextView==='home'&&workspaceViewRef.current==='builder')cancelRouteLoader()
-    workspaceViewRef.current=nextView
+    transitionWorkspace(nextView,projectId??null,verifiedBuild,opening)
     if (window.location.pathname + window.location.search !== href) {
       if (replace) window.history.replaceState(null, '', href)
       else window.history.pushState(null, '', href)
@@ -717,8 +749,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const onPopState = () => {
       const location = readWorkspaceLocation(window.location)
       if (location.view === 'home') {
-        if(workspaceViewRef.current==='builder')cancelRouteLoader()
-        workspaceViewRef.current='home'
+        if(transitionWorkspace('home',null))setPrivateAdminOwner(null)
         launchLockRef.current = false
         setWorkspaceView('home')
         return
@@ -728,8 +759,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         navigateWorkspace(undefined, true)
         return
       }
-      if(workspaceViewRef.current==='home')showRouteLoader()
-      workspaceViewRef.current='builder'
+      if(transitionWorkspace('builder',targetId))setPrivateAdminOwner(null)
       switchProject(targetId, false)
       setWorkspaceView('builder')
     }
@@ -3922,14 +3952,17 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       </div>
     </main>
   }
-  if(authUser&&privateAdminOwner===authUser.uid)return <AdminDojoChat key={authUser.uid} getToken={privateAdminToken} onClose={closePrivateAdmin}/>
-  const routeOverlay=routeLoading ? <PortalTransition key={routeLoading.id} entrance={routeLoading} ready={workspaceView==='home'||!hasDraft||routePreviewReady===routeLoading.id} target={routeTargetRef} progress={activeRun?.dependencyTimeline} onDone={()=>finishRouteLoader(routeLoading)} /> : null
+  const privateAdminActive=Boolean(authUser&&privateAdminOwner===authUser.uid)
+  const routeOverlay=routeLoading ? <PortalTransition key={routeLoading.id} entrance={routeLoading} ready={!routeLoading.waitForPreview||privateAdminActive||workspaceView==='home'||!hasDraft||routePreviewReady===routeLoading.id} target={routeTargetRef} progress={activeRun?.dependencyTimeline} onDone={()=>finishRouteLoader(routeLoading)} /> : null
+  if(authUser&&privateAdminActive)return <><div ref={routeTargetRef} tabIndex={-1} inert={routeLoading!==null} data-studio-route-scene={routeScene} data-studio-route-view="admin" className="os-route-target min-h-dvh"><AdminDojoChat key={authUser.uid} getToken={privateAdminToken} onClose={closePrivateAdmin}/></div>{routeOverlay}</>
 
   if (workspaceView === 'home') {
     const resume = projects.find(p => p.id === activeProjectId && !isEmptyPlanningProject(p))
       ?? projects.find(p => !isEmptyPlanningProject(p))
-    return <><div ref={routeTargetRef} tabIndex={-1} inert={routeLoading!==null} className="min-h-dvh os-route-target"><StudioHome
+    return <><div ref={routeTargetRef} tabIndex={-1} inert={routeLoading!==null} data-studio-route-scene={routeScene} data-studio-route-view="home" className="min-h-dvh os-route-target"><StudioHome
       onStart={startFromHome}
+      routeScene={routeScene}
+      routeParticlePulse={routeParticleKey}
       projects={projects.filter(p => !isEmptyPlanningProject(p))}
       onOpenProject={openHomeProject}
       onRenameProject={renameHomeProject}
@@ -3956,7 +3989,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     </div>{routeOverlay}</>
   }
 
-  return <><div ref={routeTargetRef} tabIndex={-1} inert={routeLoading!==null} className="os-route-target flex h-dvh min-h-[430px] flex-col overflow-clip bg-shell text-sm text-ink">
+  return <><div ref={routeTargetRef} tabIndex={-1} inert={routeLoading!==null} data-studio-route-scene={routeScene} data-studio-route-view="builder" className="os-route-target flex h-dvh min-h-[430px] flex-col overflow-clip bg-shell text-sm text-ink">
     <BuilderHeader
       projectsRef={projectsRef}
       accountRef={accountRef}
@@ -4919,7 +4952,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           onShowHidden={id=>setDraftElementVisibility(id,false)}
         />}
         <div className="relative flex min-h-0 flex-1 justify-center overflow-clip bg-panel p-2 sm:p-4 xl:p-5">
-          <WaveguideBackground pulseKey={wavePulse} />
+          <WaveguideBackground pulseKey={wavePulse+routeParticleKey} active={routeScene!=='loading'} interactive={routeScene==='settled'} background="#101012" />
           {!hasDraft ? (
             <div className="os-planning-placeholder relative z-10 flex w-full flex-col items-center justify-center gap-3 text-center text-muted">
               <OurStudioSparkle size={24} working={Boolean(activeRun)} />
