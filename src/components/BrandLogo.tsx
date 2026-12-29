@@ -28,8 +28,12 @@ export function BrandLogo({ size = 'md', showWordmark = true, className = '', an
           </g>
         </> : animated ? <>
           <path d="M24.7 10.9a9.8 9.8 0 0 0-15.5 11.4l6.2-6.5H20m-8.7 9.3a9.8 9.8 0 0 0 15.5-11.4l-6.2 6.5H16" stroke="var(--color-white)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="os-page-mark-outline" />
-          <path d="M24.7 10.9a9.8 9.8 0 0 0-15.5 11.4l6.2-6.5H20" stroke="var(--color-white)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" pathLength="1" className="os-page-mark-stroke" />
-          <path d="M11.3 25.1a9.8 9.8 0 0 0 15.5-11.4l-6.2 6.5H16" stroke="var(--color-white)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" pathLength="1" className="os-page-mark-stroke os-page-mark-stroke-second" />
+          <g stroke="var(--color-white)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M24.7 10.9a9.8 9.8 0 0 0-15.5 11.4" pathLength="1" className="os-page-mark-stroke os-mark-outer-first" />
+            <path d="M11.3 25.1a9.8 9.8 0 0 0 15.5-11.4" pathLength="1" className="os-page-mark-stroke os-mark-outer-second" />
+            <path d="M9.2 22.3l6.2-6.5H20" pathLength="1" className="os-page-mark-stroke os-mark-inner-first" />
+            <path d="M26.8 13.7l-6.2 6.5H16" pathLength="1" className="os-page-mark-stroke os-mark-inner-second" />
+          </g>
         </> : (
         <path
           d="M24.7 10.9a9.8 9.8 0 0 0-15.5 11.4l6.2-6.5H20m-8.7 9.3a9.8 9.8 0 0 0 15.5-11.4l-6.2 6.5H16"

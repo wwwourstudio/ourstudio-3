@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject, type CSSProperties } from 'react'
 import { BrandLogo } from './BrandLogo'
 import { LoaderPointerLens } from './LoaderPointerLens'
-import type { GraphTimelineSnapshot } from '../dependencyTimeline'
+import {ROUTE_MARK_MS,readInitialMark,resetInitialMark} from '../routeMarkClock'
 
 export type RouteEntrance = { id: number; portal: boolean; verifiedBuild?: boolean; opening?: 'new'|'saved'; waitForPreview?: boolean; restoreAccount?: boolean }
-const MIN_MARK_MS = 1400
-const MAX_SHELL_WAIT_MS = 2500 // If a preview asset stalls, reveal its shell rather than trapping the user.
-const REVEAL_MS = 950
-const BACKGROUND_FADE_MS = 420
+const MIN_MARK_MS = ROUTE_MARK_MS
+const MAX_SHELL_WAIT_MS = 2800 // If a preview asset stalls, reveal its shell rather than trapping the user.
+const REVEAL_MS = 1100
+const BACKGROUND_FADE_MS = 500
 
 const vertex = `
 attribute vec2 aPosition;
@@ -106,40 +106,21 @@ function makeWarpMap(){
 }
 
 
-const statusLabel = {pending:'Not started',working:'Checking',complete:'Checked',waiting:'Needs your answer',unavailable:'Unavailable'} as const
-const stageLabel=['Scope','Inputs','Plan','Build'] as const
-function PortalGraphProgress({ snapshot,title }: {snapshot:GraphTimelineSnapshot;title:string}) {
-  const points=[20,94,168,242]
-  return <div className="w-[min(15rem,76vw)] text-center" aria-label={title}>
-    <p className="mb-2 text-xs font-medium tracking-wide text-white/80">{title}</p>
-    <svg viewBox="0 0 262 28" className="block w-full" aria-hidden="true">
-      {points.slice(0,-1).map((x,i)=><path key={x} d={`M${x+9} 14H${points[i+1]-9}`} stroke={snapshot.steps[i]==='complete'&&snapshot.steps[i+1]==='complete'?'#d8d8dc':'#45454b'} strokeWidth="1.25" strokeLinecap="round"/>)}
-      {points.map((x,i)=>{
-        const state=snapshot.steps[i]??'pending',color=state==='complete'||state==='working'?'#efeff2':state==='waiting'?'#e4bb83':state==='unavailable'?'#d78b8b':'#505057'
-        return <g key={x} data-portal-stage={stageLabel[i]} data-portal-status={state}>
-          <circle cx={x} cy="14" r="7.5" stroke={color} strokeWidth="1.5" fill={state==='complete'?color:'#151517'}/>
-          {state==='working'&&<circle cx={x} cy="14" r="3" fill={color} className="motion-safe:animate-pulse"/>}
-          {state==='complete'&&<path d={`M${x-3} 14l2.2 2.2 4-4`} fill="none" stroke="#171719" strokeWidth="1.3" strokeLinecap="round"/>}
-        </g>
-      })}
-    </svg>
-    <ol className="mt-1 grid grid-cols-4 gap-1 text-center text-[10px] text-white/55" aria-label="Dependency stages">{stageLabel.map((label,i)=><li key={label} aria-label={`${label}: ${statusLabel[snapshot.steps[i]??'pending']}`}>{label}</li>)}</ol>
-  </div>
-}
 /**
  * Loading is real readiness, not a synthetic progress bar. The bounded,
  * short reveal starts only after the route shell and initial preview are ready
  * (or the shell wait limit; slow assets may continue normally).
  */
-export function PortalTransition({ entrance, ready, target, progress, onReveal, onDone }: {
+export function PortalTransition({ entrance, ready, target, onReveal, onDone }: {
   entrance:RouteEntrance
   ready:boolean
   target:RefObject<HTMLDivElement|null>
-  progress?:GraphTimelineSnapshot
   onReveal?:()=>void
   onDone:()=>void
 }) {
   const [phase,setPhase]=useState<'loading'|'reveal'|'fade'>('loading')
+  const [markElapsed]=useState(()=>entrance.id===0?readInitialMark():0)
+  useLayoutEffect(()=>{resetInitialMark()},[entrance.id])
   const started=useRef<number|null>(null)
   const doneRef=useRef(onDone)
   doneRef.current=onDone
@@ -168,9 +149,9 @@ export function PortalTransition({ entrance, ready, target, progress, onReveal, 
       })})
     }
     const elapsed=performance.now()-started.current
-    const timer=window.setTimeout(advance,ready?(reduced?0:Math.max(0,MIN_MARK_MS-elapsed)):Math.max(0,MAX_SHELL_WAIT_MS-elapsed))
+    const timer=window.setTimeout(advance,ready?(reduced?0:Math.max(0,MIN_MARK_MS-markElapsed-elapsed)):Math.max(0,MAX_SHELL_WAIT_MS-elapsed))
     return ()=>{window.clearTimeout(timer);cancelAnimationFrame(frame);cancelAnimationFrame(frame2)}
-  },[phase,ready,entrance.portal,reduced])
+  },[phase,ready,entrance.portal,reduced,markElapsed])
   useEffect(()=>{
     if(phase!=='reveal')return
     if(reduced){doneRef.current();return}
@@ -224,11 +205,8 @@ export function PortalTransition({ entrance, ready, target, progress, onReveal, 
   },[phase,reduced])
   return (
     <div ref={coverRef} role="status" aria-label="Loading OurStudio" data-portal-phase={phase} data-portal-renderer={renderer} data-route-pulse={phase==='reveal'?'once':undefined} className={`os-portal-cover os-portal-${phase}`}>
-      <span className="sr-only">{phase==='loading'?'Loading OurStudio':'Revealing OurStudio'}</span>
-      {phase==='loading' ? <><LoaderPointerLens/><div className="relative z-10 flex flex-col items-center gap-5">
-        <div className="os-studio-loader os-page-mark os-route-mark"><BrandLogo size="lg" showWordmark={false} animated/></div>
-        {entrance.verifiedBuild ? <PortalGraphProgress snapshot={{state:'draft-ready',steps:['complete','complete','complete','complete']}} title="Dependency graph built · Success!" /> : entrance.portal && entrance.opening==='new' && progress?.state==='working'? <PortalGraphProgress snapshot={progress} title="Preparing dependency graph"/> : entrance.portal && <p className="text-xs text-white/65">{entrance.opening==='new'?'Opening builder':'Opening saved project'}</p>}
-      </div></> : phase==='reveal' ? <>
+      <span className="sr-only">{phase==='loading'?(entrance.portal?(entrance.opening==='new'?'Opening builder':'Opening saved project'):'Loading OurStudio'):'Revealing OurStudio'}</span>
+      {phase==='loading' ? <><LoaderPointerLens/><div data-loader-mark="true" data-mark-elapsed={markElapsed} style={{'--os-mark-elapsed':`${markElapsed}ms`} as CSSProperties} className="os-studio-loader os-page-mark os-route-mark relative z-10"><BrandLogo size="lg" showWordmark={false} animated/></div></> : phase==='reveal' ? <>
         {entrance.portal&&<svg aria-hidden="true" width="0" height="0" className="absolute" focusable="false">
           <filter id={id} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
             <feImage ref={warpRef} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="wave"/>

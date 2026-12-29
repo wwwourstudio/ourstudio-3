@@ -80,7 +80,6 @@ import { ThinkingTodo, type TodoRunState } from './ThinkingTodo'
 import { VisualABCard, type VisualPreset } from './VisualABCard'
 import { WaveguideBackground } from './WaveguideBackground'
 import { StudioHome } from './components/StudioHome'
-import { HomePlanningChat } from './components/HomePlanningChat'
 import { ImplementationPlanCard } from './components/ImplementationPlanCard'
 import { artifactFromAdvisoryResponse } from './implementationPlanArtifact'
 import { DependencyGraphTimeline } from './components/DependencyGraphTimeline'
@@ -273,7 +272,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }
     frame=requestAnimationFrame(()=>{frame2=requestAnimationFrame(inspect)})
     // A suspended browser must not leave the workspace permanently inert.
-    const deadline=window.setTimeout(complete,900)
+    const deadline=window.setTimeout(complete,1200)
     return()=>{cancelled=true;cancelAnimationFrame(frame);cancelAnimationFrame(frame2);window.clearTimeout(deadline)}
   },[routeScene])
   useLayoutEffect(()=>{
@@ -285,7 +284,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     ;(account??root).focus({preventScroll:true})
   },[routeScene])
   const launchLockRef = useRef(false)
-  const homeHandoffRef=useRef<{projectId:string;owner:string|null;text:string;revisionKey:string}|null>(null)
+  const homeHandoffRef=useRef<{kind:'new'|'selected';projectId:string;owner:string|null;text:string;revisionKey:string}|null>(null)
   const activeProject = projects.find(p => p.id === activeProjectId) ?? projects[0]
 
   const [versions, setVersions] = useState<Version[]>(activeProject.versions)
@@ -907,8 +906,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     setProjectsOpen(false)
     setRevision(r => r + 1)
     persistGuestProjects(next, created.id)
-    // Start once, then transition directly to the exact builder. The reply stays there.
-    runPlanFlow('auto', 'new-site', text)
+    // Home is only the handoff. Persist the exact brief, then navigate. The
+    // first planning request starts once the exact builder is fully settled.
+    homeHandoffRef.current={kind:'new',projectId:created.id,owner:authUser?.uid??null,text,revisionKey:homeRevisionKey(created)}
     navigateWorkspace(created.id,false,false,'new')
     // Header identifies the new project; the diagnostic receipt is sufficient.
     addLog('info', 'Project', `Created new project ${created.name}.`)
@@ -928,7 +928,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     if (text !== undefined) {
       setPrompt('')
       setMobilePanel('chat')
-      if(text.trim())homeHandoffRef.current={projectId,owner:authUser?.uid??null,text:text.trim(),revisionKey:homeRevisionKey(project)}
+      if(text.trim())homeHandoffRef.current={kind:'selected',projectId,owner:authUser?.uid??null,text:text.trim(),revisionKey:homeRevisionKey(project)}
     }
     setProjects(prev=>prev.map(p=>p.id===projectId&&p.homePlanning?{...p,homePlanning:false}:p))
     if (attachment && !validateHomeAttachment(attachment)) {
@@ -3925,7 +3925,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   // Index prompts are consumed once, only after the exact owner/project editor is mounted.
   useEffect(()=>{
     const handoff=homeHandoffRef.current
-    if(!handoff||workspaceView!=='builder'||routeLoading!==null||activeRun)return
+    if(!handoff||workspaceView!=='builder'||routeScene!=='settled'||activeRun)return
     if(handoff.projectId!==activeProjectId||(auth.currentUser?.uid??null)!==handoff.owner){
       homeHandoffRef.current=null;return
     }
@@ -3934,6 +3934,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     if(!project)return
     const scoped={...project,versions,current,messages}
     if(homeRevisionKey(scoped)!==handoff.revisionKey){setPrompt(handoff.text);setNotice('The selected revision changed. Review your prompt before sending.');return}
+    if(handoff.kind==='new'){
+      if(messages.length||siteRef.current.buildPhase!=='awaiting-clarification'){setPrompt(handoff.text);setNotice('The draft changed. Review your saved brief before sending.');return}
+      runPlanFlow('auto','new-site',handoff.text);return
+    }
     const reply=answerHomeContext(scoped,handoff.text)
     if(reply){
       setMessages(prev=>[...prev,{prompt:handoff.text,reply}]);return
@@ -3943,7 +3947,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       setPrompt(handoff.text);setNotice('Finish the existing required details before sending this follow-up.');return
     }
     runPrompt(handoff.text,[])
-  },[workspaceView,activeProjectId,routeLoading,activeRun])
+  },[workspaceView,activeProjectId,routeScene,activeRun])
 
   // No reliable generic completion receipt is exposed by runPrompt. Keep dispatch explicit,
   // rather than replaying a queued operation after a questionnaire, failure, approval or switch.
@@ -4098,7 +4102,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     </main>
   }
   const privateAdminActive=Boolean(authUser&&privateAdminOwner===authUser.uid)
-  const routeOverlay=routeLoading ? <PortalTransition key={routeLoading.id} entrance={routeLoading} ready={!routeLoading.waitForPreview||privateAdminActive||workspaceView==='home'||!hasDraft||routePreviewReady===routeLoading.id} target={routeTargetRef} progress={activeRun?.dependencyTimeline} onDone={()=>finishRouteLoader(routeLoading)} /> : null
+  const routeOverlay=routeLoading ? <PortalTransition key={routeLoading.id} entrance={routeLoading} ready={!routeLoading.waitForPreview||privateAdminActive||workspaceView==='home'||!hasDraft||routePreviewReady===routeLoading.id} target={routeTargetRef} onDone={()=>finishRouteLoader(routeLoading)} /> : null
   if(authUser&&privateAdminActive)return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="admin" className="os-route-target min-h-dvh"><AdminDojoChat key={authUser.uid} getToken={privateAdminToken} onClose={closePrivateAdmin}/></div>{routeOverlay}</>
 
   if (workspaceView === 'home') {
@@ -4113,7 +4117,6 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       onRenameProject={renameHomeProject}
       onCreateNew={() => { setPendingAttachment(null); finishHomePlanning(false) }}
       authUser={authUser}
-      canViewPublished={Boolean(authUser&&verifiedAccountReady&&auth.currentUser?.uid===authUser.uid)}
       accountDialogOpen={authModalOpen}
       getAdminToken={authUser?privateAdminToken:undefined}
       onOpenPrivateAdmin={openPrivateAdmin}
