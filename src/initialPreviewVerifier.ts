@@ -1,0 +1,61 @@
+// Structural qualification only, independent of the local composer.
+import {buildDependencyMap} from './dependencyMap'
+import {documentFor} from './builderData'
+import {paletteFromAccent} from './brandPalette'
+import {contrastRatio} from './branding'
+import {generalNewSiteScope,generalPlanForSite} from './generalDojoIntent'
+import {originalLocalPrompt} from './promptBrief'
+import type {InitialPreview} from './initialPreviewGraph'
+const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
+export function verifyInitialPreview(prompt:string,candidate:InitialPreview,general=false):boolean{
+ try{
+  prompt=originalLocalPrompt(prompt.trim())
+  const {site,intent,graph}=candidate
+  const required=general?generalNewSiteScope(prompt):null
+  if(general&&(!required||!same(site.dojoIntent,required)||generalPlanForSite(site)?.releaseReady!==false))return false
+  if(!general&&site.dojoIntent)return false
+  if(site.sourceKind!=='axiom.local-preview.v2'||site.buildPhase!=='local-preview'||site.logo||site.branding?.wordmarkOnly!==true||site.buildPlan||site.subtitle||site.title!==intent.name||site.textOverrides.brand!==intent.name||site.textOverrides['footer-brand']!==intent.name||site.textOverrides['hero-title']!==intent.name)return false
+  const names=[...prompt.matchAll(/\b(?:named|called)\s+"([^"]{1,60})"/gi)]
+  if(names.length>1||(names[0]?.[1].trim()??'')!==intent.name)return false
+  if(intent.name&&!/^[\p{L}\p{N}][\p{L}\p{N} .&'’–-]*$/u.test(intent.name))return false
+  const scope=prompt.replace(/"[^"]*"/g,'')
+  const gridRecs={Gallery:/\b(?:photography|photographer|gallery)\b/i,Portfolio:/\bportfolio\b/i,Rentals:/\brentals?\b/i,Products:/\b(?:products?|catalog|store|shop)\b/i,Listings:/\blistings?\b/i}
+  const found=Object.entries(gridRecs).filter(([,r])=>r.test(scope)).map(([k])=>k)
+  const expectedGrid=found.includes('Gallery')?'Gallery':found.includes('Portfolio')?'Portfolio':found.includes('Rentals')?'Rentals':found.includes('Products')?'Products':found.includes('Listings')?'Listings':null
+  const negated=general&&/\b(?:without|omit|exclude|never|not|don't|avoid|except|remove|delete)\b/i.test(scope)
+  if(intent.grid!==(negated?null:expectedGrid)||intent.dark!==/\b(?:dark|black)\s+(?:theme|background|website|site|design)\b/i.test(scope))return false
+  const expectedSections=intent.grid==='Gallery'||intent.grid==='Portfolio'?['hero','journeys','about']:intent.grid?['hero','about','journeys']:['hero','about']
+  if(!same(site.sections,expectedSections)||!same(site.pages,[{id:'home',name:'Home',slug:'home',sections:expectedSections}])||site.activePageId!=='home'||!same(site.heroOrder,['kicker','title','subtitle','cta']))return false
+  if([site.journeys,site.pricing,site.testimonials,site.faq,site.modules,site.footerSocialLinks].some(x=>!Array.isArray(x)||x.length!==0)||Object.keys(site.mediaOverrides).length||!same(site.linkOverrides,{'hero-cta':intent.grid?'#journeys':'#about'}))return false
+  const text={"brand":intent.name,"hero-kicker":"Local preview · not published","hero-title":intent.name,"hero-subtitle":"","hero-cta":intent.grid?'View '+intent.grid.toLowerCase():'Learn more',"header-cta":"Contact","nav-page-home":"Home","about-label":"About","about-title":"About","about-body":"","footer-brand":intent.name,"footer-tagline":"","footer-top":"Back to top",...(intent.grid?{'journeys-label':'Add approved content','journeys-title':intent.grid,'journeys-all':'View items'}:{})}
+  if(!same(Object.keys(site.textOverrides).sort(),Object.keys(text).sort())||Object.entries(text).some(([key,value])=>site.textOverrides[key]!==value))return false
+  const requested=[...new Set((scope.match(/\b(?:blue|green|red|yellow|orange|purple|pink|brown|white|black|gray|grey|teal|navy|gold|silver|beige|cyan|magenta)\b/gi)??[]).map(x=>x.toLowerCase()))]
+  const pair=scope.match(/\b(blue|green)\s+and\s+(blue|green)\s+(?:website|web site|site|theme|design)\b/i)
+  const first=pair?.[1]?.toLowerCase(), second=pair?.[2]?.toLowerCase()
+  const isPair=!intent.dark&&requested.length===2&&first&&second&&first!==second
+  const seed=(x:string)=>x==='blue'?'#2563eb':'#16a34a'
+  const roles=isPair?{primarySeed:seed(first),secondarySeed:seed(second)}:undefined
+  const visual=!requested.length||(intent.dark&&requested.length===1&&requested[0]==='black')?null:{requested,status:roles?'provisional':'owner-input',...(roles?{roles}:{})}
+  if(!same(intent.visual,visual)||!same(site.previewVisual,visual??undefined))return false
+  const p=roles?paletteFromAccent(roles.primarySeed):null,q=roles?paletteFromAccent(roles.secondarySeed):null
+  const fg=p?.bodyText??(intent.dark?'#f6f6f6':'#151515'),bg=p?.bodyBg??(intent.dark?'#151515':'#f6f6f6')
+  const hb=p?.headerBg??'#151515',ht=p?.headerText??'#ffffff',gb=q?.heroBg??(intent.dark?'#222222':'#e6e6e6'),gt=q?.heroText??fg
+  const cb=p?.accent??fg,ct=p?'#ffffff':bg
+  if(site.accent!==(p?.accent??'#ffffff')||!same(site.styles,{body:{backgroundColor:bg,color:fg,fontFamily:'Arial, sans-serif'},header:{backgroundColor:hb,color:ht},footer:{backgroundColor:hb,color:ht},'section-hero':{backgroundColor:gb,color:gt},'hero-kicker':{color:gt},'hero-subtitle':{color:gt},'hero-cta':{backgroundColor:cb,color:ct},'section-journeys':{backgroundColor:bg,color:fg},'section-about':{backgroundColor:bg,color:fg}}))return false
+  if([[fg,bg],[ht,hb],[gt,gb],[ct,cb]].some(([a,b])=>contrastRatio(a,b)<4.5))return false
+  const expectedConnections=negated?[]:['booking','payments','checkout','subscriptions','sign-in','account','database'].filter(x=>new RegExp('\\b'+x+'\\b','i').test(scope))
+  if(!same(intent.connections,expectedConnections)||!same(graph,site.previewGraph))return false
+  const seen=new Set<string>();for(const node of graph){if(seen.has(node.id)||node.parents.some(p=>!seen.has(p)))return false;seen.add(node.id)}
+  if(!same([...seen],['intent',...(visual?['visual-intent']:[]),'identity','hero','about',...(intent.grid?['grid']:[]),'contact',...expectedConnections.map(x=>'connection:'+x),'release']))return false
+  const parentsFor:Record<string,string[]>={intent:[],'visual-intent':['intent'],identity:['intent'],hero:['identity'],about:['identity'],grid:['intent'],contact:['identity'],release:['hero','about',...(visual?['visual-intent']:[]),...(intent.grid?['grid']:[]),'contact',...expectedConnections.map(x=>'connection:'+x)]}
+  for(const n of graph)if(!same(n.parents,n.id.startsWith('connection:')?['intent']:parentsFor[n.id]))return false
+  for(const n of graph)if(n.state!==(n.id==='visual-intent'?visual?.status:n.id==='intent'||(n.id==='identity'&&intent.name)?'provisional':n.id==='release'||n.id.startsWith('connection:')?'unqualified':'owner-input'))return false
+  const map=buildDependencyMap(site)
+  if(visual?.status==='owner-input'&&map.nodeMap['leaf-preview-visual-intent']?.ownStatus!=='warning')return false
+  if(map.compiled||map.nodeMap['leaf-local-preview-qualification']?.ownStatus!=='error')return false
+  for(const x of expectedConnections)if(map.nodeMap['leaf-preview-connection-'+x]?.ownStatus!=='error')return false
+  const html=documentFor(site,[],{exportMultiPage:true})
+  if(/Northline|Dolomites|Canadian Rockies|images\.unsplash\.com|fonts\.googleapis\.com/.test(html)||!html.includes('Local preview · not published')||!html.includes('[Add your public contact]'))return false
+  return true
+ }catch{return false}
+}

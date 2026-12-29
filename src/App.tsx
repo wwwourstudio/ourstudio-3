@@ -1,4 +1,10 @@
+import {generalNewSiteScope,scopeForSite} from './generalDojoIntent'
+import {GENERAL_CAPABILITIES,planCapabilityRemoval} from './generalDojoGraph'
+import {originalLocalPrompt} from './promptBrief'
+import {detectCategory} from './plannerContract'
 import {startBlog} from './localBlog'
+import {composeInitialPreview} from './initialPreviewGraph'
+import {verifyInitialPreview} from './initialPreviewVerifier'
 import {BlogEditor} from './components/BlogEditor'
 import { runLocalGraph, runLocalRepair } from './localCompute'
 import { assistantPlainText, exactRewindVersion, messageTiming, reuseMessagePrompt, timestampAppendedMessages } from './chatMessageActions'
@@ -1037,7 +1043,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
 
   async function approveLocalGraphPlan(messageIndex: number) {
-    if(localBuildLock.current || activeRun || siteRef.current.buildPhase !== 'awaiting-clarification') return
+    if(localBuildLock.current || activeRun || (siteRef.current.buildPhase !== 'awaiting-clarification'&&siteRef.current.sourceKind!=='axiom.local-preview.v2')) return
     const plan=messages[messageIndex]?.localBuildPlan
     if(!plan || messageIndex!==messages.length-1 || plan.projectId!==activeProjectId || plan.baseVersion!==currentRef.current) {
       setNotice('This plan is stale. Review the current required information first.');return
@@ -1072,9 +1078,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       // Browser geometry is checked only after this draft is mounted; any other error blocks the preview.
       const structuralErrors = Object.values(compiled.nodeMap).some(node=>node.id!==RESPONSIVE_LEAF_ID && node.issues.some(issue=>issue.severity==='error'))
       if(structuralErrors) throw new Error('The generated draft still has unresolved dependency errors.')
-      commitSite(approved.site,'Built approved website draft','Dojo','Verified bounded text-only dependency graph. No external generation or publication.')
+      commitSite({...approved.site,...(baseSite.dojoIntent?{dojoIntent:baseSite.dojoIntent}:{})},'Built approved website draft','Dojo','Verified bounded text-only dependency graph. No external generation or publication.')
       const measuredElapsedMs=Math.max(0,Math.round(performance.now()-buildStartedAt))
-      setMessages(prev=>[...prev,{prompt:'Approve & Build',processingElapsedMs:measuredElapsedMs,reply:'Your approved website draft is built and editable. It uses only the public details and visual direction you supplied; no stock media, bookings, payments or publication implied.'+(localExecution?' Dojo verified all eight Neo outputs on this device.':''),localBuildPlan:plan,localExecution,localBuildReceipt:approved.receipt,versionIndex:versionsRef.current.length-1,dependencyTimeline:{state:'draft-ready',steps:['complete','complete','complete','complete']}}])
+      setMessages(prev=>[...prev,{prompt:'Approve & Build',processingElapsedMs:measuredElapsedMs,reply:'Your approved website draft is built and editable. It uses only the public details and visual direction you supplied; no stock media, bookings, payments or publication implied.'+(localExecution?' Dojo verified all eight text-only Neo outputs on this device. The broader application plan and owner dashboard remain separate, unqualified requirements.':''),localBuildPlan:plan,localExecution,localBuildReceipt:approved.receipt,versionIndex:versionsRef.current.length-1,dependencyTimeline:{state:'draft-ready',steps:['complete','complete','complete','complete']}}])
       setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name:approved.site.title,homePlanning:false}:p))
       setMobilePanel('preview');setSelectedItems([]);setEditMode(false)
       navigateWorkspace(projectId,false,true)
@@ -3266,7 +3272,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         if (planResult.stage === 'planning-complete') {
           if (dependencyTimeline.state !== 'plan-ready') throw new Error('Planner evidence is incomplete.')
           // The advisory response itself cannot authorize generation; bind its exact local answers to the current blank draft.
-          const localBuildPlan = 'localBinding' in planResult && snapshotSite.buildPhase==='awaiting-clarification' && intent==='new-site'
+          const localBuildPlan = 'localBinding' in planResult && (snapshotSite.buildPhase==='awaiting-clarification'||snapshotSite.sourceKind==='axiom.local-preview.v2') && intent==='new-site'
             ? await createLocalBuildPlan(activeProjectIdRef.current,currentRef.current,planResult.evidence,planResult.localBinding) : undefined
           if(planAbort.signal.aborted || activeAbortRef.current!==planAbort) return
           setActiveRun(null)
@@ -3315,7 +3321,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               todo: {
                 steps: steps.map(s => s.label),
                 stepItems: steps.map(s => ({ ...s })),
-                thoughts: ['No dependency graph nodes were created yet so nothing is built on silent assumptions.'],
+                thoughts: ['Required owner facts remain unresolved. No unconfirmed fact or connection was added.'],
                 durationMs,
               },
             },
@@ -3686,6 +3692,17 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     } catch(err) { return err instanceof Error ? err.message : 'Capability did not compile.' }
   }
 
+  function scopedModuleRemoval(site:Site,moduleId:string):Site['dojoIntent'] {
+    const scope=scopeForSite(site),module=site.modules?.find(m=>m.id===moduleId)
+    if(!scope||!module)return site.dojoIntent
+    if(site.modules?.some(m=>m.id!==moduleId&&m.type===module.type))return site.dojoIntent
+    const id=module.type==='app-workspace'?'workspace':module.type
+    if(!GENERAL_CAPABILITIES.some(c=>c.id===id))return site.dojoIntent
+    const change=planCapabilityRemoval(scope,id)
+    if(!change.allowed)throw Error(change.reason)
+    return {...change.scope,installed:[]}
+  }
+
   function confirmCapabilityRemoval(index: number) {
     const request=messages[index]?.capabilityRemove
     if(!request||request.status!=='pending'||request.projectId!==activeProjectIdRef.current||request.versionIndex!==currentRef.current||activeRun) {
@@ -3694,8 +3711,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     try {
       const existing=versionsRef.current[currentRef.current]?.capabilityBindings
       if(!existing) throw new Error('No locally attached capability found.')
+      const nextIntent=scopedModuleRemoval(siteRef.current,request.id)
       const result=removeCapabilityPreview(siteRef.current,existing,authUser?.uid??'local-editor',activeProjectIdRef.current,request.id,true)
-      commitSite(result.site,result.label,'Capability Registry','Removed preview dependency and retained local archive; no cloud data removed.','site-root',result.bindings)
+      commitSite({...result.site,...(nextIntent?{dojoIntent:nextIntent}:{})},result.label,'Capability Registry','Removed preview dependency and retained local archive; no cloud data removed.','site-root',result.bindings)
       setMessages(prev=>prev.map((m,i)=>i===index?{...m,capabilityRemove:{...request,status:'complete'},reply:'Preview removed. Its local data and related overrides remain archived; unrelated site elements are preserved.'}:m))
     }catch(err){setNotice(err instanceof Error?err.message:'Removal could not be verified.')}
   }
@@ -3772,6 +3790,36 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       return
     }
 
+    // Remove only a declared planning branch, never installed records.
+    const planRemoval=!snapshotItems.length&&/^\s*(?:please\s+)?remove ([a-z][a-z0-9-]{0,47}) from (?:the )?plan[.!]?\s*$/i.exec(text)
+    if(planRemoval&&snapshotSite.dojoIntent){
+      const id=planRemoval[1].toLowerCase()
+      setPrompt('')
+      try{
+        const scope=scopeForSite(snapshotSite)!
+        if(scope.installed.includes(id))throw Error('This capability is installed. Review its removal and preserve its data separately.')
+        const change=planCapabilityRemoval(scope,id)
+        if(!change.allowed)throw Error(change.reason)
+        const next={...snapshotSite,dojoIntent:{...change.scope,installed:[]}}
+        commitSite(next,'Updated functional plan','Dojo','Removed only the requested planning branch; installed records unchanged.')
+        setMessages(prev=>[...prev,{prompt:text,reply:'Removed '+id+' from the plan. No installed data or endpoints were changed.',versionIndex:currentRef.current}])
+      }catch(err){setMessages(prev=>[...prev,{prompt:text,reply:err instanceof Error?err.message:'Review the exact capability in the map.'}])}
+      return
+    }
+    const planAddition=!snapshotItems.length&&/^\s*(?:please\s+)?add ([a-z][a-z0-9-]{0,47}) to (?:the )?plan[.!]?\s*$/i.exec(text)
+    if(planAddition&&snapshotSite.dojoIntent){
+      const id=planAddition[1].toLowerCase()
+      setPrompt('')
+      if(!GENERAL_CAPABILITIES.some(c=>c.id===id)){
+        setMessages(prev=>[...prev,{prompt:text,reply:'That capability needs a functional contract before Dojo can add it. Nothing was installed.'}]);return
+      }
+      const scope=scopeForSite(snapshotSite)!
+      if(scope.requested.includes(id)||scope.installed.includes(id)){setMessages(prev=>[...prev,{prompt:text,reply:'That capability is already in the functional graph.'}]);return}
+      const next={...snapshotSite,dojoIntent:{...scope,requested:[...scope.requested,id].sort(),installed:[]}}
+      commitSite(next,'Updated functional plan','Dojo','Declared a new capability and its dependent requirements; no endpoint connected.')
+      setMessages(prev=>[...prev,{prompt:text,reply:'Added '+id+' to the plan, including its dashboard and prerequisite requirements. It is not installed or connected yet.',versionIndex:currentRef.current}])
+      return
+    }
     // Intercept modular lifecycle intents strictly inside Studio chat
     const intent = classifyChatIntent(text, snapshotSite, snapshotItems.length > 0)
     const existingBindings = versionsRef.current[currentRef.current]?.capabilityBindings
@@ -3796,13 +3844,15 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
 
     if (intent.kind === 'delete-module') {
       const undoIdx = current
+      let nextIntent:Site['dojoIntent']
+      try{nextIntent=scopedModuleRemoval(snapshotSite,intent.module.id)}catch(err){setPrompt('');setMessages(prev=>[...prev,{prompt:text,reply:err instanceof Error?err.message:'Required dependency cannot be removed.'}]);return}
       const { site: prunedSite, removedModule, removedDependencyCount } = cascadeDeleteModule(snapshotSite, intent.module.id)
       if (removedModule) {
         setPrompt('')
         setShowUpgradePills(false)
         setSelectedItems([])
         commitSite(
-          prunedSite,
+          {...prunedSite,...(nextIntent?{dojoIntent:nextIntent}:{})},
           `Removed ${removedModule.name} (${removedDependencyCount} deps)`,
           'Cascade Delete',
           `Removed ${removedModule.name} and ${removedDependencyCount} connected dependencies cleanly.`,
@@ -4219,10 +4269,19 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       if(messages.length||siteRef.current.buildPhase!=='awaiting-clarification'){setPrompt(handoff.text);setNotice('The draft changed. Review your saved brief before sending.');return}
       const blog=startBlog(siteRef.current,handoff.text)
       if(blog){
-        commitSite(blog,'Created blog draft','Local editor')
+        commitSite({...blog,dojoIntent:generalNewSiteScope(originalLocalPrompt(handoff.text))??{kind:'website',requested:['blog'],installed:[],reviewIntent:true}},'Created blog draft','Local editor')
         setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:blog.title}:p))
         setMessages([{prompt:handoff.text,reply:'Your blog draft is ready. Open Blog posts to write or edit articles. Search and the reader work in preview. Subscriptions and publishing are disconnected.',versionIndex:currentRef.current}])
         setMobilePanel('preview')
+        return
+      }
+      const preview=composeInitialPreview(handoff.text,true)
+      if(preview&&verifyInitialPreview(handoff.text,preview,true)){
+        commitSite(preview.site,'Initial local preview','Local composer','Provisional layout only. Missing owner inputs and qualified connections remain unresolved.')
+        if(preview.intent.name)setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:preview.intent.name}:p))
+        setMessages([{prompt:handoff.text,reply:'Your first local preview and general Dojo functional graph are ready. '+(preview.intent.visual?.status==='owner-input'?'Your requested colors are still pending palette review. ':preview.intent.visual?.status==='provisional'?'Both requested color seeds are represented in provisional primary and secondary roles. ':'')+'Add your business name, headline, approved content and public contact as needed. Open the dependency map for the required private owner dashboard and requested application capabilities. Only qualified features can execute. This is a provisional layout, not a qualified AI build or published website.',versionIndex:currentRef.current}])
+        setMobilePanel('preview')
+        if(detectCategory(handoff.text)!=='unspecified')runPlanFlow('auto','new-site',handoff.text)
         return
       }
       runPlanFlow('auto','new-site',handoff.text);return
@@ -4498,7 +4557,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 <p className="rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 wrap-break-word">{message.prompt}</p>
               </div>}
               {readSavedTimeline(message.dependencyTimeline) && (
-                <DependencyGraphTimeline snapshot={readSavedTimeline(message.dependencyTimeline)!} localBuildReady={Boolean(message.localBuildPlan&&!message.localBuildReceipt&&i===messages.length-1&&!hasDraft)} />
+                <DependencyGraphTimeline snapshot={readSavedTimeline(message.dependencyTimeline)!} localBuildReady={Boolean(message.localBuildPlan&&!message.localBuildReceipt&&i===messages.length-1&&(!hasDraft||site.sourceKind==='axiom.local-preview.v2'))} />
               )}
               {message.todo && (
                 <ThinkingTodo
@@ -4633,8 +4692,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                   </div>
                 )}
                 {message.releaseChatAction&&<ReleaseChatActionCard action={message.releaseChatAction} available={validReleaseChatAction(message.releaseChatAction,activeProjectId,current)&&hasDraft} onOpen={()=>{if(validReleaseChatAction(message.releaseChatAction,activeProjectIdRef.current,currentRef.current))openCurrentReleaseReview()}}>{message.releaseChatAction.kind==='domain'&&validReleaseChatAction(message.releaseChatAction,activeProjectId,current)&&!messages.slice(i+1).some(m=>m.releaseChatAction?.kind==='domain'&&validReleaseChatAction(m.releaseChatAction,activeProjectId,current))&&<DomainChoicePanel draft={domainDraftAt(current)} onDraftChange={draft=>updateDomainDraft(current,draft)}/>}</ReleaseChatActionCard>}
-                {message.implementationPlan && <ImplementationPlanCard artifact={message.implementationPlan} messageState={readSavedTimeline(message.dependencyTimeline)?.state ?? 'unverified'} localBuildReady={Boolean(message.localBuildPlan&&!message.localBuildReceipt&&i===messages.length-1&&!hasDraft)} />}
-                {message.localBuildPlan && !message.localBuildReceipt && i===messages.length-1 && !hasDraft && (
+                {message.implementationPlan && <ImplementationPlanCard artifact={message.implementationPlan} messageState={readSavedTimeline(message.dependencyTimeline)?.state ?? 'unverified'} localBuildReady={Boolean(message.localBuildPlan&&!message.localBuildReceipt&&i===messages.length-1&&(!hasDraft||site.sourceKind==='axiom.local-preview.v2'))} />}
+                {message.localBuildPlan && !message.localBuildReceipt && i===messages.length-1 && (!hasDraft||site.sourceKind==='axiom.local-preview.v2') && (
                   <button type="button" disabled={Boolean(activeRun)||localBuildBusy} onClick={()=>void approveLocalGraphPlan(i)} className="mt-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black disabled:opacity-50">Approve &amp; Build</button>
                 )}
                 {message.planReview && (
@@ -5325,7 +5384,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 rows={1}
                 className="field-sizing-content max-h-32 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-[13px] leading-5 text-white placeholder:text-muted/50 "
               />
-              <PromptAssistActions draft={prompt}/>
+              <PromptAssistActions draft={prompt} scope={JSON.stringify([authUser?.uid??null,activeProjectId,current])} onApply={site.buildPhase==='awaiting-clarification'&&!messages.length&&!selectedItems.length&&!repairDraftRef.current&&!activeRun&&!localBuildBusy?text=>{if(activeProjectIdRef.current===activeProjectId&&currentRef.current===current&&(auth.currentUser?.uid??null)===(authUser?.uid??null))setPrompt(text)}:undefined}/>
               <SendStopButton
                 running={Boolean(activeRun)}
                 queueMode={Boolean((activeRun||localBuildBusy)&&prompt.trim()&&!repairDraftRef.current)}

@@ -27,7 +27,7 @@ export function deriveProjectChecklist(args:{projectId:string; revision:number; 
     if(m.capabilityInstall?.status==='pending')add({key:'capability:'+i,label:'Complete capability details',detail:'The requested capability needs its existing questionnaire completed.',state:'answer',action:{kind:'message',index:i},priority:1})
     if(m.capabilityRemove?.status==='pending'&&m.capabilityRemove.projectId===projectId&&m.capabilityRemove.versionIndex===revision)add({key:'removal:'+i,label:'Review capability removal',detail:'No removal occurs without your explicit confirmation in chat.',state:'review',action:{kind:'message',index:i},priority:2})
     if(m.planReview?.status==='pending')add({key:'review:'+i,label:'Review implementation plan',detail:'Review the existing plan and approve or revise it explicitly.',state:'review',action:{kind:'message',index:i},priority:2})
-    if(site.buildPhase==='awaiting-clarification'&&i===last&&m.localBuildPlan&&!m.localBuildReceipt)add({key:'approval:'+i,label:'Review draft approval',detail:'Review the actual plan, then explicitly approve the bounded local build.',state:'review',action:{kind:'message',index:i},priority:2})
+    if((site.buildPhase==='awaiting-clarification'||site.sourceKind==='axiom.local-preview.v2')&&i===last&&m.localBuildPlan&&!m.localBuildReceipt)add({key:'approval:'+i,label:'Review draft approval',detail:'Review the actual plan, then explicitly approve the bounded local build.',state:'review',action:{kind:'message',index:i},priority:2})
   }
   if(site.buildPhase==='awaiting-clarification'){
     if(!items.length&&!running){

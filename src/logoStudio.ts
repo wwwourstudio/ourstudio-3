@@ -94,6 +94,7 @@ export type CustomLogoSpec = {
   subtitle: string
   aiShapes?: LogoSvgShape[]
   aiStyle?: LogoSvgStyle
+  shapeSource?: 'local-geometry'
 }
 
 export type UploadedLogoSpec = {
@@ -345,9 +346,7 @@ export function buildStandaloneLogoSvg(logo: CustomLogoSpec): string {
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=${font.googleParam}&amp;display=swap');
-  </style>
+${logo.shapeSource !== 'local-geometry' ? `<style>@import url('https://fonts.googleapis.com/css2?family=${font.googleParam}&amp;display=swap');</style>` : ''}
   ${bg}
   <g transform="translate(${padX}, 14) scale(${36 / 28})">${markInner}</g>
   <text x="${textX}" y="${textY}" font-family="${escapeXml(font.family.replace(/'/g, ''))}" font-weight="${font.weight}" font-size="20" letter-spacing="${font.letterSpacing}" fill="${escapeXml(logo.textColor)}">${text}</text>

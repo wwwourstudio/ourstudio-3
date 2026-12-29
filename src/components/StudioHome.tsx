@@ -1,6 +1,7 @@
 import {PromptAssistActions} from './PromptAssistActions'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type DragEvent, type ReactNode } from 'react'
 import type { User } from 'firebase/auth'
+import {auth} from '../firebase'
 import { WaveguideBackground } from '../WaveguideBackground'
 import { AnimatedSiteMenu } from './AnimatedSiteMenu'
 import { BrandLogo } from './BrandLogo'
@@ -217,7 +218,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
             </div>
             <div className={`flex min-w-0 items-center gap-1 ${expanded?'justify-between':'shrink-0 justify-end'}`}>
               {expanded&&<ComposerAttachmentButton disabled={sending} accept={HOME_MEDIA_ACCEPT} onChange={e=>{const f=e.target.files?.[0];e.target.value='';return f?attach(f):false}} onMenuOpenChange={setAttachmentMenuOpen} signedIn={Boolean(authUser)} onSignIn={()=>onOpenAccount('signin')}/>}
-              <div className="flex shrink-0 items-center gap-1"><PromptAssistActions draft={value} alwaysVisible/><SendStopButton running={false} canSend={!sending&&Boolean(value.trim()||selected&&staged)} onStop={()=>{}}/></div>
+              <div className="flex shrink-0 items-center gap-1"><PromptAssistActions draft={value} alwaysVisible allowBlog scope={JSON.stringify([authUser?.uid??null,scope,routeScene])} onApply={!selected&&!sending&&!busy&&routeScene==='settled'&&!accountDialogOpen?text=>{if((auth.currentUser?.uid??null)===(authUser?.uid??null))setValue(text)}:undefined}/><SendStopButton running={false} canSend={!sending&&Boolean(value.trim()||selected&&staged)} onStop={()=>{}}/></div>
             </div>
             {attachmentError&&<p role="alert" className="px-2 pb-1 text-xs text-red-300">{attachmentError}</p>}
             {staged&&<p className="px-2 pb-1 text-[11px] text-white/60">Local media. Place it explicitly in the editor; chat does not analyze or upload it.</p>}
