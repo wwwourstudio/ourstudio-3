@@ -35,6 +35,7 @@ try{for(const [width,height] of [[1440,900],[390,844],[320,568]]){
  const open=page.getByRole('button',{name:'Open Focus fixture in editor'});await check(open,'home-open-arrow');await open.click();await page.waitForURL('**/builder?project=focus-tester');await settle()
  console.log('actual builder',await page.evaluate(()=>({route:location.href,frameTitles:[...document.querySelectorAll('iframe')].map(x=>x.title),content:document.querySelector('.os-route-target')?.innerText.slice(0,300)})));await page.getByRole('button',{name:'Publish site'}).waitFor()
  if(width<1024){const openChat=page.getByRole('button',{name:'Open chat',exact:true});if(await openChat.isVisible())await openChat.click()}
+ const todoComposer=page.getByRole('textbox',{name:'Describe a website change'});await todoComposer.fill('To-do list');await todoComposer.press('Enter')
  const summary=page.getByRole('region',{name:'Project next steps'}).locator('summary')
  await check(summary,'remaining-work-keyboard');await summary.press('Enter');assert.equal(await summary.evaluate(e=>e.parentElement.open),true)
  await summary.evaluate(e=>e.blur());await summary.click();const pointer=await style(summary);assert.equal(pointer.keyboard,false);assert.equal(pointer.outline,'none');assert.equal(await summary.evaluate(e=>e.parentElement.open),false)

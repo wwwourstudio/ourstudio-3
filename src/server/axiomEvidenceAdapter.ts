@@ -2,7 +2,9 @@
 // Pure deterministic local receipt verification and contradiction quarantine; no model, network, or production authority.
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { AXIOM_EVIDENCE_BLOB, AXIOM_EVIDENCE_SHA, AXIOM_PLAN_BLOB, TEMPLATE_SHA } from '../plannerContract.ts'
+import { AXIOM_PLAN_BLOB, TEMPLATE_SHA } from '../plannerContract.ts'
+const AXIOM_EVIDENCE_BLOB='67051edd3748fbe1fc14f15ca339de0d79cfa78c' as const
+const AXIOM_EVIDENCE_SHA='9c96b3d4f74d002dd0d49d9d2c0694477738da7992b31419237421b28351e1fa' as const
 
 const sha256 = (data: string | Buffer) => createHash('sha256').update(data).digest('hex')
 const gitBlobSha1 = (data: Buffer) => createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex')

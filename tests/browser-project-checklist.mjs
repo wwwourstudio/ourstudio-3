@@ -25,7 +25,8 @@ try{
   if(width<1024){const open=page.getByRole('button',{name:'Open chat',exact:true});await open.waitFor();await open.click()}
   const chat=page.getByRole('complementary',{name:'Studio chat'})
   const card=chat.getByRole('region',{name:'Project next steps'})
-  await card.waitFor();assert.equal(await card.locator('details').evaluate(e=>e.open),false)
+  const requestTodo=async()=>{const composer=chat.getByRole('textbox',{name:'Describe a website change'});await composer.fill('To-do list');await composer.press('Enter');await card.waitFor()}
+  assert.equal(await card.count(),0);await requestTodo();assert.equal(await card.locator('details').evaluate(e=>e.open),false)
   await card.locator('summary').click()
   await card.getByText(/Store preview is not connected to verified checkout/).waitFor()
   assert.equal(await card.getByRole('button',{name:'Review release',exact:true}).count(),0)
@@ -37,12 +38,13 @@ try{
   await page.waitForURL('**/builder?project=*')
   assert(!page.url().endsWith('checklist-store'))
   await chat.getByText('Doctor or clinic website: What is the exact public business or practice name?',{exact:true}).last().waitFor()
-  const next=card.getByRole('button',{name:'Answer required details'})
+  await requestTodo()
+  const next=card.getByRole('button',{name:'Add business name'})
   await next.waitFor();assert.equal(await card.locator('details').evaluate(e=>e.open),false)
   await next.click();assert.equal(calls.filter(c=>c.path==='/api/ai/plan'&&c.method==='POST').length,1)
   await card.locator('summary').click()
   assert.equal(await card.getByText(/Store preview is not connected/).count(),0)
-  await card.getByText(/required answers remain/).waitFor()
+  await card.getByText('Add public contact',{exact:true}).waitFor()
   await card.locator('summary').click()
   if(process.env.SCREENSHOT_DIR){await mkdir(process.env.SCREENSHOT_DIR,{recursive:true});await card.scrollIntoViewIfNeeded();await page.screenshot({path:process.env.SCREENSHOT_DIR+'/checklist-'+width+'.png'})}
   const custom=async v=>{const text=chat.getByPlaceholder('Write your own answer…').last();if(!await text.isVisible())await chat.getByRole('button',{name:'Other',exact:true}).last().click();await text.fill(v);await text.press('Enter')}
@@ -50,6 +52,7 @@ try{
   await chat.getByRole('button',{name:/Clean blue and white/}).last().click()
   await card.getByRole('button',{name:'Review answers',exact:true}).waitFor()
   await chat.getByRole('button',{name:'Generate Plan',exact:true}).last().click()
+  if(!await card.isVisible())await requestTodo()
   await card.getByRole('button',{name:'Review draft approval',exact:true}).waitFor()
   await card.getByRole('button',{name:'Review draft approval',exact:true}).click()
   assert.equal(await page.frameLocator('iframe[title$="website preview"]').getByRole('heading',{name:'Checklist Clinic',level:1}).count().catch(()=>0),0)

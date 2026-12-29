@@ -1,8 +1,6 @@
 // Explicit, privacy-minimized advisory request. No raw prompt, site object, answers or customer data leaves the browser.
 export const PLAN_PROTOCOL='ourstudio.axiom.advisory-plan.v1' as const
 export const AXIOM_PLAN_BLOB='8a8cc594812141a3898c90b6dbae5e2450cc3cf5' as const
-export const AXIOM_EVIDENCE_BLOB='67051edd3748fbe1fc14f15ca339de0d79cfa78c' as const
-export const AXIOM_EVIDENCE_SHA='9c96b3d4f74d002dd0d49d9d2c0694477738da7992b31419237421b28351e1fa' as const
 export const TEMPLATE_SHA='24764711b682dc1162e2213b0531e0427540ca0d90101c284d05fc4a024e7d7d' as const
 export const ADVISORY_STATUS={protocol:PLAN_PROTOCOL,plannerBlob:AXIOM_PLAN_BLOB,templateSha256:TEMPLATE_SHA,scope:'typed-advisory-only',execution:'none',productionAuthorized:false} as const
 export type Category='clinic'|'service'|'catalog'|'unspecified'
