@@ -6,7 +6,7 @@ import { documentFor, original, assets } from '../src/builderData.ts'
 import { attachModuleToSite, createDefaultModule } from '../src/modules.ts'
 import { measureResponsiveLayout, RESPONSIVE_WIDTHS } from '../src/responsiveVerification.ts'
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
-const fixture={...structuredClone(original),styles:{'pricing-grid':{gridColumns:'3'},'journeys-grid':{gridColumns:'3'}}}
+const fixture={...structuredClone(original),buildPhase:'compiled',styles:{'pricing-grid':{gridColumns:'3'},'journeys-grid':{gridColumns:'3'}}}
 let all=fixture
 for(const type of ['store','blog','booking','services','app-workspace','newsletter','pricing','faq']) all=attachModuleToSite(all,createDefaultModule(type))
 all={...all,activePageId:'home'}
@@ -121,9 +121,12 @@ try {
  await failureDetails.locator('div').filter({hasText:/^RESPONSIVE_GEOMETRY_FAIL$/}).first().waitFor()
  assert(await page.getByRole('button',{name:'Recheck rendered layout'}).isVisible())
  await page.getByRole('button',{name:'Publish site'}).click()
- await page.getByRole('dialog',{name:'Publish site'}).getByText('Responsive layout must pass the rendered browser check for this exact version.').waitFor()
+ await page.getByRole('dialog',{name:'Publish site'}).getByText('Responsive layout must pass the rendered browser check for this exact version.').waitFor().catch(async error=>{console.log('Blocked publish visible state',await page.getByRole('dialog',{name:'Publish site'}).innerText());throw error})
  assert(!await page.getByRole('button',{name:'Publish live link'}).count(),'no live publish action with invalid layout')
  if(screenshotDir)await page.getByRole('dialog',{name:'Publish site'}).screenshot({path:screenshotDir+'/publish-responsive-blocked.png'})
+ await page.getByRole('dialog',{name:'Publish site'}).getByRole('button',{name:'Fix',exact:true}).click()
+ await page.getByRole('dialog',{name:'Publish site'}).waitFor({state:'hidden'})
+ await page.getByRole('region',{name:'Compiler dependency map'}).waitFor()
 
  console.log('errors',errors,'external requests blocked',external)
  assert.deepEqual(errors,[])

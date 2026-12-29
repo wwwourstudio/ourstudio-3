@@ -44,10 +44,11 @@ try{
  assert.equal(await progress.getAttribute('data-release-phase'),'checking')
  if(process.env.SCREENSHOT_PREFIX)await page.screenshot({path:process.env.SCREENSHOT_PREFIX+'-checking.png'})
  releaseHeld=false;unhold?.()
- await progress.getByText('Release not confirmed',{exact:true}).waitFor()
+ await progress.getByText('Publish blocked',{exact:true}).waitFor()
  assert.equal(await progress.getAttribute('data-release-phase'),'blocked')
  assert.equal(await progress.getByRole('link',{name:'View published site'}).count(),0)
  assert.equal(await progress.getByRole('button',{name:'Publish exact revision'}).count(),0)
+ const beforeFix=calls.length;await progress.getByRole('button',{name:'Fix',exact:true}).click();await progress.getByText('Publish blocked',{exact:true}).waitFor();assert(calls.length>beforeFix);assert.deepEqual(await progress.getByRole('link',{name:'View published site'}).count(),0)
  if(process.env.SCREENSHOT_PREFIX)await page.screenshot({path:process.env.SCREENSHOT_PREFIX+'-blocked.png'})
  for(const width of [390,320]){await page.setViewportSize({width,height:568});const rect=await dialog.boundingBox();assert(rect.x>=0&&Math.abs(rect.x+rect.width-width)<=1&&rect.height===568);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);if(process.env.SCREENSHOT_PREFIX)await page.screenshot({path:process.env.SCREENSHOT_PREFIX+'-blocked-'+width+'.png'})}
  await progress.getByRole('button',{name:'Back to connections'}).click();await dialog.getByRole('button',{name:'Publish',exact:true}).waitFor()

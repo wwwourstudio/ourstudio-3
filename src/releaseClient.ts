@@ -9,37 +9,50 @@ export function sanitizeSlug(raw: string): string {
   return raw.toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,64) || 'site-'+Date.now().toString(36)
 }
 function previewUrl(slug: string) { return window.location.origin + '/?preview=' + encodeURIComponent(slug) }
+function abortable<T>(promise:Promise<T>,signal:AbortSignal):Promise<T>{
+  return new Promise((resolve,reject)=>{
+    const abort=()=>{cleanup();reject(signal.reason??new DOMException('Aborted','AbortError'))}
+    const cleanup=()=>signal.removeEventListener('abort',abort)
+    if(signal.aborted){abort();return}
+    signal.addEventListener('abort',abort,{once:true})
+    promise.then(v=>{cleanup();resolve(v)},e=>{cleanup();reject(e)})
+  })
+}
 async function request(path: string, init: RequestInit = {}, user?: User) {
+  const signal=AbortSignal.any([AbortSignal.timeout(30000),...(init.signal?[init.signal]:[])])
+  signal.throwIfAborted()
   let headers: HeadersInit = init.headers ?? {}
   if(user) {
     if(auth.currentUser?.uid!==user.uid) throw new Error('Account changed. Reopen the project.')
-    headers = {...headers, Authorization:'Bearer '+await user.getIdToken()}
+    headers = {...headers, Authorization:'Bearer '+await abortable(user.getIdToken(),signal)}
     if(auth.currentUser?.uid!==user.uid) throw new Error('Account changed. Reopen the project.')
   }
-  const response=await fetch('/api/release'+path,{...init,headers,cache:'no-store',signal:init.signal??AbortSignal.timeout(30000)})
+  signal.throwIfAborted()
+  const response=await fetch('/api/release'+path,{...init,headers,cache:'no-store',signal})
   if(user && auth.currentUser?.uid!==user.uid) throw new Error('Account changed. Reopen the project.')
   if(response.status===404 && path.startsWith('/public/')) return null
   const payload=await response.json().catch(()=>null)
   if(!response.ok || !payload) throw new Error(typeof payload?.error==='string'?payload.error:'Release authority unavailable.')
   return payload
 }
-export async function checkReleaseAuthority():Promise<{configured:boolean;reason:string}>{
+export async function checkReleaseAuthority(callerSignal?:AbortSignal):Promise<{configured:boolean;reason:string}>{
   try{
-    const response=await fetch('/api/release/status',{cache:'no-store',signal:AbortSignal.timeout(8000)})
+    const response=await fetch('/api/release/status',{cache:'no-store',signal:AbortSignal.any([AbortSignal.timeout(8000),...(callerSignal?[callerSignal]:[])])})
     const result=await response.json()
     if(response.ok&&result.status==='available')return {configured:true,reason:''}
-    return {configured:false,reason:typeof result.error==='string'?result.error:'Release authority unavailable.'}
-  }catch{return {configured:false,reason:'Release authority unavailable.'}}
+    return {configured:false,reason:'Release connection unavailable. No provider is verified.'}
+  }catch(err){return {configured:false,reason:err instanceof Error&&err.name==='TimeoutError'?'Release connection timed out. No new release was requested.':'Release connection unavailable. No provider is verified.'}}
 }
 /** Only exact private revision identity goes to the authority. Never send author state or client evidence. */
-export async function publishSiteToCloud(user: User, rawSlug: string, projectId: string, versionIndex: number, site: Site, versionSnapshot?:Version, onReceipt?:()=>void) {
+export async function publishSiteToCloud(user: User, rawSlug: string, projectId: string, versionIndex: number, site: Site, versionSnapshot?:Version, onReceipt?:()=>void,signal?:AbortSignal) {
   const slug=sanitizeSlug(rawSlug)
   if(!versionSnapshot||canonicalJson(versionSnapshot.site)!==canonicalJson(site))throw new Error("Exact saved revision unavailable.")
   const digest=await revisionDigest(projectId,versionIndex,releaseVersionSnapshot(versionSnapshot))
-  const data=await request('/publish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug,projectId,versionIndex,revisionDigest:digest})},user)
+  signal?.throwIfAborted()
+  const data=await request('/publish',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({slug,projectId,versionIndex,revisionDigest:digest})},user)
   if(data.status!=='confirmed'||data.slug!==slug||data.revisionDigest!==digest||typeof data.releaseId!=='string'||!(/^[a-f0-9]{64}$/).test(data.releaseId)||!(/^[a-f0-9]{64}$/).test(data.artifactDigest)||!(/^[a-f0-9]{64}$/).test(data.provenanceDigest)) throw new Error('Exact release confirmation was not received.')
   onReceipt?.()
-  const artifact=await loadPublishedSite(slug)
+  const artifact=await loadPublishedSite(slug,signal)
   if(!artifact||artifact.artifactDigest!==data.artifactDigest||auth.currentUser?.uid!==user.uid)throw new Error('Exact public artifact readback failed.')
   return {slug,url:previewUrl(slug),compressedCount:0,savedBytes:0}
 }
@@ -54,9 +67,9 @@ export async function unpublishSiteFromCloud(user: User, rawSlug: string): Promi
   const data=await request('/owned/'+encodeURIComponent(sanitizeSlug(rawSlug)),{method:'DELETE'},user)
   if(data.status!=='removed') throw new Error('Release removal confirmation unavailable.')
 }
-export async function loadPublishedSite(rawSlug: string): Promise<PublishedSiteRecord | null> {
+export async function loadPublishedSite(rawSlug: string,signal?:AbortSignal): Promise<PublishedSiteRecord | null> {
   if(!(/^[a-z0-9][a-z0-9_-]{0,63}$/).test(rawSlug)) return null
-  const data=await request('/public/'+encodeURIComponent(rawSlug))
+  const data=await request('/public/'+encodeURIComponent(rawSlug),{signal})
   if(!data) return null
   if(data.slug!==rawSlug||typeof data.title!=='string'||typeof data.versionLabel!=='string'||typeof data.html!=='string'||
     typeof data.artifactDigest!=='string'||await sha256(data.html)!==data.artifactDigest) throw new Error('Published artifact integrity check failed.')

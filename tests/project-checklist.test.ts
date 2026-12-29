@@ -23,6 +23,7 @@ test('stale responsive evidence cannot clear local check or show release readine
  const good={key:responsiveKey(site),state:'verified' as const,screens}
  const valid=buildDependencyMap(site,undefined,good)
  assert(!create({site,graph:valid}).items.some(x=>x.key==='layout'))
+ assert(!create({site,graph:valid}).items.some(x=>x.key==='release'||x.action?.kind==='review-release'))
  const stale=buildDependencyMap({...site,accent:'#aa6644'},undefined,good)
  assert(create({site,graph:stale}).items.some(x=>x.key==='layout'))
  assert(!create({site,graph:stale}).items.some(x=>x.key==='release'))
