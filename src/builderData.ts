@@ -209,6 +209,7 @@ export type Message = {
   brandKitWorkflow?: import('./brandKitWorkflow').BrandKitWorkflowBinding
   releaseChatAction?: import('./releaseChatAction').ReleaseChatAction
   localBuildPlan?: import('./graphSiteCompiler').LocalBuildPlan
+  localExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalGraph>>['execution']
   localBuildReceipt?: import('./graphSiteCompiler').LocalBuildReceipt
   capabilityInstall?: import('./capabilityInstallFlow').InstallRequest
   capabilityRemove?: { id: string; projectId: string; versionIndex: number; status: 'pending' | 'complete' | 'cancelled' }

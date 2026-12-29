@@ -1,3 +1,4 @@
+import {paletteFromAccent} from '../brandPalette'
 import {useMemo,useState} from 'react'
 import type {Site} from '../builderData'
 import {BRAND_FONTS} from '../branding'
@@ -26,6 +27,10 @@ export function BrandKitParameterEditor({site,onApply,onOpen}:{site:Site;onApply
   {checked.kit.issues.filter(issue=>issue.field==='logo').map((issue,i)=><p key={i} className="break-words text-[10px] text-amber-200">{issue.message} Review the mark separately.</p>)}
   <details name="brand-parameter-section" open className="rounded-md border border-line"><summary className={summary}>Colors <span className="float-right text-muted">7</span></summary><div className="space-y-2 px-2 pb-2">
    {color('accent')}{ratio('header button')}
+   <button type="button" disabled={busy||!validBrandHex(draft.colors.accent)}
+    className="min-h-9 w-full rounded-md border border-line text-[11px] text-white hover:bg-white/10 disabled:opacity-50"
+    onClick={()=>change({colors:paletteFromAccent(swatch(draft.colors.accent))})}>Build palette from accent</button>
+   <p className="text-[10px] text-muted">Adjusts all seven colors for contrast. Review before applying.</p>
    {color('bodyBg')}{color('bodyText')}{ratio('body')}
    {color('headerBg')}{color('headerText')}{ratio('header')}
    {color('heroBg')}{color('heroText')}{ratio('hero')}{ratio('hero button')}

@@ -1,3 +1,4 @@
+import { runLocalGraph, runLocalRepair } from './localCompute'
 import { assistantPlainText, exactRewindVersion, messageTiming, reuseMessagePrompt, timestampAppendedMessages } from './chatMessageActions'
 import {checkBrandParameters,type BrandParameterDraft} from './brandKitParameters'
 import {BrandKitWorkflowCard} from './components/BrandKitWorkflowCard'
@@ -63,7 +64,8 @@ import type {GraphNodeProgress} from './graphSiteCompiler'
 import {mapLeafAction} from './mapLeafAction'
 import { DependencyMapView } from './DependencyMapView'
 import { EditInspector, type SavedElementStyle } from './EditInspector'
-import { auth, signOutUser } from './firebase'
+import { openOwnerDrafts, recoverDrafts, draftContent } from './ownerDrafts'
+import { auth, firebaseTarget, signOutUser } from './firebase'
 import { clearOtherVerificationRequest } from './emailVerificationFlow'
 import { compressImageDataUrl, formatBytes } from './imageCompression'
 import {
@@ -640,7 +642,19 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     })
   }, [versions, current, messages, activeProjectId])
 
-  // Each authenticated workspace starts empty and only hydrates its own server records.
+  const drafts = useRef<Awaited<ReturnType<typeof openOwnerDrafts>> | null>(null)
+  const confirmed = useRef(new Map<string,string>())
+  const conflicts = useRef(new Set<string>())
+  const [connectionTick,reconnect] = useState(0)
+  const localFailure = 'Local recovery unavailable. Export a private backup before closing.'
+  useEffect(()=>{
+    if (!authUser) return
+    const online = () => reconnect(n=>n+1)
+    window.addEventListener('online',online)
+    return ()=>window.removeEventListener('online',online)
+  },[authUser])
+
+  // Keep the account, database and staging storage mode in separate namespaces.
   useEffect(() => {
     if (!authUser || !verifiedAccountReady) return
     let active = true
@@ -648,9 +662,43 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     setCloudStatus('syncing')
     void (async () => {
       try {
-        const remoteProjects = await loadCloudProjects(authUser)
+        const target = firebaseTarget
+        const scope = [target.config.projectId,target.config.firestoreDatabaseId,
+          target.mode==='staging'?target.draftStorage:'legacy',authUser.uid]
+        let local:Awaited<ReturnType<NonNullable<typeof drafts.current>['load']>> = []
+        try {
+          const store = await openOwnerDrafts(scope,sameOwner)
+          if (!sameOwner()) { store.close(); return }
+          drafts.current = store
+          local = await store.load()
+        } catch {
+          drafts.current?.close()
+          drafts.current = null
+          if (sameOwner()) setNotice(localFailure)
+        }
         if (!sameOwner()) return
-        const restored = remoteProjects.length ? remoteProjects : initialStore.projects
+        let remote:ProjectRecord[]|null = null
+        try {
+          if (!navigator.onLine && local.length) throw Error('offline')
+          remote = await loadCloudProjects(authUser)
+        } catch (error) {
+          if (!sameOwner()) return
+          const code = String((error as {code?:string})?.code ?? '')
+          if (!local.length || (navigator.onLine && !/unavailable|deadline-exceeded|network|offline|Failed to fetch/i.test(code+' '+String(error)))) throw error
+          setNotice('Recovered this device’s drafts. Cloud changes are unconfirmed. Reconnect to sync.')
+          recordCloudFailure('hydrate',error)
+        }
+        if (!sameOwner()) return
+        const recovered = recoverDrafts(remote,local)
+        conflicts.current = recovered.conflicts
+        for (const p of remote??[]) {
+          confirmed.current.set(p.id,draftContent(p))
+          if (p.cloudRevision && !recovered.conflicts.has(p.id)) acknowledgedCloud.current.set(p.id,p.cloudRevision)
+        }
+        if (!remote) for (const d of local) {
+          if (!d.pending) confirmed.current.set(d.project.id,draftContent(d.project))
+        }
+        const restored = recovered.projects.length ? recovered.projects : initialStore.projects
         const route = readWorkspaceLocation(window.location)
         const chosen = restored.find(p => p.id === route.projectId) ?? restored[0]
         setProjects(restored)
@@ -663,6 +711,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         if (route.view === 'builder') navigateWorkspace(chosen.id, true)
         setRevision(r => r + 1)
         cloudHydratedRef.current = true
+        if (!remote) return
         await syncUserProfile(authUser, chosen.id)
         if(sameOwner())settleCloudPhase('profile')
       } catch(error) {
@@ -672,6 +721,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     })()
     return () => {
       active=false
+      drafts.current?.close()
+      drafts.current=null
       cloudHydratedRef.current=false
       activeAbortRef.current?.abort()
       runTimersRef.current.forEach(id=>window.clearTimeout(id))
@@ -688,6 +739,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     if(!authUser||!verifiedAccountReady||!cloudHydratedRef.current||auth.currentUser?.uid!==authUser.uid){openAuthModal(authUser?'profile':'signin');return}
     if(cloudRetryInFlight.current||cloudStatus==='syncing')return
     const owner=authUser.uid,projectId=activeProjectIdRef.current
+    if(conflicts.current.has(projectId)){setNotice('Export your local changes and review the newer cloud revision before retrying.');return}
     const scopeCurrent=()=>auth.currentUser?.uid===owner&&activeProjectIdRef.current===projectId&&cloudHydratedRef.current
     const failures=currentCloudFailures(cloudFailuresRef.current).filter(f=>f.retryable&&f.phase!=='hydrate'&&(!f.projectId||f.projectId===projectId))
     if(!failures.length){setNotice('Cloud sync needs account review before another save. Preserve a private backup and open account settings.');openAuthModal('profile');return}
@@ -706,6 +758,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           if(isEmptyPlanningProject(snapshot))throw Error('Private project not found.')
           const result=await saveCloudProject(authUser,snapshot)
           if(!scopeCurrent())return
+          confirmed.current.set(projectId,draftContent(snapshot))
           acknowledgedCloud.current.set(projectId,result.revision)
           setProjects(prev=>prev.map(p=>p.id===projectId?{...p,cloudRevision:result.revision}:p))
         })
@@ -734,17 +787,33 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     if (!authUser || !verifiedAccountReady || !cloudHydratedRef.current) return
     let active=true
     const sameOwner=()=>active && auth.currentUser?.uid===authUser.uid
+    const proj=projects.find(p=>p.id===activeProjectId)
+    if(!proj || !sameOwner()) return
+    const snapshot={...proj,versions,current,messages}
+    if(isEmptyPlanningProject(snapshot)) return
+    const content=draftContent(snapshot)
+    const pending=confirmed.current.get(snapshot.id)!==content
+    const conflict=conflicts.current.has(snapshot.id)
+    void drafts.current?.save(snapshot,pending).catch(()=>{if(sameOwner())setNotice(localFailure)})
+    if(conflict){
+      recordCloudFailure('save',Error('changed on another session'),snapshot.id)
+      setNotice('Recovered local edits. The cloud copy differs. Export a private backup before reviewing the other copy.')
+      return
+    }
+    if(!pending) return
+    if(!navigator.onLine){
+      recordCloudFailure('save',Error('offline'),snapshot.id)
+      return
+    }
+    setCloudStatus('syncing')
     cloudSaveTimerRef.current=window.setTimeout(() => {
-      const proj=projects.find(p=>p.id===activeProjectId)
-      if(!proj || !sameOwner()) return
-      const snapshot={...proj,versions,current,messages}
-      if(isEmptyPlanningProject(snapshot)) return
-      setCloudStatus('syncing')
+      if(!sameOwner()) return
       cloudWrites.current=cloudWrites.current.catch(()=>{}).then(async()=>{
         if(!sameOwner()) return
         try {
           const result=await saveCloudProject(authUser,{...snapshot,cloudRevision:acknowledgedCloud.current.get(snapshot.id)??snapshot.cloudRevision})
           if(auth.currentUser?.uid!==authUser.uid)return
+          confirmed.current.set(snapshot.id,content)
           acknowledgedCloud.current.set(snapshot.id,result.revision)
           setProjects(prev=>prev.map(p=>p.id===snapshot.id?{...p,cloudRevision:result.revision}:p))
           if(sameOwner()) settleCloudPhase('save',undefined,snapshot.id)
@@ -759,7 +828,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       active=false
       if(cloudSaveTimerRef.current)window.clearTimeout(cloudSaveTimerRef.current)
     }
-  }, [authUser, activeProjectId, versions, current, messages, activeProject.name, activeProject.initialPrompt, activeProject.homePlanning])
+  }, [authUser, activeProjectId, versions, current, messages, activeProject.name, activeProject.initialPrompt, activeProject.homePlanning, activeProject.cloudRevision, connectionTick])
 
   useEffect(() => {
     const onPointerDown = (event: MouseEvent) => {
@@ -983,13 +1052,18 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       // Remote private execution is optional and only discovered for a verified owner. No graph or prompt is uploaded.
       const stage=authUser&&verifiedAccountReady&&cloudHydratedRef.current?await discoverPrivateDojoStage(projectId,ownerStageToken):null
       let approved
+      let localExecution: Message['localExecution']
       if(stage){
         if(stage.index!==version||stage.planSeal!==plan.seal||stage.revision!==acknowledgedCloud.current.get(projectId))throw Error('Current approved graph has not been saved to the private staging authority.')
         approved=await executePrivateDojoStage(stage,ownerStageToken,'build',null,true)
         const checked=await compileApprovedGraph(plan,{projectId,baseVersion:version,planSeal:plan.seal,explicit:true},approved.receipt,observeProgress)
         if(JSON.stringify(checked.site)!==JSON.stringify(approved.site)||JSON.stringify(checked.receipt)!==JSON.stringify(approved.receipt)||checked.metrics.reused!==8)throw Error('Independent draft readback failed.')
         if(auth.currentUser?.uid!==authUser?.uid)throw Error('Owner session changed.')
-      }else approved=await compileApprovedGraph(plan,{projectId,baseVersion:version,planSeal:plan.seal,explicit:true},undefined,observeProgress)
+      } else {
+        const run=await runLocalGraph(plan,{projectId,baseVersion:version,planSeal:plan.seal,explicit:true},observeProgress)
+        approved=run.result
+        localExecution=run.execution
+      }
       if(activeProjectIdRef.current!==projectId || currentRef.current!==version || JSON.stringify(siteRef.current)!==JSON.stringify(baseSite) || localMessagesRef.current.at(-1)?.localBuildPlan?.seal!==plan.seal) return
       // Confirm the actual rendered editor dependency tree without invoking default-fill auto-repair.
       const compiled=buildDependencyMap(approved.site)
@@ -998,7 +1072,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       if(structuralErrors) throw new Error('The generated draft still has unresolved dependency errors.')
       commitSite(approved.site,'Built approved website draft','Dojo','Verified bounded text-only dependency graph. No external generation or publication.')
       const measuredElapsedMs=Math.max(0,Math.round(performance.now()-buildStartedAt))
-      setMessages(prev=>[...prev,{prompt:'Approve & Build',processingElapsedMs:measuredElapsedMs,reply:'Your approved website draft is built and editable. It uses only the public details and visual direction you supplied; no stock media, bookings, payments or publication implied.',localBuildPlan:plan,localBuildReceipt:approved.receipt,versionIndex:versionsRef.current.length-1,dependencyTimeline:{state:'draft-ready',steps:['complete','complete','complete','complete']}}])
+      setMessages(prev=>[...prev,{prompt:'Approve & Build',processingElapsedMs:measuredElapsedMs,reply:'Your approved website draft is built and editable. It uses only the public details and visual direction you supplied; no stock media, bookings, payments or publication implied.'+(localExecution?' Dojo verified all eight Neo outputs on this device.':''),localBuildPlan:plan,localExecution,localBuildReceipt:approved.receipt,versionIndex:versionsRef.current.length-1,dependencyTimeline:{state:'draft-ready',steps:['complete','complete','complete','complete']}}])
       setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name:approved.site.title,homePlanning:false}:p))
       setMobilePanel('preview');setSelectedItems([]);setEditMode(false)
       navigateWorkspace(projectId,false,true)
@@ -1057,11 +1131,13 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }
     if(!authUser||!verifiedAccountReady||!cloudHydratedRef.current||auth.currentUser?.uid!==authUser.uid)
       throw new Error('Your private workspace is not ready. Reopen it before renaming.')
+    if(conflicts.current.has(projectId)) throw Error('Review your local and cloud copies before renaming.')
     const owner=authUser.uid
     const write=cloudWrites.current.catch(()=>{}).then(async()=>{
       if(auth.currentUser?.uid!==owner||!cloudHydratedRef.current)throw new Error('Your private workspace changed. No rename was requested.')
       const result=await saveCloudProject(authUser,{...renamed,cloudRevision:acknowledgedCloud.current.get(projectId)??renamed.cloudRevision})
       if(auth.currentUser?.uid!==owner||!cloudHydratedRef.current)throw new Error('The workspace changed before the save could be displayed.')
+      confirmed.current.set(projectId,draftContent(renamed))
       acknowledgedCloud.current.set(projectId,result.revision)
       setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name,updatedAt:renamed.updatedAt,cloudRevision:result.revision}:p))
     })
@@ -1115,7 +1191,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }
     persistGuestProjects(remaining, nextActive.id)
     if (authUser) {
-      void deleteCloudProject(authUser, projectId).catch(() => {
+      void deleteCloudProject(authUser, projectId).then(()=>drafts.current?.remove(projectId)).catch(() => {
         setNotice('Deleted locally, could not delete from cloud.')
       })
     }
@@ -3019,7 +3095,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           result=await executePrivateDojoStage(stage,ownerStageToken,'repair',leaf,true)
           const checked=await repairApprovedGraphLeaf(base,p,{projectId:activeProjectId,baseVersion:p.baseVersion,planSeal:p.seal,explicit:true},leaf,message.localBuildReceipt)
           if(JSON.stringify(checked.site)!==JSON.stringify(result.site)||JSON.stringify(checked.receipt)!==JSON.stringify(result.receipt)||auth.currentUser?.uid!==authUser.uid)throw Error('Independent current leaf readback failed.')
-        }else result=await repairApprovedGraphLeaf(base,p,{projectId:activeProjectId,baseVersion:p.baseVersion,planSeal:p.seal,explicit:true},leaf,message.localBuildReceipt)
+        }else result=(await runLocalRepair(base,p,{projectId:activeProjectId,baseVersion:p.baseVersion,planSeal:p.seal,explicit:true},leaf,message.localBuildReceipt)).result
         if(activeProjectIdRef.current!==activeProjectId||currentRef.current!==version||JSON.stringify(siteRef.current)!==JSON.stringify(base))return
         const after=buildDependencyMap(result.site)
         if(after.nodeMap[targetNode.id]?.issues.length)throw new Error('The exact leaf remains unresolved.')

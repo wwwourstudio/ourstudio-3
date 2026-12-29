@@ -481,11 +481,11 @@
 .os-portal-cover {
   position: fixed; inset: 0; z-index: 2147483000; isolation: isolate;
   display: grid; place-items: center; overflow: hidden;
-  background: #101012; pointer-events: auto; touch-action: none;
+  background: var(--os-studio-surface); pointer-events: auto; touch-action: none;
   --portal-progress: 0; --portal-radius: 0vmax; --portal-fade: 1;
 }
-.os-portal-reveal { background:#101012; }
-.os-portal-fade { background:#101012; animation:os-portal-cover-fade 500ms ease-in-out both; }
+.os-portal-reveal { background:var(--os-studio-surface); }
+.os-portal-fade { background:var(--os-studio-surface); animation:os-portal-cover-fade 500ms ease-in-out both; }
 @keyframes os-portal-cover-fade { from {opacity:1} to {opacity:0} }
 .os-portal-cover .os-studio-loader { color: white; }
 .os-portal-fallback { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
@@ -554,7 +554,9 @@
    or actual pending work. No sparkle/particle overlay. */
 @media(min-width:1024px){.os-home-brandmark>svg{width:52px;height:52px}.os-home-brandmark>span{font-size:26px}}
 .os-home-layout { transition:margin-top 240ms cubic-bezier(.22,1,.36,1); }
-.os-home-composer { background:color-mix(in srgb,var(--color-panel),white 4%); interpolate-size:allow-keywords; transition:height 260ms cubic-bezier(.22,1,.36,1),border-color 180ms ease,background-color 180ms ease; }
+:root { --os-studio-surface: #101012; }
+.os-home-brandmark > svg { background:var(--os-studio-surface); border-radius:50%; }
+.os-home-composer { background:var(--os-studio-surface); interpolate-size:allow-keywords; transition:height 260ms cubic-bezier(.22,1,.36,1),border-color 180ms ease,background-color 180ms ease; }
 .os-home-composer[data-home-composer-focused="true"] { background:color-mix(in srgb,var(--color-panel),white 6%); }
 .os-home-composer[data-composer-expanded="false"] { height:50px; }
 @media(min-width:640px){.os-home-composer[data-composer-expanded="false"] { height:54px; }}
@@ -653,12 +655,12 @@
 /* Shared studio transition scene: no independent animations on controls.
    The first painted pulse shares the mark's same dark surface; actual UI
    groups stay hidden through the single pulse, then fade in after loader completion. */
-.os-route-target { background:#101012; }
-.os-route-target[data-studio-route-view="home"] > main { background:#101012; }
+.os-route-target { background:var(--os-studio-surface); }
+.os-route-target[data-studio-route-view="home"] > main { background:var(--os-studio-surface); }
 .os-route-target[data-studio-route-view="admin"] > [role="dialog"] {background:#101012!important;}
 .os-route-target[data-studio-route-scene="loading"] > .os-studio-notice,
 .os-route-target[data-studio-route-scene="loading"] > aside { opacity:0;pointer-events:none; }
-.os-portal-reveal[data-portal-renderer="none"] { background:#101012; }
+.os-portal-reveal[data-portal-renderer="none"] { background:var(--os-studio-surface); }
 .os-route-mark { animation:none; opacity:1; transform:none; }
 [data-studio-route-scene] :is([data-studio-route-group],.os-studio-chat,.os-studio-preview),
 .os-route-target[data-studio-route-scene] > header,
