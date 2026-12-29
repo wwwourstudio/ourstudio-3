@@ -928,7 +928,7 @@ export function renderModulePageHtml(
           <input type="email" required placeholder="you@example.com" aria-label="Email address">
           <button type="submit" class="os-mod-btn">Subscribe</button>
         </div>
-        <span class="os-mod-feedback" data-sub-feedback></span>
+        <span class="os-mod-feedback" data-sub-feedback role="status" aria-live="polite">Preview only — use test details. Subscription delivery is not connected.</span>
       </form>
       <div class="os-mod-drawer" data-blog-drawer hidden>
         <div class="os-mod-drawer-card">
@@ -1006,7 +1006,7 @@ export function renderModulePageHtml(
         <textarea rows="3" required placeholder="Briefly describe how we can help…" aria-label="Matter summary"></textarea>
         <div class="os-intake-foot">
           <button type="submit" class="os-mod-btn">Send inquiry</button>
-          <span class="os-mod-feedback" data-intake-feedback></span>
+          <span class="os-mod-feedback" data-intake-feedback role="status" aria-live="polite">Preview only — use test details. Inquiry delivery is not connected.</span>
         </div>
       </form>
     </section>`
@@ -1058,7 +1058,7 @@ export function renderModulePageHtml(
           <button type="submit" class="os-mod-btn">${escapeHtml(mod.data.buttonLabel)}</button>
         </div>
         <small style="opacity:.7">${escapeHtml(mod.data.cadence)}</small>
-        <span class="os-mod-feedback" data-sub-feedback></span>
+        <span class="os-mod-feedback" data-sub-feedback role="status" aria-live="polite">Preview only — use test details. Subscription delivery is not connected.</span>
       </form>
     </section>`
   }
@@ -1345,7 +1345,8 @@ export const MODULES_PREVIEW_SCRIPT = `<script>(function(){
     if (!f || !f.matches) return;
     if (f.matches('[data-mod-subscribe]')) {
       e.preventDefault();
-      f.querySelector('[data-sub-feedback]').textContent = 'Subscribed! Check your inbox for confirmation.';
+      if (!f.checkValidity()) return;
+      f.querySelector('[data-sub-feedback]').textContent = 'Preview only — no subscription was made and no email was sent.';
       f.reset();
     } else if (f.matches('[data-book-form]')) {
       e.preventDefault();
@@ -1355,7 +1356,8 @@ export const MODULES_PREVIEW_SCRIPT = `<script>(function(){
       f.reset();
     } else if (f.matches('[data-intake-form]')) {
       e.preventDefault();
-      f.querySelector('[data-intake-feedback]').textContent = 'Inquiry received. Our team will respond within one business day.';
+      if (!f.checkValidity()) return;
+      f.querySelector('[data-intake-feedback]').textContent = 'Preview only — no inquiry was submitted and no email was sent.';
       f.reset();
     } else if (f.matches('[data-ws-add-form]')) {
       e.preventDefault();

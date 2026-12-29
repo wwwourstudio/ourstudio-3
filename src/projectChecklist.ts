@@ -54,10 +54,7 @@ export function deriveProjectChecklist(args:{projectId:string; revision:number; 
     }
     visit(graph.root)
     for(const reason of capabilityReleaseBlockers(version.capabilityBindings,site))add({key:'endpoint:'+reason,label:'Connect live service',detail:reason,state:'unavailable',priority:20})
-    // Don't promote a structural compile or old publication flag to release success.
-    // The existing explicit review checks ownership and actual release authority.
-    if(graph.compiled&&!items.some(item=>item.state==='answer'||item.state==='unavailable'||item.key==='layout'))
-      add({key:'release',label:'Review release',detail:'Local checks are not a live release. Review ownership, connection and server qualification before publishing.',state:'review',action:{kind:'review-release'},priority:50})
+    // Release readiness belongs in Publish, not in chat's unfinished-work list.
   }
   items.sort((a,b)=>a.priority-b.priority)
   const next=running?[]:items.filter(item=>item.action).slice(0,1)

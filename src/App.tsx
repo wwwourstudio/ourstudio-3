@@ -5347,6 +5347,25 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       onSignIn={async () => {
         setAuthModalOpen(true)
       }}
+      onFixLocal={kind=>{
+        const target=publishTarget?.site??site,idx=publishTarget?.versionIndex??current
+        if(activeProjectIdRef.current!==activeProjectId||currentRef.current!==idx||JSON.stringify(siteRef.current)!==JSON.stringify(target)){
+          setNotice('That release revision changed. Open Publish again for the current version.');return
+        }
+        if(kind==='plan'){setMobilePanel('chat');setDrawerOpen(false);setDrawerView('logs');setNotice('Complete the required plan questions or approval in chat.');return}
+        if(kind==='revision'){setNotice('The exact saved revision is unavailable. Review the saved project before reopening Publish.');return}
+        if(kind==='responsive'){setResponsiveEvidence(null);setResponsiveRecheck(n=>n+1);openDepMapForNode({level:'error',depNodeId:RESPONSIVE_LEAF_ID});return}
+        const compiled=buildDependencyMap(siteRef.current,undefined,responsiveEvidenceRef.current)
+        const path=findFailingLeafPath(compiled.root,false)
+        const node=path?compiled.nodeMap[path[path.length-1]]:undefined
+        if(!node||node.id===RESPONSIVE_LEAF_ID){openDepMapForNode({level:'error',depNodeId:node?.id??'site-root'});setNotice('Review the remaining connection and dependency checks. No release requested.');return}
+        if(canRequestOwnerAnswer(node)){prefillOwnerRepair(node.id);return}
+        if(fixDependencyNode(siteRef.current,node).site!==siteRef.current){
+          void handleQuickFixFromLog({id:0,level:'error',source:'Publish',message:'Fix exact blocked dependency',time:formatTime(),depNodeId:node.id});return
+        }
+        openDepMapForNode({level:'error',depNodeId:node.id})
+        setNotice('This dependency needs separate verification. No release requested.')
+      }}
       onDownloadHtml={() => exportSite(publishTarget?.site ?? site, publishTarget?.versionIndex ?? current)}
       onProgress={(phase,completion=0) => {
         if (activeProjectIdRef.current !== activeProjectId || currentRef.current !== (publishTarget?.versionIndex ?? current)) return

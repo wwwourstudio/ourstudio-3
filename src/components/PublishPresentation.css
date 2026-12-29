@@ -1,0 +1,21 @@
+.os-publish-drawer :where(button,a,summary,select,input):focus{outline:0 none transparent}
+.os-publish-drawer :where(button,a,select):focus-visible{background-color:#747474;color:#fff;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.18em;transition-property:none}
+.os-publish-drawer input:focus-visible{background-color:#333;color:#fff;caret-color:#fff;transition-property:none}
+.os-publish-drawer summary:focus-visible{color:#fff;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.2em}
+.os-publish-drawer .os-publish-primary:not(:disabled):hover{background:#e8e8e8}
+.os-publish-mark svg{width:64px;height:64px}
+.os-publish-mark svg rect{fill:transparent}
+.os-publish-mark .os-page-mark-outline{opacity:.15}
+.os-publish-mark .os-page-mark-stroke{stroke-dasharray:1;animation:os-publish-mark-draw 1.2s cubic-bezier(.2,.65,.3,1) both}
+.os-publish-mark .os-mark-outer-second{animation-delay:.12s}
+.os-publish-mark .os-mark-inner-first{animation-delay:.24s}
+.os-publish-mark .os-mark-inner-second{animation-delay:.36s}
+@keyframes os-publish-mark-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){.os-publish-mark .os-page-mark-stroke{animation:none;stroke-dashoffset:0}.os-publish-mark .os-page-mark-outline{opacity:0}}
+.os-publish-mark > svg{width:24px;height:24px}
+
+/* Short windows retain the primary action without pinning it to the bottom of
+   a tall, otherwise empty drawer. The same button stays in DOM order. */
+@media(max-height:720px){
+ .os-publish-primary-dock{position:sticky;bottom:0;z-index:2;padding:4px 0;background:#111}
+}

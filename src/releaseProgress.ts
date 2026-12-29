@@ -6,7 +6,7 @@ export function startReview(c:LocalChecks):ReleaseProgress {return {phase:'check
 export function reviewed(s:ReleaseProgress,c:LocalChecks,available:boolean,reason:string):ReleaseProgress {
  if(s.phase!=='checking')return s
  const ready=c.compiled&&c.responsive&&c.signedIn&&available
- return {...s,phase:ready?'ready':'blocked',steps:s.steps.map((v,i)=>i===3?(available?'checked':'blocked'):v),message:!available?reason:!c.signedIn?'Sign in to verify release ownership.':!ready?c.reason:'Ready to request server qualification.'}
+ return {...s,phase:ready?'ready':'blocked',steps:s.steps.map((v,i)=>i===3?(available?'checked':'blocked'):v),message:!c.signedIn?'Sign in to verify release ownership.':!c.compiled||!c.responsive?(c.reason||'The current revision has unresolved checks.'):!available?reason:'Ready to request server qualification.'}
 }
 export function requested(s:ReleaseProgress):ReleaseProgress{return s.phase!=='ready'?s:{...s,phase:'publishing',steps:s.steps.map((v,i)=>i===4?'working':v),message:'Qualifying the exact revision…'}}
 export function received(s:ReleaseProgress):ReleaseProgress{return s.phase!=='publishing'||s.steps[4]!=='working'?s:{...s,steps:s.steps.map((v,i)=>i===4?'checked':i===5?'working':v),message:'Checking the public artifact…'}}
