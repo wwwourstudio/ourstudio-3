@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
-import { Download, Loader2, RefreshCw, RotateCcw, Sparkles, Upload, X } from 'lucide-react'
-import { requestAiLogoSvg } from './aiClient'
+import { Download, RefreshCw, RotateCcw, Shapes, Upload, X } from 'lucide-react'
+import { createLocalLogoConcepts, LOCAL_LOGO_MOTIFS, type LocalLogoMotif } from './localLogoStudio'
 import {
   applyPaletteToSite,
   BRAND_FONTS,
@@ -89,9 +89,9 @@ export function SiteBrandingCard({
     currentLogo?.kind === 'custom' ? currentLogo.textColor : '#ffffff',
   )
 
-  const [svgPrompt, setSvgPrompt] = useState('')
+  const [svgMotif, setSvgMotif] = useState<LocalLogoMotif>('ring')
+  const [svgVariation, setSvgVariation] = useState(0)
   const [svgStyle, setSvgStyle] = useState<LogoSvgStyle>('geometric')
-  const [svgLoading, setSvgLoading] = useState(false)
   const [svgError, setSvgError] = useState<string | null>(null)
   const [svgConcepts, setSvgConcepts] = useState<LogoSvgConcept[]>([])
 
@@ -138,7 +138,7 @@ export function SiteBrandingCard({
     name: concept.name,
     subtitle: concept.subtitle,
     aiShapes: concept.shapes,
-    aiStyle: svgStyle,
+    shapeSource: 'local-geometry',
   })
 
   const syncCustomLogoField = (patch: Partial<CustomLogoSpec>) => {
@@ -147,21 +147,17 @@ export function SiteBrandingCard({
     onCommitSite({ ...site, logo: nextLogo }, 'Updated Brand Kit logo')
   }
 
-  const handleGenerateSvgConcepts = async () => {
-    const cleanPrompt = svgPrompt.trim() || `${logoText.trim() || site.title || 'modern studio'} ${svgStyle} icon mark`
-    setSvgLoading(true)
+  const handleGenerateSvgConcepts = (variation = 0) => {
+    onPreviewSite(null)
     setSvgError(null)
     try {
-      const result = await requestAiLogoSvg({
-        prompt: cleanPrompt,
-        brandName: logoText.trim() || site.textOverrides.brand || site.title || '',
-        style: svgStyle,
-      })
-      setSvgConcepts(result.concepts)
+      if (!logoText.trim() || logoText.trim().length > 24) throw Error('Set your wordmark text first (1–24 characters).')
+      if (![logoAccent, logoTextColor].every(color => /^#[0-9a-f]{6}$/i.test(color))) throw Error('Select valid wordmark and mark colors.')
+      setSvgVariation(variation)
+      setSvgConcepts(createLocalLogoConcepts(svgMotif, svgStyle, variation))
     } catch (error) {
-      setSvgError(error instanceof Error ? error.message : 'Could not design SVG marks right now.')
-    } finally {
-      setSvgLoading(false)
+      setSvgConcepts([])
+      setSvgError(error instanceof Error ? error.message : 'Could not create local vector marks.')
     }
   }
 
@@ -438,49 +434,37 @@ export function SiteBrandingCard({
             <div className="space-y-2 border-t border-white/[0.06] pt-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[10.5px] font-medium text-white/90">
-                  <Sparkles className="size-3 text-muted/80" />
-                  <span>AI vector logo mark</span>
+                  <Shapes className="size-3 text-muted/80" />
+                  <span>Local vector logo mark</span>
                 </span>
-                {svgConcepts.length > 0 && !svgLoading && (
+                {svgConcepts.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => void handleGenerateSvgConcepts()}
+                    onClick={() => handleGenerateSvgConcepts((svgVariation + 1) % 4)}
                     className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-muted/75 transition-colors hover:bg-white/[0.07] hover:text-white"
                   >
                     <RefreshCw className="size-2.5" />
-                    <span>Regenerate</span>
+                    <span>More variations</span>
                   </button>
                 )}
               </div>
-
+              <p className="text-[10px] text-muted/70">Choose geometry and style to create editable SVG options on this device. AI illustration is not connected.</p>
               <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={svgPrompt}
-                  maxLength={180}
-                  onChange={e => setSvgPrompt(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter' && !svgLoading) {
-                      e.preventDefault()
-                      void handleGenerateSvgConcepts()
-                    }
-                  }}
-                  placeholder="e.g. minimal twin peak & rising sun"
-                  aria-label="Describe vector SVG logo mark"
-                  className="h-8 min-w-0 flex-1 rounded-lg bg-white/[0.04] px-2.5 text-[11px] text-white outline-none ring-1 ring-white/[0.07] transition-colors placeholder:text-muted/40 focus-visible:bg-white/[0.07] "
-                />
+                <select
+                  aria-label="Vector mark geometry"
+                  value={svgMotif}
+                  onChange={e => { onPreviewSite(null); setSvgMotif(e.target.value as LocalLogoMotif);setSvgConcepts([]);setSvgError(null) }}
+                  className="h-8 min-w-0 flex-1 rounded-lg bg-[#101012] px-2.5 text-[11px] text-white outline-none ring-1 ring-white/[0.07]"
+                >
+                  {LOCAL_LOGO_MOTIFS.map(motif=><option key={motif} value={motif}>{motif[0].toUpperCase()+motif.slice(1)}</option>)}
+                </select>
                 <button
                   type="button"
-                  disabled={svgLoading}
-                  onClick={() => void handleGenerateSvgConcepts()}
-                  className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-white/[0.14] px-2.5 text-[10.5px] font-medium text-white ring-1 ring-white/25 transition-colors hover:bg-white/[0.2] disabled:opacity-55"
+                  onClick={() => handleGenerateSvgConcepts()}
+                  className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-white/[0.14] px-2.5 text-[10.5px] font-medium text-white ring-1 ring-white/25 transition-colors hover:bg-white/[0.2]"
                 >
-                  {svgLoading ? (
-                    <Loader2 className="size-3 animate-spin" />
-                  ) : (
-                    <Sparkles className="size-3" />
-                  )}
-                  <span>{svgLoading ? 'Designing' : 'Generate SVG'}</span>
+                  <Shapes className="size-3" />
+                  <span>Generate SVG</span>
                 </button>
               </div>
 
@@ -492,7 +476,7 @@ export function SiteBrandingCard({
                       key={opt.id}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => setSvgStyle(opt.id)}
+                      onClick={() => { onPreviewSite(null);setSvgStyle(opt.id);setSvgConcepts([]);setSvgError(null) }}
                       className={`flex-1 rounded-md px-1.5 py-1 text-[10px] font-medium transition-colors ${
                         active
                           ? 'bg-white/[0.14] text-white ring-1 ring-white/25'
@@ -513,8 +497,7 @@ export function SiteBrandingCard({
                   <span className="min-w-0 leading-relaxed">{svgError}</span>
                   <button
                     type="button"
-                    disabled={svgLoading}
-                    onClick={() => void handleGenerateSvgConcepts()}
+                    onClick={() => handleGenerateSvgConcepts()}
                     className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-white px-2 text-[10px] font-semibold text-black transition-colors hover:bg-white/90 disabled:opacity-50"
                   >
                     <RefreshCw className="size-2.5" />
@@ -523,28 +506,14 @@ export function SiteBrandingCard({
                 </div>
               )}
 
-              {svgLoading && (
-                <div className="grid grid-cols-2 gap-1.5">
-                  {[0, 1].map(i => (
-                    <div
-                      key={i}
-                      className="flex h-[74px] flex-col items-center justify-center gap-1.5 rounded-xl bg-white/[0.03] ring-1 ring-white/[0.08]"
-                    >
-                      <div className="size-6 animate-pulse rounded-full bg-white/[0.09]" />
-                      <div className="h-2 w-16 animate-pulse rounded bg-white/[0.07]" />
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {!svgLoading && svgConcepts.length > 0 && (
+              {svgConcepts.length > 0 && (
                 <div className="grid grid-cols-2 gap-1.5">
                   {svgConcepts.map(concept => {
                     const spec = buildSpecFromConcept(concept)
                     const isApplied =
                       currentLogo?.kind === 'custom' &&
                       currentLogo.name === concept.name &&
-                      Boolean(currentLogo.aiShapes?.length)
+                      currentLogo.shapeSource === 'local-geometry' && Boolean(currentLogo.aiShapes?.length)
                     return (
                       <button
                         key={concept.name}

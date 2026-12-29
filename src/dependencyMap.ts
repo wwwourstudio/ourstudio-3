@@ -1,3 +1,4 @@
+import {generalPlanForSite} from './generalDojoIntent'
 import {normalizeFooterSocialLinks,socialLeafId,socialPlatform,validSocialUrl} from './footerSocial'
 import {deriveBrandKit} from './brandKit'
 import {GENIE_SCROLL_RECIPE} from './genieScrollEffect'
@@ -270,7 +271,9 @@ export function buildDependencyMap(
 ): DependencyCompileResult {
   const site = normalizeSite(rawSite)
   const pages = site.pages ?? []
-  const txt = (id: string, fallback: string) => site.textOverrides[id] ?? (site.sourceKind === 'axiom.local-text-site.v1' ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
+  const localPreview=site.sourceKind==='axiom.local-preview.v2'
+  const ownerText=site.sourceKind==='axiom.local-text-site.v1'||localPreview
+  const txt = (id: string, fallback: string) => site.textOverrides[id] ?? (ownerText ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
 
   // Track duplicate slugs across pages
   const slugCounts = new Map<string, number>()
@@ -354,7 +357,7 @@ export function buildDependencyMap(
       {
         id: 'leaf-brand-logo',
         label: 'Brand Mark',
-        sublabel: site.logo ? (site.logo.kind === 'upload' ? 'Uploaded logo' : 'Custom wordmark') : site.sourceKind === 'axiom.local-text-site.v1' ? 'Approved wordmark' : 'Default Northline',
+        sublabel: site.logo ? (site.logo.kind === 'upload' ? 'Uploaded logo' : 'Custom wordmark') : localPreview ? 'Owner wordmark pending review' : site.sourceKind === 'axiom.local-text-site.v1' ? 'Approved wordmark' : 'Default Northline',
         kind: 'leaf',
         elementId: 'brand',
         status: 'ok',
@@ -541,7 +544,7 @@ export function buildDependencyMap(
             warningCount: 0,
             children: [],
           },
-        ] as DepNode[]).filter(node => site.sourceKind !== 'axiom.local-text-site.v1' || (node.elementId === 'hero-img' ? Boolean(site.mediaOverrides['hero-img']?.src) : site.heroOrder.some(part => node.elementId === 'hero-' + part))),
+        ] as DepNode[]).filter(node => !ownerText || (node.elementId === 'hero-img' ? Boolean(site.mediaOverrides['hero-img']?.src) : site.heroOrder.some(part => node.elementId === 'hero-' + part))),
       }
     }
 
@@ -1190,7 +1193,7 @@ export function buildDependencyMap(
         elementId: 'footer-tagline',
         status: 'ok',
         ownStatus: 'ok',
-        issues: checkTextLeaf('footer-tagline', 'Footer tagline', txt('footer-tagline', 'Small groups. Wild places.'), site.sourceKind === 'axiom.local-text-site.v1'),
+        issues: checkTextLeaf('footer-tagline', 'Footer tagline', txt('footer-tagline', 'Small groups. Wild places.'), ownerText),
         issueCount: 0,
         errorCount: 0,
         warningCount: 0,
@@ -1508,13 +1511,47 @@ export function buildDependencyMap(
     return finalizeNode({id:'leaf-scroll-video-'+id,label:'Scroll video · '+id,sublabel:SCROLL_VIDEO_RECIPE+' · muted native playhead · runtime/seam not measured',kind:'leaf',elementId:id,issues:targetExists&&asset?.kind==='video'&&asset.src?[]:[{id:'scroll-video-source-'+id,severity:'warning',code:'SCROLL_VIDEO_SOURCE_UNAVAILABLE',message:'Choose an existing approved video source. No video or poster is invented.',fixLabel:'Review selected video'}],children:[]})
   })
   const videoNode=videoLeaves.length?finalizeNode({id:'group-scroll-video',label:'Scroll video',sublabel:'Optional reusable video playhead recipes',kind:'group',issues:[],children:videoLeaves}):null
+  // Functional dependencies are not visual templates or proof of an endpoint.
+  const dojoGroups:DepNode[]=[]
+  if(site.dojoIntent) {
+    try {
+      const plan=generalPlanForSite(site)!
+      const leaf=(n:typeof plan.nodes[number])=>finalizeNode({
+        id:'leaf-dojo-'+n.id.replaceAll(':','--'),label:n.id==='dashboard'?'Dashboard entry page':n.id==='release'?'Release qualification':n.id==='brand'&&site.previewArt?'Brand and art direction':n.label,
+        sublabel:n.id==='brand'&&site.previewArt?[site.previewArt.typeface,site.previewArt.scale,site.previewArt.rhythm,site.previewArt.alignment,site.previewArt.source].join(' · '):n.dependsOn.length?'Requires: '+n.dependsOn.map(id=>plan.nodes.find(x=>x.id===id)?.label??id).join(' · '):'Project requirement',
+        kind:'leaf',children:[],issues:[{id:'dojo-'+n.id,severity:n.kind==='release'?'error':'warning',
+          code:n.state==='owner-input'?'DOJO_OWNER_INPUT':n.state==='declared'?'DOJO_DECLARED':n.kind==='release'?'DOJO_RELEASE_BLOCKED':'DOJO_UNQUALIFIED',
+          message:n.state==='owner-input'?'Owner confirmation is needed; no facts are assumed.':n.state==='declared'?'Declared requirement; implementation has not been verified.':n.kind==='release'?'Publication is blocked until all required capabilities are qualified.':'Planned or installed requirement; not independently qualified.',fixLabel:'Review requirement'}]})
+      const dashboard=plan.nodes.filter(n=>n.id==='owner-auth'||n.id==='owner-data'||n.id==='dashboard'||plan.dashboardControls.includes(n.id))
+      const decisionIds=new Set<string>()
+      const featureParents=plan.capabilities.map(id=>{
+        const feature=finalizeNode({id:'group-dojo-feature-'+id,label:plan.nodes.find(n=>n.id==='feature:'+id)!.label,sublabel:'Functional page, data and endpoint requirements',kind:'group',issues:[],children:plan.nodes.filter(n=>n.id==='feature:'+id||n.id.startsWith('feature:'+id+':')).map(leaf)})
+        const decision=plan.nodes.find(n=>['intent:include:','intent:exclude:','intent:ask:','intent:required:'].some(prefix=>n.id===prefix+id))!
+        decisionIds.add(decision.id)
+        const d=leaf(decision)
+        return finalizeNode({id:d.id,label:d.label,sublabel:'Direct decision parent · feature branches beneath',kind:'group',issues:d.issues,children:[feature]})
+      })
+      const pendingParents=plan.nodes.filter(n=>n.id.startsWith('pending:')).map(n=>{
+        const decision=plan.nodes.find(d=>d.id===n.dependsOn[0])!;decisionIds.add(decision.id)
+        const d=leaf(decision)
+        return finalizeNode({id:d.id,label:d.label,sublabel:'Answer this question before activating the child',kind:'group',issues:d.issues,children:[leaf(n)]})
+      })
+      dojoGroups.push(finalizeNode({id:'group-general-dojo',label:'Dojo application plan',sublabel:'Functional dependencies · independent of visual design',kind:'group',issues:[],children:[
+        ...plan.nodes.filter(n=>!dashboard.includes(n)&&!n.id.startsWith('feature:')&&!n.id.startsWith('pending:')&&!decisionIds.has(n.id)).map(leaf),
+        ...featureParents,...pendingParents,
+        finalizeNode({id:'group-owner-dashboard',label:'Owner dashboard',sublabel:'Private sign-in · content · stats · capability controls',kind:'group',issues:[],children:dashboard.map(leaf)})
+      ]}))
+    }catch{
+      dojoGroups.push(finalizeNode({id:'leaf-dojo-invalid',label:'Dojo plan',sublabel:'Invalid or unsupported requirements',kind:'leaf',issues:[{id:'dojo-invalid',severity:'error',code:'DOJO_UNQUALIFIED',message:'The saved functional graph could not be validated.',fixLabel:'Review requirements'}],children:[]}))
+    }
+  }
   const root = finalizeNode({
     id: 'site-root',
-    label: txt('brand', 'Northline Site'),
+    label: localPreview ? txt('brand','')||'Local preview' : txt('brand', 'Northline Site'),
     sublabel: `App Core · Account & Auth · ${pages.length} page${pages.length === 1 ? '' : 's'}${moduleCount > 0 ? ` · ${moduleCount} module${moduleCount === 1 ? '' : 's'}` : ''}`,
     kind: 'site',
     issues: [],
-    children: [appCoreNode, accountNode, ...topLevelPageNodes, ...(motionNode?[motionNode]:[]), ...(videoNode?[videoNode]:[]), layoutNode],
+    children: [appCoreNode, accountNode, ...dojoGroups, ...(localPreview?[...(site.previewVisual?.status==='owner-input'?[finalizeNode({id:'leaf-preview-visual-intent',label:'Requested colors',sublabel:site.previewVisual.requested.join(' · '),kind:'leaf',issues:[{id:'preview-visual-unresolved',severity:'warning',code:'PREVIEW_VISUAL_UNRESOLVED',message:'Requested colors need exact palette review; the provisional preview does not claim to match them.',fixLabel:'Review colors'}],children:[]})]:[]),finalizeNode({id:'leaf-local-preview-qualification',label:'Local preview qualification',sublabel:'Not a qualified website build',kind:'leaf',issues:[{id:'preview-build-unqualified',severity:'error',code:'LOCAL_PREVIEW_UNQUALIFIED',message:'Owner inputs and an independently qualified build are required before release.',fixLabel:'Review requirements'}],children:[]}),...(site.previewGraph??[]).filter(n=>['connection:booking','connection:payments','connection:checkout','connection:subscriptions','connection:sign-in','connection:account','connection:database'].includes(n.id)).map(n=>finalizeNode({id:'leaf-preview-'+n.id.replace(':','-'),label:n.id.slice('connection:'.length),sublabel:'Requested · not connected',kind:'leaf',issues:[{id:n.id+'-unqualified',severity:'error',code:'PREVIEW_CONNECTION_UNQUALIFIED',message:'This requested capability has not been installed or qualified.',fixLabel:'Review requirements'}],children:[]}))]:[]), ...topLevelPageNodes, ...(motionNode?[motionNode]:[]), ...(videoNode?[videoNode]:[]), layoutNode],
   })
 
   const nodeMap: Record<string, DepNode> = {}
@@ -1573,7 +1610,7 @@ export function findFailingLeafPath(
  * Deterministic single-node repair used by the dependency map leaf fixer and bottom-up auto-verifier.
  */
 export function requiresOwnerInput(node: DepNode): boolean {
-  return node.issues.some(issue => ['SOCIAL_URL_REQUIRED', 'EMPTY_COPY', 'MISSING_MEDIA', 'INVALID_MEDIA_URL', 'EMPTY_PAGE', 'INVALID_PRICE', 'BRAND_KIT_INPUT', 'INVALID_ACCENT', 'ACCENT_CONTRAST', 'INVALID_COLOR', 'INVALID_BG', 'EMPTY_SLUG', 'DUPLICATE_SLUG'].includes(issue.code))
+  return node.issues.some(issue => ['DOJO_OWNER_INPUT', 'SOCIAL_URL_REQUIRED', 'EMPTY_COPY', 'MISSING_MEDIA', 'INVALID_MEDIA_URL', 'EMPTY_PAGE', 'INVALID_PRICE', 'BRAND_KIT_INPUT', 'INVALID_ACCENT', 'ACCENT_CONTRAST', 'INVALID_COLOR', 'INVALID_BG', 'EMPTY_SLUG', 'DUPLICATE_SLUG'].includes(issue.code))
 }
 
 /** Only registered deterministic local scalar repairs; no facts, colors with unknown backgrounds,

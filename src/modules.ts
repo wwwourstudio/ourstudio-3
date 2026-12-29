@@ -22,6 +22,7 @@ export type SiteArchetype =
 export type SiteBuildPhase =
   | 'awaiting-clarification'
   | 'awaiting-homepage-ab'
+  | 'local-preview'
   | 'compiled'
 
 export type PendingBuildPlan = {
