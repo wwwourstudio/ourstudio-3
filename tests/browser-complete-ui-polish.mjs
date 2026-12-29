@@ -56,7 +56,7 @@ try{
  if(width<1024)await dialog.locator('summary').click()
  await dialog.getByRole('button',{name:'Verification & next steps'}).click()
  await dialog.getByRole('button',{name:'Back to chat'}).click()
- await page.waitForURL('**/builder?project=*');await page.getByText('Your website will appear here',{exact:true}).waitFor()
+ await page.waitForURL('**/builder?project=*');await page.getByRole('region',{name:'Planning dependency map'}).waitFor()
  assert(await contained(page));await snap(page,'advisory-editor-'+width)
  assert.equal(await page.locator('iframe[title$="website preview"]').count(),0)
  assert.deepEqual(errors,[]);assert(calls.filter(c=>c.m==='POST').every(c=>c.p==='/api/ai/plan'&&!c.body.includes('Example Clinic Synthetic')))
@@ -105,7 +105,7 @@ try{
  if(width<1024&&await page.getByRole('button',{name:'Collapse chat'}).isVisible())await page.getByRole('button',{name:'Collapse chat'}).click()
  const responsive=page.getByRole('button',{name:'Responsive layout check'});await responsive.click()
  const map=page.locator('[data-dependency-map=true]');await map.waitFor();assert(await contained(page))
- if(await map.getByRole('button',{name:'Hide details',exact:true}).isVisible())await map.getByRole('button',{name:'Hide details',exact:true}).click()
+ if(await map.getByRole('button',{name:'Hide properties',exact:true}).isVisible())await map.getByRole('button',{name:'Hide properties',exact:true}).click()
  if(await map.getByRole('button',{name:'Up one level'}).isVisible())await map.getByRole('button',{name:'Up one level'}).click()
  await snap(page,'map-before-'+width);console.log('map content', width, await map.locator('[data-map-root]').count(),await map.locator('[data-map-child]').count());await map.locator('[data-map-connectors]').waitFor()
  const connectorEvidence=await map.locator('[data-map-connectors]').evaluate(svg=>{

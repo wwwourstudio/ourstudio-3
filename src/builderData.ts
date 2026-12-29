@@ -206,6 +206,7 @@ export type Message = {
   processingElapsedMs?: number
   footerSocialRequest?: FooterSocialRequest
   repairQuestion?: import('./repairQuestion').RepairQuestionBinding
+  brandKitWorkflow?: import('./brandKitWorkflow').BrandKitWorkflowBinding
   releaseChatAction?: import('./releaseChatAction').ReleaseChatAction
   localBuildPlan?: import('./graphSiteCompiler').LocalBuildPlan
   localBuildReceipt?: import('./graphSiteCompiler').LocalBuildReceipt

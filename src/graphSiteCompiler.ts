@@ -26,6 +26,8 @@ const eq=(a:unknown,b:unknown)=>canonical(a)===canonical(b)
 const templateFor=(c:Category)=>c==='catalog'?templates.catalog:templates.service
 export type LocalBuildPlan={version:typeof GRAPH_RECIPE_VERSION,projectId:string,baseVersion:number,category:Category,evidenceDigest:string,templateDigest:string,templateSha:string,binding:LocalPlanBinding,paletteChoice:string,seal:string}
 export type GraphReceipt={id:NodeId,key:string,artifact:string,output:unknown,receipt:string}
+export type GraphNodeProgress={id:NodeId;phase:'checking'|'checked'}
+export type PlanningGraphNode={id:NodeId;deps:NodeId[]}
 export type LocalBuildReceipt={version:typeof GRAPH_RECIPE_VERSION,projectId:string,planSeal:string,templateDigest:string,rows:GraphReceipt[],siteDigest:string}
 export type LocalApproval={projectId:string,baseVersion:number,planSeal:string,explicit:true}
 export type GraphCompileResult={site:Site,receipt:LocalBuildReceipt,metrics:{recipes:number,reused:number,invalidated:number}}
@@ -62,6 +64,13 @@ async function validatePlan(p:LocalBuildPlan):Promise<Facts>{
  need(p.paletteChoice===(facts.brand==='You decide the creative direction'?'Clean blue and white':facts.brand)&&Object.hasOwn(choices,p.paletteChoice))
  return facts
 }
+/** Display projection of the actual pinned recipe only after exact plan/scope verification.
+ * No facts, hashes, model/internal evidence or approval are exported by this view. */
+export async function describePlannedGraph(plan:LocalBuildPlan,projectId:string,version:number):Promise<PlanningGraphNode[]> {
+ need(plan.projectId===projectId&&plan.baseVersion===version,'Planning graph scope changed')
+ await validatePlan(plan)
+ return templateFor(plan.category).nodes.map(n=>({id:n.id as NodeId,deps:n.deps.map(d=>d as NodeId)}))
+}
 const fieldOut=(id:Field,facts:Facts)=>({type:'owner-input',field:id,value:facts[id]})
 function produce(id:NodeId,p:LocalBuildPlan,facts:Facts,inputs:any[]):unknown {
  if(fields.includes(id as Field))return fieldOut(id as Field,facts)
@@ -91,13 +100,14 @@ function siteFromStructure(x:any):Site{
   mediaOverrides:{},linkOverrides:{'hero-cta':'#about','header-cta':'#contact'},modules:[],buildPhase:'compiled',archetype:'services',sourceKind:GRAPH_RECIPE_VERSION
  }
 }
-export async function compileApprovedGraph(p:LocalBuildPlan,approval:LocalApproval,previous?:LocalBuildReceipt):Promise<GraphCompileResult>{
+export async function compileApprovedGraph(p:LocalBuildPlan,approval:LocalApproval,previous?:LocalBuildReceipt,onProgress?:(progress:GraphNodeProgress)=>void):Promise<GraphCompileResult>{
  need(exact(approval,['projectId','baseVersion','planSeal','explicit'])&&approval.explicit===true&&approval.projectId===p.projectId&&approval.baseVersion===p.baseVersion&&approval.planSeal===p.seal,'Explicit current plan approval required')
  const facts=await validatePlan(p),template=templateFor(p.category)
  const rows=new Map<string,GraphReceipt>();let recipes=0,reused=0,invalidated=0
  const old=previous?.projectId===p.projectId&&previous.version===GRAPH_RECIPE_VERSION&&previous.templateDigest===p.templateDigest&&Array.isArray(previous.rows)&&previous.rows.length===8?previous.rows:[]
  for(const n of template.nodes){
    const id=n.id as NodeId
+   try{onProgress?.({id,phase:'checking'})}catch{/* display observer cannot alter qualification */}
    const deps=n.deps.map(d=>rows.get(d));need(deps.every(Boolean))
    const inputs=deps.map(d=>d!.output)
    const key=await sha([GRAPH_RECIPE_VERSION,TEMPLATE_SHA,p.templateDigest,p.projectId,p.category,n.id,n.claim,n.required.map(f=>facts[f as Field]),deps.map(d=>d!.receipt)])
@@ -111,6 +121,7 @@ export async function compileApprovedGraph(p:LocalBuildPlan,approval:LocalApprov
       artifact=await sha(output);receipt=await sha([key,artifact,'independent-site-structure-v1'])
    }
    rows.set(id,{id,key,artifact,output,receipt})
+   try{onProgress?.({id,phase:'checked'})}catch{/* display observer cannot alter qualification */}
  }
  need(rows.size===8&&rows.has('site'))
  const site=siteFromStructure(rows.get('site')!.output)

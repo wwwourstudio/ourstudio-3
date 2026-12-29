@@ -93,7 +93,7 @@ try {
   assert.deepEqual(calls, [{ path: '/api/ai/status', search: '', method: 'GET', body: null }])
   assert.equal(await page.locator('iframe').count(), 0)
   assert.equal(await page.getByRole('button', { name: 'Approve & Build' }).count(), 0)
-  assert.equal(await page.getByText('Your website will appear here', { exact: true }).isVisible(), true)
+  assert.equal(await page.getByRole('region',{name:'Planning dependency map'}).isVisible(), true)
   const builderUrl = page.url()
   assert(!builderUrl.includes('bakery'))
   const project = await page.evaluate(() => {
@@ -120,11 +120,11 @@ try {
   await page.getByText('Advanced', { exact: true }).click()
   await page.getByRole('button', { name: 'Check & Fix', exact: true }).click()
   assert.equal(calls.length, 1)
-  assert.equal(await page.getByText('Connect a qualified private Dojo runtime before attempting a repair.', { exact: true }).isVisible(), true)
+  assert.equal(await page.getByText('A qualified private Dojo runtime is not connected. No repair or external execution was performed.', { exact: true }).isVisible(), true)
   const persisted = await page.evaluate(() => JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')).find(p => p.id === new URLSearchParams(location.search).get('project')))
   assert.deepEqual(persisted.versions, project.versions)
   await page.getByRole('button', { name: 'Back to site', exact: true }).click()
-  await page.getByText('Your website will appear here', { exact: true }).waitFor()
+  await page.getByRole('region',{name:'Planning dependency map'}).waitFor()
 
   await page.goBack()
   await input.waitFor()

@@ -55,7 +55,7 @@ try{
  assert.equal(calls[1].phase,'build')
  assert(await page.locator('iframe').count()>0)
  await page.frameLocator('iframe[title$="website preview"]').getByRole('heading',{name:'Juniper Bakery',exact:true}).waitFor()
- assert.equal(await page.getByText('Your website will appear here',{exact:true}).count(),0)
+ assert.equal(await page.getByRole('region',{name:'Planning dependency map'}).count(),0)
  assert.equal(await page.getByRole('button',{name:'Edit',exact:true}).count(),1)
  assert.equal(errors.length,0,JSON.stringify(errors))
  console.log('PASS actual lazy SVG-only loader, disappears when bundle ready; planner review before rendering, approve triggers exactly one build, compiled iframe visible, original Edit control preserved, zero page exceptions.')

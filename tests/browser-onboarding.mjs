@@ -53,7 +53,7 @@ try{
  assert(!JSON.stringify(calls[0]).toLowerCase().includes('northline'))
  assert.equal(await page.locator('iframe').count(),0)
  const builderUrl=page.url()
- assert.equal(await page.getByText('Your website will appear here',{exact:true}).isVisible(),true)
+ assert.equal(await page.getByRole('region',{name:'Planning dependency map'}).isVisible(),true)
  await page.goBack()
  await input.waitFor()
  assert.equal(await page.locator('header').count(),0)

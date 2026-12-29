@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {encodePlanInputWithBinding,questionsFor} from '../src/plannerContract.ts'
 import {runAdvisoryPlan} from '../src/server/advisoryPlanner.ts'
-import {createLocalBuildPlan,compileApprovedGraph,repairApprovedGraphLeaf} from '../src/graphSiteCompiler.ts'
+import {createLocalBuildPlan,compileApprovedGraph,repairApprovedGraphLeaf,describePlannedGraph} from '../src/graphSiteCompiler.ts'
 import {buildDependencyMap,autoCompileSite} from '../src/dependencyMap.ts'
 import {documentFor,normalizeSite} from '../src/builderData.ts'
 const prompts={clinic:'doctor website',service:'service business website',catalog:'product catalog website'}
@@ -56,4 +56,13 @@ test('only exact missing approved leaf repaired, unaffected editable site preser
  assert.deepEqual(repaired.site,{...damaged,textOverrides:{...damaged.textOverrides,'about-body':a.site.textOverrides['about-body']}})
  assert.equal(repaired.metrics.recipes,0);assert.equal(buildDependencyMap(repaired.site).errorCount,1);assert(buildDependencyMap(repaired.site).nodeMap["leaf-responsive-layout"].issues.length)
  await assert.rejects(()=>repairApprovedGraphLeaf(repaired.site,p,approval(p),'about-body',a.receipt))
+})
+
+test('planning map projects exact scope and verified topology only; real progress follows actual leaf checks',async()=>{
+ const p=await planFor('proj-display-example','clinic',values(9,brands[0]))
+ const nodes=await describePlannedGraph(p,p.projectId,0);assert.equal(nodes.length,8);assert.equal(nodes.reduce((n,x)=>n+x.deps.length,0),9)
+ assert(!JSON.stringify(nodes).includes('Example business'));await assert.rejects(()=>describePlannedGraph(p,p.projectId,1))
+ const forged=structuredClone(p);forged.binding.answers[0].value='forged';await assert.rejects(()=>describePlannedGraph(forged,p.projectId,0))
+ const progress=[];const a=await compileApprovedGraph(p,approval(p),undefined,event=>progress.push(event))
+ assert.equal(progress.length,16);for(let i=0;i<8;i++){assert.deepEqual(progress.slice(i*2,i*2+2),[{id:nodes[i].id,phase:'checking'},{id:nodes[i].id,phase:'checked'}]);assert.equal(a.receipt.rows[i].id,nodes[i].id)}
 })
