@@ -1238,11 +1238,31 @@ export function buildDependencyMap(
     })),
   }
 
+  // Site DNA is a required graph branch, not a second editable copy of Site.
+  // Brand evidence is owned by its existing nodes (no duplicate errors).
+  // Evolution is optional and does not claim an analytics/experiment runtime.
+  const evolutionNode = finalizeNode({
+    id: 'leaf-evolution',
+    label: 'Evolution',
+    sublabel: 'Manual comparison · Auto-Evolve not connected',
+    kind: 'leaf',
+    issues: [],
+    children: [],
+  })
+  const siteDnaNode = finalizeNode({
+    id: 'group-site-dna',
+    label: 'Site DNA',
+    sublabel: 'Shared design rules · verified capabilities and pages are checked separately',
+    kind: 'group',
+    issues: [],
+    children: [brandGroupNode, evolutionNode],
+  })
+
   // Shared App Core node (direct sibling of every top-level page)
   const appCoreNode: DepNode = {
     id: 'group-app-core',
     label: 'App Core',
-    sublabel: 'Theme · Nav · Footer · Routes',
+    sublabel: 'Nav · Footer · Routes',
     kind: 'group',
     status: 'ok',
     ownStatus: 'ok',
@@ -1250,7 +1270,7 @@ export function buildDependencyMap(
     issueCount: 0,
     errorCount: 0,
     warningCount: 0,
-    children: [brandGroupNode, headerNode, footerNode, routeRegistryNode],
+    children: [headerNode, footerNode, routeRegistryNode],
   }
 
   const modulesById = new Map((site.modules ?? []).map(m => [m.id, m]))
@@ -1551,7 +1571,7 @@ export function buildDependencyMap(
     sublabel: `App Core · Account & Auth · ${pages.length} page${pages.length === 1 ? '' : 's'}${moduleCount > 0 ? ` · ${moduleCount} module${moduleCount === 1 ? '' : 's'}` : ''}`,
     kind: 'site',
     issues: [],
-    children: [appCoreNode, accountNode, ...dojoGroups, ...(localPreview?[...(site.previewVisual?.status==='owner-input'?[finalizeNode({id:'leaf-preview-visual-intent',label:'Requested colors',sublabel:site.previewVisual.requested.join(' · '),kind:'leaf',issues:[{id:'preview-visual-unresolved',severity:'warning',code:'PREVIEW_VISUAL_UNRESOLVED',message:'Requested colors need exact palette review; the provisional preview does not claim to match them.',fixLabel:'Review colors'}],children:[]})]:[]),finalizeNode({id:'leaf-local-preview-qualification',label:'Local preview qualification',sublabel:'Not a qualified website build',kind:'leaf',issues:[{id:'preview-build-unqualified',severity:'error',code:'LOCAL_PREVIEW_UNQUALIFIED',message:'Owner inputs and an independently qualified build are required before release.',fixLabel:'Review requirements'}],children:[]}),...(site.previewGraph??[]).filter(n=>['connection:booking','connection:payments','connection:checkout','connection:subscriptions','connection:sign-in','connection:account','connection:database'].includes(n.id)).map(n=>finalizeNode({id:'leaf-preview-'+n.id.replace(':','-'),label:n.id.slice('connection:'.length),sublabel:'Requested · not connected',kind:'leaf',issues:[{id:n.id+'-unqualified',severity:'error',code:'PREVIEW_CONNECTION_UNQUALIFIED',message:'This requested capability has not been installed or qualified.',fixLabel:'Review requirements'}],children:[]}))]:[]), ...topLevelPageNodes, ...(motionNode?[motionNode]:[]), ...(videoNode?[videoNode]:[]), layoutNode],
+    children: [siteDnaNode, appCoreNode, accountNode, ...dojoGroups, ...(localPreview?[...(site.previewVisual?.status==='owner-input'?[finalizeNode({id:'leaf-preview-visual-intent',label:'Requested colors',sublabel:site.previewVisual.requested.join(' · '),kind:'leaf',issues:[{id:'preview-visual-unresolved',severity:'warning',code:'PREVIEW_VISUAL_UNRESOLVED',message:'Requested colors need exact palette review; the provisional preview does not claim to match them.',fixLabel:'Review colors'}],children:[]})]:[]),finalizeNode({id:'leaf-local-preview-qualification',label:'Local preview qualification',sublabel:'Not a qualified website build',kind:'leaf',issues:[{id:'preview-build-unqualified',severity:'error',code:'LOCAL_PREVIEW_UNQUALIFIED',message:'Owner inputs and an independently qualified build are required before release.',fixLabel:'Review requirements'}],children:[]}),...(site.previewGraph??[]).filter(n=>['connection:booking','connection:payments','connection:checkout','connection:subscriptions','connection:sign-in','connection:account','connection:database'].includes(n.id)).map(n=>finalizeNode({id:'leaf-preview-'+n.id.replace(':','-'),label:n.id.slice('connection:'.length),sublabel:'Requested · not connected',kind:'leaf',issues:[{id:n.id+'-unqualified',severity:'error',code:'PREVIEW_CONNECTION_UNQUALIFIED',message:'This requested capability has not been installed or qualified.',fixLabel:'Review requirements'}],children:[]}))]:[]), ...topLevelPageNodes, ...(motionNode?[motionNode]:[]), ...(videoNode?[videoNode]:[]), layoutNode],
   })
 
   const nodeMap: Record<string, DepNode> = {}
