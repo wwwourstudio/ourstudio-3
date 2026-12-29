@@ -41,6 +41,7 @@ try{
  assert.equal(await frame.locator('body').innerText().then(s=>s.includes('Northline')),false)
  let built=await project();assert.equal(built.versions.length,2);assert.equal(built.versions[built.current].site.sourceKind,'axiom.local-text-site.v1')
  assert.equal(built.messages.at(-1).localBuildReceipt.rows.length,8);assert.equal(built.messages.at(-1).dependencyTimeline.state,'draft-ready')
+ const execution=built.messages.at(-1).localExecution;assert.equal(execution.policy,'matrix.local-admission.v1');assert.equal(execution.concurrency,1);assert.equal(execution.leaseScope,'same-origin');assert.equal(execution.workUnitsUpperBound,8);assert.equal(execution.criticalPathUnits,3);assert(execution.inputBytes>0&&execution.inputBytes<=execution.maxInputBytes);assert(execution.elapsedMs>=0);assert.equal(execution.siteDigest,built.messages.at(-1).localBuildReceipt.siteDigest)
  assert.equal(await page.getByRole('button',{name:'Approve & Build',exact:true}).count(),0)
  assert.equal(calls.filter(c=>c.path==='/api/ai/plan'&&c.method==='POST').length,2)
  assert(calls.filter(c=>c.method==='POST').every(c=>!c.body.includes('Example Clinic Synthetic')&&!c.body.includes('clinic@example.invalid')&&!c.body.includes('Synthetic public wellness services')))
