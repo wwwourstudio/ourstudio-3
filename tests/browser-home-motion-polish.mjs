@@ -88,7 +88,10 @@ try{
    if(await field.isVisible())await field.press('Enter').catch(()=>{})
   }
   await page.waitForURL('**/builder?project=*')
-  await page.locator('[data-dependency-state="waiting"]').waitFor({timeout:30000})
+  const pending=page.locator('[data-dependency-state="waiting"]')
+  await pending.waitFor({state:'attached',timeout:30000})
+  if(!await pending.isVisible())await page.getByRole('button',{name:'Open chat',exact:true}).click()
+  await pending.waitFor({timeout:15000})
   assert.equal(posts.filter(url=>url==='/api/ai/plan').length,1)
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')).length),1)
   assert.deepEqual(errors,[])
