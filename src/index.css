@@ -610,3 +610,41 @@
   .os-studio-chat-open:not(.os-studio-expanded) .os-studio-preview {grid-column:2;grid-row:1}
   .os-studio-chat-open:not(.os-studio-expanded) .os-studio-chat-toggle {grid-column:1/-1;grid-row:2}
 }
+
+/* Shared studio transition scene: no independent animations on controls.
+   The first painted pulse shares the mark's same dark surface; actual UI
+   groups stay hidden through the single pulse, then fade in after loader completion. */
+.os-route-target { background:#101012; }
+.os-route-target[data-studio-route-view="home"] > main { background:#101012; }
+.os-route-target[data-studio-route-view="admin"] > [role="dialog"] {background:#101012!important;}
+.os-route-target[data-studio-route-scene="loading"] > .os-studio-notice,
+.os-route-target[data-studio-route-scene="loading"] > aside { opacity:0;pointer-events:none; }
+.os-portal-reveal[data-portal-renderer="none"] { background:#101012; }
+.os-route-mark { animation:none; opacity:1; transform:none; }
+.os-route-mark svg .os-page-mark-outline { animation:os-page-mark-outline 590ms ease-out both; }
+.os-route-mark svg .os-page-mark-stroke { animation:os-page-mark-reveal 360ms cubic-bezier(.22,.64,.38,1) both; }
+.os-route-mark svg .os-page-mark-stroke-second { animation-delay:230ms; }
+[data-studio-route-scene] :is([data-studio-route-group],.os-studio-chat,.os-studio-preview),
+.os-route-target[data-studio-route-scene] > header,
+.os-route-target[data-studio-route-view="admin"] > [role="dialog"] > :is(header,main,form) {
+  transition:opacity 280ms ease-out,translate 320ms cubic-bezier(.22,.7,.36,1);
+}
+[data-studio-route-scene="loading"] :is([data-studio-route-group],.os-studio-chat,.os-studio-preview),
+.os-route-target[data-studio-route-scene="loading"] > header,
+.os-route-target[data-studio-route-scene="loading"][data-studio-route-view="admin"] > [role="dialog"] > :is(header,main,form) {
+  opacity:0;translate:0 5px;
+}
+[data-studio-route-scene="loading"] [data-wave-active="false"] { opacity:0; }
+[data-studio-route-scene="entering"] :is([data-studio-route-group],.os-studio-chat,.os-studio-preview),
+.os-route-target[data-studio-route-scene="entering"] > header,
+.os-route-target[data-studio-route-scene="entering"][data-studio-route-view="admin"] > [role="dialog"] > :is(header,main,form) {
+  opacity:1;translate:0 0;
+}
+@media(prefers-reduced-motion:reduce){
+  [data-studio-route-scene] :is([data-studio-route-group],.os-studio-chat,.os-studio-preview),
+  .os-route-target[data-studio-route-scene] > header,
+  .os-route-target[data-studio-route-view="admin"] > [role="dialog"] > :is(header,main,form) {transition:none!important;translate:none!important;opacity:1!important;}
+  .os-route-mark svg :is(.os-page-mark-outline,.os-page-mark-stroke) {animation:none!important;}
+}
+
+[data-studio-route-scene] :is([data-studio-route-group="account-vignette"],[data-studio-route-group="home-vignette"]){translate:none!important;transition:opacity 280ms ease-out;}

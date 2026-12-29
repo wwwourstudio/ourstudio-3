@@ -14,7 +14,9 @@ import { HOME_MEDIA_ACCEPT, homeSuggestions, validateHomeAttachment, homePlaceho
 import { listPublishedSites, type PublishedSiteSummary } from '../releaseClient'
 import type { ProjectRecord } from '../projectStorage'
 
-export function StudioHome({ onStart, planning, onImport, importError, projects, onOpenProject, onRenameProject, onCreateNew, authUser, canViewPublished=false, accountDialogOpen=false, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin, cloudStatus='idle' }: {
+export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0, planning, onImport, importError, projects, onOpenProject, onRenameProject, onCreateNew, authUser, canViewPublished=false, accountDialogOpen=false, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin, cloudStatus='idle' }: {
+  routeScene?:'loading'|'entering'|'settled'
+  routeParticlePulse?:number
   onStart: (prompt: string, attachment?: File) => void
   onResume?: () => void
   planning?: ReactNode
@@ -177,16 +179,16 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
   }
   const suggestions=useMemo(()=>homeSuggestions(selected),[selected])
   const phrases=homePlaceholderPhrases(suggestions)
-  const showPlaceholder=!expanded&&!value
+  const showPlaceholder=routeScene==='settled'&&!expanded&&!value
   const showSuggestions=expanded&&!value.length&&suggestions.length>0
   const compactAction='flex min-h-8 w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-white/75 hover:bg-white/[0.07] hover:text-white focus-visible:outline focus-visible:outline-white'
   function contextRequest(text:string){if(selected&&!renaming){onOpenProject(selected.id,text,staged);setValue('');setAttachment(null);closeMenu()}}
   return (
     <main data-home-file-dragging={fileDragging?"true":"false"} onDragEnter={overFiles} onDragOver={overFiles} onDragLeave={leaveFiles} onDrop={dropFiles} className="relative isolate flex min-h-dvh items-center justify-center overflow-x-clip bg-shell px-4 py-6 sm:px-5 sm:py-12 text-ink">
-      <WaveguideBackground pulseKey={0} mode="ambient" interactive />
-      <div className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6"><AccountSettingsMenu accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} dialogOpen={accountDialogOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} onOpenAccount={onOpenAccount} onSignIn={()=>onOpenAccount('signin')} onSignOut={onSignOut}/></div>
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(20,20,20,0.18)_0%,rgba(10,10,12,0.74)_100%)]" aria-hidden="true" />
-      <div className={`os-home-layout relative z-10 flex w-full max-w-[640px] flex-col items-center gap-4 sm:gap-7 ${expanded?staged?"-mt-12":"-mt-4":""}`}>
+      <WaveguideBackground pulseKey={routeParticlePulse} mode="ambient" active={routeScene!=='loading'} background="#101012" interactive={routeScene==='settled'} />
+      <div data-studio-route-group="account" className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6"><AccountSettingsMenu accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} dialogOpen={accountDialogOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} onOpenAccount={onOpenAccount} onSignIn={()=>onOpenAccount('signin')} onSignOut={onSignOut}/></div>
+      <div data-studio-route-group="home-vignette" className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(20,20,20,0.18)_0%,rgba(10,10,12,0.74)_100%)]" aria-hidden="true" />
+      <div data-studio-route-group="home" className={`os-home-layout relative z-10 flex w-full max-w-[640px] flex-col items-center gap-4 sm:gap-7 ${expanded?staged?"-mt-12":"-mt-4":""}`}>
         <BrandLogo size="lg" />
         {planning ?? <div className="w-full space-y-3" data-composer-expanded={expanded?'true':'false'}
           onFocusCapture={event=>{if(event.target instanceof HTMLElement&&event.target.closest('form'))setFocusInside(true)}}
@@ -228,7 +230,7 @@ export function StudioHome({ onStart, planning, onImport, importError, projects,
               {projects.map(p=><div key={p.id} className="min-w-0">
                 <div className="flex min-w-0 items-center gap-1 rounded-lg">
                   <button type="button" disabled={renaming} className={compactAction+' min-w-0 flex-1'} aria-current={scope===p.id?'true':undefined} onClick={()=>select(p.id)}><span className="min-w-0 flex-1 truncate">{p.name}</span><span className="shrink-0 text-[10px] text-white/45">{p.versions[p.current]?.site.buildPhase==='awaiting-clarification'?'Planning':'Draft'} · V{p.current+1}</span>{scope===p.id&&<span aria-hidden="true">✓</span>}</button>
-                  <button type="button" aria-label={`Open ${p.name} in editor`} title={`Open ${p.name} in editor`} data-open-project={p.id} disabled={busy||renaming} onClick={()=>openSavedProject(p.id)} className="grid min-h-8 min-w-11 shrink-0 place-items-center rounded-md text-white/55 hover:bg-white/[0.08] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40 sm:min-h-8 sm:min-w-8"><Icon name="diagonal" size={14}/></button>
+                  <button type="button" aria-label={`Open ${p.name} in editor`} title={`Open ${p.name} in editor`} data-open-project={p.id} disabled={busy||renaming} onClick={()=>openSavedProject(p.id)} className="grid min-h-8 min-w-11 shrink-0 place-items-center rounded-md text-white/55 hover:bg-white/[0.08] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40 sm:min-h-8 sm:min-w-9"><Icon name="diagonal" size={14}/></button>
                 </div>
                 {pendingOpenId===p.id&&<div className="mx-1 mb-1 space-y-2 rounded-lg border border-white/10 bg-white/[0.04] p-2.5" role="group" aria-label="Confirm opening without sending"><p className="text-[11px] leading-relaxed text-white/75">Open this editor without sending? Your unsent text and attachments will be discarded.</p><div className="flex flex-wrap items-center justify-end gap-1.5"><button data-open-cancel type="button" onClick={()=>{setPendingOpenId(null);Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[data-open-project]')??[]).find(button=>button.dataset.openProject===p.id)?.focus()}} className="min-h-9 rounded-md px-2 text-xs text-white/60 hover:bg-white/10 focus-visible:outline focus-visible:outline-white">Cancel</button><button type="button" disabled={busy} onClick={()=>openSavedProject(p.id,true)} className="min-h-9 rounded-md bg-white px-2 text-xs font-medium text-black hover:bg-white/85 focus-visible:outline focus-visible:outline-white disabled:opacity-40">Open without sending</button></div></div>}
               </div>)}

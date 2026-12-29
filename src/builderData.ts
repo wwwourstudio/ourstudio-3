@@ -682,6 +682,8 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
   const safeSelected = JSON.stringify(selectedIdsInput)
   return `
 <style>
+  /* Editor chrome must never enter the published-looking document flow. */
+  body:not(.os-edit) :is(#os-hover-overlay,#os-corner-layer,#os-snap-v,#os-snap-h,#os-geom-badge,#os-hover-tag,#os-crumb-pill){display:none!important}
   body.os-edit [data-el]{cursor:default;outline:none !important;transition:opacity .14s ease,background-color .14s ease}
   body.os-edit [data-el]:hover{outline:none !important}
   body.os-edit [data-el].os-selected{outline:none !important;box-shadow:none}

@@ -31,7 +31,7 @@ import {
 import { WaveguideBackground, type WaveMode } from '../WaveguideBackground'
 import { BrandLogo } from './BrandLogo'
 import { AccountGlyph,accountActionClass } from './AccountGlyph'
-import { StudioLoader } from './StudioLoader'
+import { PortalTransition,type RouteEntrance } from './PortalTransition'
 import { readVerificationRequest,subscribeVerificationRequest } from '../emailVerificationFlow'
 import { MySitesPage } from './MySitesPage'
 import { isEmptyPlanningProject, type ProjectRecord } from '../projectStorage'
@@ -136,14 +136,19 @@ export function AuthModal({
   const [view, setView] = useState<AccountViewId>(initialView)
   const accountVerified=Boolean(authUser?.emailVerified)&&!onVerificationConfirmed
   const verificationRequest=useSyncExternalStore(subscribeVerificationRequest,()=>readVerificationRequest(authUser?.uid),()=> 'idle' as const)
-  const [pageLoading,setPageLoading]=useState(false)
-  const managedPage = view==='profile'||view==='my-sites'
+  const accountPageSequence=useRef(0)
+  const accountPageTarget=useRef<HTMLDivElement>(null)
+  const [pageEntrance,setPageEntrance]=useState<RouteEntrance|null>(null)
+  const [pageReveal,setPageReveal]=useState<number|null>(null)
+  const pageLoading=Boolean(pageEntrance)
+  const accountScene=pageEntrance?(pageReveal===pageEntrance.id?'entering':'loading'):'settled'
+  // Only full managed account views use the page scene. Ordinary login,
+  // reset and verification controls / account tabs retain their own flow.
+  const managedPage = initialView==='profile'||initialView==='my-sites'
   useLayoutEffect(()=>{
-    if(!open||!authUser||!managedPage){setPageLoading(false);return}
-    setPageLoading(true)
-    const timer=window.setTimeout(()=>setPageLoading(false),window.matchMedia('(prefers-reduced-motion: reduce)').matches?100:240)
-    return()=>window.clearTimeout(timer)
-  },[open,view,authUser?.uid])
+    if(!open||!authUser||!managedPage){++accountPageSequence.current;setPageEntrance(null);return}
+    setPageEntrance({id:++accountPageSequence.current,portal:false})
+  },[open,initialView,authUser?.uid])
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -534,38 +539,40 @@ export function AuthModal({
       role="dialog"
       aria-modal="true"
       aria-label="OurStudio account"
-      aria-busy={isBusy}
+      aria-busy={isBusy||pageLoading}
+      data-studio-route-scene={accountScene}
       tabIndex={-1}
       onKeyDown={handleDialogKeyDown}
       style={{ alignItems: 'safe center' }}
-      className={`fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#141414] p-4 transition-opacity duration-350 ${
+      className={`fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#101012] p-4 transition-opacity duration-350 ${
         exiting ? 'opacity-0' : 'opacity-100'
       }`}
     >
       {/* Full-viewport dark grey waving particle canvas */}
-      <WaveguideBackground pulseKey={wavePulse} mode={waveMode} interactive />
+      <WaveguideBackground pulseKey={wavePulse} mode={waveMode} active={!showManagedTabs&&accountScene!=='loading'} interactive={!showManagedTabs&&accountScene==='settled'} background="#101012" />
 
       {/* Subtle radial vignette keeping the center card crisp */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,rgba(20,20,20,0.18)_0%,rgba(10,10,12,0.74)_100%)]"
+        data-studio-route-group="account-vignette" className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,rgba(20,20,20,0.18)_0%,rgba(10,10,12,0.74)_100%)]"
       />
 
       {!successLabel && (
         <button
           type="button"
           onClick={onClose}
-          disabled={isBusy}
+          disabled={isBusy||pageLoading}
           aria-label="Close account dialog"
+          data-studio-route-group="account-close"
           className={`${accountActionClass} fixed top-4 right-4 z-20 ${homeAlignedClose?'sm:top-6 sm:right-6':''}`}
         >
           <AccountGlyph close enter={homeAlignedClose}/>
         </button>
       )}
 
-      <div
+      <div ref={accountPageTarget} inert={pageLoading} data-studio-route-group="account-panel"
         className={`relative z-10 w-full ${view==='my-sites'&&authUser?'max-w-[620px]':'max-w-[420px]'} overflow-hidden rounded-2xl border border-white/[0.1] bg-[#1a1a1c]/88 p-6 shadow-[0_32px_90px_rgba(0,0,0,0.78)] backdrop-blur-2xl transition-all duration-350 sm:p-7 ${
-          exiting ? 'scale-105 opacity-0' : successLabel ? 'scale-[1.02]' : 'os-fade-up'
+          exiting ? 'scale-105 opacity-0' : successLabel ? 'scale-[1.02]' : showManagedTabs ? '' : 'os-fade-up'
         }`}
       >
         {successLabel ? (
@@ -705,7 +712,6 @@ export function AuthModal({
 
             <div key={view} id="account-tab-panel" role={!onVerificationConfirmed?'tabpanel':undefined}
               aria-labelledby={!onVerificationConfirmed?`account-tab-${view}`:undefined} aria-busy={pageLoading} className="mt-5 os-fade-in">
-              {pageLoading?<div className="[&>div]:min-h-[240px]"><StudioLoader brief /></div>:<>
               {view==='my-sites'&&<MySitesPage user={authUser} projects={projects} onOpenProject={id=>{onClose();onOpenProject?.(id)}} onCreateNew={()=>{onClose();onCreateNew?.()}}/>}
               {view === 'profile'  && (
                 <form onSubmit={e => void handleSaveProfile(e)} className="space-y-3.5">
@@ -899,7 +905,6 @@ export function AuthModal({
                   </div></div>
                 </div>
               )}
-              </>}
             </div>
 
             {error && (
@@ -1159,6 +1164,7 @@ export function AuthModal({
           </div>
         )}
       </div>
+      {pageEntrance&&<PortalTransition key={pageEntrance.id} entrance={pageEntrance} target={accountPageTarget} ready={true} onReveal={()=>{if(accountPageSequence.current===pageEntrance.id)setPageReveal(pageEntrance.id)}} onDone={()=>{if(accountPageSequence.current===pageEntrance.id)setPageEntrance(null)}}/>}
     </div>,
     document.body,
   )

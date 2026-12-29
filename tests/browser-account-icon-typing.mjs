@@ -18,7 +18,7 @@ try{
   await ctx.route('**/*',route=>{const req=route.request(),u=new URL(req.url());if(u.origin!==base)return route.abort();if(req.method()==='POST')posts.push(u.pathname);return route.continue()})
   const page=await ctx.newPage();page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message))
   await page.goto(base);const input=page.getByRole('textbox',{name:'What would you like to build?'}),trigger=page.locator('button.os-account-trigger[aria-label="Sign in"]')
-  await input.waitFor();await page.getByRole('status',{name:'Loading OurStudio'}).waitFor({state:'hidden'})
+  await input.waitFor();await page.getByRole('status',{name:'Loading OurStudio'}).waitFor({state:'hidden'});await page.waitForFunction(()=>document.querySelector('.os-route-target')?.dataset.studioRouteScene==='settled')
   const composer=page.locator('.os-home-composer'),place=page.locator('[data-home-placeholder=true]')
   await place.waitFor()
   const idle=await composer.boundingBox(),originalBox=await trigger.boundingBox(),getShape=locator=>locator.locator('svg[data-account-glyph] path').evaluateAll(p=>p.map(e=>e.getAttribute('d')))
