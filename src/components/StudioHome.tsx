@@ -11,10 +11,9 @@ import { SendStopButton } from './SendStopButton'
 import { ComposerAttachmentButton } from './ComposerAttachmentButton'
 import { HomeTypingPlaceholder } from './HomeTypingPlaceholder'
 import { HOME_MEDIA_ACCEPT, homeSuggestions, validateHomeAttachment, homePlaceholderPhrases } from '../homeComposerContext'
-import { listPublishedSites, type PublishedSiteSummary } from '../releaseClient'
 import type { ProjectRecord } from '../projectStorage'
 
-export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0, planning, onImport, importError, projects, onOpenProject, onRenameProject, onCreateNew, authUser, canViewPublished=false, accountDialogOpen=false, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin, cloudStatus='idle' }: {
+export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0, planning, onImport, importError, projects, onOpenProject, onRenameProject, onCreateNew, authUser, accountDialogOpen=false, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin, cloudStatus='idle' }: {
   routeScene?:'loading'|'entering'|'settled'
   routeParticlePulse?:number
   onStart: (prompt: string, attachment?: File) => void
@@ -27,7 +26,6 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   onRenameProject:(id:string,name:string)=>Promise<void>
   onCreateNew:()=>void
   authUser:User|null
-  canViewPublished?:boolean
   accountDialogOpen?:boolean
   onOpenAccount:(view?:AccountViewId)=>void
   getAdminToken?:()=>Promise<string>
@@ -53,9 +51,6 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   const [renaming,setRenaming]=useState(false)
   const [renameError,setRenameError]=useState('')
   const [pendingOpenId,setPendingOpenId]=useState<string|null>(null)
-  const [liveOpen,setLiveOpen]=useState(false)
-  const [liveState,setLiveState]=useState<'idle'|'loading'|'ready'|'error'>('idle')
-  const [liveLinks,setLiveLinks]=useState<PublishedSiteSummary[]>([])
   const input=useRef<HTMLTextAreaElement>(null)
   const menu=useRef<HTMLDivElement>(null)
   const menuTrigger=useRef<HTMLButtonElement>(null)
@@ -64,7 +59,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   const staged=attachment?.scope===scope?attachment.file:undefined
   const expanded=focusInside||attachmentMenuOpen||Boolean(value.trim()||staged)
   const setValue=(value:string)=>setValues(prev=>({...prev,[scope]:value}))
-  function closeMenu(){if(renaming)return;setMenuOpen(false);setLiveOpen(false);setPendingOpenId(null);setRename(null);setRenameError('')}
+  function closeMenu(){if(renaming)return;setMenuOpen(false);setPendingOpenId(null);setRename(null);setRenameError('')}
   function select(id:string) {
     if(renaming)return
     setSelectedId(id);setAttachment(null);setAttachmentError('');closeMenu()
@@ -75,7 +70,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   function openSavedProject(id:string,confirmed=false){
     if(busy||renaming||!projects.some(project=>project.id===id))return
     const hasUnsent=Object.values(values).some(text=>Boolean(text.trim()))||Boolean(attachment)
-    if(hasUnsent&&!confirmed){setPendingOpenId(id);setMenuOpen(true);setLiveOpen(false);return}
+    if(hasUnsent&&!confirmed){setPendingOpenId(id);setMenuOpen(true);return}
     closeMenu();onOpenProject(id)
   }
   useEffect(()=>{
@@ -154,13 +149,6 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
     document.addEventListener('keydown',key)
     return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',key)}
   },[menuOpen,renaming])
-  useEffect(()=>{
-    if(!liveOpen||!menuOpen||!authUser||!canViewPublished){setLiveLinks([]);setLiveState('idle');return}
-    let active=true
-    setLiveState('loading');setLiveLinks([])
-    void listPublishedSites(authUser).then(rows=>{if(active){setLiveLinks(rows);setLiveState('ready')}}).catch(()=>{if(active)setLiveState('error')})
-    return()=>{active=false}
-  },[liveOpen,menuOpen,authUser,canViewPublished])
   async function saveRename(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
     if(renaming||!rename||rename.id!==selected?.id)return
@@ -238,10 +226,6 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
               <button type="button" onClick={createNew} disabled={busy||renaming} className={compactAction}><span aria-hidden="true">+</span> Create new</button>
               {selected&&<><button type="button" onClick={()=>contextRequest('Show recent changes')} className={compactAction}>Recent changes</button><button type="button" onClick={()=>contextRequest('What needs verification?')} className={compactAction}>Needs verification?</button></>}
               {!authUser&&<button type="button" onClick={openGuestAccount} disabled={renaming} className={compactAction}>Sign up / Sign in</button>}
-              {canViewPublished&&authUser&&<button type="button" aria-expanded={liveOpen} onClick={()=>setLiveOpen(v=>!v)} className={compactAction}>Published links <span aria-hidden="true" className="ml-auto">{liveOpen?'−':'+'}</span></button>}
-              {canViewPublished&&authUser&&liveOpen&&<div aria-label="Published site links" className="space-y-1 rounded-md bg-white/[0.03] px-2.5 py-2 text-[11px] leading-relaxed text-white/60">
-                {liveState==='loading'?<p role="status">Checking owned live links…</p>:liveState==='error'?<p role="status">Live links are unavailable.</p>:liveLinks.length===0?<p>No confirmed live links.</p>:liveLinks.map(link=><a key={link.slug} className="block min-h-9 break-words py-2 hover:text-white" href={link.url} target="_blank" rel="noreferrer">{link.title} · {link.versionLabel} ↗</a>)}
-              </div>}
               {onImport&&<label className={compactAction+' cursor-pointer'}>Import private project<input type="file" accept=".json,application/json" className="sr-only" onChange={e=>{const f=e.target.files?.[0];if(f)onImport(f);e.target.value='';closeMenu()}}/></label>}
             </AnimatedSiteMenu>
           </div>

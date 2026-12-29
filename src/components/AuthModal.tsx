@@ -182,7 +182,7 @@ export function AuthModal({
       else finish()
     }
     frame=requestAnimationFrame(()=>{frame2=requestAnimationFrame(inspect)})
-    const deadline=window.setTimeout(finish,900)
+    const deadline=window.setTimeout(finish,1200)
     return()=>{stopped=true;cancelAnimationFrame(frame);cancelAnimationFrame(frame2);window.clearTimeout(deadline)}
   },[accountScene,pageReveal])
   const [dialogSession] = useState(() =>

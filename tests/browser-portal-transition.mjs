@@ -29,7 +29,7 @@ try {
         const node=document.querySelector('[data-portal-phase]'),phase=node?.getAttribute('data-portal-phase')
         if(phase&&observed.at(-1)!==phase)observed.push(phase)
         const renderer=node?.getAttribute('data-portal-renderer'),root=document.querySelector('.os-route-target'),canvas=node?.querySelector('canvas'),href=node?.querySelector('feImage')?.getAttribute('href')
-        if(phase==='loading')window.loadingEvidence.push({inert:root?.inert===true,label:node?.textContent||'',canvases:node?.querySelectorAll('canvas').length||0})
+        if(phase==='loading')window.loadingEvidence.push({inert:root?.inert===true,label:node?.textContent||'',canvases:node?.querySelectorAll('canvas').length||0,visibleLabels:node?.querySelectorAll('p:not(.sr-only),ol,[data-portal-stage]').length||0})
         if(renderer==='webgl'||renderer==='fallback')window.portalEvidence.push({renderer,departure:node?.querySelectorAll('.os-portal-mark-departure path').length||0,filter:root?.style.filter||'',href:href?.startsWith('data:image/png')||false,pixels:(canvas?.width||0)*(canvas?.height||0)})
         if(loseContext&&renderer==='webgl'&&!contextRemoved&&canvas){contextRemoved=true;const ext=canvas.getContext('webgl')?.getExtension('WEBGL_lose_context');window.lostActual=Boolean(ext);ext?.loseContext()}
       }
@@ -47,7 +47,7 @@ try {
      if(url.origin!==base){outbound.push(url.hostname);return route.abort()}
      if(holdAsset&&!delayed&&url.pathname.endsWith('/alpine-hero.webp')){delayed=true;seenAsset();await assetGate}
      if(holdBundle&&!bundleDelayed&&url.pathname.match(/\/assets\/App-.*\.js$/)){bundleDelayed=true;seenBundle();await bundleGate}
-     if(url.pathname.startsWith('/api/')){calls.push({path:url.pathname,method:req.method(),body:req.postData()});if(delayPlan&&url.pathname==='/api/ai/plan')await new Promise(r=>setTimeout(r,250))}
+     if(url.pathname.startsWith('/api/')){calls.push({path:url.pathname,method:req.method(),body:req.postData(),...(url.pathname==='/api/ai/plan'&&req.method()==='POST'?await page.evaluate(()=>({route:location.pathname,scene:document.querySelector('.os-route-target')?.dataset.studioRouteScene,loader:!!document.querySelector('[data-portal-phase]')})): {})});if(delayPlan&&url.pathname==='/api/ai/plan')await new Promise(r=>setTimeout(r,250))}
      return route.continue()
    })
    return {context,page,errors,outbound,calls,assetSeen,finishAsset,bundleSeen,finishBundle}
@@ -71,7 +71,7 @@ try {
    await open(page);await assetSeen
    // Observe the actual cover in the page, rather than racing its 1.65s
    // bounded shell fallback with several driver roundtrips on slow CPUs.
-   await page.waitForFunction(()=>window.loadingEvidence.some(x=>x.inert&&x.label.includes('Opening saved project')&&x.canvases===0))
+   await page.waitForFunction(()=>window.loadingEvidence.some(x=>x.inert&&x.label.includes('Opening saved project')&&x.canvases===0&&x.visibleLabels===0))
    finishAsset()
    await page.waitForFunction(()=>window.portalEvidence.some(x=>x.renderer==='webgl'))
    await snap(page,'portal-ripple-webgl')
@@ -120,9 +120,10 @@ try {
    await loader.waitFor()
    assert(await loader.locator('svg').evaluate(e=>e.getBoundingClientRect().width)>=88)
    const strokes=loader.locator('.os-page-mark-stroke')
-   assert.equal(await strokes.count(),2)
-   assert.equal(await strokes.last().evaluate(e=>getComputedStyle(e).animationDelay),'0.44s')
-   assert.equal(await strokes.last().evaluate(e=>getComputedStyle(e).animationDuration),'0.9s')
+   assert.equal(await strokes.count(),4)
+   const paths=await strokes.evaluateAll(items=>items.map(e=>e.getAttribute('d')));assert.deepEqual(paths,['M24.7 10.9a9.8 9.8 0 0 0-15.5 11.4','M11.3 25.1a9.8 9.8 0 0 0 15.5-11.4','M9.2 22.3l6.2-6.5H20','M26.8 13.7l-6.2 6.5H16'])
+   const elapsed=Number(await loader.locator('[data-loader-mark]').getAttribute('data-mark-elapsed'));assert(Math.abs(parseFloat(await strokes.last().evaluate(e=>getComputedStyle(e).animationDelay))*1000-(730-elapsed))<2)
+   assert.equal(await strokes.last().evaluate(e=>getComputedStyle(e).animationDuration),'0.85s')
    await page.mouse.move(120,180)
    await loader.locator('[data-loader-lens="webgl"]').waitFor()
    assert.equal(await loader.locator('[data-loader-lens="webgl"]').evaluate(e=>e.getContext('webgl')?.getContextAttributes()?.premultipliedAlpha),false)
@@ -145,7 +146,7 @@ try {
    await page.goto(base)
    const input=page.getByRole('textbox',{name:'What would you like to build?'})
    await input.fill('I want to build a website for a doctor');await input.press('Enter')
-   await page.waitForURL("**/builder?project=*");await finish(page)
+   await page.waitForURL("**/builder?project=*");assert.equal(calls.filter(c=>c.path==='/api/ai/plan'&&c.method==='POST').length,0);await page.waitForFunction(()=>window.loadingEvidence.some(x=>x.inert&&x.visibleLabels===0));await finish(page)
    const chat=page.getByRole('complementary',{name:'Studio chat'})
    await chat.getByText('Doctor or clinic website: What is the exact public business or practice name?',{exact:true}).last().waitFor()
    assert.equal(await page.getByText('Dependency graph built · Success!',{exact:true}).count(),0)
@@ -162,9 +163,22 @@ try {
    assert.equal(await page.evaluate(()=>window.portalPhases.length),phaseCount)
    await snap(page,'portal-verified-build-success')
    await page.frameLocator('iframe[title$="website preview"]').getByRole('heading',{name:'Synthetic Port Clinic',level:1}).waitFor()
-   assert.equal(calls.filter(c=>c.path==='/api/ai/plan'&&c.method==='POST').length,2)
+   const plans=calls.filter(c=>c.path==='/api/ai/plan'&&c.method==='POST');assert.equal(plans.length,2);assert(plans.every(c=>c.route==='/builder'&&c.scene==='settled'&&!c.loader),JSON.stringify(plans))
    assert(!JSON.stringify(calls).includes('public@example.invalid'));assert.deepEqual(errors,[])
    await context.close()
    console.log('PASS direct builder entry followed by actual approved draft receipt: no premature success, no second portal, editable draft')
+ }
+ if(!process.env.PORTAL_CASE||process.env.PORTAL_CASE==='handoff-reload'){
+   const {context,page,calls,errors}=await scenario({seed:false,reducedMotion:'no-preference'})
+   await page.goto(base);const input=page.getByRole('textbox',{name:'What would you like to build?'})
+   await input.fill('Build a website for a doctor');await input.press('Enter');await page.waitForURL('**/builder?project=*')
+   assert.equal(calls.filter(c=>c.path==='/api/ai/plan'&&c.method==='POST').length,0)
+   const projectId=new URL(page.url()).searchParams.get('project');await page.waitForFunction(id=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')||'[]').some(p=>p.id===id&&p.initialPrompt==='Build a website for a doctor'),projectId)
+   await page.reload({waitUntil:'domcontentloaded'});await finish(page)
+   assert.equal(calls.filter(c=>c.path==='/api/ai/plan'&&c.method==='POST').length,0)
+   const resume=page.getByRole('textbox',{name:'Describe a website change'});assert.equal(await resume.inputValue(),'Build a website for a doctor');await resume.press('Enter')
+   await page.getByRole('complementary',{name:'Studio chat'}).getByText('Doctor or clinic website: What is the exact public business or practice name?',{exact:true}).last().waitFor()
+   const submitted=calls.filter(c=>c.path==='/api/ai/plan'&&c.method==='POST');assert.equal(submitted.length,1);assert(submitted.every(c=>c.route==='/builder'&&c.scene==='settled'&&!c.loader));assert.deepEqual(errors,[])
+   await context.close();console.log('PASS interrupted homepage handoff preserves exact brief on reload; no pre-route or duplicate planning POST, explicit safe resume')
  }
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}
