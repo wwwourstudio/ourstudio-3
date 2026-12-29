@@ -906,7 +906,7 @@ export function buildDependencyMap(
           issues: [
             ...checkTextLeaf(`${pid}-title`, 'Article title', txt(`${pid}-title`, post.title)),
             ...checkTextLeaf(`${pid}-excerpt`, 'Article excerpt', txt(`${pid}-excerpt`, post.excerpt)),
-            ...checkMediaLeaf(site, `${pid}-img`, `${post.title} cover`),
+            ...(site.sourceKind==='ourstudio.blog.v1'&&!site.mediaOverrides[`${pid}-img`]?[]:checkMediaLeaf(site, `${pid}-img`, `${post.title} cover`)),
           ],
           issueCount: 0,
           errorCount: 0,
@@ -1032,7 +1032,7 @@ export function buildDependencyMap(
 
     const viewNames: Record<SiteModule['type'], string[]> = {
       store: ['Catalog & Categories', 'Product Detail View', 'Cart State & Drawer', 'Checkout Flow'],
-      blog: ['Articles Index & Filter', 'Article Reader View', 'Authors & Tags', 'Subscribe Form'],
+      blog: ['Articles Index & Filter', 'Article Reader View', 'Authors & Tags', ...(mod.capabilities.includes('subscribe-hook')?['Subscribe Form']:[])],
       booking: ['Service Selector', 'Date & Slot Grid', 'Reservation Confirmation'],
       services: ['Practice Area Cards', 'Team Directory', 'Case Highlights', 'Client Intake Form'],
       'app-workspace': ['Metrics Overview', 'Filterable Item List', 'Add & Toggle Controls', 'Onboarding Checklist'],
@@ -1050,7 +1050,7 @@ export function buildDependencyMap(
       status: 'ok',
       ownStatus: 'ok',
       issues: dataChildren.length === 0
-        ? [{ id: `${mod.id}-empty-data`, severity: 'error', code: 'EMPTY_MODULE_DATA', message: `${mod.name} has no data records.`, fixLabel: 'Restore default records' }]
+        ? [{ id: `${mod.id}-empty-data`, severity: 'error', code: 'EMPTY_MODULE_DATA', message: `${mod.name} has no data records.`, fixLabel: site.sourceKind==='ourstudio.blog.v1'&&mod.id==='blog'?'Write an article':'Restore default records' }]
         : [],
       issueCount: 0,
       errorCount: 0,

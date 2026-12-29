@@ -140,7 +140,7 @@ export type Site = {
   buildPhase?: SiteBuildPhase
   archetype?: SiteArchetype
   buildPlan?: PendingBuildPlan
-  sourceKind?: 'axiom.local-text-site.v1'
+  sourceKind?: 'axiom.local-text-site.v1' | 'ourstudio.blog.v1'
 }
 
 export type SelectedElement = {
@@ -482,9 +482,14 @@ export const original: Site = {
   linkOverrides: {},
 }
 
+// Local projects must never inherit business facts or imagery from the demo.
+function usesOwnerContent(site: Site) {
+  return site.sourceKind === 'axiom.local-text-site.v1' || site.sourceKind === 'ourstudio.blog.v1'
+}
+
 export function normalizeSite(site: Site): Site {
   // A planning project deliberately has no business content.
-  if (site.buildPhase === 'awaiting-clarification' || site.sourceKind === 'axiom.local-text-site.v1') {
+  if (site.buildPhase === 'awaiting-clarification' || usesOwnerContent(site)) {
     const pages: SitePage[] = Array.isArray(site.pages) && site.pages.length > 0
       ? site.pages.map(page => ({ ...page, sections: [...page.sections] }))
       : [{ id: 'home', name: 'Home', slug: 'home', sections: [] }]
@@ -2194,10 +2199,10 @@ export function documentFor(
   const site = normalizeSite(rawSite)
   const pages = site.pages ?? defaultPages
   const activePage = getActivePage(site)
-  const txt = (id: string, fallback: string) => site.textOverrides[id] ?? (site.sourceKind === 'axiom.local-text-site.v1' ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
+  const txt = (id: string, fallback: string) => site.textOverrides[id] ?? (usesOwnerContent(site) ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
   const media = (id: string, fallbackSrc: string, alt: string, className = '') => {
     const ov = site.mediaOverrides[id]
-    if (site.sourceKind === 'axiom.local-text-site.v1' && !ov?.src) return ''
+    if (usesOwnerContent(site) && !ov?.src) return ''
     const src = ov?.src || fallbackSrc
     const cls = className ? ` class="${className}"` : ''
     if (ov?.kind === 'video') {
@@ -2359,7 +2364,7 @@ export function documentFor(
   ).join('\n  ')
   const headerBrandInner = site.logo
     ? renderSiteLogoHtml(site.logo, 'header')
-    : site.sourceKind === 'axiom.local-text-site.v1' || site.branding?.wordmarkOnly ? escapeHtml(site.textOverrides.brand??'') : `<svg width="25" height="21" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 21 10-16 6 9 4-6 8 13H1Zm6-9 4 2 3-3"/></svg>${escapeHtml(txt('brand', 'NORTHLINE'))}`
+    : usesOwnerContent(site) || site.branding?.wordmarkOnly ? escapeHtml(site.textOverrides.brand??'') : `<svg width="25" height="21" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 21 10-16 6 9 4-6 8 13H1Zm6-9 4 2 3-3"/></svg>${escapeHtml(txt('brand', 'NORTHLINE'))}`
   const footerBrandInner = site.logo
     ? renderSiteLogoHtml(site.logo, 'footer')
     : escapeHtml(txt('footer-brand', 'NORTHLINE'))
@@ -2411,7 +2416,7 @@ export function documentFor(
     : `@media(prefers-reduced-motion:reduce){body.os-ab-focus::after{animation:none!important}}`
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(txt('brand', 'Northline'))} — ${escapeHtml(activePage.name)}</title><style>
-  ${site.sourceKind === 'axiom.local-text-site.v1' ? '' : "@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');"}
+  ${usesOwnerContent(site) ? '' : "@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');"}
   ${logoFontImport}
   ${elementFontImports}
   *{box-sizing:border-box}
@@ -2435,7 +2440,7 @@ export function documentFor(
   .hero{min-height:${site.compact ? 'clamp(340px,46vh,460px)' : 'clamp(440px,64vh,620px)'};position:relative;isolation:isolate;display:flex;align-items:flex-end;color:#fff;padding:clamp(48px,7vw,88px) ${BRAND_LAYOUT.pageGutter};background:#16201c}
   .hero-media,.hero:after{z-index:-1;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 55%}
   .hero:after{content:"";pointer-events:none;background:linear-gradient(90deg,rgba(8,14,11,.84),rgba(8,14,11,.46) 55%,rgba(8,14,11,.14)),linear-gradient(0deg,rgba(8,14,11,.62),transparent 62%)}
-  ${site.sourceKind === 'axiom.local-text-site.v1' && !site.mediaOverrides['hero-img'] ? '.hero:after{display:none}.hero{align-items:center}.hero-copy h1{max-width:24ch}.footer-inner{flex-wrap:wrap}.footer-inner [data-el=footer-tagline]{overflow-wrap:anywhere}.header-inner>.brand{white-space:normal;overflow-wrap:anywhere}' : ''}
+  ${usesOwnerContent(site) && !site.mediaOverrides['hero-img'] ? '.hero:after{display:none}.hero{align-items:center}.hero-copy h1{max-width:24ch}.footer-inner{flex-wrap:wrap}.footer-inner [data-el=footer-tagline]{overflow-wrap:anywhere}.header-inner>.brand{white-space:normal;overflow-wrap:anywhere}' : ''}
   .hero-copy{position:relative;z-index:1;width:100%;max-width:${BRAND_LAYOUT.contentMax};margin:0 auto;display:flex;flex-direction:column;align-items:flex-start}
   .kicker{text-transform:uppercase;font-size:11.5px;font-weight:700;letter-spacing:.14em;color:${site.accent};display:inline-flex;align-items:center;gap:10px}
   .kicker:before{content:"";width:20px;height:1px;background:currentColor;opacity:.85}

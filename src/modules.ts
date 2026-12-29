@@ -893,6 +893,7 @@ export function renderModulePageHtml(
   }
 
   if (mod.data.kind === 'blog') {
+    const journal=site.sourceKind==='ourstudio.blog.v1'&&mod.id==='blog'
     const cats = mod.data.categories.length > 0 ? mod.data.categories : ['All']
     const filterHtml = cats
       .map((c, idx) => `<button type="button" class="os-mod-pill${idx === 0 ? ' is-active' : ''}" data-blog-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`)
@@ -900,15 +901,15 @@ export function renderModulePageHtml(
     const postsHtml = mod.data.posts
       .map(p => {
         const pid = `${prefix}-post-${p.id}`
-        const img = mediaSrc(`${pid}-img`, p.imageIndex)
-        return `<article data-el="${pid}" class="os-blog-card${p.featured ? ' is-featured' : ''}" data-category="${escapeHtml(p.category)}" data-post-title="${escapeHtml(p.title)}" data-post-meta="${escapeHtml(`${p.author} · ${p.date} · ${p.readTime}`)}" data-post-body="${escapeHtml(p.body)}"${styleAttrFn(site.styles[pid])}>
-          <img data-el="${pid}-img" src="${escapeHtml(img)}" alt="${escapeHtml(p.title)}">
+        const img = journal ? site.mediaOverrides[`${pid}-img`]?.src : mediaSrc(`${pid}-img`, p.imageIndex)
+        return `<article data-el="${pid}" class="os-blog-card${p.featured ? ' is-featured' : ''}" data-category="${escapeHtml(p.category)}" data-post-title="${escapeHtml(txt(`${pid}-title`,p.title))}" data-post-meta="${escapeHtml([p.author,p.date,p.readTime].filter(Boolean).join(' · '))}" data-post-body="${escapeHtml(p.body)}"${styleAttrFn(site.styles[pid])}>
+          ${img?`<img data-el="${pid}-img" src="${escapeHtml(img)}" alt="${escapeHtml(p.title)}">`:''}
           <div class="os-blog-body">
             <div class="os-blog-meta">${escapeHtml(p.category)} · ${escapeHtml(p.readTime)}</div>
             <strong data-el="${pid}-title">${escapeHtml(txt(`${pid}-title`, p.title))}</strong>
             <p data-el="${pid}-excerpt">${escapeHtml(txt(`${pid}-excerpt`, p.excerpt))}</p>
             <div class="os-blog-foot">
-              <span>${escapeHtml(p.author)} · ${escapeHtml(p.date)}</span>
+              <span>${escapeHtml([p.author,p.date].filter(Boolean).join(' · '))}</span>
               <button type="button" class="os-mod-btn-ghost" data-blog-read>Read article ↗</button>
             </div>
           </div>
@@ -921,15 +922,15 @@ export function renderModulePageHtml(
         <div class="os-mod-filters">${filterHtml}</div>
         <input type="search" class="os-mod-search" data-blog-search placeholder="Search articles…" aria-label="Search articles">
       </div>
-      <div data-el="${prefix}-grid" class="os-blog-grid"${styleAttrFn(site.styles[`${prefix}-grid`])}>${postsHtml}</div>
-      <form class="os-mod-subscribe" data-mod-subscribe>
+      <div data-el="${prefix}-grid" ${journal?'id="articles"':''} class="os-blog-grid"${styleAttrFn(site.styles[`${prefix}-grid`])}>${postsHtml||(journal?'<p>No articles yet.</p>':'')}</div>
+${journal?'':`      <form class="os-mod-subscribe" data-mod-subscribe>
         <div><strong>Get new dispatches</strong><span>Sent when a new essay publishes.</span></div>
         <div class="os-mod-sub-row">
           <input type="email" required placeholder="you@example.com" aria-label="Email address">
           <button type="submit" class="os-mod-btn">Subscribe</button>
         </div>
         <span class="os-mod-feedback" data-sub-feedback role="status" aria-live="polite">Preview only — use test details. Subscription delivery is not connected.</span>
-      </form>
+      </form>`}
       <div class="os-mod-drawer" data-blog-drawer hidden>
         <div class="os-mod-drawer-card">
           <div class="os-mod-drawer-head">
@@ -937,7 +938,7 @@ export function renderModulePageHtml(
             <button type="button" class="os-mod-close" data-blog-close aria-label="Close">✕</button>
           </div>
           <div class="os-blog-meta" data-blog-drawer-meta style="margin-bottom:12px"></div>
-          <p data-blog-drawer-body style="line-height:1.7;max-width:60ch;margin:0"></p>
+          <p data-blog-drawer-body style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;max-width:60ch;margin:0"></p>
         </div>
       </div>
     </section>`
@@ -1288,11 +1289,8 @@ export const MODULES_PREVIEW_SCRIPT = `<script>(function(){
     const blogCat = t.closest('[data-blog-cat]');
     if (blogCat) {
       const sec = blogCat.closest('section');
-      const cat = blogCat.getAttribute('data-blog-cat');
       sec.querySelectorAll('[data-blog-cat]').forEach(b => b.classList.toggle('is-active', b === blogCat));
-      sec.querySelectorAll('.os-blog-card').forEach(card => {
-        card.style.display = (cat === 'All' || card.getAttribute('data-category') === cat) ? '' : 'none';
-      });
+      sec.querySelector('[data-blog-search]').dispatchEvent(new Event('input', {bubbles:true}));
       return;
     }
     const readBtn = t.closest('[data-blog-read]');
@@ -1334,9 +1332,11 @@ export const MODULES_PREVIEW_SCRIPT = `<script>(function(){
     const s = e.target;
     if (s && s.matches && s.matches('[data-blog-search]')) {
       const q = s.value.trim().toLowerCase();
-      s.closest('section').querySelectorAll('.os-blog-card').forEach(card => {
+      const section = s.closest('section');
+      const cat = section.querySelector('[data-blog-cat].is-active')?.getAttribute('data-blog-cat');
+      section.querySelectorAll('.os-blog-card').forEach(card => {
         const hay = (card.getAttribute('data-post-title') + ' ' + card.textContent).toLowerCase();
-        card.style.display = (!q || hay.includes(q)) ? '' : 'none';
+        card.style.display = (!cat || cat === 'All' || card.getAttribute('data-category') === cat) && (!q || hay.includes(q)) ? '' : 'none';
       });
     }
   });
