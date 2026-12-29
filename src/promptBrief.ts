@@ -1,0 +1,59 @@
+export type BriefCategory='clinic'|'service'|'catalog'|'unspecified'
+export const BRIEF_PALETTES=['Clean blue and white','Minimal black and white','Warm neutral'] as const
+export type BriefPalette=typeof BRIEF_PALETTES[number]
+export function detectRawCategory(prompt:string):BriefCategory {
+ const p=prompt.trim().toLowerCase().replace(/[.!?]+$/,'').replace(/\s+/g,' ')
+ // Explicit supported category or a tightly anchored request only. Other text is never uploaded or interpreted as fact.
+ const subject='(?:doctor|doctors|doctor\'s office|doctor office|clinic|medical practice|healthcare clinic)'
+ const lead='(?:(?:i want to |i would like to |please )?(?:create|build|make|design)(?: me)? )?(?:a |an |the )?'
+ if(new RegExp('^'+lead+'(?:'+subject+' (?:website|site)|(?:website|site) for (?:a |an |the )?'+subject+')$').test(p))return 'clinic'
+ if(/^((create|build|make|design)( me)? (a |an |the )?)?(service[- ]business|service) (website|site)$/.test(p))return 'service'
+ if(/^((create|build|make|design)( me)? (a |an |the )?)?(product catalog|catalog) (website|site)$/.test(p))return 'catalog'
+ return 'unspecified'
+}
+
+/** Only exact supported palette suffixes are recognized, and still require owner confirmation. */
+export function inspectGraphRequest(prompt:string){
+ const m=/^(.*) with (clean blue and white|minimal black and white|warm neutral) colors[.!?]?$/i.exec(prompt.trim())
+ const base=m?m[1]:prompt
+ const category=detectRawCategory(base)
+ const requestedPalette=category!=='unspecified'&&m?BRIEF_PALETTES.find(p=>p.toLowerCase()===m[2].toLowerCase()):undefined
+ return {category,requestedPalette}
+}
+export function matchDirectBlog(brief:string){
+ return /^(?:(?:i want to |i would like to |please )?(?:make|build|create|design|start)(?: me)? )?(?:my |a |an |the )?(?:(dark|light|minimal|modern|personal|travel|food|photography) )?(?:blog(?: website| site)?|custom editorial website with a blog)(?: (?:called|named) [“"]?([\p{L}\p{N} &'-]{1,56})[”"]?)?[.!]?$/iu.exec(brief.trim())
+}
+export type LocalPromptBrief={
+ original:string
+ category:Exclude<BriefCategory,'unspecified'>|'blog'
+ requestedPalette?:BriefPalette
+ requestedStyle?:string
+ declaredTitle?:string
+ unknown:string[]
+ graph:string[]
+ text:string
+}
+const separator='\n\nLocal website brief (review before sending):\n'
+/** Pure, bounded local structure; no provider, model, facts or approval. */
+export function createLocalPromptBrief(original:string):LocalPromptBrief|null {
+ if(typeof original!=='string'||original!==original.trim()||!original||original.length>1000||original.includes(separator))return null
+ const {category,requestedPalette}=inspectGraphRequest(original)
+ const blog=category==='unspecified'?matchDirectBlog(original):null
+ if(!blog&&category==='unspecified')return null
+ const kind=blog?'blog':category as Exclude<BriefCategory,'unspecified'>
+ const requestedStyle=blog?.[1]?.toLowerCase(), declaredTitle=blog?.[2]?.trim()
+ const unknown=kind==='blog'?[...(!declaredTitle?['Public blog name']:[]),'Introduction','Articles and authors']:['Exact public name',kind==='catalog'?'Public product details':'Public service details','Public contact',requestedPalette?'Confirm requested palette':'Visual brand direction']
+ const graph=kind==='blog'?['Blog draft','Categories','Article search and reader','Local article editor']:['Brand','Identity','Offering','Contact','Header','Content','Footer','Site']
+ const label=({clinic:'Doctor or clinic website',service:'Service-business website',catalog:'Product catalog website',blog:'Blog website'})[kind]
+ const details=[`Scope: ${label}`,...(requestedPalette?[`Requested palette: ${requestedPalette} (confirm before build)`]:[]),...(requestedStyle?[`Requested blog style: ${requestedStyle}`]:[]),...(declaredTitle?[`Declared title: ${declaredTitle}`]:[]),`Local graph: ${(kind==='blog'?graph.join('; '):'Brand + Identity → Header; Brand + Offering → Content; Brand + Contact → Footer; Header + Content + Footer → Site')}`,`Unresolved: ${unknown.join('; ')}`,'Use only confirmed public details. No assumed facts, connected services, approval or publication.']
+ const text=original+separator+details.join('\n')
+ if(text.length>1000)return null
+ return {original,category:kind,requestedPalette,requestedStyle,declaredTitle,unknown,graph,text}
+}
+/** Unwrap only the exact locally reproducible projection. Any edited notes remain ordinary text. */
+export function originalLocalPrompt(text:string):string{
+ const i=text.indexOf(separator)
+ if(i<0)return text
+ const original=text.slice(0,i)
+ return createLocalPromptBrief(original)?.text===text?original:text
+}

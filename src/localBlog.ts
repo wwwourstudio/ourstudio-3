@@ -1,3 +1,4 @@
+import {matchDirectBlog,originalLocalPrompt} from './promptBrief'
 import type {Site} from './builderData'
 import {attachModuleToSite,createDefaultModule,normalizeModule} from './modules'
 import {paletteFromAccent} from './brandPalette'
@@ -5,7 +6,7 @@ import {paletteFromAccent} from './brandPalette'
 // Only a direct new-blog brief selects this local authoring workflow. Other
 // intents continue through the planner, including mixed store/blog requests.
 export function startBlog(base:Site,brief:string):Site|null {
-  const match=/^(?:(?:i want to |i would like to |please )?(?:make|build|create|design|start)(?: me)? )?(?:my |a |an |the )?(?:(dark|light|minimal|modern|personal|travel|food|photography) )?(?:blog(?: website| site)?|custom editorial website with a blog)(?: (?:called|named) [“"]?([\p{L}\p{N} &'-]{1,56})[”"]?)?[.!]?$/iu.exec(brief.trim())
+  const match=matchDirectBlog(originalLocalPrompt(brief))
   if(!match || base.buildPhase!=='awaiting-clarification')return null
   const title=match[2]?.trim()||'Untitled journal'
   const style=match[1]?.toLowerCase()

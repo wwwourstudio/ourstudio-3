@@ -5325,7 +5325,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 rows={1}
                 className="field-sizing-content max-h-32 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-[13px] leading-5 text-white placeholder:text-muted/50 "
               />
-              <PromptAssistActions draft={prompt}/>
+              <PromptAssistActions draft={prompt} scope={JSON.stringify([authUser?.uid??null,activeProjectId,current])} onApply={site.buildPhase==='awaiting-clarification'&&!messages.length&&!selectedItems.length&&!repairDraftRef.current&&!activeRun&&!localBuildBusy?text=>{if(activeProjectIdRef.current===activeProjectId&&currentRef.current===current&&(auth.currentUser?.uid??null)===(authUser?.uid??null))setPrompt(text)}:undefined}/>
               <SendStopButton
                 running={Boolean(activeRun)}
                 queueMode={Boolean((activeRun||localBuildBusy)&&prompt.trim()&&!repairDraftRef.current)}
