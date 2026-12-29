@@ -471,7 +471,7 @@ export function MediaStudioPanel({
             placeholder={isHero ? 'Misty alpine ridge at sunrise, quiet trail…' : 'Boutique cabin overlooking pine valley…'}
             aria-label="AI image prompt"
             className="flex-1 min-w-0 resize-none rounded-xl bg-white/[0.04] px-2.5 py-2 text-[11.5px] leading-relaxed text-white outline-none placeholder:text-muted/45 focus-visible:bg-white/[0.06] focus-visible:ring-1 focus-visible:ring-white/30"
-          /><PromptAssistActions hasText={Boolean(genPrompt.trim())}/></div>
+          /><PromptAssistActions draft={genPrompt}/></div>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {STYLE_DIRECTIONS.map(dir => (
@@ -562,7 +562,7 @@ export function MediaStudioPanel({
             placeholder="Make the sky golden hour, add gentle fog…"
             aria-label="AI image edit instruction"
             className="flex-1 min-w-0 resize-none rounded-xl bg-white/[0.04] px-2.5 py-2 text-[11.5px] leading-relaxed text-white outline-none placeholder:text-muted/45 focus-visible:bg-white/[0.06] focus-visible:ring-1 focus-visible:ring-white/30"
-          /><PromptAssistActions hasText={Boolean(editPrompt.trim())}/></div>
+          /><PromptAssistActions draft={editPrompt}/></div>
           <div className="flex flex-wrap gap-1">
             {EDIT_PRESETS.map(preset => (
               <button

@@ -5046,10 +5046,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 rows={1}
                 className="field-sizing-content max-h-32 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-[13px] leading-5 text-white placeholder:text-muted/50 focus-visible:outline-none"
               />
-              {prompt.trim()&&!queueHidden&&<button type="button" aria-label="Queue draft" disabled={Boolean(repairDraftRef.current)} title={repairDraftRef.current?'Finish scoped repair prompt first.':'Keep as unsent draft'} onClick={()=>enqueuePrompt(prompt)} className="min-h-9 shrink-0 rounded-md border border-white/10 px-2 text-[11px] text-muted hover:text-white">Queue</button>}
-              <PromptAssistActions hasText={Boolean(prompt.trim())}/>
+              <PromptAssistActions draft={prompt}/>
               <SendStopButton
                 running={Boolean(activeRun)}
+                queueMode={Boolean((activeRun||localBuildBusy)&&prompt.trim()&&!repairDraftRef.current)}
                 canSend={Boolean(prompt.trim())}
                 onStop={stopActiveRun}
               />
