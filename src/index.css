@@ -558,7 +558,11 @@
 .os-home-brandmark > svg { background:var(--os-studio-surface); border-radius:50%; }
 .os-home-composer { background:var(--os-studio-surface); interpolate-size:allow-keywords; transition:height 260ms cubic-bezier(.22,1,.36,1),border-color 180ms ease,background-color 180ms ease; }
 .os-home-brandmark > svg > rect { fill:var(--os-studio-surface); }
-.os-home-site-trigger { background:var(--os-studio-surface); }
+.os-home-site-trigger,.os-home-project-menu { background:var(--os-studio-surface); }
+/* Preserve the opaque approved surface and borderless control on keyboard
+   focus; its brighter icon and tiny indicator supply a distinct affordance. */
+.os-home-site-trigger:focus-visible { background:var(--os-studio-surface); color:#fff; }
+.os-home-site-trigger:focus-visible::after { content:"";position:absolute;left:50%;bottom:5px;width:10px;height:1px;transform:translateX(-50%);border-radius:1px;background:currentColor; }
 .os-home-composer[data-composer-expanded="false"] { height:50px; }
 @media(min-width:640px){.os-home-composer[data-composer-expanded="false"] { height:54px; }}
 .os-home-composer[data-composer-expanded="true"] { height:auto; }
