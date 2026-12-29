@@ -200,6 +200,10 @@ export type RetryAction =
   | { kind: 'expand-graph'; msgIndex: number; choice: 'A' | 'B' }
 
 export type Message = {
+  /** Local time of the actually recorded assistant turn, never backfilled. */
+  recordedAtMs?: number
+  /** Actual elapsed monotonic runtime; legacy UI duration floors are not evidence. */
+  processingElapsedMs?: number
   footerSocialRequest?: FooterSocialRequest
   repairQuestion?: import('./repairQuestion').RepairQuestionBinding
   releaseChatAction?: import('./releaseChatAction').ReleaseChatAction

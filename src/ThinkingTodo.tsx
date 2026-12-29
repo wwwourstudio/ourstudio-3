@@ -6,7 +6,7 @@ export type { TodoStepStatus }
 
 export type TodoRunState = {
   phaseLabel: string
-  elapsedMs: number
+  elapsedMs?: number
   startedAt?: number
   running: boolean
   failed?: boolean
@@ -29,7 +29,7 @@ export function ThinkingTodo({
   retryDisabled?: boolean
 }) {
   const [expanded, setExpanded] = useState(Boolean(run.failed))
-  const [liveElapsed, setLiveElapsed] = useState(run.elapsedMs)
+  const [liveElapsed, setLiveElapsed] = useState(run.elapsedMs??0)
   const doneCount = run.steps.filter(s => s.status === 'done').length
   const totalCount = run.steps.length
   const hasFailure = Boolean(run.failed || run.steps.some(s => s.status === 'failed'))
@@ -37,10 +37,10 @@ export function ThinkingTodo({
 
   useEffect(() => {
     if (!run.running) {
-      setLiveElapsed(run.elapsedMs)
+      setLiveElapsed(run.elapsedMs??0)
       return
     }
-    const base = typeof run.startedAt === 'number' ? run.startedAt : performance.now() - run.elapsedMs
+    const base = typeof run.startedAt === 'number' ? run.startedAt : performance.now() - (run.elapsedMs??0)
     setLiveElapsed(Math.max(0, performance.now() - base))
     const timer = window.setInterval(() => {
       setLiveElapsed(Math.max(0, performance.now() - base))
@@ -54,18 +54,19 @@ export function ThinkingTodo({
     }
   }, [hasFailure])
 
-  const seconds = formatSeconds(run.running ? liveElapsed : run.elapsedMs)
+  const elapsed=run.running?liveElapsed:run.elapsedMs
+  const seconds=typeof elapsed==='number'&&Number.isFinite(elapsed)?formatSeconds(elapsed)+' · ':''
   const hasDetails = run.thoughts.length > 0 || run.steps.some(s => Boolean(s.detail || s.error))
 
   const statusText = run.running
-    ? `${seconds} · ${doneCount}/${totalCount} · ${run.phaseLabel}`
+    ? `${seconds}${doneCount}/${totalCount} · ${run.phaseLabel}`
     : run.stopped
-      ? `${seconds} · Stopped`
+      ? `${seconds}Stopped`
       : hasFailure
-        ? `${seconds} · Failed`
+        ? `${seconds}Failed`
         : hasWaiting
-          ? `${seconds} · Waiting for input`
-          : `${seconds} · ${doneCount}/${totalCount} done`
+          ? `${seconds}Waiting for input`
+          : `${seconds}${doneCount}/${totalCount} done`
 
   return (
     <div className="space-y-2">
