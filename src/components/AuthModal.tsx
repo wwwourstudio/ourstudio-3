@@ -140,12 +140,13 @@ export function AuthModal({
   const accountPageTarget=useRef<HTMLDivElement>(null)
   const [pageEntrance,setPageEntrance]=useState<RouteEntrance|null>(null)
   const [pageReveal,setPageReveal]=useState<number|null>(null)
-  const pageLoading=Boolean(pageEntrance)
-  const accountScene=pageEntrance?(pageReveal===pageEntrance.id?'entering':'loading'):'settled'
+  const accountScene=pageEntrance?'loading':pageReveal!==null?'entering':'settled'
+  const pageLoading=accountScene!=='settled'
   // Only full managed account views use the page scene. Ordinary login,
   // reset and verification controls / account tabs retain their own flow.
   const managedPage = initialView==='profile'||initialView==='my-sites'
   useLayoutEffect(()=>{
+    setPageReveal(null)
     if(!open||!authUser||!managedPage){++accountPageSequence.current;setPageEntrance(null);return}
     setPageEntrance({id:++accountPageSequence.current,portal:false})
   },[open,initialView,authUser?.uid])
@@ -163,6 +164,27 @@ export function AuthModal({
   const [successLabel, setSuccessLabel] = useState<string | null>(null)
   const [exiting, setExiting] = useState(false)
   const dialogRef = useRef<HTMLDivElement>(null)
+  // Managed page controls follow the same committed entrance as the studio.
+  // Keep the panel and close control inert/disabled until its group motion ends.
+  useLayoutEffect(()=>{
+    const dialog=dialogRef.current,id=pageReveal
+    if(accountScene!=='entering'||id===null||!dialog)return
+    let stopped=false,frame=0,frame2=0
+    const finish=()=>{if(!stopped&&accountPageSequence.current===id)setPageReveal(null)}
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return}
+    const inspect=()=>{
+      const moving=dialog.getAnimations?.({subtree:true}).filter(animation=>{
+        if(typeof CSSTransition==='undefined'||!(animation instanceof CSSTransition))return false
+        const element=(animation.effect as KeyframeEffect|null)?.target
+        return element instanceof Element&&element.matches('[data-studio-route-group]')&&['opacity','translate'].includes(animation.transitionProperty)
+      })??[]
+      if(moving.length)void Promise.allSettled(moving.map(a=>a.finished)).then(finish)
+      else finish()
+    }
+    frame=requestAnimationFrame(()=>{frame2=requestAnimationFrame(inspect)})
+    const deadline=window.setTimeout(finish,900)
+    return()=>{stopped=true;cancelAnimationFrame(frame);cancelAnimationFrame(frame2);window.clearTimeout(deadline)}
+  },[accountScene,pageReveal])
   const [dialogSession] = useState(() =>
     createDialogSession(window.setTimeout.bind(window), window.clearTimeout.bind(window)),
   )
@@ -1164,7 +1186,7 @@ export function AuthModal({
           </div>
         )}
       </div>
-      {pageEntrance&&<PortalTransition key={pageEntrance.id} entrance={pageEntrance} target={accountPageTarget} ready={true} onReveal={()=>{if(accountPageSequence.current===pageEntrance.id)setPageReveal(pageEntrance.id)}} onDone={()=>{if(accountPageSequence.current===pageEntrance.id)setPageEntrance(null)}}/>}
+      {pageEntrance&&<PortalTransition key={pageEntrance.id} entrance={pageEntrance} target={accountPageTarget} ready={true} onDone={()=>{if(accountPageSequence.current===pageEntrance.id){setPageReveal(pageEntrance.id);setPageEntrance(null)}}}/>}
     </div>,
     document.body,
   )

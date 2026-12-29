@@ -4,9 +4,10 @@ import { LoaderPointerLens } from './LoaderPointerLens'
 import type { GraphTimelineSnapshot } from '../dependencyTimeline'
 
 export type RouteEntrance = { id: number; portal: boolean; verifiedBuild?: boolean; opening?: 'new'|'saved'; waitForPreview?: boolean; restoreAccount?: boolean }
-const MIN_MARK_MS = 620
-const MAX_SHELL_WAIT_MS = 1650 // If a preview asset stalls, reveal its shell rather than trapping the user.
-const REVEAL_MS = 550
+const MIN_MARK_MS = 1400
+const MAX_SHELL_WAIT_MS = 2500 // If a preview asset stalls, reveal its shell rather than trapping the user.
+const REVEAL_MS = 950
+const BACKGROUND_FADE_MS = 420
 
 const vertex = `
 attribute vec2 aPosition;
@@ -28,19 +29,19 @@ void main(){
   float wave=r-front;
   float halo=exp(-pow(wave/.052,2.));
   float wide=exp(-pow(wave/.085,2.));
-  float open=smoothstep(-.10,.045,front-r);
-  float fade=1.-smoothstep(.82,1.,t);
+  float fade=smoothstep(0.,.075,t)*(1.-smoothstep(.82,1.,t));
   vec2 direction=p/max(r,.001);
-  vec2 warped=(p+direction*sin(wave*22.)*wide*.012)*vec2(46.);
+  vec2 warped=(p+direction*sin(wave*22.)*wide*.012)*vec2(48.);
   vec2 cell=floor(warped);
   vec2 jitter=vec2(hash(cell),hash(cell+17.3))-.5;
-  float dotMask=(1.-smoothstep(.045,.085,length(fract(warped)-.5-jitter*.62)))*step(.64,hash(cell+2.));
-  float particle=dotMask*wide*(.15+.20*hash(cell+6.))*fade;
-  float filament=halo*.075;
-  float alpha=max((1.-open)*fade,max(particle,filament*fade));
+  float dotMask=(1.-smoothstep(.075,.14,length(fract(warped)-.5-jitter*.62)))*step(.47,hash(cell+2.));
+  float particle=dotMask*wide*(.65+.35*hash(cell+6.))*fade;
+  float filament=halo*.09*fade;
   vec3 dark=vec3(.062745,.062745,.070588);
-  vec3 shimmer=vec3(.24,.25,.28)*min(1.,particle+filament);
-  gl_FragColor=vec4(dark+shimmer,alpha);
+  vec3 silver=vec3(.82,.825,.85);
+  // Emit soft silver particles directly against the matching opaque dark cover.
+  // Do not multiply their luminance by a second transparent reveal mask.
+  gl_FragColor=vec4(mix(dark,silver,clamp(particle*.78+filament,0.,.86)),1.);
 }
 `
 type Renderer = { draw:(progress:number)=>void; dispose:()=>void }
@@ -138,7 +139,7 @@ export function PortalTransition({ entrance, ready, target, progress, onReveal, 
   onReveal?:()=>void
   onDone:()=>void
 }) {
-  const [phase,setPhase]=useState<'loading'|'reveal'>('loading')
+  const [phase,setPhase]=useState<'loading'|'reveal'|'fade'>('loading')
   const started=useRef<number|null>(null)
   const doneRef=useRef(onDone)
   doneRef.current=onDone
@@ -183,8 +184,7 @@ export function PortalTransition({ entrance, ready, target, progress, onReveal, 
     let warp:ReturnType<typeof makeWarpMap>=null
     try{if(entrance.portal)warp=makeWarpMap()}catch{/* CSS reveal remains available */}
     const previousFilter=root?.style.filter||''
-    let frame=0,animationStart=performance.now(),lastWarp=-100,finished=false,revealed=false
-    const revealOnce=()=>{if(!revealed){revealed=true;revealRef.current?.()}}
+    let frame=0,animationStart=performance.now(),lastWarp=-100,finished=false
     const restore=()=>{if(root)root.style.filter=previousFilter}
     const fallback=()=>{gl?.dispose();gl=null;restore();cover.dataset.portalRenderer='fallback';setRenderer('fallback')}
     const contextLost=(event:Event)=>{event.preventDefault();fallback()}
@@ -197,27 +197,38 @@ export function PortalTransition({ entrance, ready, target, progress, onReveal, 
       // The shared callback reveals the UI only once the loader has finished.
       cover.style.setProperty('--portal-progress',String(t))
       // CSS fallback expands a genuine local radial reveal; no pretend shader.
-      cover.style.setProperty('--portal-radius',`${Math.round(t*145)}vmax`)
-      cover.style.setProperty('--portal-fade',String(1-Math.max(0,(t-.8)/.2)))
+      cover.style.setProperty('--portal-radius',`${Math.round(t*(Math.hypot(window.innerWidth,window.innerHeight)*.5+window.innerHeight*.28))}px`)
+      cover.style.setProperty('--portal-fade',String(Math.min(1,t/.075)*Math.min(1,(1-t)/.18)))
       if(gl){
         try {gl.draw(t);if(now-lastWarp>65&&warp&&warpRef.current){lastWarp=now;warpRef.current.setAttribute('href',warp(t,window.innerWidth/Math.max(1,window.innerHeight)))}}
         catch{fallback()}
       }
       if(t<1)frame=requestAnimationFrame(render)
-      else{finished=true;revealOnce();restore();doneRef.current()}
+      else{finished=true;restore();setPhase('fade')}
     }
     // A suspended tab / paused RAF must not leave an inert overlay forever.
-    const deadline=window.setTimeout(()=>{if(!finished){finished=true;revealOnce();restore();doneRef.current()}},REVEAL_MS+140)
+    const deadline=window.setTimeout(()=>{if(!finished){finished=true;restore();setPhase('fade')}},REVEAL_MS+140)
     frame=requestAnimationFrame(render)
     return ()=>{finished=true;cancelAnimationFrame(frame);window.clearTimeout(deadline);canvas.removeEventListener('webglcontextlost',contextLost);gl?.dispose();restore()}
   },[phase,reduced,id,target,entrance.portal])
+  useEffect(()=>{
+    if(phase!=='fade')return
+    if(reduced){doneRef.current();return}
+    const cover=coverRef.current
+    let finished=false
+    const finish=()=>{if(!finished){finished=true;revealRef.current?.();doneRef.current()}}
+    const ended=(event:AnimationEvent)=>{if(event.target===cover&&event.animationName==='os-portal-cover-fade')finish()}
+    cover?.addEventListener('animationend',ended)
+    const deadline=window.setTimeout(finish,BACKGROUND_FADE_MS+110)
+    return()=>{finished=true;cover?.removeEventListener('animationend',ended);window.clearTimeout(deadline)}
+  },[phase,reduced])
   return (
     <div ref={coverRef} role="status" aria-label="Loading OurStudio" data-portal-phase={phase} data-portal-renderer={renderer} data-route-pulse={phase==='reveal'?'once':undefined} className={`os-portal-cover os-portal-${phase}`}>
       <span className="sr-only">{phase==='loading'?'Loading OurStudio':'Revealing OurStudio'}</span>
       {phase==='loading' ? <><LoaderPointerLens/><div className="relative z-10 flex flex-col items-center gap-5">
         <div className="os-studio-loader os-page-mark os-route-mark"><BrandLogo size="lg" showWordmark={false} animated/></div>
         {entrance.verifiedBuild ? <PortalGraphProgress snapshot={{state:'draft-ready',steps:['complete','complete','complete','complete']}} title="Dependency graph built · Success!" /> : entrance.portal && entrance.opening==='new' && progress?.state==='working'? <PortalGraphProgress snapshot={progress} title="Preparing dependency graph"/> : entrance.portal && <p className="text-xs text-white/65">{entrance.opening==='new'?'Opening builder':'Opening saved project'}</p>}
-      </div></> : <>
+      </div></> : phase==='reveal' ? <>
         {entrance.portal&&<svg aria-hidden="true" width="0" height="0" className="absolute" focusable="false">
           <filter id={id} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
             <feImage ref={warpRef} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="wave"/>
@@ -227,7 +238,7 @@ export function PortalTransition({ entrance, ready, target, progress, onReveal, 
         <div className="os-portal-fallback" aria-hidden="true"/>
         <canvas ref={canvasRef} className="os-portal-canvas" aria-hidden="true"/>
         <div className="os-portal-mark-departure" aria-hidden="true"><BrandLogo size="lg" showWordmark={false} departing/></div>
-      </>}
+      </> : null}
     </div>
   )
 }

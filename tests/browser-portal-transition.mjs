@@ -58,7 +58,7 @@ try {
  }
  const loading=(page)=>page.locator('[data-portal-phase="loading"]')
  const reveal=(page)=>page.locator('[data-portal-phase="reveal"]')
- const finish=async(page)=>{await page.locator('[data-portal-phase]').waitFor({state:'detached',timeout:8000});assert.equal(await page.locator('.os-route-target').evaluate(e=>({inert:e.inert,filter:e.style.filter})).then(x=>!x.inert&&!x.filter),true)}
+ const finish=async(page)=>{await page.locator('[data-portal-phase]').waitFor({state:'detached',timeout:8000});await page.waitForFunction(()=>document.querySelector('.os-route-target')?.dataset.studioRouteScene==='settled');assert.equal(await page.locator('.os-route-target').evaluate(e=>({inert:e.inert,filter:e.style.filter})).then(x=>!x.inert&&!x.filter),true)}
  if(!process.env.PORTAL_CASE||process.env.PORTAL_CASE==='webgl'){
    const {context,page,errors,bundleSeen,finishBundle,assetSeen,finishAsset}=await scenario({holdBundle:true,holdAsset:true})
    await page.goto(base,{waitUntil:'domcontentloaded'});await bundleSeen
@@ -121,8 +121,8 @@ try {
    assert(await loader.locator('svg').evaluate(e=>e.getBoundingClientRect().width)>=88)
    const strokes=loader.locator('.os-page-mark-stroke')
    assert.equal(await strokes.count(),2)
-   assert.equal(await strokes.last().evaluate(e=>getComputedStyle(e).animationDelay),'0.23s')
-   assert.equal(await strokes.last().evaluate(e=>getComputedStyle(e).animationDuration),'0.36s')
+   assert.equal(await strokes.last().evaluate(e=>getComputedStyle(e).animationDelay),'0.44s')
+   assert.equal(await strokes.last().evaluate(e=>getComputedStyle(e).animationDuration),'0.9s')
    await page.mouse.move(120,180)
    await loader.locator('[data-loader-lens="webgl"]').waitFor()
    assert.equal(await loader.locator('[data-loader-lens="webgl"]').evaluate(e=>e.getContext('webgl')?.getContextAttributes()?.premultipliedAlpha),false)
