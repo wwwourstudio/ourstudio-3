@@ -1,0 +1,7 @@
+// Standalone review-only Render staging entry. Not used by normal server.ts or package "start".
+import express from 'express';import {resolve} from 'node:path';import {fileURLToPath} from 'node:url';import {verifyRenderStage} from './src/server/renderStageContract.ts';import {aiRouter} from './src/server/aiRoutes.ts';import {createPrivateDojoStagingRouter} from './src/server/privateDojoStaging.ts'
+const dist=resolve(fileURLToPath(new URL('./dist',import.meta.url)));const identity=verifyRenderStage(process.env,dist);const port=Number(process.env.PORT);if(!Number.isInteger(port)||port<1||port>65535)throw Error('Explicit Render PORT required')
+const app=express();app.disable('x-powered-by');app.get('/healthz',(_req,res)=>res.set('Cache-Control','no-store').json({state:'ready',scope:'review-only-staging',runtime:identity.runtime,productionAuthorized:false}));app.use('/api/ai',aiRouter);app.use('/api/private-dojo',createPrivateDojoStagingRouter().router)
+// All external release, admin, provider and repository actions remain intentionally unavailable in this stage.
+app.use('/api/*',(_req,res)=>res.set('Cache-Control','no-store').status(503).json({state:'unavailable',productionAuthorized:false}));app.get(['/ourstudio-render-stage.json','/ourstudio-stage-build.json'],(_req,res)=>res.sendStatus(404));app.use(express.static(dist,{index:false}));app.get('*',(_req,res)=>res.sendFile(resolve(dist,'index.html')))
+app.listen(port,'0.0.0.0',()=>console.log('Review-only Render stage listening; private runtime unavailable.'))

@@ -1,0 +1,11 @@
+import {createHash} from 'node:crypto'
+import {createEngineeringReader} from '../src/server/engineeringInventory.ts'
+const fixtureCommit='a'.repeat(40),fixtureTree='b'.repeat(40),fixtureBlob='c'.repeat(40)
+export function engineeringFixture(){
+ const leaf={id:'fixture.leaf',parent:'runtime',label:'Fixture leaf',status:'source-declared',dependsOn:[] as string[],sources:[{path:'src/fixture.ts',gitBlob:fixtureBlob,extra:'never include private extra'}],checks:[],observations:[],releaseEvidence:'unknown',unexpected:'never include private extra'}
+ const graph={schema:'ourstudio.private-engineering-graph.v1',source:{commit:fixtureCommit,tree:fixtureTree,qualification:'Synthetic fixture only'},groups:[{id:'runtime',label:'Fixture branch',children:['fixture.leaf']}],leaves:[leaf],extra:'never include private extra'}
+ const inventory={schema:'ourstudio.private-module-inventory.v1',commit:fixtureCommit,tree:fixtureTree,modules:[{path:'src/fixture.ts',blob:fixtureBlob,engineeringLeaves:['fixture.leaf'],symbols:[{id:'symbol:fixture',name:'fixtureSymbol',kind:'FunctionDeclaration',scope:'module',line:1,endLine:3,exported:true,body:'never include private extra'}],imports:[],cssRules:[{selector:'.fixture-style',scope:'root',line:4}],tokens:[{name:'--fixture-token',scope:'root',line:4,value:'never include private extra'}],jsxTags:[],inlineStyleClassTokens:[],body:'never include private extra'}]}
+ const axiom={schema:'ourstudio.private-axiom-engineering-graph.v1',productionAuthorized:false,hostGraphAnchor:'runtime',source:{canonicalAxiom:'d'.repeat(40),ourstudioCandidate:fixtureCommit,ourstudioCandidateTree:fixtureTree},groups:[{id:'axiom-root',parent:null,label:'Fixture Axiom root',children:['axiom-child']},{id:'axiom-child',parent:'axiom-root',label:'Fixture Axiom branch',children:['axiom-check']}],leaves:[{id:'axiom-check',parent:'axiom-child',label:'Fixture blocked check',status:'blocked',dependsOn:[] as string[],sources:[],checks:[],observations:[],releaseEvidence:'unknown',reason:'Synthetic missing qualification'}]}
+ const pin=(x:unknown)=>{const bytes=Buffer.from(JSON.stringify(x));return {bytes,sha256:createHash('sha256').update(bytes).digest('hex')}}
+ return {graph,inventory,axiom,pin,reader:()=>createEngineeringReader({graph:pin(graph),inventory:pin(inventory),axiom:pin(axiom)})}
+}

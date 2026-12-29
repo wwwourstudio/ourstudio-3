@@ -1,11 +1,13 @@
 import express from 'express'
 import {adminQuestion,makeAdminManifest} from '../adminHealthContract.ts'
+import type {EngineeringReader} from './engineeringInventory.ts'
 /** Installed only by a separately qualified identity verifier. Never infer super-admin from email or browser state. */
 export type AdminAuthority={
  mode:'fixture'|'runtime'
  dedicatedAdminUid:string
  authenticate(token:string):Promise<{uid:string;verified:boolean;platformAdmin:boolean}|null>
  readPlatformEvidence():Promise<unknown>
+ engineeringSnapshot?:EngineeringReader
 }
 export function createAdminRouter(authority?:AdminAuthority){
  const router=express.Router()
@@ -25,6 +27,9 @@ export function createAdminRouter(authority?:AdminAuthority){
  router.get('/session',(_req,res)=>res.json({authorized:true}))
  const getManifest=async()=>makeAdminManifest(await authority!.readPlatformEvidence(),authority!.mode)
  router.get('/graph',async(_req,res)=>{try{res.json(await getManifest())}catch{res.status(503).json({error:'Platform evidence unavailable.'})}})
+ // Optional owner-provisioned snapshot. No default data, no file path from requests.
+ router.get('/engineering',(_req,res)=>{if(!authority?.engineeringSnapshot)return res.status(503).json({error:'Private engineering evidence unavailable.'});try{return res.json(authority.engineeringSnapshot.overview())}catch{return res.status(503).json({error:'Private engineering evidence unavailable.'})}})
+ router.get('/engineering/module/:index',(req,res)=>{if(!authority?.engineeringSnapshot)return res.status(503).json({error:'Private engineering evidence unavailable.'});if(!/^(?:0|[1-9][0-9]{0,3})$/.test(req.params.index))return res.status(404).json({error:'Not available.'});try{const m=authority.engineeringSnapshot.module(Number(req.params.index));return m?res.json(m):res.status(404).json({error:'Not available.'})}catch{return res.status(503).json({error:'Private engineering evidence unavailable.'})}})
  router.post('/chat',express.json({limit:'2kb'}),async(req,res)=>{
   const body=req.body
   if(!body||Object.keys(body).length!==1||typeof body.question!=='string'||body.question.trim().length===0||body.question.length>256)return res.status(400).json({error:'Enter a short platform status question.'})

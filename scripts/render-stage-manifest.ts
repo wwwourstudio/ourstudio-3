@@ -1,0 +1,3 @@
+// Run only after a successful locked `vite build --mode staging`.
+import {writeFileSync} from 'node:fs';import {resolve} from 'node:path';import {STAGE_MANIFEST,renderStageIdentity,stageArtifactDigest,verifyStageBuildMarker} from '../src/server/renderStageContract.ts'
+const dir=resolve('dist');const identity=renderStageIdentity(process.env);const manifest={...identity,build:verifyStageBuildMarker(process.env,dir),artifactDigest:stageArtifactDigest(dir)};writeFileSync(resolve(dir,STAGE_MANIFEST),JSON.stringify(manifest),{flag:'wx'});console.log('Review-only Render staging artifact fingerprinted; private runtime unavailable.')

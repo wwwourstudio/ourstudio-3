@@ -1,0 +1,53 @@
+name: Verify source
+
+# Read-only verification of the proposed merge or exact main revision.
+# Never runs in the privileged pull_request_target context.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Source and local fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CI: 'true'
+    steps:
+      # Verified immutable revisions from the official actions repositories.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Exact locked install
+        run: |
+          test "$(node -p process.version)" = v24.24.0
+          npm --version
+          npm ci --include=dev --no-audit --no-fund
+      - name: Typecheck and production build
+        run: |
+          npm run lint
+          npm run build
+      - name: Unit and local authority fixtures
+        run: npm test
+      - name: Dojo production deny-only and advisory contracts
+        run: |
+          npm run test:dojo
+          npm run test:advisory
+      - name: Compiler and private staging fixtures
+        run: |
+          npm run test:compiler
+          node --import tsx tests/firebase-dojo-staging-transport.test.mjs
+          node --import tsx tests/private-dojo-staging.test.mjs
+      - name: Standalone review-only staging build and HTTP fixture
+        run: |
+          node --experimental-strip-types --test tests/render-stage-build.test.mjs
+          node --experimental-strip-types --test tests/render-stage-http.test.mjs
