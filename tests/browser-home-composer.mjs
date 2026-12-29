@@ -37,7 +37,7 @@ try{
   const record=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')))
   const goHome=async()=>{await page.getByRole('button',{name:'OurStudio home'}).click();await home.waitFor();await page.waitForFunction(()=>document.querySelector('.os-route-target')?.dataset.studioRouteScene==='settled')}
   await home.waitFor();await page.waitForFunction(()=>document.querySelector('.os-route-target')?.dataset.studioRouteScene==='settled')
-  assert(await chooser.isVisible());assert.equal(await attach.count(),0);assert(await page.getByRole('button',{name:'Send prompt'}).isVisible());assert(await page.getByRole('button',{name:'Send prompt'}).isDisabled())
+  assert(await chooser.isVisible());assert.equal(await attach.count(),0);assert(await page.getByRole('button',{name:'AI enhance prompt'}).isVisible());assert(await page.getByRole('button',{name:'AI enhance prompt'}).isDisabled());assert(await page.getByRole('button',{name:'Send prompt'}).isVisible());assert(await page.getByRole('button',{name:'Send prompt'}).isDisabled())
   assert.equal(await page.locator('[aria-label="Suggested next actions"]').count(),0)
   const placeholder=page.locator('[data-home-placeholder=true]')
   assert(await placeholder.isVisible());await page.waitForFunction(()=>document.querySelector('[data-home-placeholder=true]')?.textContent==='Build a business website')
@@ -89,7 +89,7 @@ try{
   });assert.equal(textNative,true)
   await choose('Alpha shop')
   assert.equal(await home.inputValue(),'');assert.equal(await page.getByText('Alpha previous action',{exact:true}).count(),0)
-  assert((await page.locator('[aria-label="Suggested next actions"] button').count())<=2);const pills=await page.locator('[aria-label="Suggested next actions"]').boundingBox(),textBox=await home.boundingBox();assert(pills.y+pills.height<=textBox.y+1)
+  assert((await page.locator('[aria-label="Suggested next actions"] button').count())>=4);assert.equal(await page.locator('[aria-label="Suggested next actions"] button').last().textContent(),'Capabilities');const pills=await page.locator('[aria-label="Suggested next actions"]').boundingBox(),textBox=await home.boundingBox();assert(pills.y+pills.height<=textBox.y+1)
   assert.equal(await home.getAttribute('placeholder'),'Review store preview');await snap('index-selected')
   await page.getByRole('button',{name:'Review store preview'}).click();assert.match(await home.inputValue(),/store preview/)
   await attachFile({name:'bad.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg/>')})
@@ -130,6 +130,12 @@ try{
   const createLogin=page.getByRole('dialog',{name:'OurStudio account'});await createLogin.waitFor();assert.equal((await record()).length,2);await page.keyboard.press('Escape');await createLogin.waitFor({state:'hidden'})
   assert.equal(new URL(page.url()).pathname,'/');assert.equal((await record()).length,2)
   await home.fill('I want to build a website for a doctor');await home.press('Enter')
+  if(width===1440){
+    const sending=page.locator('[data-home-composer-state="sending"]');await sending.waitFor()
+    const animation=await sending.evaluate(e=>({name:getComputedStyle(e,'::after').animationName,iterations:getComputedStyle(e,'::after').animationIterationCount,image:getComputedStyle(e,'::after').backgroundImage}))
+    assert.equal(animation.name,'os-home-holographic-send');assert.equal(animation.iterations,'1');assert.match(animation.image,/conic-gradient/)
+    await home.press('Enter') // a second keypress cannot create another draft
+  }
   await page.waitForURL('**/builder?project=*')
   assert.equal(await home.count(),0)
   // Active work may appear under the route loader; if visible, its border is real pending.

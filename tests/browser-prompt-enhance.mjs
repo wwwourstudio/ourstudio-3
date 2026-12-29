@@ -21,7 +21,7 @@ try{
   const home=page.getByRole('textbox',{name:'What would you like to build?'})
   const enhance=scope=>scope.getByRole('button',{name:'AI enhance prompt'})
   async function check(scope,input,draft,assertEmpty=true){
-    if(assertEmpty){await input.fill('');assert.equal(await enhance(scope).count(),0)}
+    if(assertEmpty){await input.fill('');assert.equal(await enhance(scope).count(),scope===page?1:0)}
     await input.fill(draft)
     const icon=enhance(scope);assert(await icon.isVisible());assert(await icon.isDisabled());assert.equal(await icon.getAttribute('aria-disabled'),'true')
     const rect=await icon.boundingBox();assert(rect.width>=40&&rect.height>=40&&rect.x>=0&&rect.x+rect.width<=width+1);assert.equal(await icon.locator('svg').getAttribute('width'),'22')
@@ -33,7 +33,7 @@ try{
     // Pointer activation is a no-op as well (native semantic disabled status).
     await icon.evaluate(el=>el.click());assert.equal(await input.inputValue(),draft);assert.equal(posts.length,0)
   }
-  await home.waitFor();assert.equal(await enhance(page).count(),0)
+  await home.waitFor();assert.equal(await enhance(page).count(),1);assert(await enhance(page).isDisabled())
   await check(page,home,'Preserve my exact homepage text')
   // Stage an ordinary local image via the actual shared attachment input.
   await page.getByLabel('Attach image or video',{exact:true}).setInputFiles({name:'local.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB2sAAAAASUVORK5CYII=','base64')})

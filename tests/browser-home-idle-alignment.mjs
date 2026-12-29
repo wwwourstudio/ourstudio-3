@@ -45,7 +45,7 @@ try{
   assert.equal(await page.locator('[aria-label="Suggested next actions"]').count(),0)
   await home.focus();await page.getByRole('button',{name:'Add attachment'}).waitFor();await page.waitForFunction(()=>document.querySelector('.os-home-composer').getBoundingClientRect().height>100)
   const suggestions=page.locator('[aria-label="Suggested next actions"]')
-  assert.deepEqual(await suggestions.getByRole('button').allTextContents(),['Business site','Online store','Photography site','App'])
+  assert.deepEqual(await suggestions.getByRole('button').allTextContents(),['Business site','Online store','Photography site','App','Booking site','Editorial site'])
   await page.waitForFunction(()=>[...document.querySelectorAll('.os-home-composer,.os-home-pill-fold,.os-home-layout')].every(e=>!e.getAnimations().some(a=>a.constructor.name==='CSSTransition'&&a.playState==='running')))
   const pillsBox=await suggestions.boundingBox(),inputBox=await home.boundingBox()
   assert(pillsBox.y+pillsBox.height<=inputBox.y+1)
@@ -61,7 +61,7 @@ try{
   await home.press('a');assert.equal(await page.locator('[data-pills-visible=false]').count(),1)
   await home.fill('');assert.equal(await page.locator('[data-pills-visible=true]').count(),1)
   const rim=await home.locator('xpath=ancestor::form').evaluate(e=>({state:e.dataset.homeComposerState,animation:getComputedStyle(e,'::after').animationName}))
-  assert.equal(rim.state,'expanded');assert.equal(rim.animation,'os-thinking-border')
+  assert.equal(rim.state,'expanded');assert.equal(rim.animation,'os-home-metallic-open')
 
 
   assert.equal(await page.locator('[data-home-placeholder=true]').count(),0)
