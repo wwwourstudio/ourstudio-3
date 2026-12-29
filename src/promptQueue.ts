@@ -18,6 +18,7 @@ export function editQueuedPrompt(items:PromptQueueEntry[],id:number,text:string)
 export function queueQuestionBlock(messages:Message[]):string|null{
  const last=messages.at(-1)
  if(!last)return null
+ if(last.footerSocialRequest?.status==='pending')return 'Complete or close the footer social links questionnaire first.'
  if(last.capabilityInstall?.status==='pending'||last.capabilityRemove?.status==='pending')return 'Finish or cancel the capability questions first.'
  if(last.clarifyingQuestions?.length&&!last.clarifySubmitted)return 'Answer the required questions first.'
  if(last.planReview?.status==='pending'||last.localBuildPlan&&!last.localBuildReceipt&&last.dependencyTimeline?.state==='plan-ready')return 'Review the pending build approval first.'

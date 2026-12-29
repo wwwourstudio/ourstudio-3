@@ -1,3 +1,4 @@
+import {normalizeFooterSocialLinks,socialLeafId,socialPlatform,validSocialUrl} from './footerSocial'
 import {deriveBrandKit} from './brandKit'
 import {GENIE_SCROLL_RECIPE} from './genieScrollEffect'
 import {SCROLL_VIDEO_RECIPE} from './scrollVideoEffect'
@@ -1196,6 +1197,11 @@ export function buildDependencyMap(
     ],
   }
 
+  for(const link of normalizeFooterSocialLinks(site.footerSocialLinks)){
+    const label=socialPlatform(link.platform)!.label
+    footerNode.children.push(finalizeNode({id:socialLeafId(link.platform),label:label+' URL',sublabel:validSocialUrl(link.platform,link.url)?'Owner URL · syntax checked only':'Required owner URL',kind:'leaf',elementId:'footer-social-'+link.platform,issues:validSocialUrl(link.platform,link.url)?[]:[{id:'social-url-'+link.platform,severity:'error',code:'SOCIAL_URL_REQUIRED',message:'Provide a valid HTTPS '+label+' profile URL or remove this requested link.',fixLabel:'Ask for '+label+' URL'}],children:[]}))
+  }
+
   // Route registry node (inside App Core)
   const routeRegistryNode: DepNode = {
     id: 'group-routes',
@@ -1565,7 +1571,7 @@ export function findFailingLeafPath(
  * Deterministic single-node repair used by the dependency map leaf fixer and bottom-up auto-verifier.
  */
 export function requiresOwnerInput(node: DepNode): boolean {
-  return node.issues.some(issue => ['EMPTY_COPY', 'MISSING_MEDIA', 'INVALID_MEDIA_URL', 'EMPTY_PAGE', 'INVALID_PRICE', 'BRAND_KIT_INPUT', 'INVALID_ACCENT', 'ACCENT_CONTRAST', 'INVALID_COLOR', 'INVALID_BG', 'EMPTY_SLUG', 'DUPLICATE_SLUG'].includes(issue.code))
+  return node.issues.some(issue => ['SOCIAL_URL_REQUIRED', 'EMPTY_COPY', 'MISSING_MEDIA', 'INVALID_MEDIA_URL', 'EMPTY_PAGE', 'INVALID_PRICE', 'BRAND_KIT_INPUT', 'INVALID_ACCENT', 'ACCENT_CONTRAST', 'INVALID_COLOR', 'INVALID_BG', 'EMPTY_SLUG', 'DUPLICATE_SLUG'].includes(issue.code))
 }
 
 /** Only registered deterministic local scalar repairs; no facts, colors with unknown backgrounds,
@@ -1602,7 +1608,7 @@ export function fixDependencyNode(rawSite:Site,node:DepNode):{site:Site;summary:
 }
 
 export function canRequestOwnerAnswer(node:DepNode):boolean{
- return Boolean(node.issues.length&&!node.accountRoute&&node.id!==RESPONSIVE_LEAF_ID&&node.id!==DOJO_RUNTIME_NODE_ID&&node.kind!=='group'&&node.kind!=='site'&&node.issues.every(i=>['EMPTY_COPY','MISSING_MEDIA','INVALID_MEDIA_URL','EMPTY_PAGE','INVALID_PRICE','BRAND_KIT_INPUT','INVALID_ACCENT','ACCENT_CONTRAST','INVALID_COLOR','INVALID_BG','CONTRAST_FAIL','CONTRAST_LOW','FONT_SIZE_BOUNDS','EMPTY_SLUG','DUPLICATE_SLUG'].includes(i.code)))
+ return Boolean(node.issues.length&&!node.accountRoute&&node.id!==RESPONSIVE_LEAF_ID&&node.id!==DOJO_RUNTIME_NODE_ID&&node.kind!=='group'&&node.kind!=='site'&&node.issues.every(i=>['SOCIAL_URL_REQUIRED','EMPTY_COPY','MISSING_MEDIA','INVALID_MEDIA_URL','EMPTY_PAGE','INVALID_PRICE','BRAND_KIT_INPUT','INVALID_ACCENT','ACCENT_CONTRAST','INVALID_COLOR','INVALID_BG','CONTRAST_FAIL','CONTRAST_LOW','FONT_SIZE_BOUNDS','EMPTY_SLUG','DUPLICATE_SLUG'].includes(i.code)))
 }
 
 export function getNodeAncestors(parentMap: Record<string, string | null>, nodeId: string): string[] {

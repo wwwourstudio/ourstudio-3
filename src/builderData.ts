@@ -1,3 +1,4 @@
+import {renderFooterSocialLinks,type FooterSocialLink,type FooterSocialRequest} from './footerSocial'
 import { hiddenElementCss } from './elementVisibility'
 import { RESPONSIVE_SITE_CSS } from './responsiveCss'
 import { BRAND_LAYOUT, getBrandingPreviewCss, type SiteBranding } from './branding'
@@ -131,6 +132,7 @@ export type Site = {
   styles: Record<string, ElementStyle>
   mediaOverrides: Record<string, MediaOverride>
   linkOverrides?: Record<string, string>
+  footerSocialLinks?: FooterSocialLink[]
   hiddenElements?: Record<string, string[]>
   logo?: SiteLogo | null
   branding?: SiteBranding
@@ -198,6 +200,7 @@ export type RetryAction =
   | { kind: 'expand-graph'; msgIndex: number; choice: 'A' | 'B' }
 
 export type Message = {
+  footerSocialRequest?: FooterSocialRequest
   repairQuestion?: import('./repairQuestion').RepairQuestionBinding
   releaseChatAction?: import('./releaseChatAction').ReleaseChatAction
   localBuildPlan?: import('./graphSiteCompiler').LocalBuildPlan
@@ -2566,6 +2569,9 @@ export function documentFor(
   .footer-inner strong{color:#fff;font-weight:800;letter-spacing:.1em;font-size:13px}
   footer a{display:inline-flex;align-items:center;min-height:40px;color:#fff;font-weight:600;border-bottom:1px solid rgba(255,255,255,.3);transition:border-color 180ms ease}
   footer a:hover{border-color:#fff}
+  .footer-socials{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}
+  footer .footer-social-link{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border:0;border-radius:8px;text-decoration:none}
+  footer .footer-social-link:hover,footer .footer-social-link:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
   ${cascadeRules}
   ${hasModules ? getModulesPreviewCss(site.accent, ctaTextColor) : ''}
   ${getBrandingPreviewCss(site, ctaTextColor)}
@@ -2580,7 +2586,7 @@ export function documentFor(
   ${hiddenElementCss(site, pages, activePage.id, Boolean(options?.exportMultiPage))}
   </style></head><body data-el="body"${options?.editMode ? ' data-os-editing="true"' : ''}${hasSpotlight ? ' class="os-ab-focus"' : ''}${styleAttr(site.styles.body)}>
   <header data-el="header"${styleAttr(site.styles.header)}><div class="header-inner"><a data-el="brand" class="brand" ${linkAttrs('brand', `#page-${pages[0].slug}`, pages[0].id)}${styleAttr(site.styles.brand)}>${headerBrandInner}</a><nav id="os-site-nav" data-el="header-nav" aria-label="Website" data-mobile-open="false"${styleAttr(site.styles['header-nav'])}>${navLinksHtml}</nav><button type="button" class="mobile-nav-toggle" id="os-mobile-nav-toggle" aria-label="Website menu" aria-controls="os-site-nav" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button><a data-el="header-cta" class="header-cta" ${linkAttrs('header-cta', '#contact')}${styleAttr(site.styles['header-cta'])}>${escapeHtml(txt('header-cta', 'Find a trip'))} <span aria-hidden="true">&nbsp;↗</span></a></div></header>
-  <main data-el="main"${styleAttr(site.styles.main)}>${mainContentHtml}</main><footer data-el="footer" id="contact"${styleAttr(site.styles.footer)}><div class="footer-inner"><strong data-el="footer-brand"${styleAttr(site.styles['footer-brand'])}>${footerBrandInner}</strong><span data-el="footer-tagline"${styleAttr(site.styles['footer-tagline'])}>${escapeHtml(txt('footer-tagline', 'Small groups. Wild places.'))}</span><a data-el="footer-top" ${linkAttrs('footer-top', '#top')}${styleAttr(site.styles['footer-top'])}>${escapeHtml(txt('footer-top', 'Back to top ↑'))}</a></div></footer>${mobileNavScript}${navScript}${hasModules ? MODULES_PREVIEW_SCRIPT : ''}${scrollRestoreScript}${spotlightScript}${includeMotion ? MOTION_SCRIPT+GENIE_SCROLL_SCRIPT+SCROLL_VIDEO_SCRIPT : ''}${options?.exportMultiPage ? '' : pixelWaveScript(site.accent)}${options?.exportMultiPage ? '' : editScript(options?.selectedIds ?? (options?.selectedId ? [options.selectedId] : []), Boolean(options?.editMode))}</body></html>`
+  <main data-el="main"${styleAttr(site.styles.main)}>${mainContentHtml}</main><footer data-el="footer" id="contact"${styleAttr(site.styles.footer)}><div class="footer-inner"><strong data-el="footer-brand"${styleAttr(site.styles['footer-brand'])}>${footerBrandInner}</strong><span data-el="footer-tagline"${styleAttr(site.styles['footer-tagline'])}>${escapeHtml(txt('footer-tagline', 'Small groups. Wild places.'))}</span>${renderFooterSocialLinks(site.footerSocialLinks,site.styles.footer?.backgroundColor)}<a data-el="footer-top" ${linkAttrs('footer-top', '#top')}${styleAttr(site.styles['footer-top'])}>${escapeHtml(txt('footer-top', 'Back to top ↑'))}</a></div></footer>${mobileNavScript}${navScript}${hasModules ? MODULES_PREVIEW_SCRIPT : ''}${scrollRestoreScript}${spotlightScript}${includeMotion ? MOTION_SCRIPT+GENIE_SCROLL_SCRIPT+SCROLL_VIDEO_SCRIPT : ''}${options?.exportMultiPage ? '' : pixelWaveScript(site.accent)}${options?.exportMultiPage ? '' : editScript(options?.selectedIds ?? (options?.selectedId ? [options.selectedId] : []), Boolean(options?.editMode))}</body></html>`
 }
 
 export function reorderArray<T>(list: T[], fromIndex: number, toIndex: number, position: 'before' | 'after' = 'before'): T[] {
