@@ -34,6 +34,14 @@ try{
   assert(idle.height<=58);assert.equal(idle.width,width===1440?700:width-32)
   assert.equal((await motion()).name,'none')
   await page.waitForFunction(()=>document.querySelector('[data-home-placeholder=true]')?.textContent==='Build a business website')
+  async function assertHomeSurfaces(){
+   const colors=await page.evaluate(()=>[
+    ...['.os-home-composer','.os-home-brandmark > svg','[aria-label="Choose site"]'].map(selector=>getComputedStyle(document.querySelector(selector)).backgroundColor),
+    getComputedStyle(document.querySelector('.os-home-brandmark > svg > rect')).fill
+   ])
+   assert.deepEqual(colors,Array(4).fill('rgb(16, 16, 18)'))
+  }
+  await assertHomeSurfaces()
   await snap('idle')
   await field.focus()
   const suggestions=page.locator('[aria-label="Suggested next actions"]')
@@ -43,6 +51,7 @@ try{
   if(!reduced)assert.equal(open.count,'1')
   await page.waitForFunction(()=>[...document.querySelectorAll('.os-home-composer,.os-home-layout')].every(e=>!e.getAnimations().some(a=>a.constructor.name==='CSSTransition'&&a.playState==='running')))
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
+  await assertHomeSurfaces()
   await snap('open')
   await suggestions.getByRole('button',{name:'Booking site'}).click()
   assert.equal(await field.inputValue(),'Build a website with appointment booking')
