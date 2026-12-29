@@ -270,7 +270,9 @@ export function buildDependencyMap(
 ): DependencyCompileResult {
   const site = normalizeSite(rawSite)
   const pages = site.pages ?? []
-  const txt = (id: string, fallback: string) => site.textOverrides[id] ?? (site.sourceKind === 'axiom.local-text-site.v1' ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
+  const localPreview=site.sourceKind==='axiom.local-preview.v2'
+  const ownerText=site.sourceKind==='axiom.local-text-site.v1'||localPreview
+  const txt = (id: string, fallback: string) => site.textOverrides[id] ?? (ownerText ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
 
   // Track duplicate slugs across pages
   const slugCounts = new Map<string, number>()
@@ -354,7 +356,7 @@ export function buildDependencyMap(
       {
         id: 'leaf-brand-logo',
         label: 'Brand Mark',
-        sublabel: site.logo ? (site.logo.kind === 'upload' ? 'Uploaded logo' : 'Custom wordmark') : site.sourceKind === 'axiom.local-text-site.v1' ? 'Approved wordmark' : 'Default Northline',
+        sublabel: site.logo ? (site.logo.kind === 'upload' ? 'Uploaded logo' : 'Custom wordmark') : localPreview ? 'Owner wordmark pending review' : site.sourceKind === 'axiom.local-text-site.v1' ? 'Approved wordmark' : 'Default Northline',
         kind: 'leaf',
         elementId: 'brand',
         status: 'ok',
@@ -541,7 +543,7 @@ export function buildDependencyMap(
             warningCount: 0,
             children: [],
           },
-        ] as DepNode[]).filter(node => site.sourceKind !== 'axiom.local-text-site.v1' || (node.elementId === 'hero-img' ? Boolean(site.mediaOverrides['hero-img']?.src) : site.heroOrder.some(part => node.elementId === 'hero-' + part))),
+        ] as DepNode[]).filter(node => !ownerText || (node.elementId === 'hero-img' ? Boolean(site.mediaOverrides['hero-img']?.src) : site.heroOrder.some(part => node.elementId === 'hero-' + part))),
       }
     }
 
@@ -1190,7 +1192,7 @@ export function buildDependencyMap(
         elementId: 'footer-tagline',
         status: 'ok',
         ownStatus: 'ok',
-        issues: checkTextLeaf('footer-tagline', 'Footer tagline', txt('footer-tagline', 'Small groups. Wild places.'), site.sourceKind === 'axiom.local-text-site.v1'),
+        issues: checkTextLeaf('footer-tagline', 'Footer tagline', txt('footer-tagline', 'Small groups. Wild places.'), ownerText),
         issueCount: 0,
         errorCount: 0,
         warningCount: 0,
@@ -1510,11 +1512,11 @@ export function buildDependencyMap(
   const videoNode=videoLeaves.length?finalizeNode({id:'group-scroll-video',label:'Scroll video',sublabel:'Optional reusable video playhead recipes',kind:'group',issues:[],children:videoLeaves}):null
   const root = finalizeNode({
     id: 'site-root',
-    label: txt('brand', 'Northline Site'),
+    label: localPreview ? txt('brand','')||'Local preview' : txt('brand', 'Northline Site'),
     sublabel: `App Core · Account & Auth · ${pages.length} page${pages.length === 1 ? '' : 's'}${moduleCount > 0 ? ` · ${moduleCount} module${moduleCount === 1 ? '' : 's'}` : ''}`,
     kind: 'site',
     issues: [],
-    children: [appCoreNode, accountNode, ...topLevelPageNodes, ...(motionNode?[motionNode]:[]), ...(videoNode?[videoNode]:[]), layoutNode],
+    children: [appCoreNode, accountNode, ...(localPreview?[...(site.previewVisual?.status==='owner-input'?[finalizeNode({id:'leaf-preview-visual-intent',label:'Requested colors',sublabel:site.previewVisual.requested.join(' · '),kind:'leaf',issues:[{id:'preview-visual-unresolved',severity:'warning',code:'PREVIEW_VISUAL_UNRESOLVED',message:'Requested colors need exact palette review; the provisional preview does not claim to match them.',fixLabel:'Review colors'}],children:[]})]:[]),finalizeNode({id:'leaf-local-preview-qualification',label:'Local preview qualification',sublabel:'Not a qualified website build',kind:'leaf',issues:[{id:'preview-build-unqualified',severity:'error',code:'LOCAL_PREVIEW_UNQUALIFIED',message:'Owner inputs and an independently qualified build are required before release.',fixLabel:'Review requirements'}],children:[]}),...(site.previewGraph??[]).filter(n=>['connection:booking','connection:payments','connection:checkout','connection:subscriptions','connection:sign-in','connection:account','connection:database'].includes(n.id)).map(n=>finalizeNode({id:'leaf-preview-'+n.id.replace(':','-'),label:n.id.slice('connection:'.length),sublabel:'Requested · not connected',kind:'leaf',issues:[{id:n.id+'-unqualified',severity:'error',code:'PREVIEW_CONNECTION_UNQUALIFIED',message:'This requested capability has not been installed or qualified.',fixLabel:'Review requirements'}],children:[]}))]:[]), ...topLevelPageNodes, ...(motionNode?[motionNode]:[]), ...(videoNode?[videoNode]:[]), layoutNode],
   })
 
   const nodeMap: Record<string, DepNode> = {}

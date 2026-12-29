@@ -1,4 +1,6 @@
 import {startBlog} from './localBlog'
+import {composeInitialPreview} from './initialPreviewGraph'
+import {verifyInitialPreview} from './initialPreviewVerifier'
 import {BlogEditor} from './components/BlogEditor'
 import { runLocalGraph, runLocalRepair } from './localCompute'
 import { assistantPlainText, exactRewindVersion, messageTiming, reuseMessagePrompt, timestampAppendedMessages } from './chatMessageActions'
@@ -4222,6 +4224,14 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         commitSite(blog,'Created blog draft','Local editor')
         setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:blog.title}:p))
         setMessages([{prompt:handoff.text,reply:'Your blog draft is ready. Open Blog posts to write or edit articles. Search and the reader work in preview. Subscriptions and publishing are disconnected.',versionIndex:currentRef.current}])
+        setMobilePanel('preview')
+        return
+      }
+      const preview=composeInitialPreview(handoff.text)
+      if(preview&&verifyInitialPreview(handoff.text,preview)){
+        commitSite(preview.site,'Initial local preview','Local composer','Provisional layout only. Missing owner inputs and qualified connections remain unresolved.')
+        if(preview.intent.name)setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:preview.intent.name}:p))
+        setMessages([{prompt:handoff.text,reply:'Your first local preview is ready. '+(preview.intent.visual?.status==='owner-input'?'Your requested colors are still pending palette review. ':preview.intent.visual?.status==='provisional'?'Both requested color seeds are represented in provisional primary and secondary roles. ':'')+'Add your business name, headline, approved content and public contact as needed. Open the dependency map for outstanding requirements. This is a provisional layout, not a qualified AI build or published website.',versionIndex:currentRef.current}])
         setMobilePanel('preview')
         return
       }

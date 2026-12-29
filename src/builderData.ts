@@ -140,7 +140,9 @@ export type Site = {
   buildPhase?: SiteBuildPhase
   archetype?: SiteArchetype
   buildPlan?: PendingBuildPlan
-  sourceKind?: 'axiom.local-text-site.v1' | 'ourstudio.blog.v1'
+  sourceKind?: 'axiom.local-text-site.v1' | 'ourstudio.blog.v1' | 'axiom.local-preview.v2'
+  previewGraph?: import('./initialPreviewGraph').PreviewGraphNode[]
+  previewVisual?: import('./initialPreviewVisual').PreviewVisual
 }
 
 export type SelectedElement = {
@@ -484,7 +486,7 @@ export const original: Site = {
 
 // Local projects must never inherit business facts or imagery from the demo.
 function usesOwnerContent(site: Site) {
-  return site.sourceKind === 'axiom.local-text-site.v1' || site.sourceKind === 'ourstudio.blog.v1'
+  return site.sourceKind === 'axiom.local-text-site.v1' || site.sourceKind === 'ourstudio.blog.v1' || site.sourceKind === 'axiom.local-preview.v2'
 }
 
 export function normalizeSite(site: Site): Site {
@@ -2199,7 +2201,12 @@ export function documentFor(
   const site = normalizeSite(rawSite)
   const pages = site.pages ?? defaultPages
   const activePage = getActivePage(site)
-  const txt = (id: string, fallback: string) => site.textOverrides[id] ?? (usesOwnerContent(site) ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
+  const localPreview = site.sourceKind==='axiom.local-preview.v2'
+  const previewPlaceholders:Record<string,string>={brand:'[Business name]','hero-title':'[Add your headline]','hero-subtitle':'[Describe what you offer]','about-body':'[Add your story]','footer-brand':'[Business name]','footer-tagline':'[Add your public contact]'}
+  const txt = (id: string, fallback: string) => {
+    const value=site.textOverrides[id] ?? (usesOwnerContent(site) ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
+    return localPreview && !value ? previewPlaceholders[id]??'' : value
+  }
   const media = (id: string, fallbackSrc: string, alt: string, className = '') => {
     const ov = site.mediaOverrides[id]
     if (usesOwnerContent(site) && !ov?.src) return ''
@@ -2269,7 +2276,7 @@ export function documentFor(
             return `<details data-el="${cardId}" data-card-index="${i}"${styleAttr(site.styles[cardId])}${options?.editMode ? ' open' : ''}><summary>${media(`${cardId}-img`, imgSrc, trip.alt)}<span class="card-copy"><small data-el="${cardId}-place"${styleAttr(site.styles[`${cardId}-place`])}>${escapeHtml(txt(`${cardId}-place`, trip.place))}</small><strong data-el="${cardId}-name"${styleAttr(site.styles[`${cardId}-name`])}>${escapeHtml(txt(`${cardId}-name`, trip.name))}</strong><span data-el="${cardId}-details"${styleAttr(site.styles[`${cardId}-details`])}>${escapeHtml(txt(`${cardId}-details`, trip.details))}</span> <span aria-hidden="true">+</span></span></summary><p data-el="${cardId}-body" class="details"${styleAttr(site.styles[`${cardId}-body`])}>${escapeHtml(txt(`${cardId}-body`, trip.body))}</p></details>`
           })
           .join('')
-        return `<section data-el="section-journeys" data-section-id="journeys" id="journeys"${styleAttr(site.styles['section-journeys'])}><div data-el="journeys-head" class="section-head"${styleAttr(site.styles['journeys-head'])}><div><div data-el="journeys-label" class="section-label"${styleAttr(site.styles['journeys-label'])}>${escapeHtml(txt('journeys-label', `${num} / THE JOURNEYS`))}</div><h2 data-el="journeys-title"${styleAttr(site.styles['journeys-title'])}>${escapeHtml(txt('journeys-title', 'Out of the ordinary.'))}</h2></div><a data-el="journeys-all" class="all" ${linkAttrs('journeys-all', '#trip-list')}${styleAttr(site.styles['journeys-all'])}>${escapeHtml(txt('journeys-all', 'All trips'))} <span aria-hidden="true">↗</span></a></div><div data-el="journeys-grid" class="cards" id="trip-list"${styleAttr(gridStyle)}>${cardsHtml}</div></section>`
+        return `<section data-el="section-journeys" data-section-id="journeys" id="journeys"${styleAttr(site.styles['section-journeys'])}><div data-el="journeys-head" class="section-head"${styleAttr(site.styles['journeys-head'])}><div><div data-el="journeys-label" class="section-label"${styleAttr(site.styles['journeys-label'])}>${escapeHtml(txt('journeys-label', `${num} / THE JOURNEYS`))}</div><h2 data-el="journeys-title"${styleAttr(site.styles['journeys-title'])}>${escapeHtml(txt('journeys-title', 'Out of the ordinary.'))}</h2></div><a data-el="journeys-all" class="all" ${linkAttrs('journeys-all', '#trip-list')}${styleAttr(site.styles['journeys-all'])}>${escapeHtml(txt('journeys-all', 'All trips'))} <span aria-hidden="true">↗</span></a></div><div data-el="journeys-grid" class="cards" id="trip-list"${styleAttr(gridStyle)}>${cardsHtml || (localPreview ? Array.from({length:3},()=>'<div class="os-preview-slot">Add approved content</div>').join('') : '')}</div></section>`
       },
       about: () => {
         sectionIndex += 1
@@ -2364,7 +2371,7 @@ export function documentFor(
   ).join('\n  ')
   const headerBrandInner = site.logo
     ? renderSiteLogoHtml(site.logo, 'header')
-    : usesOwnerContent(site) || site.branding?.wordmarkOnly ? escapeHtml(site.textOverrides.brand??'') : `<svg width="25" height="21" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 21 10-16 6 9 4-6 8 13H1Zm6-9 4 2 3-3"/></svg>${escapeHtml(txt('brand', 'NORTHLINE'))}`
+    : usesOwnerContent(site) || site.branding?.wordmarkOnly ? escapeHtml(localPreview?txt('brand',''):(site.textOverrides.brand??'')) : `<svg width="25" height="21" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 21 10-16 6 9 4-6 8 13H1Zm6-9 4 2 3-3"/></svg>${escapeHtml(txt('brand', 'NORTHLINE'))}`
   const footerBrandInner = site.logo
     ? renderSiteLogoHtml(site.logo, 'footer')
     : escapeHtml(txt('footer-brand', 'NORTHLINE'))
@@ -2441,6 +2448,7 @@ export function documentFor(
   .hero-media,.hero:after{z-index:-1;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 55%}
   .hero:after{content:"";pointer-events:none;background:linear-gradient(90deg,rgba(8,14,11,.84),rgba(8,14,11,.46) 55%,rgba(8,14,11,.14)),linear-gradient(0deg,rgba(8,14,11,.62),transparent 62%)}
   ${usesOwnerContent(site) && !site.mediaOverrides['hero-img'] ? '.hero:after{display:none}.hero{align-items:center}.hero-copy h1{max-width:24ch}.footer-inner{flex-wrap:wrap}.footer-inner [data-el=footer-tagline]{overflow-wrap:anywhere}.header-inner>.brand{white-space:normal;overflow-wrap:anywhere}' : ''}
+  ${localPreview ? '.os-preview-slot{min-height:180px;display:grid;place-items:center;text-align:center;padding:16px;border:1px dashed currentColor;border-radius:10px;opacity:.66}.hero-copy,.header-inner{min-width:0}.header-inner .brand{letter-spacing:0;flex-shrink:1}.section-label{color:inherit}.all{color:inherit}' : ''}
   .hero-copy{position:relative;z-index:1;width:100%;max-width:${BRAND_LAYOUT.contentMax};margin:0 auto;display:flex;flex-direction:column;align-items:flex-start}
   .kicker{text-transform:uppercase;font-size:11.5px;font-weight:700;letter-spacing:.14em;color:${site.accent};display:inline-flex;align-items:center;gap:10px}
   .kicker:before{content:"";width:20px;height:1px;background:currentColor;opacity:.85}

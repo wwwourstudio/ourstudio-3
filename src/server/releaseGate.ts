@@ -84,6 +84,7 @@ export async function qualifyExactRevision(authority: ReleaseAuthority, uid: str
     Array.isArray(manifest.versionRefs) && manifest.versionRefs[rev.index]===rev.snapshotDigest &&
     manifest.current===rev.currentIndex && manifest.name===rev.title,409,'Private manifest or snapshot changed.')
   requireCheck(digest===req.revisionDigest,409,'Saved revision changed. Sync and review the exact revision before retrying.')
+  requireCheck(rev.site.sourceKind!=='axiom.local-preview.v2',422,'This local preview is not an independently qualified build.')
   requireCheck(rev.site.buildPhase==='compiled',422,'The website plan must be completed before release.')
   // Current modules are preview/demo implementations. No receipt may promote them by labeling a mock as real.
   requireCheck(!rev.site.modules?.length,422,'Installed dynamic modules require real endpoints; preview/demo modules cannot be published.')

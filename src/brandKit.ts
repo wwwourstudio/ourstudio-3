@@ -35,7 +35,7 @@ export function deriveBrandKit(site:Site){
  }
  pair('body',t.colors.bodyText,t.colors.bodyBg)
  pair('header',t.colors.headerText,t.colors.headerBg)
- const solidHero=site.sourceKind==='axiom.local-text-site.v1'&&!site.mediaOverrides['hero-img']
+ const solidHero=(site.sourceKind==='axiom.local-text-site.v1'||site.sourceKind==='axiom.local-preview.v2')&&!site.mediaOverrides['hero-img']
  pair('hero',t.colors.heroText,t.colors.heroBg,solidHero)
  pair('hero button',t.cta.color,t.cta.background==='transparent'?t.colors.heroBg:t.cta.background,t.cta.background!=='transparent'||solidHero)
  pair('header button',t.headerCta.color==='inherit'?t.colors.headerText:t.headerCta.color,t.headerCta.background==='transparent'?t.colors.headerBg:t.headerCta.background)
