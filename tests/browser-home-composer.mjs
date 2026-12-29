@@ -22,6 +22,7 @@ try{
   const page=await context.newPage(),errors=[],calls=[]
   page.on('pageerror',e=>errors.push(e.message))
   await context.route('**/*',async route=>{const req=route.request(),u=new URL(req.url());if(u.origin!==base)return route.abort();if(u.pathname.startsWith('/api/')){calls.push({path:u.pathname,method:req.method(),body:req.postData()});if(u.pathname==='/api/ai/status')await new Promise(r=>setTimeout(r,1600))}return route.continue()})
+  if(width===1440)await page.clock.install()
   await page.goto(base)
   const home=page.getByRole('textbox',{name:'What would you like to build?'})
   const chooser=page.getByRole('button',{name:'Choose site'}),attach=page.getByLabel('Attach image or video')
@@ -129,12 +130,16 @@ try{
   await goHome();await home.focus();await action('Create new')
   const createLogin=page.getByRole('dialog',{name:'OurStudio account'});await createLogin.waitFor();assert.equal((await record()).length,2);await page.keyboard.press('Escape');await createLogin.waitFor({state:'hidden'})
   assert.equal(new URL(page.url()).pathname,'/');assert.equal((await record()).length,2)
-  await home.fill('I want to build a website for a doctor');await home.press('Enter')
+  await home.fill('I want to build a website for a doctor')
+  // Keep both real keypresses inside the 480ms handoff even on slow CI.
+  if(width===1440)await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+1000))
+  await home.press('Enter')
   if(width===1440){
     const sending=page.locator('[data-home-composer-state="sending"]');await sending.waitFor()
     const animation=await sending.evaluate(e=>({name:getComputedStyle(e,'::after').animationName,iterations:getComputedStyle(e,'::after').animationIterationCount,image:getComputedStyle(e,'::after').backgroundImage}))
     assert.equal(animation.name,'os-home-holographic-send');assert.equal(animation.iterations,'1');assert.match(animation.image,/conic-gradient/)
     await home.press('Enter') // a second keypress cannot create another draft
+    await page.clock.resume()
   }
   await page.waitForURL('**/builder?project=*')
   assert.equal(await home.count(),0)
