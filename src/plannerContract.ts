@@ -1,4 +1,3 @@
-import {inspectGraphRequest,originalLocalPrompt} from './promptBrief'
 // Explicit, privacy-minimized advisory request. No raw prompt, site object, answers or customer data leaves the browser.
 export const PLAN_PROTOCOL='ourstudio.axiom.advisory-plan.v1' as const
 export const AXIOM_PLAN_BLOB='8a8cc594812141a3898c90b6dbae5e2450cc3cf5' as const
@@ -23,7 +22,14 @@ export function questionsFor(category:Category,missing:Field[]=fields){
 }
 export type PlanInput={protocol:typeof PLAN_PROTOCOL,category:Category,phase:'auto'|'review',answers:Array<{field:Field,reference:string,source:'explicit-owner-reference'|'delegated-creative-choice'}>}
 export function detectCategory(prompt:string):Category {
- return inspectGraphRequest(originalLocalPrompt(prompt)).category
+ const p=prompt.trim().toLowerCase().replace(/[.!?]+$/,'').replace(/\s+/g,' ')
+ // Explicit supported category or a tightly anchored request only. Other text is never uploaded or interpreted as fact.
+ const subject='(?:doctor|doctors|doctor\'s office|doctor office|clinic|medical practice|healthcare clinic)'
+ const lead='(?:(?:i want to |i would like to |please )?(?:create|build|make|design)(?: me)? )?(?:a |an |the )?'
+ if(new RegExp('^'+lead+'(?:'+subject+' (?:website|site)|(?:website|site) for (?:a |an |the )?'+subject+')$').test(p))return 'clinic'
+ if(/^((create|build|make|design)( me)? (a |an |the )?)?(service[- ]business|service) (website|site)$/.test(p))return 'service'
+ if(/^((create|build|make|design)( me)? (a |an |the )?)?(product catalog|catalog) (website|site)$/.test(p))return 'catalog'
+ return 'unspecified'
 }
 const plausible=(s:string)=>s.trim().length>=1&&s.trim().length<=256&&!/^(?:skipped|skip|unknown|not sure|i don.t know|i do not know|tbd|n\/a|none|you decide(?: the creative direction)?)$/i.test(s.trim())
 export type LocalAnswerBinding={field:Field,value:string,salt:string,reference:string,source:PlanInput['answers'][number]['source']}

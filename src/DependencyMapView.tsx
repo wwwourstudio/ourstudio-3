@@ -663,6 +663,7 @@ export function DependencyMapView({
                               </div>
                               <span className="shrink-0 rounded bg-white/[0.05] px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide text-muted">{child.kind}</span>
                             </div>
+                            {child.id.startsWith('leaf-dojo-')&&child.issues.length>0&&<span className="mt-1 inline-block rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-white/75">{child.issues[0].code==='DOJO_OWNER_INPUT'?'Owner input needed':child.issues[0].code==='DOJO_DECLARED'?'Declared · not built':child.issues[0].code==='DOJO_RELEASE_BLOCKED'?'Release blocked':'Not yet qualified'}</span>}
                             {(child.id.startsWith('leaf-hook-') || child.id.startsWith('leaf-view-')) && <span className="mt-1 inline-block rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-200">Demo · not connected</span>}
 
                           </button>

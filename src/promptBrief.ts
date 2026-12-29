@@ -1,5 +1,5 @@
-import {generalNewSiteScope} from './generalDojoIntent'
-import {compileGeneralDojo} from './generalDojoGraph'
+import {generalNewSiteScope} from './generalDojoIntent.ts'
+import {compileGeneralDojo} from './generalDojoGraph.ts'
 export type BriefCategory='clinic'|'service'|'catalog'|'unspecified'
 export const BRIEF_PALETTES=['Clean blue and white','Minimal black and white','Warm neutral'] as const
 export type BriefPalette=typeof BRIEF_PALETTES[number]
@@ -68,4 +68,15 @@ export function originalLocalPrompt(text:string):string{
  if(i<0)return text
  const original=text.slice(0,i)
  return createLocalPromptBrief(original)?.text===text?original:text
+}
+
+/** Client-only projection. Keep the actual qualified private planner source
+ * and its runtime pins byte-identical; an exact local enhanced brief is
+ * unwrapped before calling that pinned contract, never sent as raw text. */
+export function advisoryPromptFor(text:string):string{
+ const original=originalLocalPrompt(text)
+ const requested=inspectGraphRequest(original)
+ return requested.category!=='unspecified'&&requested.requestedPalette
+  ?original.replace(/ with (clean blue and white|minimal black and white|warm neutral) colors[.!?]?$/i,'')
+  :original
 }

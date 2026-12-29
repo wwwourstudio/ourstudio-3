@@ -1,3 +1,7 @@
+import {generalNewSiteScope} from './generalDojoIntent'
+import {verifyInitialPreview} from './initialPreviewVerifier'
+import type {InitialPreview} from './initialPreviewGraph'
+import {originalLocalPrompt} from './promptBrief'
 import {describePlannedGraph,type LocalBuildPlan,type LocalApproval,type GraphNodeProgress,type PlanningGraphNode,type GraphCompileResult,type LocalBuildReceipt} from "./graphSiteCompiler"
 import {verifyWebsiteAction} from "./browserVerifier.mjs"
 import type {Site} from "./builderData"
@@ -13,7 +17,10 @@ type Action = {plan:LocalBuildPlan;approval:LocalApproval} & (
   | {op:'build';site:null;leaf:null;previous:null}
   | {op:'repair';site:Site;leaf:'about-body'|'footer-tagline';previous:LocalBuildReceipt}
 )
-export type LocalJob = {requestId:string;action:Action}
+export type PreviewJob={requestId:string;action:{op:'preview';prompt:string;projectId:string;baseVersion:number}}
+export type LocalJob = {requestId:string;action:Action}|PreviewJob
+export type LocalPreviewExecution={policy:'matrix.local-admission.v1';device:'local-cpu';leaseScope:'same-origin'|'tab-only';requestId:string;projectId:string;baseVersion:number;resultDigest:string;elapsedMs:number;verified:true}
+
 
 // Dojo owns the project lock and checks the complete result before the
 // editor can use it. Only the approved graph goes to this disposable Neo.
@@ -62,4 +69,31 @@ export function runLocalGraph(plan:LocalBuildPlan,approval:LocalApproval,progres
 
 export function runLocalRepair(site:Site,plan:LocalBuildPlan,approval:LocalApproval,leaf:'about-body'|'footer-tagline',previous:LocalBuildReceipt){
   return dispatch({op:'repair',plan,approval,site,leaf,previous})
+}
+
+/** The same canonical Neo worker, bounded preview-only operation. Matrix sees
+ * topology/bytes, not the prompt. The owning Dojo independently checks the
+ * returned proposal before the exact current project can accept it. */
+export async function runLocalInitialPreview(prompt:string,projectId:string,baseVersion:number):Promise<{result:InitialPreview;execution:LocalPreviewExecution}|null>{
+ const original=originalLocalPrompt(prompt.trim())
+ if(!generalNewSiteScope(original))return null
+ if(!/^proj-[a-z0-9-]{4,80}$/.test(projectId)||!Number.isSafeInteger(baseVersion)||baseVersion<0)throw Error('Invalid local preview scope.')
+ const action={op:'preview' as const,prompt:original,projectId,baseVersion}
+ const allocation=planLocalMatrixGraph([{id:'intent',deps:[]},{id:'palette',deps:['intent']},{id:'composition',deps:['intent','palette']},{id:'preview',deps:['composition']}],4,new TextEncoder().encode(JSON.stringify(action)).length)
+ const start=performance.now()
+ return withLocalMatrixLease(async leaseScope=>{
+  const requestId=crypto.randomUUID(),worker=new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'}),{port1,port2}=new MessageChannel()
+  let timer:number|undefined
+  try{
+   const result=await new Promise<InitialPreview>((resolve,reject)=>{
+    const fail=()=>reject(Error('Local Neo could not complete the provisional preview. Your brief is preserved.'))
+    timer=window.setTimeout(fail,allocation.deadlineMs);worker.onerror=fail;port1.onmessageerror=fail
+    port1.onmessage=({data})=>{if(data?.requestId!==requestId||data.blocked||!data.result)return fail();resolve(data.result)}
+    worker.postMessage({requestId,action} satisfies PreviewJob,[port2])
+   })
+   if(!verifyInitialPreview(original,result,true))throw Error('The provisional Neo result failed independent verification.')
+   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(result.site)))),x=>x.toString(16).padStart(2,'0')).join('')
+   return {result,execution:{policy:allocation.policy,device:allocation.device,leaseScope,requestId,projectId,baseVersion,resultDigest:digest,elapsedMs:Math.round(performance.now()-start),verified:true}}
+  }finally{window.clearTimeout(timer);worker.terminate();port1.close()}
+ })
 }

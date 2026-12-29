@@ -1,12 +1,10 @@
 import {generalNewSiteScope,scopeForSite} from './generalDojoIntent'
 import {GENERAL_CAPABILITIES,planCapabilityRemoval} from './generalDojoGraph'
-import {originalLocalPrompt} from './promptBrief'
+import {originalLocalPrompt,advisoryPromptFor} from './promptBrief'
 import {detectCategory} from './plannerContract'
 import {startBlog} from './localBlog'
-import {composeInitialPreview} from './initialPreviewGraph'
-import {verifyInitialPreview} from './initialPreviewVerifier'
 import {BlogEditor} from './components/BlogEditor'
-import { runLocalGraph, runLocalRepair } from './localCompute'
+import { runLocalGraph, runLocalRepair, runLocalInitialPreview } from './localCompute'
 import { assistantPlainText, exactRewindVersion, messageTiming, reuseMessagePrompt, timestampAppendedMessages } from './chatMessageActions'
 import {checkBrandParameters,type BrandParameterDraft} from './brandKitParameters'
 import {BrandKitWorkflowCard} from './components/BrandKitWorkflowCard'
@@ -537,6 +535,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
 
   function queuePixelWave(prevSite: Site, nextSite: Site) {
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){pendingWaveRef.current=null;clearAiSkeleton();return}
     const changedIds = diffSiteChangedTargets(prevSite, nextSite)
     if (!changedIds.length) {
       clearAiSkeleton()
@@ -4275,13 +4274,26 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         setMobilePanel('preview')
         return
       }
-      const preview=composeInitialPreview(handoff.text,true)
-      if(preview&&verifyInitialPreview(handoff.text,preview,true)){
-        commitSite(preview.site,'Initial local preview','Local composer','Provisional layout only. Missing owner inputs and qualified connections remain unresolved.')
-        if(preview.intent.name)setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:preview.intent.name}:p))
-        setMessages([{prompt:handoff.text,reply:'Your first local preview and general Dojo functional graph are ready. '+(preview.intent.visual?.status==='owner-input'?'Your requested colors are still pending palette review. ':preview.intent.visual?.status==='provisional'?'Both requested color seeds are represented in provisional primary and secondary roles. ':'')+'Add your business name, headline, approved content and public contact as needed. Open the dependency map for the required private owner dashboard and requested application capabilities. Only qualified features can execute. This is a provisional layout, not a qualified AI build or published website.',versionIndex:currentRef.current}])
-        setMobilePanel('preview')
-        if(detectCategory(handoff.text)!=='unspecified')runPlanFlow('auto','new-site',handoff.text)
+      if(generalNewSiteScope(originalLocalPrompt(handoff.text))){
+        // User submission authorizes only a local draft, not release or external
+        // tools. Retain current owner/revision while the bounded Neo returns.
+        const baseVersion=currentRef.current,baseSite=JSON.stringify(siteRef.current)
+        setLocalBuildBusy(true)
+        void (async()=>{
+          try{
+            const run=await runLocalInitialPreview(handoff.text,project.id,baseVersion)
+            if(activeProjectIdRef.current!==project.id||currentRef.current!==baseVersion||JSON.stringify(siteRef.current)!==baseSite||(auth.currentUser?.uid??null)!==handoff.owner)return
+            if(!run)throw Error('No qualified provisional preview for this request.')
+            const preview=run.result
+            commitSite(preview.site,'Initial local preview','Dojo / Neo','Independent provisional structural and scope check passed. Missing owner inputs and connections remain unresolved.')
+            if(preview.intent.name)setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:preview.intent.name}:p))
+            setMessages([{prompt:handoff.text,reply:'Your first local preview and general Dojo functional graph are ready. '+(preview.intent.visual?.status==='owner-input'?'Your requested colors are still pending palette review. ':preview.intent.visual?.status==='provisional'?'Your requested colors are represented in provisional brand roles. ':'')+'Add your business name, headline, approved content and public contact as needed. Open the dependency map for your private owner dashboard and requested application capabilities. This is a verified local provisional layout, not a qualified AI build or published website.',versionIndex:currentRef.current,localPreviewExecution:run.execution}])
+            setMobilePanel('preview')
+            if(detectCategory(advisoryPromptFor(handoff.text))!=='unspecified')runPlanFlow('auto','new-site',handoff.text)
+          }catch(e){
+            if(activeProjectIdRef.current===project.id&&(auth.currentUser?.uid??null)===handoff.owner){setPrompt(handoff.text);setNotice(e instanceof Error?e.message:'Local preview unavailable; your brief is preserved.')}
+          }finally{setLocalBuildBusy(false)}
+        })()
         return
       }
       runPlanFlow('auto','new-site',handoff.text);return

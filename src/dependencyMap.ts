@@ -1517,11 +1517,11 @@ export function buildDependencyMap(
     try {
       const plan=generalPlanForSite(site)!
       const leaf=(n:typeof plan.nodes[number])=>finalizeNode({
-        id:'leaf-dojo-'+n.id.replaceAll(':','--'),label:n.label,
-        sublabel:n.dependsOn.length?'Requires: '+n.dependsOn.map(id=>plan.nodes.find(x=>x.id===id)?.label??id).join(' · '):'Project requirement',
-        kind:'leaf',children:[],issues:[{id:'dojo-'+n.id,severity:n.state==='declared'?'warning':'error',
-          code:n.state==='owner-input'?'DOJO_OWNER_INPUT':n.state==='declared'?'DOJO_DECLARED':'DOJO_UNQUALIFIED',
-          message:n.state==='owner-input'?'Owner confirmation is needed; no facts are assumed.':n.state==='declared'?'Declared requirement; implementation has not been verified.':'No independently qualified implementation or endpoint receipt.',fixLabel:'Review requirement'}]})
+        id:'leaf-dojo-'+n.id.replaceAll(':','--'),label:n.id==='dashboard'?'Dashboard entry page':n.id==='release'?'Release qualification':n.id==='brand'&&site.previewArt?'Brand and art direction':n.label,
+        sublabel:n.id==='brand'&&site.previewArt?[site.previewArt.typeface,site.previewArt.scale,site.previewArt.rhythm,site.previewArt.alignment,site.previewArt.source].join(' · '):n.dependsOn.length?'Requires: '+n.dependsOn.map(id=>plan.nodes.find(x=>x.id===id)?.label??id).join(' · '):'Project requirement',
+        kind:'leaf',children:[],issues:[{id:'dojo-'+n.id,severity:n.kind==='release'?'error':'warning',
+          code:n.state==='owner-input'?'DOJO_OWNER_INPUT':n.state==='declared'?'DOJO_DECLARED':n.kind==='release'?'DOJO_RELEASE_BLOCKED':'DOJO_UNQUALIFIED',
+          message:n.state==='owner-input'?'Owner confirmation is needed; no facts are assumed.':n.state==='declared'?'Declared requirement; implementation has not been verified.':n.kind==='release'?'Publication is blocked until all required capabilities are qualified.':'Planned or installed requirement; not independently qualified.',fixLabel:'Review requirement'}]})
       const dashboard=plan.nodes.filter(n=>n.id==='owner-auth'||n.id==='owner-data'||n.id==='dashboard'||plan.dashboardControls.includes(n.id))
       const features=plan.capabilities.map(id=>finalizeNode({id:'group-dojo-feature-'+id,label:plan.nodes.find(n=>n.id==='feature:'+id)!.label,sublabel:'Functional page, data and endpoint requirements',kind:'group',issues:[],children:plan.nodes.filter(n=>n.id==='feature:'+id||n.id.startsWith('feature:'+id+':')).map(leaf)}))
       dojoGroups.push(finalizeNode({id:'group-general-dojo',label:'Dojo application plan',sublabel:'Functional dependencies · independent of visual design',kind:'group',issues:[],children:[

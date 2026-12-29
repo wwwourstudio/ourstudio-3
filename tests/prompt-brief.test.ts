@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {createLocalPromptBrief,originalLocalPrompt} from '../src/promptBrief'
+import {createLocalPromptBrief,originalLocalPrompt,advisoryPromptFor} from '../src/promptBrief'
 import {detectCategory,encodePlanInputWithBinding} from '../src/plannerContract'
 test('bounded local graph projection retains intent and does not supply unknown answers',async()=>{
  for(const [original,category] of [['Build a doctor website','clinic'],['Create a service website','service'],['Build a product catalog website with clean blue and white colors','catalog']] as const){
    const brief=createLocalPromptBrief(original)!
    assert(brief);assert.equal(brief.original,original);assert.equal(brief.category,category);assert.equal(brief.graph.length,8)
-   assert.equal(originalLocalPrompt(brief.text),original);assert.equal(detectCategory(brief.text),category)
+   assert.equal(originalLocalPrompt(brief.text),original);assert.equal(detectCategory(advisoryPromptFor(brief.text)),category)
    assert.equal(brief.unknown.length,4)
-   const raw=await encodePlanInputWithBinding({intent:'new-site',prompt:original})
-   const enhanced=await encodePlanInputWithBinding({intent:'new-site',prompt:brief.text})
+   const raw=await encodePlanInputWithBinding({intent:'new-site',prompt:advisoryPromptFor(original)})
+   const enhanced=await encodePlanInputWithBinding({intent:'new-site',prompt:advisoryPromptFor(brief.text)})
    assert.deepEqual(enhanced,raw);assert.deepEqual(enhanced?.input.answers,[])
    assert(!JSON.stringify(enhanced).includes(original))
    assert.equal(createLocalPromptBrief(brief.text),null)

@@ -37,13 +37,13 @@ test('mixed goals, actual active controls, removal closure and no empty-feature 
  assert(!plan.nodes.some(n=>n.id==='dashboard:store:orders'))
  assert.equal(planCapabilityRemoval(scope(['rentals']),'booking').allowed,false)
 })
-for(const prompt of ['Build a photography website with booking and a blog','Build an inventory app with an AI tool and database','Create a blue and green website for a doctor','Build a gallery and rental website','I want a website with a mysterious new capability','Create a website without a store','Build a doctor website']){
+for(const prompt of ['Build a photography website with booking and a blog','Build an inventory app with an AI tool and database','Create a blue and green website for a doctor','Build a gallery and rental website','I want a website with a mysterious new capability','Create a website without a store','Build a doctor website','A neighborhood bakery website','Blue and green website for a doctor']){
  test('new project preview/general graph: '+prompt,()=>{
   const x=composeInitialPreview(prompt,true);assert(x);assert(verifyInitialPreview(prompt,x,true))
   const restored=normalizeSite(JSON.parse(JSON.stringify(x.site)))
   const graph=generalPlanForSite(restored);assert(graph);assert(graph.nodes.some(n=>n.id==='dashboard'))
   const map=buildDependencyMap(restored)
-  assert(map.nodeMap['group-owner-dashboard']);assert.equal(map.nodeMap['leaf-dojo-owner-auth'].ownStatus,'error');assert.equal(map.compiled,false)
+  assert(map.nodeMap['group-owner-dashboard']);assert.equal(map.nodeMap['leaf-dojo-owner-auth'].ownStatus,'warning');assert.equal(map.compiled,false)
   const html=documentFor(restored,[],{exportMultiPage:true});assert(!html.includes('Northline'));assert(!html.includes('Owner dashboard authentication'))
   const fake=structuredClone(x);fake.site.dojoIntent!.requested.push('payments');assert(!verifyInitialPreview(prompt,fake,true))
  })
@@ -51,5 +51,28 @@ for(const prompt of ['Build a photography website with booking and a blog','Buil
 test('no build, external action, or assumed feature for negated or invalid input',()=>{
  const scope=generalNewSiteScope('Build a website without a store');assert(scope);assert.deepEqual(scope.requested,[])
  assert.equal(generalNewSiteScope('Delete the checkout'),null)
+ assert.equal(generalNewSiteScope('How do I publish a website?'),null)
+ assert.equal(generalNewSiteScope('Update the website'),null)
  assert.equal(generalNewSiteScope('Build a website named "<script>"'),null)
+})
+
+test('named colors drive declared role palettes across industries, with exact contrast and no invented branding',()=>{
+ const colors=['blue','green','red','yellow','orange','purple','pink','brown','white','black','gray','teal','navy','gold','silver','beige','cyan','magenta']
+ let qualified=0
+ for(const a of colors)for(const b of colors)if(a!==b){
+  const p=`Build a ${a} and ${b} website for a designer`
+  const x=composeInitialPreview(p,true);assert(x);assert(verifyInitialPreview(p,x,true),p);assert.equal(x.intent.visual?.status,'provisional',p);assert(x.intent.visual?.roles);qualified++
+ }
+ assert.equal(qualified,306)
+})
+
+test('art direction has independent visual dimensions and rejects tampering',()=>{
+ const a='Create an editorial airy photography website',b='Build a minimal technical centered app'
+ const x=composeInitialPreview(a,true)!,y=composeInitialPreview(b,true)!
+ assert(verifyInitialPreview(a,x,true));assert(verifyInitialPreview(b,y,true))
+ assert.equal(x.site.previewArt?.typeface,'editorial-serif');assert.equal(x.site.previewArt?.rhythm,'airy')
+ assert.equal(y.site.previewArt?.motif,'plain');assert.equal(y.site.previewArt?.alignment,'center')
+ assert.notDeepEqual(x.site.previewArt,y.site.previewArt)
+ assert(documentFor(x.site,[]).includes('Georgia, "Times New Roman", serif'))
+ const fake=structuredClone(x);fake.site.previewArt!.typeface='modern-sans';assert(!verifyInitialPreview(a,fake,true))
 })

@@ -1,4 +1,4 @@
-// A narrow, explicit two-seed role palette; not a general color-language model.
+// Explicit named seed colors become provisional role palettes, not a learned color-language model.
 import {paletteFromAccent} from './brandPalette'
 import {contrastRatio} from './branding'
 import type {Site} from './builderData'
@@ -8,10 +8,12 @@ export function declaredPreviewVisual(scope:string,dark:boolean):PreviewVisual|n
  const requested=[...new Set(matches.map(x=>x.toLowerCase()))]
  if(dark&&requested.length===1&&requested[0]==='black')return null
  if(!requested.length)return null
- const pair=scope.match(/\b(blue|green)\s+and\s+(blue|green)\s+(?:website|web site|site|theme|design)\b/i)
- if(!dark&&requested.length===2&&pair&&pair[1].toLowerCase()!==pair[2].toLowerCase()){
-  const seeds={blue:'#2563eb',green:'#16a34a'}
-  return {requested,status:'provisional',roles:{primarySeed:seeds[pair[1].toLowerCase() as keyof typeof seeds],secondarySeed:seeds[pair[2].toLowerCase() as keyof typeof seeds]}}
+ const seeds:Record<string,string>={blue:'#2563eb',green:'#16a34a',red:'#dc2626',yellow:'#eab308',orange:'#ea580c',purple:'#9333ea',pink:'#db2777',brown:'#795548',white:'#f8fafc',black:'#111111',gray:'#64748b',grey:'#64748b',teal:'#0d9488',navy:'#172554',gold:'#ca8a04',silver:'#94a3b8',beige:'#d6c7a8',cyan:'#0891b2',magenta:'#c026d3'}
+ const color='('+Object.keys(seeds).join('|')+')'
+ const match=scope.match(new RegExp('\\b'+color+'(?:\\s+and\\s+'+color+')?\\s+(?:website|web site|site|theme|design)\\b','i'))
+ const first=match?.[1]?.toLowerCase(),second=match?.[2]?.toLowerCase()
+ if(!dark&&first&&requested.length===(second?2:1)&&(!second||seeds[first]!==seeds[second])){
+  return {requested,status:'provisional',roles:{primarySeed:seeds[first],secondarySeed:seeds[second??first]}}
  }
  return {requested,status:'owner-input'}
 }

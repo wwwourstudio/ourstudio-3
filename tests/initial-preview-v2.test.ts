@@ -45,7 +45,7 @@ test('independent verifier rejects counterfeit facts, external assets, access, r
  assert(!verifyInitialPreview('Build a photography website',x))
 })
 
-test('both explicit blue and green seeds map to distinct contrast-checked roles; other declared colors are unresolved',()=>{
+test('both explicit blue and green seeds map to distinct contrast-checked roles; ambiguous three-color roles are unresolved',()=>{
  for(const prompt of ['Build a blue and green website for a doctor','Make a green and blue website for a doctor']){
   const x=composeInitialPreview(prompt)!;assert(x);assert(verifyInitialPreview(prompt,x))
   assert.deepEqual(x.intent.visual?.requested,prompt.includes('blue and green')?['blue','green']:['green','blue'])
@@ -54,6 +54,6 @@ test('both explicit blue and green seeds map to distinct contrast-checked roles;
   assert.notEqual(x.site.styles['section-hero'].backgroundColor,'#e6e6e6')
   const fake=structuredClone(x);fake.site.styles['section-hero'].backgroundColor='#e6e6e6';assert(!verifyInitialPreview(prompt,fake))
  }
- const p='Create a purple and orange website for an architect', x=composeInitialPreview(p)!;assert(x);assert(verifyInitialPreview(p,x));assert.equal(x.intent.visual?.status,'owner-input')
+ const p='Create a purple and orange and gold website for an architect', x=composeInitialPreview(p)!;assert(x);assert(verifyInitialPreview(p,x));assert.equal(x.intent.visual?.status,'owner-input')
  assert.equal(buildDependencyMap(x.site).nodeMap['leaf-preview-visual-intent'].ownStatus,'warning')
 })

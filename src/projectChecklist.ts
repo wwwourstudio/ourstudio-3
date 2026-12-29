@@ -49,7 +49,7 @@ export function deriveProjectChecklist(args:{projectId:string; revision:number; 
       }
       const repairCandidate=approved&&(node.elementId==='about-body'||node.elementId==='footer-tagline')
       const error=node.issues.some(issue=>issue.severity==='error')
-      const owner=error&&requiresOwnerInput(node)&&!repairCandidate
+      const owner=requiresOwnerInput(node)&&!repairCandidate&&(error||node.issues.some(issue=>issue.code==='DOJO_OWNER_INPUT'))
       add({key:'node:'+node.id,label:repairCandidate?'Review approved repair':owner?'Review required '+node.label:'Review '+node.label,detail:node.issues[0].message,state:owner?'answer':'review',action:{kind:'map',nodeId:node.id},priority:owner?3:repairCandidate?4:error?10:40})
     }
     visit(graph.root)

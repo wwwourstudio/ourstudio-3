@@ -1,6 +1,7 @@
 // A bounded local composition, not a trained model or an approved release.
 // Only declared structure and one explicitly quoted name may cross the boundary.
 import type { Site, SectionId } from './builderData'
+import {derivePreviewArt} from './initialPreviewArt'
 import { detectCategory } from './plannerContract'
 import {generalNewSiteScope} from './generalDojoIntent'
 import { originalLocalPrompt } from './promptBrief'
@@ -30,7 +31,7 @@ export function composeInitialPreview(prompt:string, general=false):InitialPrevi
   if(!general&&candidates.length>1)return null
   const neglected=/\b(?:without|omit|exclude|never|not|don't|avoid|except|remove|delete)\b/i.test(scope)
   const grid=general&&neglected?null:candidates[0]??null
-  const dark=/\b(?:dark|black)\s+(?:theme|background|website|site|design)\b/i.test(scope)
+  const dark=(/\bdark\s+(?:theme|background|website|site|design)\b/i.test(scope)||/\bblack\s+(?:theme|background|website|site|design)\b/i.test(scope)&&!/\band\s+black\s+(?:theme|background|website|site|design)\b/i.test(scope))
   const connections=(general&&neglected?[]:['booking','payments','checkout','subscriptions','sign-in','account','database'].filter(x=>new RegExp('\\b'+x+'\\b','i').test(scope)))
   const visual=declaredPreviewVisual(scope,dark)
   const intent={name,grid,dark,visual,connections}
@@ -41,6 +42,6 @@ export function composeInitialPreview(prompt:string, general=false):InitialPrevi
   const site:Site={title:name,subtitle:'',accent:roleStyles.accent,compact:false,about:true,sections,heroOrder:['kicker','title','subtitle','cta'],journeys:[],pricing:[],testimonials:[],faq:[],pages:[{id:'home',name:'Home',slug:'home',sections:[...sections]}],activePageId:'home',textOverrides,styles:roleStyles.styles,mediaOverrides:{},linkOverrides:{'hero-cta':grid?'#journeys':'#about'},footerSocialLinks:[],branding:{wordmarkOnly:true},modules:[],buildPhase:'local-preview',sourceKind:'axiom.local-preview.v2',previewVisual:visual??undefined}
   const graph:PreviewGraphNode[]=[{id:'intent',parents:[],state:'provisional'},...(visual?[{id:'visual-intent',parents:['intent'],state:visual.status}]:[]),{id:'identity',parents:['intent'],state:name?'provisional':'owner-input'},{id:'hero',parents:['identity'],state:'owner-input'},{id:'about',parents:['identity'],state:'owner-input'},...(grid?[{id:'grid',parents:['intent'],state:'owner-input' as const}]:[]),{id:'contact',parents:['identity'],state:'owner-input'},...connections.map(x=>({id:'connection:'+x,parents:['intent'],state:'unqualified' as const})),{id:'release',parents:['hero','about',...(visual?['visual-intent']:[]),...(grid?['grid']:[]),'contact',...connections.map(x=>'connection:'+x)],state:'unqualified'}]
   site.previewGraph=graph
-  if(dojoIntent)site.dojoIntent=dojoIntent
+  if(dojoIntent){site.dojoIntent=dojoIntent;site.previewArt=derivePreviewArt(p)}
   return {intent,graph,site}
 }

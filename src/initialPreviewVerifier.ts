@@ -3,6 +3,7 @@ import {buildDependencyMap} from './dependencyMap'
 import {documentFor} from './builderData'
 import {paletteFromAccent} from './brandPalette'
 import {contrastRatio} from './branding'
+import {derivePreviewArt,validPreviewArt} from './initialPreviewArt'
 import {generalNewSiteScope,generalPlanForSite} from './generalDojoIntent'
 import {originalLocalPrompt} from './promptBrief'
 import type {InitialPreview} from './initialPreviewGraph'
@@ -13,7 +14,8 @@ export function verifyInitialPreview(prompt:string,candidate:InitialPreview,gene
   const {site,intent,graph}=candidate
   const required=general?generalNewSiteScope(prompt):null
   if(general&&(!required||!same(site.dojoIntent,required)||generalPlanForSite(site)?.releaseReady!==false))return false
-  if(!general&&site.dojoIntent)return false
+  if(!general&&(site.dojoIntent||site.previewArt))return false
+  if(general&&(!validPreviewArt(site.previewArt)||!same(site.previewArt,derivePreviewArt(prompt))))return false
   if(site.sourceKind!=='axiom.local-preview.v2'||site.buildPhase!=='local-preview'||site.logo||site.branding?.wordmarkOnly!==true||site.buildPlan||site.subtitle||site.title!==intent.name||site.textOverrides.brand!==intent.name||site.textOverrides['footer-brand']!==intent.name||site.textOverrides['hero-title']!==intent.name)return false
   const names=[...prompt.matchAll(/\b(?:named|called)\s+"([^"]{1,60})"/gi)]
   if(names.length>1||(names[0]?.[1].trim()??'')!==intent.name)return false
@@ -23,18 +25,18 @@ export function verifyInitialPreview(prompt:string,candidate:InitialPreview,gene
   const found=Object.entries(gridRecs).filter(([,r])=>r.test(scope)).map(([k])=>k)
   const expectedGrid=found.includes('Gallery')?'Gallery':found.includes('Portfolio')?'Portfolio':found.includes('Rentals')?'Rentals':found.includes('Products')?'Products':found.includes('Listings')?'Listings':null
   const negated=general&&/\b(?:without|omit|exclude|never|not|don't|avoid|except|remove|delete)\b/i.test(scope)
-  if(intent.grid!==(negated?null:expectedGrid)||intent.dark!==/\b(?:dark|black)\s+(?:theme|background|website|site|design)\b/i.test(scope))return false
+  if(intent.grid!==(negated?null:expectedGrid)||intent.dark!==(/\bdark\s+(?:theme|background|website|site|design)\b/i.test(scope)||/\bblack\s+(?:theme|background|website|site|design)\b/i.test(scope)&&!/\band\s+black\s+(?:theme|background|website|site|design)\b/i.test(scope)))return false
   const expectedSections=intent.grid==='Gallery'||intent.grid==='Portfolio'?['hero','journeys','about']:intent.grid?['hero','about','journeys']:['hero','about']
   if(!same(site.sections,expectedSections)||!same(site.pages,[{id:'home',name:'Home',slug:'home',sections:expectedSections}])||site.activePageId!=='home'||!same(site.heroOrder,['kicker','title','subtitle','cta']))return false
   if([site.journeys,site.pricing,site.testimonials,site.faq,site.modules,site.footerSocialLinks].some(x=>!Array.isArray(x)||x.length!==0)||Object.keys(site.mediaOverrides).length||!same(site.linkOverrides,{'hero-cta':intent.grid?'#journeys':'#about'}))return false
   const text={"brand":intent.name,"hero-kicker":"Local preview · not published","hero-title":intent.name,"hero-subtitle":"","hero-cta":intent.grid?'View '+intent.grid.toLowerCase():'Learn more',"header-cta":"Contact","nav-page-home":"Home","about-label":"About","about-title":"About","about-body":"","footer-brand":intent.name,"footer-tagline":"","footer-top":"Back to top",...(intent.grid?{'journeys-label':'Add approved content','journeys-title':intent.grid,'journeys-all':'View items'}:{})}
   if(!same(Object.keys(site.textOverrides).sort(),Object.keys(text).sort())||Object.entries(text).some(([key,value])=>site.textOverrides[key]!==value))return false
   const requested=[...new Set((scope.match(/\b(?:blue|green|red|yellow|orange|purple|pink|brown|white|black|gray|grey|teal|navy|gold|silver|beige|cyan|magenta)\b/gi)??[]).map(x=>x.toLowerCase()))]
-  const pair=scope.match(/\b(blue|green)\s+and\s+(blue|green)\s+(?:website|web site|site|theme|design)\b/i)
-  const first=pair?.[1]?.toLowerCase(), second=pair?.[2]?.toLowerCase()
-  const isPair=!intent.dark&&requested.length===2&&first&&second&&first!==second
-  const seed=(x:string)=>x==='blue'?'#2563eb':'#16a34a'
-  const roles=isPair?{primarySeed:seed(first),secondarySeed:seed(second)}:undefined
+  // Independently bind each declared color name to its stable seed and role.
+  const seed:Record<string,string>={blue:'#2563eb',green:'#16a34a',red:'#dc2626',yellow:'#eab308',orange:'#ea580c',purple:'#9333ea',pink:'#db2777',brown:'#795548',white:'#f8fafc',black:'#111111',gray:'#64748b',grey:'#64748b',teal:'#0d9488',navy:'#172554',gold:'#ca8a04',silver:'#94a3b8',beige:'#d6c7a8',cyan:'#0891b2',magenta:'#c026d3'}
+  const exactColors=scope.match(/\b(blue|green|red|yellow|orange|purple|pink|brown|white|black|gray|grey|teal|navy|gold|silver|beige|cyan|magenta)(?:\s+and\s+(blue|green|red|yellow|orange|purple|pink|brown|white|black|gray|grey|teal|navy|gold|silver|beige|cyan|magenta))?\s+(?:website|web site|site|theme|design)\b/i)
+  const first=exactColors?.[1]?.toLowerCase(),second=exactColors?.[2]?.toLowerCase()
+  const roles=!intent.dark&&first&&requested.length===(second?2:1)&&(!second||seed[first]!==seed[second])?{primarySeed:seed[first],secondarySeed:seed[second??first]}:undefined
   const visual=!requested.length||(intent.dark&&requested.length===1&&requested[0]==='black')?null:{requested,status:roles?'provisional':'owner-input',...(roles?{roles}:{})}
   if(!same(intent.visual,visual)||!same(site.previewVisual,visual??undefined))return false
   const p=roles?paletteFromAccent(roles.primarySeed):null,q=roles?paletteFromAccent(roles.secondarySeed):null

@@ -1,4 +1,4 @@
-import {compileGeneralDojo, GENERAL_CAPABILITIES, type GoalScope} from './generalDojoGraph'
+import {compileGeneralDojo, GENERAL_CAPABILITIES, type GoalScope} from './generalDojoGraph.ts'
 import type { Site } from './builderData'
 const modulesToCapability:Record<string,string>={'app-workspace':'workspace'}
 /** Recognize explicit creation syntax, not a category classifier. Ambiguous or
@@ -7,7 +7,12 @@ export function generalNewSiteScope(prompt:string):GoalScope|null{
  const p=prompt.trim()
  if(!p||p.length>600||/[<>\x00-\x1f]/.test(p))return null
  const scope=p.replace(/"[^"]*"/g,'')
- if(!/^(?:(?:please\s+)?(?:i want to\s+|i would like to\s+)?(?:build|make|create|design|start|launch)(?:\s+me)?\s+|i (?:want|need|would like)\s+)/i.test(scope)||!/\b(?:website|web site|site|web app|app|application|portal|dashboard|portfolio|blog|store|shop)\b/i.test(scope))return null
+ const target=/\b(?:website|web site|site|web app|app|application|portal|dashboard|portfolio|blog|store|shop)\b/i
+ const creation=/^(?:(?:please\s+)?(?:i want to\s+|i would like to\s+)?(?:build|make|create|design|start|launch)(?:\s+me)?\s+|i (?:want|need|would like)\s+)/i
+ // The homepage is a build input, so a declarative noun phrase is sufficient.
+ // Questions and existing-project actions are not silently interpreted as new work.
+ const nounPhrase=!/\?/.test(scope)&&!/^(?:what|why|how|which|when|where|who|can|could|should|is|are|do|does|delete|remove|edit|change|update|fix|publish|open|show|review|connect|install|download|add)\b/i.test(scope)&&/^[\p{L}\p{N}][\p{L}\p{N} .,&'’–-]*$/u.test(scope)
+ if(!target.test(scope)||(!creation.test(scope)&&!nounPhrase))return null
  const kind=/\b(?:web app|app|application|portal|dashboard)\b/i.test(scope)?'app':'website'
  const ambiguous=/\b(?:without|omit|exclude|never|not|don't|avoid|except|remove|delete)\b/i.test(scope)
  const requested=new Set<string>()

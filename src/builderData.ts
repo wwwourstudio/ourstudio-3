@@ -1,3 +1,4 @@
+import {previewArtCss} from './initialPreviewArt'
 import {renderFooterSocialLinks,type FooterSocialLink,type FooterSocialRequest} from './footerSocial'
 import { hiddenElementCss } from './elementVisibility'
 import { RESPONSIVE_SITE_CSS } from './responsiveCss'
@@ -141,6 +142,7 @@ export type Site = {
   archetype?: SiteArchetype
   buildPlan?: PendingBuildPlan
   sourceKind?: 'axiom.local-text-site.v1' | 'ourstudio.blog.v1' | 'axiom.local-preview.v2'
+  previewArt?: import('./initialPreviewArt').PreviewArt
   dojoIntent?: import('./generalDojoGraph').GoalScope
   previewGraph?: import('./initialPreviewGraph').PreviewGraphNode[]
   previewVisual?: import('./initialPreviewVisual').PreviewVisual
@@ -212,6 +214,7 @@ export type Message = {
   brandKitWorkflow?: import('./brandKitWorkflow').BrandKitWorkflowBinding
   releaseChatAction?: import('./releaseChatAction').ReleaseChatAction
   localBuildPlan?: import('./graphSiteCompiler').LocalBuildPlan
+  localPreviewExecution?: import('./localCompute').LocalPreviewExecution
   localExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalGraph>>['execution']
   localBuildReceipt?: import('./graphSiteCompiler').LocalBuildReceipt
   capabilityInstall?: import('./capabilityInstallFlow').InstallRequest
@@ -2602,6 +2605,7 @@ export function documentFor(
   @media(max-width:920px){.faq-layout{grid-template-columns:1fr;gap:28px}.faq-head{position:static}.plans,.quotes{grid-template-columns:1fr 1fr}}
   @media(max-width:920px){.header-inner{gap:8px;flex-wrap:wrap;padding:10px 0}.header-inner>.brand{margin-right:auto;min-width:0;max-width:100%;flex-shrink:1;white-space:normal;overflow-wrap:anywhere}.header-inner>.header-cta{order:1;padding:0 10px;font-size:12px;min-height:44px;white-space:normal;text-align:center}.mobile-nav-toggle{display:inline-flex;order:2}.header-inner>nav{display:none!important;order:3;flex-basis:100%;flex-direction:column;align-items:stretch;gap:4px;padding:8px 0 4px;border-top:1px solid color-mix(in srgb,currentColor 18%,transparent)}.header-inner>nav[data-mobile-open="true"]{display:flex!important}.header-inner>nav a{justify-content:flex-start;min-height:44px;padding:0 8px;white-space:normal}.header-inner{min-height:64px}header{min-height:64px}}
   @media(max-width:680px){.hero{min-height:390px}.section-head{align-items:flex-start}}
+  ${localPreview?previewArtCss(site.previewArt,Boolean(site.mediaOverrides['hero-img'])):''}
   ${RESPONSIVE_SITE_CSS}
   ${hiddenElementCss(site, pages, activePage.id, Boolean(options?.exportMultiPage))}
   </style></head><body data-el="body"${options?.editMode ? ' data-os-editing="true"' : ''}${hasSpotlight ? ' class="os-ab-focus"' : ''}${styleAttr(site.styles.body)}>

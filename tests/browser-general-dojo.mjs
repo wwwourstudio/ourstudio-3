@@ -15,6 +15,8 @@ try{
   [390,844,'Build a rental website named "Studio One" with booking','Studio One','rentals'],
   [1440,900,'Build an inventory app with an AI tool and database','[Add your headline]','ai-tool'],
   [320,568,'I want a website with a mysterious new capability','[Add your headline]',null],
+  [390,844,'A neighborhood bakery website','[Add your headline]',null],
+  [1440,900,'Design an editorial purple and orange website for a photography studio named "Lumen House"','Lumen House','gallery'],
   [1440,900,'Build a doctor website','[Add your headline]',null]
  ]){
   const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'})
@@ -31,11 +33,20 @@ try{
    await frame.getByRole('heading',{level:1,name:title,exact:true}).waitFor({timeout:30000})
    await page.waitForFunction(()=>{const ps=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')??'[]');const p=ps.find(p=>p.id===localStorage.getItem('ourstudio.guest.activeProject.v2'));return !!p?.versions[p.current]?.site.dojoIntent},{timeout:20000})
    let site=await saved();let plan=generalPlanForSite(site)
+   const receipt=await page.evaluate(()=>{const ps=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2'));const p=ps.find(p=>p.id===localStorage.getItem('ourstudio.guest.activeProject.v2'));return p.messages.find(m=>m.localPreviewExecution)?.localPreviewExecution})
+   assert(receipt?.verified);assert.equal(receipt.policy,'matrix.local-admission.v1');assert.equal(receipt.device,'local-cpu');assert(/^[a-f0-9]{64}$/.test(receipt.resultDigest))
+
    assert(plan.nodes.some(n=>n.id==='dashboard'));assert(!plan.releaseReady)
    if(feature)assert(plan.capabilities.includes(feature))
    assert.equal(await frame.locator('img').count(),0)
    assert.equal(await frame.locator('form').count(),0)
    assert(await frame.locator('body').evaluate(e=>e.scrollWidth<=e.ownerDocument.defaultView.innerWidth+1))
+   if(prompt.includes('Lumen House')){
+     assert.equal(site.previewArt.typeface,'editorial-serif')
+     assert((await frame.getByRole('heading',{level:1}).evaluate(e=>getComputedStyle(e).fontFamily)).includes('Georgia'))
+     assert.equal(site.previewVisual.status,'provisional')
+     await page.screenshot({path:'/tmp/general-dojo-editorial-preview.png'})
+   }
    if(prompt.includes('inventory app')){
     const chat=page.getByRole('textbox',{name:'Describe a website change'})
     await chat.fill('add store to plan');await chat.press('Enter')

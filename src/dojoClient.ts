@@ -1,3 +1,4 @@
+import {advisoryPromptFor} from './promptBrief.ts'
 import { encodePlanInputWithBinding, readAdvisoryResponse } from './plannerContract.ts'
 import { DOJO_UNAVAILABLE, isDojoOperation, readDojoStatus, unavailableOperation } from './dojoCapabilities.ts'
 import type { DojoStatus } from './dojoCapabilities.ts'
@@ -51,7 +52,7 @@ export async function requestDojoPlan(payload: Parameters<typeof encodePlanInput
   try {
     const status = await discoverDojo(controller.signal)
     if (!status?.planAdvisory) return unavailable()
-    const binding = await encodePlanInputWithBinding(payload)
+    const binding = await encodePlanInputWithBinding({...payload,prompt:advisoryPromptFor(payload.prompt)})
     if (!binding) return unavailable()
     const input=binding.input
     const res = await fetch('/api/ai/plan', {method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),signal:controller.signal})
