@@ -1523,10 +1523,22 @@ export function buildDependencyMap(
           code:n.state==='owner-input'?'DOJO_OWNER_INPUT':n.state==='declared'?'DOJO_DECLARED':n.kind==='release'?'DOJO_RELEASE_BLOCKED':'DOJO_UNQUALIFIED',
           message:n.state==='owner-input'?'Owner confirmation is needed; no facts are assumed.':n.state==='declared'?'Declared requirement; implementation has not been verified.':n.kind==='release'?'Publication is blocked until all required capabilities are qualified.':'Planned or installed requirement; not independently qualified.',fixLabel:'Review requirement'}]})
       const dashboard=plan.nodes.filter(n=>n.id==='owner-auth'||n.id==='owner-data'||n.id==='dashboard'||plan.dashboardControls.includes(n.id))
-      const features=plan.capabilities.map(id=>finalizeNode({id:'group-dojo-feature-'+id,label:plan.nodes.find(n=>n.id==='feature:'+id)!.label,sublabel:'Functional page, data and endpoint requirements',kind:'group',issues:[],children:plan.nodes.filter(n=>n.id==='feature:'+id||n.id.startsWith('feature:'+id+':')).map(leaf)}))
+      const decisionIds=new Set<string>()
+      const featureParents=plan.capabilities.map(id=>{
+        const feature=finalizeNode({id:'group-dojo-feature-'+id,label:plan.nodes.find(n=>n.id==='feature:'+id)!.label,sublabel:'Functional page, data and endpoint requirements',kind:'group',issues:[],children:plan.nodes.filter(n=>n.id==='feature:'+id||n.id.startsWith('feature:'+id+':')).map(leaf)})
+        const decision=plan.nodes.find(n=>['intent:include:','intent:exclude:','intent:ask:','intent:required:'].some(prefix=>n.id===prefix+id))!
+        decisionIds.add(decision.id)
+        const d=leaf(decision)
+        return finalizeNode({id:d.id,label:d.label,sublabel:'Direct decision parent · feature branches beneath',kind:'group',issues:d.issues,children:[feature]})
+      })
+      const pendingParents=plan.nodes.filter(n=>n.id.startsWith('pending:')).map(n=>{
+        const decision=plan.nodes.find(d=>d.id===n.dependsOn[0])!;decisionIds.add(decision.id)
+        const d=leaf(decision)
+        return finalizeNode({id:d.id,label:d.label,sublabel:'Answer this question before activating the child',kind:'group',issues:d.issues,children:[leaf(n)]})
+      })
       dojoGroups.push(finalizeNode({id:'group-general-dojo',label:'Dojo application plan',sublabel:'Functional dependencies · independent of visual design',kind:'group',issues:[],children:[
-        ...plan.nodes.filter(n=>!dashboard.includes(n)&&!n.id.startsWith('feature:')).map(leaf),
-        ...features,
+        ...plan.nodes.filter(n=>!dashboard.includes(n)&&!n.id.startsWith('feature:')&&!n.id.startsWith('pending:')&&!decisionIds.has(n.id)).map(leaf),
+        ...featureParents,...pendingParents,
         finalizeNode({id:'group-owner-dashboard',label:'Owner dashboard',sublabel:'Private sign-in · content · stats · capability controls',kind:'group',issues:[],children:dashboard.map(leaf)})
       ]}))
     }catch{

@@ -5,14 +5,15 @@
 export const GENERAL_DOJO_VERSION = 'axiom.general-dojo.v1' as const
 export type Requirement = { id: string; label: string; dependsOn: readonly string[]; state: 'declared'|'owner-input'|'unqualified'; kind: 'decision'|'design'|'page'|'data'|'endpoint'|'control'|'release' }
 export type Capability = { id: string; label: string; dependsOn: readonly string[]; pages: readonly string[]; records: readonly string[]; endpoints: readonly string[]; controls: readonly string[] }
-export type GoalScope = { kind: 'website'|'app'; requested: string[]; installed: string[]; reviewIntent: boolean }
+export type GoalScope = { kind: 'website'|'app'; requested: string[]; installed: string[]; reviewIntent: boolean; excluded?: string[]; uncertain?: string[]; answers?: {id:string;decision:'include'|'exclude'}[] }
 const c=(id:string,label:string,pages:string[],records:string[],endpoints:string[],controls:string[],dependsOn:string[]=[]):Capability=>({id,label,pages,records,endpoints,controls,dependsOn})
 export const GENERAL_CAPABILITIES: readonly Capability[] = [
  c('gallery','Gallery',['Gallery'],['Images'],[],['Gallery images']),
  c('portfolio','Portfolio',['Portfolio'],['Projects'],[],['Portfolio projects']),
  c('services','Services',['Services'],['Services'],[],['Services']),
  c('catalog','Catalog',['Products','Categories','Product details'],['Products','Categories'],[],['Products','Categories']),
- c('store','Store',['Cart','Checkout','Order confirmation'],['Orders','Customers'],['Authoritative inventory','Checkout and payment','Order fulfillment'],['Orders','Customers'],['catalog']),
+ c('checkout','Checkout',['Checkout'],['Checkout status'],['Checkout confirmation'],['Checkout settings'],['catalog','payments']),
+ c('store','Store',['Cart','Order confirmation'],['Orders','Customers'],['Authoritative inventory','Order fulfillment'],['Orders','Customers'],['checkout']),
  c('booking','Booking',['Availability','Reservation'],['Availability','Reservations'],['Authoritative availability','Reservation confirmation'],['Availability','Reservations']),
  c('rentals','Rentals',['Rental listings','Rental details','Rental quote'],['Inventory','Rental terms','Quotes'],['Date availability','Quote or reservation'],['Rental inventory','Quotes'],['booking']),
  c('listings','Listings',['Listings','Listing details'],['Listings'],[],['Listings']),
@@ -50,7 +51,13 @@ function catalogFor(catalog:readonly Capability[]){
 export function compileGeneralDojo(scope:GoalScope,catalog:readonly Capability[]=GENERAL_CAPABILITIES):{version:typeof GENERAL_DOJO_VERSION; nodes:Requirement[]; capabilities:string[]; dashboardControls:string[]; releaseReady:false}{
  const map=catalogFor(catalog)
  if(!scope||!['website','app'].includes(scope.kind)||typeof scope.reviewIntent!=='boolean'||!Array.isArray(scope.requested)||!Array.isArray(scope.installed))throw Error('Invalid Dojo scope')
- for(const a of [scope.requested,scope.installed])if(a.length>64||!a.every(id=>safeId(id)&&map.has(id))||!unique(a))throw Error('Unknown or duplicate capability')
+ for(const a of [scope.requested,scope.installed,scope.excluded??[],scope.uncertain??[]])if(a.length>64||!a.every(id=>safeId(id)&&map.has(id))||!unique(a))throw Error('Unknown or duplicate capability')
+ const excluded=new Set(scope.excluded??[]),uncertain=new Set(scope.uncertain??[])
+ if([...excluded].some(id=>scope.requested.includes(id)||uncertain.has(id))||[...uncertain].some(id=>scope.requested.includes(id)))throw Error('Contradictory explicit intent decisions')
+ const answers=new Map<string,'include'|'exclude'>()
+ if(scope.answers!==undefined){if(!Array.isArray(scope.answers)||scope.answers.length>64)throw Error('Invalid owner answers')
+  for(const a of scope.answers){if(!a||!safeId(a.id)||answers.has(a.id)||!(a.decision==='include'&&scope.requested.includes(a.id)||a.decision==='exclude'&&excluded.has(a.id)))throw Error('Owner answer does not match current signed intent');answers.set(a.id,a.decision)}
+ }
  const active=new Set<string>(),installed=new Set(scope.installed)
  const visit=(id:string)=>{if(active.has(id))return;map.get(id)!.dependsOn.forEach(visit);active.add(id)}
  ;[...scope.requested,...scope.installed].sort().forEach(visit)
@@ -60,6 +67,17 @@ export function compileGeneralDojo(scope:GoalScope,catalog:readonly Capability[]
   seen.add(id);nodes.push({id,label,kind,state,dependsOn})
  }
  n('brief','Project brief','decision',scope.reviewIntent?'owner-input':'declared')
+ const decisionFor=new Map<string,string>()
+ for(const id of [...excluded].sort()){
+  const node='intent:exclude:'+id;n(node,'− '+map.get(id)!.label+(active.has(id)?' · conflicts with required prerequisite':answers.has(id)?' · owner answered no':' · explicitly excluded'),'decision',active.has(id)?'owner-input':'declared',['brief']);decisionFor.set(id,node)
+ }
+ for(const id of [...uncertain].sort()){const node='intent:ask:'+id;n(node,'? '+map.get(id)!.label+' · confirm with owner','decision','owner-input',['brief']);decisionFor.set(id,node)}
+ for(const id of scope.requested.slice().sort()){const node='intent:include:'+id;n(node,'+ '+map.get(id)!.label+(answers.has(id)?' · owner answered yes':' · explicitly requested'),'decision','declared',['brief']);decisionFor.set(id,node)}
+ // The decision (including the answered question) is a prerequisite of
+ // every descendant recipe, not merely a note displayed alongside the graph.
+ for(const id of active)if(!decisionFor.has(id)){const node='intent:required:'+id;n(node,map.get(id)!.label+' · required by a requested feature','decision','declared',['brief']);decisionFor.set(id,node)}
+ for(const id of [...uncertain].sort())if(!active.has(id))n('pending:'+id,map.get(id)!.label+' · waits for owner answer','design','unqualified',[decisionFor.get(id)!])
+
  n('brand','Brand palette and visual direction','design','owner-input',['brief'])
  n('identity','Public identity','decision','owner-input',['brief'])
  n('contact','Public contact','decision','owner-input',['identity'])
@@ -71,12 +89,12 @@ export function compileGeneralDojo(scope:GoalScope,catalog:readonly Capability[]
  n('dashboard-analytics','Site analytics and usage','control','unqualified',['owner-auth','owner-data'])
  const controlIds=['dashboard-content','dashboard-analytics'],branches:string[]=[]
  for(const id of active){
-  const r=map.get(id)!,base='feature:'+id, prereqs=r.dependsOn.map(d=>'feature:'+d)
+  const r=map.get(id)!,base='feature:'+id, prereqs=r.dependsOn.map(d=>'feature:'+d), decision=decisionFor.get(id)!
   const leaves:string[]=[]
-  for(const label of r.records){const key=base+':data:'+slug(label);n(key,label,'data','owner-input',['brief','owner-data',...prereqs]);leaves.push(key)}
-  for(const label of r.endpoints){const key=base+':endpoint:'+slug(label);n(key,label,'endpoint','unqualified',['owner-data',...prereqs,...leaves.filter(x=>x.includes(':data:'))]);leaves.push(key)}
-  for(const label of r.pages){const key=base+':page:'+slug(label);n(key,label,'page','declared',['shell',...prereqs,...leaves.filter(x=>!x.includes(':page:'))]);leaves.push(key)}
-  n(base,r.label+(installed.has(id)?' · installed, not qualified':' · planned'),'design','unqualified',['shell',...prereqs,...leaves]);branches.push(base)
+  for(const label of r.records){const key=base+':data:'+slug(label);n(key,label,'data','owner-input',['brief','owner-data',decision,...prereqs]);leaves.push(key)}
+  for(const label of r.endpoints){const key=base+':endpoint:'+slug(label);n(key,label,'endpoint','unqualified',['owner-data',decision,...prereqs,...leaves.filter(x=>x.includes(':data:'))]);leaves.push(key)}
+  for(const label of r.pages){const key=base+':page:'+slug(label);n(key,label,'page','declared',['shell',decision,...prereqs,...leaves.filter(x=>!x.includes(':page:'))]);leaves.push(key)}
+  n(base,r.label+(installed.has(id)?' · installed, not qualified':' · planned'),'design','unqualified',['shell',decision,...prereqs,...leaves]);branches.push(base)
   for(const label of r.controls){const key='dashboard:'+id+':'+slug(label);n(key,label+(installed.has(id)?' · installed capability':' · planned capability'),'control','unqualified',['owner-auth','owner-data',base]);controlIds.push(key)}
  }
  n('dashboard','Owner dashboard','page','unqualified',['owner-auth','owner-data',...controlIds])
@@ -88,8 +106,8 @@ export function compileGeneralDojo(scope:GoalScope,catalog:readonly Capability[]
  * Actual deletion of installed content is NOT performed by this pure graph. */
 export function planCapabilityRemoval(scope:GoalScope,id:string,catalog:readonly Capability[]=GENERAL_CAPABILITIES){
  const current=compileGeneralDojo(scope,catalog)
- if(!current.capabilities.includes(id))throw Error('Capability not present')
- const next={...scope,requested:scope.requested.filter(x=>x!==id),installed:scope.installed.filter(x=>x!==id)}
+ if(!current.capabilities.includes(id)&&!scope.uncertain?.includes(id))throw Error('Capability not present')
+ const next={...scope,requested:scope.requested.filter(x=>x!==id),installed:scope.installed.filter(x=>x!==id),...(scope.excluded||scope.uncertain||scope.answers?{excluded:[...new Set([...(scope.excluded??[]),id])],uncertain:(scope.uncertain??[]).filter(x=>x!==id),answers:[...(scope.answers??[]).filter(x=>x.id!==id),{id,decision:'exclude' as const}]}:{})}
  const after=compileGeneralDojo(next,catalog)
  if(after.capabilities.includes(id))return {allowed:false as const,reason:'Required by another active capability.',scope}
  return {allowed:true as const,scope:next,removed:current.nodes.filter(n=>!after.nodes.some(a=>a.id===n.id)).map(n=>n.id)}

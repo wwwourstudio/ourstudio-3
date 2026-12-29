@@ -15,6 +15,7 @@ try{
   [390,844,'Build a rental website named "Studio One" with booking','Studio One','rentals'],
   [1440,900,'Build an inventory app with an AI tool and database','[Add your headline]','ai-tool'],
   [320,568,'I want a website with a mysterious new capability','[Add your headline]',null],
+  [390,844,'Build a website with a gallery but not payments and maybe booking','[Add your headline]','gallery'],
   [390,844,'A neighborhood bakery website','[Add your headline]',null],
   [1440,900,'Design an editorial purple and orange website for a photography studio named "Lumen House"','Lumen House','gallery'],
   [1440,900,'Build a doctor website','[Add your headline]',null]
@@ -38,6 +39,19 @@ try{
 
    assert(plan.nodes.some(n=>n.id==='dashboard'));assert(!plan.releaseReady)
    if(feature)assert(plan.capabilities.includes(feature))
+   if(prompt.includes('not payments')){
+    assert(site.dojoIntent.excluded.includes('payments'));assert(site.dojoIntent.uncertain.includes('booking'))
+    assert(!plan.capabilities.includes('payments'));assert(!plan.capabilities.includes('booking'))
+    await page.getByRole('button',{name:'Open chat',exact:true}).click()
+    await page.getByText(/Would you like to include Booking/).waitFor()
+    const chat=page.getByRole('textbox',{name:'Describe a website change'})
+    await chat.fill('add booking to plan');await chat.press('Enter')
+    await page.getByText(/Added booking to the plan/).waitFor()
+    const answered=generalPlanForSite(await saved())
+    assert(answered.nodes.some(n=>n.id==='intent:include:booking'&&n.label.includes('owner answered yes')))
+    assert(answered.nodes.some(n=>n.id==='feature:booking'&&n.dependsOn.includes('intent:include:booking')))
+    await page.getByRole('button',{name:'Collapse chat',exact:true}).click()
+   }
    assert.equal(await frame.locator('img').count(),0)
    assert.equal(await frame.locator('form').count(),0)
    assert(await frame.locator('body').evaluate(e=>e.scrollWidth<=e.ownerDocument.defaultView.innerWidth+1))

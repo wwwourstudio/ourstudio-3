@@ -1,4 +1,4 @@
-import {generalNewSiteScope,scopeForSite} from './generalDojoIntent'
+import {generalNewSiteScope,scopeForSite,followUpForScope} from './generalDojoIntent'
 import {GENERAL_CAPABILITIES,planCapabilityRemoval} from './generalDojoGraph'
 import {originalLocalPrompt,advisoryPromptFor} from './promptBrief'
 import {detectCategory} from './plannerContract'
@@ -3814,7 +3814,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       }
       const scope=scopeForSite(snapshotSite)!
       if(scope.requested.includes(id)||scope.installed.includes(id)){setMessages(prev=>[...prev,{prompt:text,reply:'That capability is already in the functional graph.'}]);return}
-      const next={...snapshotSite,dojoIntent:{...scope,requested:[...scope.requested,id].sort(),installed:[]}}
+      const next={...snapshotSite,dojoIntent:{...scope,requested:[...scope.requested,id].sort(),installed:[],excluded:(scope.excluded??[]).filter(x=>x!==id),uncertain:(scope.uncertain??[]).filter(x=>x!==id),answers:[...(scope.answers??[]).filter(x=>x.id!==id),{id,decision:'include' as const}]}}
       commitSite(next,'Updated functional plan','Dojo','Declared a new capability and its dependent requirements; no endpoint connected.')
       setMessages(prev=>[...prev,{prompt:text,reply:'Added '+id+' to the plan, including its dashboard and prerequisite requirements. It is not installed or connected yet.',versionIndex:currentRef.current}])
       return
@@ -4287,7 +4287,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             const preview=run.result
             commitSite(preview.site,'Initial local preview','Dojo / Neo','Independent provisional structural and scope check passed. Missing owner inputs and connections remain unresolved.')
             if(preview.intent.name)setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:preview.intent.name}:p))
-            setMessages([{prompt:handoff.text,reply:'Your first local preview and general Dojo functional graph are ready. '+(preview.intent.visual?.status==='owner-input'?'Your requested colors are still pending palette review. ':preview.intent.visual?.status==='provisional'?'Your requested colors are represented in provisional brand roles. ':'')+'Add your business name, headline, approved content and public contact as needed. Open the dependency map for your private owner dashboard and requested application capabilities. This is a verified local provisional layout, not a qualified AI build or published website.',versionIndex:currentRef.current,localPreviewExecution:run.execution}])
+            setMessages([{prompt:handoff.text,reply:'Your first local preview and general Dojo functional graph are ready. '+(preview.intent.visual?.status==='owner-input'?'Your requested colors are still pending palette review. ':preview.intent.visual?.status==='provisional'?'Your requested colors are represented in provisional brand roles. ':'')+'Add your business name, headline, approved content and public contact as needed. Open the dependency map for your private owner dashboard and requested application capabilities. This is a verified local provisional layout, not a qualified AI build or published website.'+(preview.site.dojoIntent&&followUpForScope(preview.site.dojoIntent)?' '+followUpForScope(preview.site.dojoIntent):''),versionIndex:currentRef.current,localPreviewExecution:run.execution}])
             setMobilePanel('preview')
             if(detectCategory(advisoryPromptFor(handoff.text))!=='unspecified')runPlanFlow('auto','new-site',handoff.text)
           }catch(e){

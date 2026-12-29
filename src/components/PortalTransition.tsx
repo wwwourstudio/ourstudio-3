@@ -9,13 +9,14 @@ const MIN_MARK_MS = ROUTE_MARK_MS
 const MAX_SHELL_WAIT_MS = 2800 // If a preview asset stalls, reveal its shell rather than trapping the user.
 const REVEAL_MS = 1100
 const BACKGROUND_FADE_MS = 500
+const DESTINATION_PREPAINT_MS = 720 // Let the destination paint under the tail of the outgoing wave.
 
 /**
  * Loading is real readiness, not a synthetic progress bar. The bounded,
  * short reveal starts only after the route shell and initial preview are ready
  * (or the shell wait limit; slow assets may continue normally).
  */
-export function PortalTransition({ entrance, ready, onReveal, onDone }: {
+export function PortalTransition({ entrance, ready, target, onReveal, onDone }: {
   entrance:RouteEntrance
   ready:boolean
   target:RefObject<HTMLDivElement|null>
@@ -66,6 +67,7 @@ export function PortalTransition({ entrance, ready, onReveal, onDone }: {
       cover.style.setProperty('--portal-grid',`${spacing}px`)
       cover.style.setProperty('--portal-grid-offset',`${(window.innerWidth%spacing-spacing)/2}px ${(window.innerHeight%spacing-spacing)/2}px`)
     }
+    cover.style.setProperty('--portal-progress',String(progress))
     cover.style.setProperty('--portal-radius',`${Math.round(progress*(Math.hypot(window.innerWidth,window.innerHeight)*.5+window.innerHeight*.28))}px`)
     cover.style.setProperty('--portal-fade',String(Math.min(1,progress/.10)*Math.min(1,(1-progress)/.2)))
     if(progress>=1)setPhase('fade')
@@ -76,6 +78,17 @@ export function PortalTransition({ entrance, ready, onReveal, onDone }: {
     const deadline=window.setTimeout(()=>setPhase('fade'),REVEAL_MS+140)
     return()=>window.clearTimeout(deadline)
   },[phase,reduced])
+  // Paint the actual destination beneath the outgoing cover. Keep its existing
+  // loading scene and inert controls until the cover is removed and the group
+  // transitions settle. Account entrances target their enclosing scene too.
+  const departing=phase!=='loading'
+  useLayoutEffect(()=>{
+    if(!departing||reduced)return
+    const scene=target.current?.closest<HTMLElement>('[data-studio-route-scene]')
+    if(!scene)return
+    const timer=window.setTimeout(()=>scene.setAttribute('data-portal-revealing','true'),DESTINATION_PREPAINT_MS)
+    return()=>{window.clearTimeout(timer);scene.removeAttribute('data-portal-revealing')}
+  },[departing,reduced,target])
   useEffect(()=>{
     if(phase!=='fade')return
     if(reduced){doneRef.current();return}
@@ -90,11 +103,14 @@ export function PortalTransition({ entrance, ready, onReveal, onDone }: {
   return (
     <div ref={coverRef} role="status" aria-label="Loading OurStudio" data-portal-phase={phase} data-portal-renderer={renderer} data-route-pulse={phase==='reveal'?'once':undefined} className={`os-portal-cover os-portal-${phase}`}>
       <span className="sr-only">{phase==='loading'?(entrance.portal?(entrance.opening==='new'?'Opening builder':'Opening saved project'):'Loading OurStudio'):'Revealing OurStudio'}</span>
-      {phase==='loading' ? <><LoaderPointerLens/><div data-loader-mark="true" data-mark-elapsed={markElapsed} style={{'--os-mark-elapsed':`${markElapsed}ms`} as CSSProperties} className="os-studio-loader os-page-mark os-route-mark relative z-10"><BrandLogo size="lg" showWordmark={false} animated/></div></> : phase==='reveal' ? <>
-        <div className="os-portal-fallback" aria-hidden="true"/>
-        <WaveguideBackground pulseKey={0} interactive={false} background="#101012" oneShotMs={REVEAL_MS} onOneShotFrame={onWaveFrame}/>
+      {phase==='loading' ? <><LoaderPointerLens/><div data-loader-mark="true" data-mark-elapsed={markElapsed} style={{'--os-mark-elapsed':`${markElapsed}ms`} as CSSProperties} className="os-studio-loader os-page-mark os-route-mark relative z-10"><BrandLogo size="lg" showWordmark={false} animated/></div></> : <>
+        {phase==='reveal'&&<>
+          <div className="os-portal-fallback" aria-hidden="true"/>
+          <WaveguideBackground pulseKey={0} interactive={false} background="#101012" oneShotMs={REVEAL_MS} onOneShotFrame={onWaveFrame}/>
+        </>}
+        <div className="os-portal-exit-ripple" data-portal-exit-ripple="true" aria-hidden="true"/>
         <div className="os-portal-mark-departure" aria-hidden="true"><BrandLogo size="lg" showWordmark={false} departing/></div>
-      </> : null}
+      </>}
     </div>
   )
 }

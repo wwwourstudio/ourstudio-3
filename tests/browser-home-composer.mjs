@@ -89,6 +89,7 @@ try{
     return document.querySelector('main').dispatchEvent(new DragEvent('dragover',{dataTransfer:d,bubbles:true,cancelable:true}))&&document.querySelector('main').dispatchEvent(new DragEvent('drop',{dataTransfer:d,bubbles:true,cancelable:true}))
   });assert.equal(textNative,true)
   await choose('Alpha shop')
+  assert.equal(await chooser.getAttribute('aria-description'),'Current site: Alpha shop');assert.equal(await chooser.textContent(),'')
   assert.equal(await home.inputValue(),'');assert.equal(await page.getByText('Alpha previous action',{exact:true}).count(),0)
   assert((await page.locator('[aria-label="Suggested next actions"] button').count())>=4);assert.equal(await page.locator('[aria-label="Suggested next actions"] button').last().textContent(),'Capabilities');const pills=await page.locator('[aria-label="Suggested next actions"]').boundingBox(),textBox=await home.boundingBox();assert(pills.y+pills.height<=textBox.y+1)
   assert.equal(await home.getAttribute('placeholder'),'Review store preview');await snap('index-selected')

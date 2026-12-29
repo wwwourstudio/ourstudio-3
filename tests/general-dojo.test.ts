@@ -25,7 +25,7 @@ test('arbitrary capability manifests expand independent of industry; exact closu
  assert.throws(()=>compileGeneralDojo(scope(['store','store'])))
 })
 test('mixed goals, actual active controls, removal closure and no empty-feature dashboard erasure',()=>{
- for(const [ids,covered] of [[['store','blog'],['catalog','store','blog']],[['rentals','ai-tool'],['booking','rentals','ai-tool']],[[],[]]] as const){
+ for(const [ids,covered] of [[['store','blog'],['catalog','payments','checkout','store','blog']],[['rentals','ai-tool'],['booking','rentals','ai-tool']],[[],[]]] as const){
   const plan=compileGeneralDojo(scope([...ids]))
   assert.deepEqual(new Set(plan.capabilities),new Set(covered))
   assert(plan.dashboardControls.includes('dashboard-content'))
@@ -75,4 +75,31 @@ test('art direction has independent visual dimensions and rejects tampering',()=
  assert.notDeepEqual(x.site.previewArt,y.site.previewArt)
  assert(documentFor(x.site,[]).includes('Georgia, "Times New Roman", serif'))
  const fake=structuredClone(x);fake.site.previewArt!.typeface='modern-sans';assert(!verifyInitialPreview(a,fake,true))
+})
+
+test('signed intent keeps positive and excluded features distinct even beyond the failing seven-token window',()=>{
+ const prompt='Build a website with reservations but don’t take payments'
+ const x=generalNewSiteScope(prompt)!;assert(x.requested.includes('booking'));assert(!x.requested.includes('payments'));assert(x.excluded?.includes('payments'))
+ const p='Build a website without an original custom fully responsive web experience designed for approved public owner use photo gallery'
+ const n=generalNewSiteScope(p)!;assert(n.excluded?.includes('gallery'));assert(!n.requested.includes('gallery'))
+ const uncertain=generalNewSiteScope('Create a website with a gallery and maybe booking')!
+ assert(uncertain.requested.includes('gallery'));assert(uncertain.uncertain?.includes('booking'));assert(!uncertain.requested.includes('booking'))
+ const contradiction=generalNewSiteScope('Build an online store without payments')!
+ const graph=compileGeneralDojo(contradiction)
+ assert(graph.nodes.some(n=>n.id==='intent:exclude:payments'&&n.state==='owner-input'))
+ assert(graph.capabilities.includes('payments'));assert(!graph.releaseReady)
+ const preview=composeInitialPreview('Create a website with a gallery rather than a store',true)!;assert(verifyInitialPreview('Create a website with a gallery rather than a store',preview,true));assert(preview.intent.grid==='Gallery');assert(!preview.site.dojoIntent!.requested.includes('store'))
+})
+
+test('owner answer is an actual prerequisite node for the capability and its data/pages/endpoints',()=>{
+ const scope=generalNewSiteScope('Create a website with a gallery and maybe booking')!
+ let graph=compileGeneralDojo(scope)
+ assert(graph.nodes.some(n=>n.id==='intent:ask:booking'&&n.state==='owner-input'));assert(!graph.capabilities.includes('booking'));assert(graph.nodes.some(n=>n.id==='pending:booking'&&n.dependsOn[0]==='intent:ask:booking'))
+ const denied=planCapabilityRemoval(scope,'booking');assert(denied.allowed);assert(denied.scope.answers?.some(a=>a.id==='booking'&&a.decision==='exclude'))
+ const answered={...scope,requested:[...scope.requested,'booking'],uncertain:[],answers:[{id:'booking',decision:'include' as const}]}
+ graph=compileGeneralDojo(answered)
+ const decision=graph.nodes.find(n=>n.id==='intent:include:booking')!
+ assert(decision.label.includes('owner answered yes'))
+ for(const n of graph.nodes.filter(n=>n.id==='feature:booking'||n.id.startsWith('feature:booking:')))assert(n.dependsOn.includes(decision.id))
+ assert.throws(()=>compileGeneralDojo({...scope,answers:[{id:'booking',decision:'include'}]}))
 })

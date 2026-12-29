@@ -4,7 +4,7 @@ import {documentFor} from './builderData'
 import {paletteFromAccent} from './brandPalette'
 import {contrastRatio} from './branding'
 import {derivePreviewArt,validPreviewArt} from './initialPreviewArt'
-import {generalNewSiteScope,generalPlanForSite} from './generalDojoIntent'
+import {generalNewSiteScope,generalPlanForSite,signedIntentClauses} from './generalDojoIntent'
 import {originalLocalPrompt} from './promptBrief'
 import type {InitialPreview} from './initialPreviewGraph'
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
@@ -15,16 +15,16 @@ export function verifyInitialPreview(prompt:string,candidate:InitialPreview,gene
   const required=general?generalNewSiteScope(prompt):null
   if(general&&(!required||!same(site.dojoIntent,required)||generalPlanForSite(site)?.releaseReady!==false))return false
   if(!general&&(site.dojoIntent||site.previewArt))return false
-  if(general&&(!validPreviewArt(site.previewArt)||!same(site.previewArt,derivePreviewArt(prompt))))return false
+  if(general&&(!validPreviewArt(site.previewArt)||!same(site.previewArt,derivePreviewArt(signedIntentClauses(prompt).positive))))return false
   if(site.sourceKind!=='axiom.local-preview.v2'||site.buildPhase!=='local-preview'||site.logo||site.branding?.wordmarkOnly!==true||site.buildPlan||site.subtitle||site.title!==intent.name||site.textOverrides.brand!==intent.name||site.textOverrides['footer-brand']!==intent.name||site.textOverrides['hero-title']!==intent.name)return false
   const names=[...prompt.matchAll(/\b(?:named|called)\s+"([^"]{1,60})"/gi)]
   if(names.length>1||(names[0]?.[1].trim()??'')!==intent.name)return false
   if(intent.name&&!/^[\p{L}\p{N}][\p{L}\p{N} .&'’–-]*$/u.test(intent.name))return false
-  const scope=prompt.replace(/"[^"]*"/g,'')
+  const scope=general?signedIntentClauses(prompt).positive:prompt.replace(/"[^"]*"/g,'')
   const gridRecs={Gallery:/\b(?:photography|photographer|gallery)\b/i,Portfolio:/\bportfolio\b/i,Rentals:/\brentals?\b/i,Products:/\b(?:products?|catalog|store|shop)\b/i,Listings:/\blistings?\b/i}
   const found=Object.entries(gridRecs).filter(([,r])=>r.test(scope)).map(([k])=>k)
   const expectedGrid=found.includes('Gallery')?'Gallery':found.includes('Portfolio')?'Portfolio':found.includes('Rentals')?'Rentals':found.includes('Products')?'Products':found.includes('Listings')?'Listings':null
-  const negated=general&&/\b(?:without|omit|exclude|never|not|don't|avoid|except|remove|delete)\b/i.test(scope)
+  const negated=false
   if(intent.grid!==(negated?null:expectedGrid)||intent.dark!==(/\bdark\s+(?:theme|background|website|site|design)\b/i.test(scope)||/\bblack\s+(?:theme|background|website|site|design)\b/i.test(scope)&&!/\band\s+black\s+(?:theme|background|website|site|design)\b/i.test(scope)))return false
   const expectedSections=intent.grid==='Gallery'||intent.grid==='Portfolio'?['hero','journeys','about']:intent.grid?['hero','about','journeys']:['hero','about']
   if(!same(site.sections,expectedSections)||!same(site.pages,[{id:'home',name:'Home',slug:'home',sections:expectedSections}])||site.activePageId!=='home'||!same(site.heroOrder,['kicker','title','subtitle','cta']))return false
