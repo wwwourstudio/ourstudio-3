@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Check, ChevronDown, ChevronLeft, PenLine } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft } from 'lucide-react'
 import { submittedAnswerLabel } from './implementationPlanArtifact'
+import { questionnaireSuggestions, requiredAnswerError } from './questionnaireSuggestions'
 
 export type AssumptionItem = {
   question: string
@@ -18,6 +19,7 @@ export function AssumptionChecklist({
   allowSkip = true,
   recommendFirst = true,
   headingLabel,
+  originalBrief,
   submitLabel = 'Generate Plan',
   onAnswer,
   onSubmit,
@@ -30,6 +32,7 @@ export function AssumptionChecklist({
   allowSkip?: boolean
   recommendFirst?: boolean
   headingLabel?: string
+  originalBrief?: string
   submitLabel?: string
   onAnswer: (qIndex: number, option: string, isCustom?: boolean) => void
   onSubmit: () => void
@@ -42,7 +45,7 @@ export function AssumptionChecklist({
     const firstOpen = items.findIndex(item => !item.answered?.trim())
     return firstOpen >= 0 ? firstOpen : 0
   })
-  const [openCustom, setOpenCustom] = useState(false)
+  const [answerError, setAnswerError] = useState<string>()
   const [customDraft, setCustomDraft] = useState('')
 
   useEffect(() => {
@@ -50,9 +53,9 @@ export function AssumptionChecklist({
   }, [items.length])
 
   useEffect(() => {
-    setOpenCustom(false)
+    setAnswerError(undefined)
     const item = items[Math.max(0, Math.min(items.length - 1, stepIdx))]
-    setCustomDraft(item && item.options.length === 0 && item.answered !== 'Skipped' ? item.answered ?? '' : '')
+    setCustomDraft(item && (item.isCustom || item.options.length === 0) && item.answered !== 'Skipped' ? item.answered ?? '' : '')
   }, [stepIdx, items[stepIdx]?.question])
 
   if (!items.length) return null
@@ -76,16 +79,15 @@ export function AssumptionChecklist({
 
   const safeIdx = Math.max(0, Math.min(items.length - 1, stepIdx))
   const currentItem = items[safeIdx]
-  const directInput = currentItem.options.length === 0
-  const resolvedCount = items.filter(item => Boolean(item.answered?.trim()) && (allowSkip || item.answered !== 'Skipped')).length
+  const suggestions = questionnaireSuggestions(currentItem, originalBrief)
+  const resolved = (item: AssumptionItem) => !!item.answered && (allowSkip && item.answered === 'Skipped' || !requiredAnswerError(item, item.answered, !allowSkip))
+  const resolvedCount = items.filter(resolved).length
   const allResolved = resolvedCount === items.length
   const isFirst = safeIdx === 0
   const isLast = safeIdx === items.length - 1
 
-  const isAnswered = Boolean(currentItem.answered?.trim()) && (allowSkip || currentItem.answered !== 'Skipped')
+  const isAnswered = resolved(currentItem)
   const isSkipped = currentItem.answered === 'Skipped'
-  const presetMatched = currentItem.options.includes(currentItem.answered ?? '')
-  const showCustomValue = isAnswered && !isSkipped && (currentItem.isCustom || !presetMatched)
 
   function advanceFrom(index: number) {
     if (index < items.length - 1) {
@@ -94,23 +96,28 @@ export function AssumptionChecklist({
   }
 
   function handlePick(opt: string) {
-    setOpenCustom(false)
+    const error = requiredAnswerError(currentItem, opt, !allowSkip)
+    if (error) { setAnswerError(error); return }
+    setAnswerError(undefined)
+    setCustomDraft('')
     onAnswer(safeIdx, opt, false)
     if (!isLast) advanceFrom(safeIdx)
   }
 
   function handleSkip() {
-    setOpenCustom(false)
+    setAnswerError(undefined)
     onAnswer(safeIdx, 'Skipped', false)
     if (!isLast) advanceFrom(safeIdx)
   }
 
   function saveCustom() {
     const text = customDraft.trim()
-    if (!text) return
+    const error = requiredAnswerError(currentItem, text, !allowSkip)
+    if (error) { setAnswerError(error); return }
+    if (disabled) return
     onAnswer(safeIdx, text, true)
-    setOpenCustom(false)
-    setCustomDraft(directInput && isLast ? text : '')
+    setAnswerError(undefined)
+    setCustomDraft(isLast ? text : '')
     if (!isLast) advanceFrom(safeIdx)
   }
 
@@ -140,7 +147,7 @@ export function AssumptionChecklist({
           <div className="flex shrink-0 items-center gap-1" aria-label={`Question ${safeIdx + 1} of ${items.length}`}>
             {items.map((item, i) => {
               const active = i === safeIdx
-              const done = Boolean(item.answered?.trim())
+              const done = resolved(item)
               return (
                 <button
                   key={i}
@@ -214,17 +221,20 @@ export function AssumptionChecklist({
                   )}
                 </div>
 
-                {!directInput && <div className="flex flex-wrap gap-1.5">
-                  {currentItem.options.map((opt, optIdx) => {
-                    const picked = currentItem.answered === opt && !showCustomValue
-                    const isSuggested = recommendFirst && optIdx === 0
+                {currentItem.detail && <p className="break-words text-[11px] leading-relaxed text-muted">{currentItem.detail}</p>}
+                {suggestions.hint && <p className="text-[11px] leading-relaxed text-muted">{suggestions.hint}</p>}
+                {suggestions.options.length > 0 && <div aria-label="Suggested answers" className="flex flex-wrap gap-1.5">
+                  {suggestions.options.map(({value: opt, source}, optIdx) => {
+                    const picked = currentItem.answered === opt && !currentItem.isCustom
+                    const isSuggested = !!source || (recommendFirst && optIdx === 0)
                     return (
                       <button
                         key={opt}
                         type="button"
                         disabled={disabled}
                         onClick={() => handlePick(opt)}
-                        className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
+                        aria-pressed={picked}
+                        className={`inline-flex min-h-9 max-w-full flex-wrap items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
                           picked
                             ? 'bg-white/[0.15] text-white ring-1 ring-white/25'
                             : isSuggested && !isAnswered
@@ -232,48 +242,30 @@ export function AssumptionChecklist({
                               : 'bg-white/[0.04] text-muted ring-1 ring-white/[0.08] hover:bg-white/[0.1] hover:text-white'
                         }`}
                       >
-                        <span>{opt}</span>
+                        <span className="min-w-0 break-words text-left [overflow-wrap:anywhere]">{opt}</span>
                         {isSuggested && (
                           <span className="text-[9.5px] font-normal text-muted/70">
-                            Suggested
+                            {source || 'Suggested'}
                           </span>
                         )}
                       </button>
                     )
                   })}
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => {
-                      setCustomDraft(showCustomValue ? currentItem.answered ?? '' : '')
-                      setOpenCustom(prev => !prev)
-                    }}
-                    className={`inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
-                      openCustom || showCustomValue
-                        ? 'bg-white/[0.14] text-white ring-1 ring-white/30'
-                        : 'bg-transparent text-muted/80 ring-1 ring-white/[0.08] hover:bg-white/[0.08] hover:text-white'
-                    }`}
-                  >
-                    <PenLine className="size-3" />
-                    <span>{showCustomValue ? currentItem.answered : 'Other'}</span>
-                  </button>
                 </div>}
 
-                {(openCustom || directInput) && (
+                {<div>
                   <div className="flex items-center gap-1.5 pt-0.5">
                     <input
                       type="text"
-                      autoFocus={!directInput}
                       aria-label="Your answer"
                       disabled={disabled}
                       value={customDraft}
-                      onChange={e => setCustomDraft(e.target.value)}
+                      onChange={e => { setCustomDraft(e.target.value); setAnswerError(undefined) }}
+                      aria-invalid={!!answerError}
                       onKeyDown={e => {
                         if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                           e.preventDefault()
                           saveCustom()
-                        } else if (e.key === 'Escape') {
-                          setOpenCustom(false)
                         }
                       }}
                       placeholder="Write your own answer…"
@@ -288,7 +280,8 @@ export function AssumptionChecklist({
                       Save
                     </button>
                   </div>
-                )}
+                  {answerError && <p role="alert" className="mt-1 break-words text-[11px] text-red-300">{answerError}</p>}
+                </div>}
               </div>
             </div>
           </div>

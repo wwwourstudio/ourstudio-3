@@ -45,6 +45,7 @@ export function HomePlanningChat({ initialPrompt, messages, current, onAnswer, o
               <AssumptionChecklist
                 key={index}
                 items={message.clarifyingQuestions}
+                originalBrief={message.clarifyAction?.originalPrompt}
                 disabled={Boolean(current)}
                 submitted={Boolean(message.clarifySubmitted)}
                 headingLabel="Clarify the required details"

@@ -5,6 +5,8 @@ import {draftRepairQuestion,resolveRepairQuestion,applyRepairAnswer,validRepairA
 import {canRequestOwnerAnswer} from './dependencyMap'
 import {deriveProjectChecklist,type ChecklistItem} from './projectChecklist'
 import {ProjectChecklistCard} from './components/ProjectChecklistCard'
+import {BuilderNextActions} from './components/BuilderNextActions'
+import {builderNextActions} from './builderNextActions'
 import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './components/DomainChoicePanel'
 import {detectReleaseChatAction,validReleaseChatAction} from './releaseChatAction'
 import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
@@ -2010,7 +2012,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }, 180)
     return () => { window.clearTimeout(timer); abort.abort() }
   }, [layoutKey, hasDraft, workspaceView, routeLoading, imageUrls, responsiveRecheck])
-  const checklistGraph = useMemo(()=>hasDraft?buildDependencyMap(site,undefined,responsiveEvidence):undefined,[versions,current,hasDraft,responsiveEvidence])
+  const checklistGraph = useMemo(()=>hasDraft?buildDependencyMap(site,accountDepContext,responsiveEvidence):undefined,[versions,current,hasDraft,accountDepContext,responsiveEvidence])
   const checklist = useMemo(()=>deriveProjectChecklist({
     projectId:activeProjectId,revision:current,site,version:versions[current],messages,
     graph:checklistGraph,running:Boolean(activeRun)||localBuildBusy,
@@ -4363,6 +4365,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 {message.clarifyingQuestions && message.clarifyingQuestions.length > 0 && (
                   <AssumptionChecklist
                     items={message.clarifyingQuestions}
+                    originalBrief={message.clarifyAction?.originalPrompt}
                     disabled={Boolean(activeRun)}
                     submitted={Boolean(message.clarifySubmitted)}
                     headingLabel={message.clarifyAction ? 'Answer before drafting your plan' : undefined}
@@ -4634,6 +4637,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               prompt: string
               followUp?: FollowUpOption
               onRun?: () => void
+              nextActionKey?: string
+              detail?: string
             }
             const focusTab = (tab: ContextMenuTab, mediaTab?: ContextMenuMediaTab) => {
               setToolsOpen(true)
@@ -4657,11 +4662,22 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               const sourceList = (showUpgradePills ? UPGRADE_SUGGESTIONS : []).filter(
                 opt => opt.action !== 'open-logo' && opt.action !== 'upload-logo',
               )
-              activeSuggestions = sourceList.map(opt => ({
+              activeSuggestions = showUpgradePills ? sourceList.map(opt => ({
                 icon: getFollowUpIcon(opt),
                 label: opt.label,
                 prompt: opt.prompt,
                 followUp: opt,
+              })) : builderNextActions(checklist,checklistGraph,activePage.id,localBuildBusy).map(action=>({
+                icon: 'chevron',
+                label: action.label,
+                prompt: '',
+                nextActionKey: action.key,
+                detail: action.detail,
+                onRun: ()=>{
+                  if(action.kind==='required'){openChecklistItem(action.item);return}
+                  if(activeProjectIdRef.current!==checklist.projectId||currentRef.current!==checklist.revision||!checklistGraph?.nodeMap[action.nodeId])return
+                  openDepMapForNode({level:'info',depNodeId:action.nodeId})
+                },
               }))
             } else if (selectedItems.length > 1) {
               activeSuggestions = [
@@ -4738,9 +4754,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               <div className="mb-2 flex min-w-0 items-center gap-1.5">
                 <div className="relative min-w-0 flex-1">
                 <div
-                  key={selected?.id ?? `page-steps-${activePage.id}-${activePage.sections.join(',')}-${showUpgradePills ? 'capabilities' : 'suggestions'}`}
+                  key={selected?.id ?? `page-steps-${activeProjectId}-${current}-${activePage.id}-${activePage.sections.join(',')}-${showUpgradePills ? 'capabilities' : 'suggestions'}`}
                   role="group"
-                  aria-label={selected ? `Suggestions for ${selected.label}` : `Suggested actions for ${activePage.name}`}
+                  aria-label={selected ? `Suggestions for ${selected.label}` : showUpgradePills ? `Suggested actions for ${activePage.name}` : "Suggested next actions"}
                   ref={row => {
                     if (!row) return
                     const sync = () => { row.dataset.overflow = String(row.scrollWidth - row.clientWidth - row.scrollLeft > 1) }
@@ -4776,7 +4792,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                       return (
                         <button
                           type="button"
-                          key={`${selected?.id ?? (showUpgradePills ? 'upgrades' : `next-steps-${messages.length}`)}-${suggestion.label}`}
+                          key={suggestion.nextActionKey??`${selected?.id ?? (showUpgradePills ? 'upgrades' : `next-steps-${messages.length}`)}-${suggestion.label}`}
+                          data-next-action-key={suggestion.nextActionKey}
+                          title={suggestion.detail}
+                          aria-label={suggestion.nextActionKey?'Next: '+suggestion.label:undefined}
                           aria-pressed={isLogoActive || undefined}
                           onClick={() => {
                             if (suggestion.onRun) {
@@ -4843,6 +4862,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               </div>
             )
           })()}
+          {!hasDraft && !selected && !prompt.trim() && !activeRun && !localBuildBusy && !showUpgradePills && <BuilderNextActions checklist={checklist} onAction={openChecklistItem}/>}
           {!queueHidden&&promptQueue.length>0&&<QueuedPromptPanel key={activeProjectId} items={promptQueue} busy={Boolean(activeRun||localBuildBusy)} paused={queuePaused} blocked={queueBlock}
             onPause={pausePromptQueue} onMove={(id,target)=>setPromptQueue(prev=>moveQueuedPrompt(prev,id,target))} onEdit={(id,text)=>setPromptQueue(prev=>editQueuedPrompt(prev,id,text))}
             onRemove={id=>setPromptQueue(prev=>prev.filter(item=>item.id!==id))} onClearTarget={id=>setPromptQueue(prev=>prev.map(item=>item.id===id?{...item,selectedItems:[],targetLabel:undefined,versionIndex:current}:item))} onSendNext={sendQueuedPrompt}/>}
