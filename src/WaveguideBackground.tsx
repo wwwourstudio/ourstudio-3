@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 
 export type WaveMode = 'ambient' | 'active' | 'success'
+export const WAVEGRID_SPACING = 22
 
 type WaveguideBackgroundProps = {
   pulseKey: number
@@ -8,6 +9,9 @@ type WaveguideBackgroundProps = {
   interactive?: boolean
   active?: boolean
   background?: string
+  /** A single route burst using the same particle field; no ambient or cursor wake. */
+  oneShotMs?: number
+  onOneShotFrame?: (progress: number, renderer: 'canvas2d' | 'fallback') => void
 }
 
 type Ripple = {
@@ -23,8 +27,12 @@ export function WaveguideBackground({
   interactive = true,
   active = true,
   background = '#141414',
+  oneShotMs,
+  onOneShotFrame,
 }: WaveguideBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const frameCallback = useRef(onOneShotFrame)
+  frameCallback.current = onOneShotFrame
   const pulseStartRef = useRef<number | null>(pulseKey > 0 && active ? performance.now() : null)
   const interactiveRef=useRef(interactive)
   const prevPulseKeyRef = useRef(pulseKey)
@@ -48,11 +56,15 @@ export function WaveguideBackground({
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas || !active) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
+    let ctx: CanvasRenderingContext2D | null = null
+    try { ctx = canvas.getContext('2d') } catch { /* A matching CSS grid can still reveal the route. */ }
+    const oneShot = typeof oneShotMs === 'number' && oneShotMs > 0
+    if (!ctx && !oneShot) return
+    const started = performance.now()
+    let canvasLost = false
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const spacing = 22
+    const spacing = WAVEGRID_SPACING
     const baseRadius = 1.05
     let width = 0
     let height = 0
@@ -68,11 +80,11 @@ export function WaveguideBackground({
       height = Math.max(1, Math.floor(rect.height))
       canvas.width = Math.floor(width * dpr)
       canvas.height = Math.floor(height * dpr)
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx?.setTransform(dpr, 0, 0, dpr, 0, 0)
     }
 
     const onPointerMove = (event: PointerEvent) => {
-      if (!interactiveRef.current || reducedMotion) return
+      if (oneShot || !interactiveRef.current || reducedMotion) return
       const now = performance.now()
       if (now - lastPointerSpawn < 95) return
       const rect = canvas.getBoundingClientRect()
@@ -87,6 +99,17 @@ export function WaveguideBackground({
     }
 
     const drawFrame = (now: number) => {
+      const progress = oneShot ? Math.min(1, Math.max(0, (now-started)/oneShotMs!)) : 0
+      // The shared burst normally spans a little over two seconds. Scale only
+      // its clock to the route choreography; the exact same centers, harmonic
+      // rings, radius, grayscale and draw geometry drive both surfaces.
+      const virtualBurstAge = progress * 2.1
+      const envelope = Math.min(1, progress / .10) * Math.min(1, (1-progress)/.2)
+      const schedule = () => {
+        if (oneShot) frameCallback.current?.(progress, ctx && !canvasLost ? 'canvas2d' : 'fallback')
+        if (!reducedMotion && (!oneShot || progress < 1)) rafId = window.requestAnimationFrame(drawFrame)
+      }
+      if (!ctx || canvasLost) { schedule(); return }
       ctx.fillStyle = background
       ctx.fillRect(0, 0, width, height)
 
@@ -98,13 +121,13 @@ export function WaveguideBackground({
       const targetEnergy =
         modeRef.current === 'success' ? 1.0 : modeRef.current === 'active' ? 0.6 : 0.0
       energyRef.current += (targetEnergy - energyRef.current) * 0.045
-      const energy = energyRef.current
+      const energy = oneShot ? 0 : energyRef.current
 
       // Multi-ring login / action shockwave burst
       let burst = 0
       let burstElapsed = 0
-      if (pulseStartRef.current !== null && !reducedMotion) {
-        burstElapsed = (now - pulseStartRef.current) / 1000
+      if ((oneShot || pulseStartRef.current !== null) && !reducedMotion) {
+        burstElapsed = oneShot ? virtualBurstAge : (now - pulseStartRef.current!) / 1000
         if (burstElapsed < 3.2) {
           const attack = Math.min(1, burstElapsed / 0.14)
           const decay = Math.exp(-burstElapsed * 0.92)
@@ -142,6 +165,7 @@ export function WaveguideBackground({
           let intensity = 0
           let shiftX = 0
           let shiftY = 0
+          let routeMask = oneShot ? 0 : 1
 
           if (!reducedMotion) {
             // Layered interference wave field: radial center + drifting twin swells + diagonal silk shear
@@ -154,11 +178,11 @@ export function WaveguideBackground({
               centerWave * 0.36 + swellA * 0.28 + swellB * 0.2 + ribbon * 0.28
             const crest = Math.pow(Math.max(0, field * 0.72 + 0.28), 3.1)
 
-            intensity = crest * (0.34 + energy * 0.36)
+            intensity = oneShot ? 0 : crest * (0.34 + energy * 0.36)
 
             // Subtle flowing wave displacement so particles visibly drift like silk
-            shiftX += Math.sin(y * 0.018 + t * 0.9 * speedScale) * (1.2 + energy * 1.4)
-            shiftY += Math.cos(x * 0.016 - t * 0.85 * speedScale) * (1.6 + energy * 1.8)
+            if (!oneShot) shiftX += Math.sin(y * 0.018 + t * 0.9 * speedScale) * (1.2 + energy * 1.4)
+            if (!oneShot) shiftY += Math.cos(x * 0.016 - t * 0.85 * speedScale) * (1.6 + energy * 1.8)
 
             // Interactive cursor ripple wake
             for (let i = 0; i < ripplesRef.current.length; i++) {
@@ -201,6 +225,7 @@ export function WaveguideBackground({
               const burstWave = Math.min(1, e1 + e2 + e3 + harmonic * Math.max(e1, e2, e3))
 
               intensity = Math.min(1, intensity + burstWave * (0.6 + burst * 0.45))
+              if (oneShot) routeMask = burstWave * envelope
               if (dist > 0.001) {
                 const push = burstWave * burst * (modeRef.current === 'success' ? 6.2 : 3.6)
                 shiftX += (dx / dist) * push
@@ -222,18 +247,19 @@ export function WaveguideBackground({
           )
           const alpha = Math.min(0.96, (0.38 + intensity * 0.58) * edgeFade)
 
-          ctx.fillStyle = `rgba(${shade}, ${shade}, ${shade}, ${alpha.toFixed(3)})`
+          if (oneShot && routeMask < .002) continue
+          ctx.fillStyle = `rgba(${shade}, ${shade}, ${shade}, ${(alpha * routeMask).toFixed(3)})`
           ctx.beginPath()
           ctx.arc(px, py, r, 0, Math.PI * 2)
           ctx.fill()
         }
       }
 
-      if (!reducedMotion) {
-        rafId = window.requestAnimationFrame(drawFrame)
-      }
+      schedule()
     }
 
+    const onLost = () => { if (oneShot) canvasLost = true }
+    canvas.addEventListener('contextlost', onLost)
     resize()
     const observer = new ResizeObserver(() => {
       resize()
@@ -250,12 +276,13 @@ export function WaveguideBackground({
 
     return () => {
       observer.disconnect()
+      canvas.removeEventListener('contextlost', onLost)
       window.removeEventListener('pointermove', onPointerMove)
       if (rafId) {
         window.cancelAnimationFrame(rafId)
       }
     }
-  }, [active,background])
+  }, [active,background,oneShotMs])
 
   return (
     <canvas
@@ -263,6 +290,7 @@ export function WaveguideBackground({
       aria-hidden="true"
       data-wave-active={active?"true":"false"}
       data-wave-pulse-key={pulseKey}
+      data-wave-field={oneShotMs ? 'route-once' : 'ambient'}
       className="pointer-events-none absolute inset-0 size-full"
     />
   )

@@ -493,28 +493,23 @@
 .os-portal-fade { background:#101012; animation:os-portal-cover-fade 500ms ease-in-out both; }
 @keyframes os-portal-cover-fade { from {opacity:1} to {opacity:0} }
 .os-portal-cover .os-studio-loader { color: white; }
-.os-portal-canvas, .os-portal-fallback { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-/* Same silver front when WebGL is unavailable: a sparse dotted radial mask
-   follows the exact viewport radius, while the cover stays dark until fade. */
+.os-portal-fallback { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+/* Canvas2D is the same homepage field. A centered 22px CSS dot grid
+   provides a local one-shot approximation only if Canvas2D is unavailable. */
 .os-portal-fallback {
-  background:radial-gradient(circle at center, #101012 max(0px,calc(var(--portal-radius) - 38px)),
-    rgb(37 37 42) var(--portal-radius), #101012 calc(var(--portal-radius) + 38px));
-}
-.os-portal-fallback::before {
-  content:""; position:absolute; inset:0; pointer-events:none;
-  background-image:radial-gradient(circle,rgb(211 212 220 / .75) 0 1px,transparent 1.6px),radial-gradient(circle,rgb(172 174 185 / .55) 0 .8px,transparent 1.5px);
-  background-size:23px 23px; background-position:0 0,12px 12px;
+  background-image:radial-gradient(circle at center,rgb(214 214 214 / .82) 0 1.8px,transparent 2.6px);
+  background-size:var(--portal-grid,22px) var(--portal-grid,22px); background-position:var(--portal-grid-offset,center);
   mask-image:radial-gradient(circle at center,transparent max(0px,calc(var(--portal-radius) - 70px)),#000 var(--portal-radius),transparent calc(var(--portal-radius) + 70px));
   opacity:var(--portal-fade);
 }
-.os-portal-reveal[data-portal-renderer="webgl"] .os-portal-fallback { display:none; }
-.os-portal-reveal:not([data-portal-renderer="webgl"]) .os-portal-canvas { display:none; }
+.os-portal-reveal:not([data-portal-renderer="fallback"]) .os-portal-fallback { display:none; }
+.os-portal-reveal:not([data-portal-renderer="canvas2d"]) [data-wave-field="route-once"] { opacity:0; }
 .os-route-target:focus { outline:none; }
 @media (prefers-reduced-motion: reduce) {
   .os-portal-cover .os-studio-loader { animation:none !important; }
   .os-portal-reveal { background:transparent; }
   .os-portal-fade { animation:none!important; }
-  .os-portal-canvas,.os-portal-fallback { display:none !important; }
+  .os-portal-cover [data-wave-field="route-once"],.os-portal-fallback { display:none !important; }
 }
 
 .os-portal-mark-departure {
