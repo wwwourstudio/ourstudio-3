@@ -507,19 +507,45 @@
   .os-portal-cover [data-wave-field="route-once"],.os-portal-fallback { display:none !important; }
 }
 
+/* A different departure from the entrance stroke-draw: a liquid silver
+   ripple expands from the mark while it softly refracts and retracts. The
+   finite decorative layer survives the final cover fade, so there is no
+   empty black intermediary. No shader, extra frame loop or network work. */
+.os-portal-exit-ripple {
+  position:absolute; z-index:1; pointer-events:none;
+  left:50%; top:50%; width:150vmax; aspect-ratio:1; border-radius:50%;
+  background:radial-gradient(circle,transparent 42%,rgb(210 220 235 / .035) 43%,rgb(221 231 245 / .13) 45%,transparent 46.3%,rgb(238 242 255 / .24) 47.2%,rgb(210 220 235 / .05) 48.4%,transparent 50%);
+  animation:os-portal-ripple-out 1600ms cubic-bezier(.28,.57,.39,1) both;
+}
+@keyframes os-portal-ripple-out {
+  0% {transform:translate(-50%,-50%) scale(.065);opacity:0}
+  18% {opacity:.9}
+  70% {opacity:.55}
+  to {transform:translate(-50%,-50%) scale(1.12);opacity:0}
+}
 .os-portal-mark-departure {
-  position:relative; z-index:1; pointer-events:none;
-  transform:scale(calc(1 + var(--portal-progress) * .035));
+  position:relative; z-index:2; pointer-events:none;
+  animation:os-portal-mark-refract 1100ms cubic-bezier(.33,.1,.32,1) both;
 }
-.os-portal-mark-departure path { stroke-dasharray:1; stroke-dashoffset:clamp(0,calc((var(--portal-progress) - var(--stroke-delay)) * 2.8),1); opacity:clamp(0,calc(1 - max(0,var(--portal-progress) - var(--stroke-delay)) * 2.9),1); }
-.os-depart-inner-first { --stroke-delay:0; }
-.os-depart-inner-second { --stroke-delay:.075; }
-.os-depart-outer-first { --stroke-delay:.15; }
-.os-depart-outer-second { --stroke-delay:.22;
+@keyframes os-portal-mark-refract {
+  0% {transform:scale(1);opacity:1;filter:blur(0)}
+  24% {transform:scale(1.085,.975);opacity:1;filter:blur(.2px)}
+  52% {transform:scale(.975,1.055);opacity:.86;filter:blur(.6px)}
+  84% {transform:scale(1.13);opacity:.72;filter:blur(1.1px)}
+  to {transform:scale(1.18);opacity:.58;filter:blur(1.8px)}
 }
+.os-portal-mark-departure path {
+  stroke-dasharray:1;
+  stroke-dashoffset:clamp(0,calc((var(--portal-progress) - var(--stroke-delay)) * .82),1);
+}
+.os-depart-inner-first { --stroke-delay:.12; }
+.os-depart-inner-second { --stroke-delay:.19; }
+.os-depart-outer-first { --stroke-delay:.27; }
+.os-depart-outer-second { --stroke-delay:.34; }
 @media(prefers-reduced-motion:reduce) {
-  .os-portal-mark-departure { animation:none !important; }
+  .os-portal-mark-departure,.os-portal-exit-ripple { display:none!important; animation:none!important; }
 }
+
 
 
 /* Shared plus-to-menu motion and confirmed local attachment stamp. */
@@ -654,8 +680,8 @@
 }
 
 /* Shared studio transition scene: no independent animations on controls.
-   The first painted pulse shares the mark's same dark surface; actual UI
-   groups stay hidden through the single pulse, then fade in after loader completion. */
+   Actual UI groups stay hidden through the mark/particle pulse. They begin
+   entering beneath the outgoing cover, retaining the target's inert gate. */
 .os-route-target { background:var(--os-studio-surface); }
 .os-route-target[data-studio-route-view="home"] > main { background:var(--os-studio-surface); }
 .os-route-target[data-studio-route-view="admin"] > [role="dialog"] {background:#101012!important;}
@@ -675,8 +701,11 @@
 }
 [data-studio-route-scene="loading"] [data-wave-active="false"] { opacity:0; }
 [data-studio-route-scene="entering"] :is([data-studio-route-group],.os-studio-chat,.os-studio-preview),
+[data-studio-route-scene="loading"][data-portal-revealing="true"] :is([data-studio-route-group],.os-studio-chat,.os-studio-preview),
 .os-route-target[data-studio-route-scene="entering"] > header,
-.os-route-target[data-studio-route-scene="entering"][data-studio-route-view="admin"] > [role="dialog"] > :is(header,main,form) {
+.os-route-target[data-studio-route-scene="loading"][data-portal-revealing="true"] > header,
+.os-route-target[data-studio-route-scene="entering"][data-studio-route-view="admin"] > [role="dialog"] > :is(header,main,form),
+.os-route-target[data-studio-route-scene="loading"][data-portal-revealing="true"][data-studio-route-view="admin"] > [role="dialog"] > :is(header,main,form) {
   opacity:1;translate:0 0;
 }
 @media(prefers-reduced-motion:reduce){
