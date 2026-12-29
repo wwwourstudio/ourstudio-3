@@ -2,6 +2,8 @@ import {mapLeafAction,type LeafAction} from './mapLeafAction'
 import type {ContextMenuTab,ContextMenuMediaTab} from './PreviewContextMenu'
 import {BrandKitSummary} from './components/BrandKitSummary'
 import { MindMapConnectors } from './components/MindMapConnectors'
+import { MapTodoTimeline } from './components/MapTodoTimeline'
+import { projectMapTodo } from './mapTodo'
 import { RESPONSIVE_LEAF_ID, type ResponsiveEvidence } from './responsiveVerification'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -199,6 +201,8 @@ export function DependencyMapView({
   const [focusId, setFocusId] = useState<string>('site-root')
   const [selectedNodeId, setSelectedNodeId] = useState<string>('site-root')
   const [inspectorOpen, setInspectorOpen] = useState(Boolean(initialFocusNodeId && initialFocusNodeId !== 'site-root'))
+  const [inspectorMode, setInspectorMode] = useState<'todo'|'properties'>('properties')
+  const todo = useMemo(()=>projectMapTodo(tree, accountContext?.signedIn && accountContext.cloudStatus==='syncing'?'leaf-account-session':null),[tree,accountContext?.signedIn,accountContext?.cloudStatus])
   const [trace, setTrace] = useState<TraceState>({
     running: false,
     direction: 'idle',
@@ -210,6 +214,7 @@ export function DependencyMapView({
   const timersRef = useRef<number[]>([])
   const inspectorReturnFocus = useRef<HTMLElement | null>(null)
   const mapDetailsToggle = useRef<HTMLButtonElement>(null)
+  const mapTodoToggle = useRef<HTMLButtonElement>(null)
 
   // Isolate dependency map immediately when opened from a specific Error / Warning / Info log entry
   useEffect(() => {
@@ -220,6 +225,7 @@ export function DependencyMapView({
     setFocusId(parentId)
     setSelectedNodeId(target.id)
     setInspectorOpen(target.id !== 'site-root')
+    setInspectorMode('properties')
     const ancestors = getNodeAncestors(tree.parentMap, target.id)
     setTrace({
       running: false,
@@ -282,6 +288,7 @@ export function DependencyMapView({
     if(document.activeElement instanceof HTMLElement)inspectorReturnFocus.current=document.activeElement
     setSelectedNodeId(node.id)
     setInspectorOpen(true)
+    setInspectorMode('properties')
     requestAnimationFrame(()=>document.getElementById('dependency-map-inspector')?.querySelector<HTMLButtonElement>('button[aria-label="Close dependency details"]')?.focus({preventScroll:true}))
   }
 
@@ -294,8 +301,21 @@ export function DependencyMapView({
         opener.focus({preventScroll:true})
         if(document.activeElement===opener)return
       }
-      mapDetailsToggle.current?.focus({preventScroll:true})
+      (inspectorMode==='todo'?mapTodoToggle.current:mapDetailsToggle.current)?.focus({preventScroll:true})
     })
+  }
+
+  function selectTodoNode(id: string) {
+    const live = tree.nodeMap[id]
+    if (!live) return
+    // Selecting a task navigates the exact current tree, never calls a repair.
+    clearTimers()
+    setTrace({running:false,direction:'idle',message:'',activePath:[],focusedId:null,fixesApplied:0})
+    setFocusId(tree.parentMap[id] ?? live.id)
+    setSelectedNodeId(id)
+    setInspectorMode('properties')
+    setInspectorOpen(true)
+    requestAnimationFrame(()=>document.getElementById('dependency-map-inspector')?.querySelector<HTMLButtonElement>('button[aria-label="Close dependency details"]')?.focus({preventScroll:true}))
   }
 
   function drillInto(node: DepNode) {
@@ -317,6 +337,7 @@ export function DependencyMapView({
     const live=tree.nodeMap[node.id],action=live&&actionFor(live)
     if(!live||!action)return
     setSelectedNodeId(live.id)
+    setInspectorMode('properties')
     switch(action.kind){
       case 'local':{
         const result=fixDependencyNode(site,live)
@@ -350,6 +371,7 @@ export function DependencyMapView({
     if (runtimeBlocked) {
       setSelectedNodeId(DOJO_RUNTIME_NODE_ID)
       setInspectorOpen(true)
+      setInspectorMode('properties')
       setTrace({ running: false, direction: 'down', message: DOJO_UNAVAILABLE, activePath: ['site-root', DOJO_RUNTIME_NODE_ID], focusedId: DOJO_RUNTIME_NODE_ID, fixesApplied: 0 })
       return
     }
@@ -358,7 +380,7 @@ export function DependencyMapView({
       const saved=localRepairAvailable&&ids.length?Boolean(onApplyVerifiedRepair?.(report.site,'Verified local repair ('+ids.length+' leaves)',ids)):false
       const compiled=saved?report.compiled:tree
       const remaining=report.remainingErrorNodeId??report.remainingWarningNodeId
-      if(remaining&&compiled.nodeMap[remaining]){setSelectedNodeId(remaining);setFocusId(compiled.parentMap[remaining]??'site-root');setInspectorOpen(true)}
+      if(remaining&&compiled.nodeMap[remaining]){setSelectedNodeId(remaining);setFocusId(compiled.parentMap[remaining]??'site-root');setInspectorOpen(true);setInspectorMode('properties')}
       setTrace({running:false,direction:saved?'up':'down',message:saved?'Verified '+ids.length+' local leaves. Remaining browser or owner checks are separate.':'No new qualified local repairs. Review unresolved leaves.',activePath:remaining?getNodeAncestors(compiled.parentMap,remaining):['site-root'],focusedId:remaining??'site-root',fixesApplied:saved?ids.length:0})
       if(remaining===RESPONSIVE_LEAF_ID)onRecheckResponsive?.()
       return
@@ -415,6 +437,7 @@ export function DependencyMapView({
         timersRef.current.push(window.setTimeout(stepDown, 420))
       } else {
         setInspectorOpen(true)
+        setInspectorMode('properties')
         setTrace(prev=>({...prev,running:false}))
         onLog('warning','Dependency Map','Located issue in leaf "'+node.label+'".')
       }
@@ -481,10 +504,15 @@ export function DependencyMapView({
             <Play className="size-3" />
             <span>{trace.running ? 'Compiling…' : 'Compile'}</span>
           </button>
-          <button ref={mapDetailsToggle} type="button" aria-controls={inspectorOpen?"dependency-map-inspector":undefined} aria-expanded={inspectorOpen}
-            onClick={() => {if(inspectorOpen)closeInspector(false);else{inspectorReturnFocus.current=mapDetailsToggle.current;setInspectorOpen(true)}}}
+          <button ref={mapTodoToggle} type="button" aria-controls={inspectorOpen?"dependency-map-inspector":undefined} aria-expanded={inspectorOpen&&inspectorMode==='todo'}
+            onClick={()=>{if(inspectorOpen&&inspectorMode==='todo')closeInspector(false);else{inspectorReturnFocus.current=mapTodoToggle.current;setInspectorMode('todo');setInspectorOpen(true)}}}
+            className={`inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-[11px] ${inspectorOpen&&inspectorMode==='todo'?'bg-white/10 text-white':'text-muted hover:bg-white/5 hover:text-white'}`}>
+            To-do <span className="tabular-nums text-white/65">{todo.open.length}</span>
+          </button>
+          <button ref={mapDetailsToggle} type="button" aria-controls={inspectorOpen?"dependency-map-inspector":undefined} aria-expanded={inspectorOpen&&inspectorMode==='properties'}
+            onClick={() => {if(inspectorOpen&&inspectorMode==='properties')closeInspector(false);else{inspectorReturnFocus.current=mapDetailsToggle.current;setInspectorMode('properties');setInspectorOpen(true)}}}
             className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white">
-            {inspectorOpen ? 'Hide properties' : 'View properties'}
+            {inspectorOpen&&inspectorMode==='properties' ? 'Hide properties' : 'View properties'}
           </button>
           <details className="relative">
             <summary className="flex h-8 cursor-pointer list-none items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white [&::-webkit-details-marker]:hidden">Advanced <ChevronRight className="size-3" /></summary>
@@ -625,7 +653,7 @@ export function DependencyMapView({
                       return (
                         <article key={child.id} data-dep-card={child.id} data-map-child={child.id}
                           className={`os-map-card relative flex min-w-0 flex-col rounded-lg border ${tone.border} ${isSelected?'bg-white/[0.09] ring-1 ring-white/45':'bg-panel/90'} os-map-card-enter`}>
-                          <button type="button" data-map-inspect={child.id} aria-expanded={isSelected&&inspectorOpen}
+                          <button type="button" data-map-inspect={child.id} aria-expanded={isSelected&&inspectorOpen&&inspectorMode==='properties'}
                             onClick={() => inspectNode(child)} onDoubleClick={() => drillInto(child)}
                             className="block min-w-0 rounded-t-lg px-2.5 pb-1 pt-2.5 text-left hover:bg-white/[0.035] ">
                             <div className="flex items-start justify-between gap-1.5">
@@ -645,7 +673,7 @@ export function DependencyMapView({
                           <div data-map-card-actions="true" className="flex min-w-0 flex-wrap items-center justify-end gap-1 border-t border-white/[0.06] px-2 py-1">
                             {hasSubMap && <button type="button" onClick={() => drillInto(child)} className="os-map-action inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[10px] font-medium text-white/75 hover:bg-white/10 hover:text-white">Open sub-map <ChevronRight className="size-3"/></button>}
                             {!runtimeBlocked && cardAction && <button type="button" onClick={() => handleFixLeaf(child)} className="os-map-action inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md bg-white/[0.08] px-2 text-[10px] font-medium text-white hover:bg-white/[0.14]"><Wrench className="size-3"/>{shortAction(cardAction)}</button>}
-                            <button type="button" aria-expanded={isSelected&&inspectorOpen} onClick={() => inspectNode(child)} className="os-map-action inline-flex min-h-8 items-center whitespace-nowrap rounded-md px-2 text-[10px] font-medium text-muted hover:bg-white/10 hover:text-white">View properties</button>
+                            <button type="button" aria-expanded={isSelected&&inspectorOpen&&inspectorMode==='properties'} onClick={() => inspectNode(child)} className="os-map-action inline-flex min-h-8 items-center whitespace-nowrap rounded-md px-2 text-[10px] font-medium text-muted hover:bg-white/10 hover:text-white">View properties</button>
                           </div>
                         </article>
                       )
@@ -661,19 +689,27 @@ export function DependencyMapView({
         </div>
 
         {/* Selected node inspector panel */}
-        {inspectorOpen && <aside id="dependency-map-inspector" aria-label="Dependency details" onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();closeInspector()}}} className="os-map-inspector flex min-h-0 min-w-0 max-h-[36vh] flex-col overflow-hidden border-t border-line bg-panel @[760px]:max-h-none @[760px]:border-t-0 @[760px]:border-l">
+        {inspectorOpen && <aside id="dependency-map-inspector" aria-label="Dependency details" onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();closeInspector()}}} className={`os-map-inspector flex min-h-0 min-w-0 ${inspectorMode==='todo'?'max-h-[48vh]':'max-h-[36vh]'} flex-col overflow-hidden border-t border-line bg-panel @[760px]:max-h-none @[760px]:border-t-0 @[760px]:border-l`}>
           <div className="shrink-0 border-b border-line px-2.5 py-1.5">
             <div className="flex items-center gap-1.5">
-              <StatusIcon status={selectedNode.status} />
-              <span className="min-w-0 flex-1 truncate text-xs font-semibold text-white">{selectedNode.label}</span>
+              {inspectorMode==='properties'&&<StatusIcon status={selectedNode.status} />}
+              <span className="min-w-0 flex-1 truncate text-xs font-semibold text-white">{inspectorMode==='todo'?'Dependency to-do':selectedNode.label}</span>
               <button type="button" aria-label="Close dependency details" onClick={() => closeInspector()} className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-white/10 hover:text-white "><XCircle className="size-3.5" /></button>
             </div>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] tabular-nums text-muted">
+            {inspectorMode==='properties'&&<div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] tabular-nums text-muted">
               <span>{selectedNode.children.length} {selectedNode.children.length===1?'child':'children'}</span><span className={selectedNode.errorCount?'text-red-300':'text-muted'}>{selectedNode.errorCount} {selectedNode.errorCount===1?'error':'errors'}</span><span className={selectedNode.warningCount?'text-amber-200':'text-muted'}>{selectedNode.warningCount} {selectedNode.warningCount===1?'warning':'warnings'}</span>
+            </div>}
+            <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-md bg-black/20 p-0.5" aria-label="Dependency sidebar view">
+              {(['todo','properties'] as const).map(mode=><button key={mode} type="button" aria-pressed={inspectorMode===mode}
+                onClick={()=>setInspectorMode(mode)} className={`min-h-7 rounded px-1 text-[10px] font-medium ${inspectorMode===mode?'bg-white/10 text-white':'text-muted hover:text-white'}`}>
+                {mode==='todo'?'To-do · '+todo.open.length:'Properties'}
+              </button>)}
             </div>
           </div>
 
-          <div className="min-h-0 min-w-0 flex-1 space-y-2 overflow-y-auto p-2.5 text-[11px] [overflow-wrap:anywhere]">
+          {inspectorMode==='todo'?<div key="todo-panel" className="min-h-0 min-w-0 flex-1 overflow-y-auto p-2.5 text-[11px] [overflow-wrap:anywhere]">
+            <MapTodoTimeline todo={todo} onSelect={selectTodoNode}/>
+          </div>:<div key="properties-panel" className="min-h-0 min-w-0 flex-1 space-y-2 overflow-y-auto p-2.5 text-[11px] [overflow-wrap:anywhere]">
             <p className="break-words leading-relaxed text-muted">{selectedNode.sublabel}</p>
             <details key={'summary-'+selectedNode.id} className="group min-w-0 rounded-md border border-line">
               <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between rounded-md px-2 text-[11px] font-medium text-muted [&::-webkit-details-marker]:hidden">Summary <ChevronRight aria-hidden="true" className="size-3 transition-transform group-open:rotate-90 motion-reduce:transition-none"/></summary>
@@ -760,7 +796,7 @@ export function DependencyMapView({
                 </button>
               )}
             </div>
-          </div>
+          </div>}
 
           <div className="shrink-0 border-t border-line px-2.5 py-1 text-[10px] text-muted/70 tabular-nums">
             {tree.okCount}/{tree.totalNodes} nodes clear
