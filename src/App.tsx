@@ -14,10 +14,10 @@ import {FooterSocialCard} from './components/FooterSocialCard'
 import {detectFooterSocialRequest,normalizeFooterSocialLinks,validSocialUrl,type FooterSocialLink} from './footerSocial'
 import {draftRepairQuestion,resolveRepairQuestion,applyRepairAnswer,validRepairAnswer,typedRepairQuestionKind,type RepairQuestionBinding} from './repairQuestion'
 import {canRequestOwnerAnswer} from './dependencyMap'
-import {deriveProjectChecklist,type ChecklistItem} from './projectChecklist'
+import {deriveProjectChecklist} from './projectChecklist'
 import {ProjectChecklistCard} from './components/ProjectChecklistCard'
 import {BuilderNextActions} from './components/BuilderNextActions'
-import {builderNextActions} from './builderNextActions'
+import {builderNextActions,builderDraftSuggestions,isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
 import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './components/DomainChoicePanel'
 import {detectReleaseChatAction,validReleaseChatAction} from './releaseChatAction'
 import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
@@ -330,6 +330,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const brandKitReviewSerial=useRef(0)
   const brandKitApprovalLock=useRef(false)
   const attemptedAutomaticRepairs=useRef(new Set<string>())
+  const [requestedTodo,setRequestedTodo]=useState<{projectId:string;revision:number;owner:string|null}|null>(null)
+  const [automaticRepairBlocked,setAutomaticRepairBlocked]=useState<{projectId:string;revision:number;ids:string[]}|null>(null)
   const [device, setDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop')
   const [mobilePanel, setMobilePanel] = useState<'chat' | 'preview'>(() => activeProject.versions[activeProject.current]?.site.buildPhase === 'awaiting-clarification' ? 'chat' : 'preview')
   const [expanded, setExpanded] = useState(false)
@@ -1622,12 +1624,13 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     repairDraftRef.current=binding;setPrompt(binding.prompt);setDrawerView('logs');setDrawerOpen(false);setMobilePanel('chat');setSelectedItems([]);input.current?.focus()
   }
 
-  function revealMapQuestion(index:number){
+  function revealMapQuestion(index:number,questionIndex?:number){
     setDrawerView('logs');setDrawerOpen(false);setMobilePanel('chat');setSelectedItems([]);setLogoStudioOpen(false);setMemoryExpanded(true)
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
       const card=document.getElementById('studio-chat-message-'+index)
       card?.scrollIntoView({block:'start'})
-      card?.querySelector<HTMLElement>('[aria-label="Your answer"]')?.focus({preventScroll:true})
+      if(questionIndex!==undefined)card?.querySelector<HTMLButtonElement>('[aria-label="Go to question '+(questionIndex+1)+'"]')?.click()
+      requestAnimationFrame(()=>card?.querySelector<HTMLElement>('[aria-label="Your answer"]')?.focus({preventScroll:true}))
     }))
   }
 
@@ -2245,24 +2248,43 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const checklist = useMemo(()=>deriveProjectChecklist({
     projectId:activeProjectId,revision:current,site,version:versions[current],messages,
     graph:checklistGraph,running:Boolean(activeRun)||localBuildBusy,
-  }),[activeProjectId,current,versions,messages,checklistGraph,Boolean(activeRun),localBuildBusy])
-  function openChecklistItem(item:ChecklistItem) {
-    if(activeRun||localBuildBusy||activeProjectIdRef.current!==checklist.projectId||currentRef.current!==checklist.revision||!checklist.items.some(x=>x.key===item.key))return
-    const action=item.action
-    if(!action)return
-    if(action.kind==='message'){
-      setMobilePanel('chat');setMemoryExpanded(true)
-      window.requestAnimationFrame(()=>{
-        const dock=chat.current, message=document.getElementById('studio-chat-message-'+action.index)
-        if(dock&&message&&dock.contains(message))dock.scrollTo({top:dock.scrollTop+message.getBoundingClientRect().top-dock.getBoundingClientRect().top})
-      })
-    } else if(action.kind==='composer'){setMobilePanel('chat');input.current?.focus()}
-    else if(action.kind==='map'){openDepMapForNode({level:'error',depNodeId:action.nodeId})}
-    else if(action.kind==='responsive'){setResponsiveRecheck(n=>n+1);openDepMapForNode({level:'error',depNodeId:RESPONSIVE_LEAF_ID})}
-    else if(action.kind==='review-release'){
-      // Review only. The existing slideout and explicit release gate own actual publication.
-      openCurrentReleaseReview()
+    humanWork:{automaticRepairEnabled:guest&&!auth.currentUser,automaticRepairBlocked:automaticRepairBlocked?.projectId===activeProjectId&&automaticRepairBlocked.revision===current?automaticRepairBlocked.ids:[],responsiveUnavailable:responsiveEvidence?.key===layoutKey&&responsiveEvidence.state==='unknown'},
+  }),[activeProjectId,current,versions,messages,checklistGraph,Boolean(activeRun),localBuildBusy,guest,authUser,automaticRepairBlocked,layoutKey,responsiveEvidence])
+  // Next-move pills operate in chat. Only an explicitly requested Map action
+  // elsewhere may open Map Mode.
+  function openNextAction(action:BuilderNextAction){
+    if(activeRun||localBuildBusy||activeProjectIdRef.current!==checklist.projectId||currentRef.current!==checklist.revision||(auth.currentUser?.uid??null)!==(authUser?.uid??null))return
+    const item=checklist.items.find(x=>x.key===action.item.key)
+    if(!item)return
+    if(item?.action?.kind==='message'){revealMapQuestion(item.action.index,item.action.questionIndex);return}
+    if(item?.action?.kind==='composer'){setMobilePanel('chat');input.current?.focus();return}
+    const nodeId=item.action?.kind==='map'?item.action.nodeId:item.action?.kind==='responsive'?RESPONSIVE_LEAF_ID:null
+    if(!nodeId)return
+    const base=siteRef.current,project=activeProjectIdRef.current,revision=currentRef.current
+    const graph=buildDependencyMap(base,accountDepContext,responsiveEvidenceRef.current),node=graph.nodeMap[nodeId]
+    if(!node||!node.issues.length){setNotice('That dependency changed. Current suggestions will refresh.');return}
+    const currentMessages=localMessagesRef.current
+    if(queueQuestionBlock(currentMessages)){revealMapQuestion(currentMessages.length-1);setNotice('Complete or cancel the required chat decision first.');return}
+    const route=nextLeafAction(base,node,{local:guest&&!auth.currentUser,approved:base.sourceKind===GRAPH_RECIPE_VERSION&&currentMessages.some(m=>m.localBuildPlan&&m.localBuildReceipt)})
+    {
+      if(route.kind==='brand'){void openGuidedBrandKit();return}
+      if(route.kind==='answer'){openMapOwnerInput(node.id);return}
+      if(route.kind==='restore'||route.kind==='local'){
+        void handleQuickFixFromLog({level:node.ownStatus==='error'?'error':'warning',depNodeId:node.id,source:'Dojo next action',message:node.issues[0].message,id:0,time:formatTime()},true)
+        return
+      }
+      // Responsive verification is automatic. A measured failure or unavailable
+      // receipt is reported in chat, not presented as a routine user action.
     }
+    const details=node.issues.length?node.issues.map(i=>i.severity+': '+i.message).join(' '):'No current static issue is recorded for this node.'
+    const reply='Dependency: '+node.label+' ['+node.id+']. '+details+' '+(route.kind==='responsive'?'Automatic browser verification has not cleared this exact issue. No corrective geometry is inferred.':route.detail)+' No website change has been made.'
+    const existing=currentMessages.findIndex(m=>!m.prompt&&m.reply===reply)
+    if(existing>=0){revealMapQuestion(existing);return}
+    setMessages(prev=>{
+      if(activeProjectIdRef.current!==project||currentRef.current!==revision||JSON.stringify(siteRef.current)!==JSON.stringify(base)||prev.some(m=>!m.prompt&&m.reply===reply))return prev
+      return [...prev,{prompt:'',reply}]
+    })
+    revealMapQuestion(currentMessages.length)
   }
   useEffect(()=>{
     if(!guest||auth.currentUser||!hasDraft||workspaceView!=='builder'||routeLoading!==null||activeRun||localBuildBusy||editMode||hoverPreviewSite||repairDraftRef.current)return
@@ -2271,10 +2293,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const base=siteRef.current,initial=buildDependencyMap(base)
     const signature=activeProjectId+':'+current+':'+Object.values(initial.nodeMap).filter(n=>n.issues.length).map(n=>n.id+':'+n.issues.map(i=>i.id+':'+i.code).join(',')).join('|')
     if(attemptedAutomaticRepairs.current.has(signature))return
-    if(attemptedAutomaticRepairs.current.size>=1000)return // bounded session; explicit review beyond budget
-    attemptedAutomaticRepairs.current.add(signature)
     const report=autoCompileSite(base)
-    if(report.fixedNodeIds.length)commitVerifiedLocalRepair(base,report.site,'Verified local repair ('+report.fixedNodeIds.length+' leaves)',report.fixedNodeIds)
+    if(attemptedAutomaticRepairs.current.size>=1000){if(report.fixedNodeIds.length)setAutomaticRepairBlocked({projectId:activeProjectId,revision:current,ids:report.fixedNodeIds});return}
+    attemptedAutomaticRepairs.current.add(signature)
+    if(report.fixedNodeIds.length&&!commitVerifiedLocalRepair(base,report.site,'Verified local repair ('+report.fixedNodeIds.length+' leaves)',report.fixedNodeIds))setAutomaticRepairBlocked({projectId:activeProjectId,revision:current,ids:report.fixedNodeIds})
   },[activeProjectId,current,hasDraft,workspaceView,routeLoading,activeRun,localBuildBusy,editMode,hoverPreviewSite,messages])
   useEffect(()=>{
     if(!hasDraft)return
@@ -3058,15 +3080,16 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     setDrawerView('map')
   }
 
-  async function handleQuickFixFromLog(entry: LogEntry) {
+  async function handleQuickFixFromLog(entry: LogEntry,stayInChat=false) {
+    const review=(entry:Parameters<typeof openDepMapForNode>[0])=>{if(!stayInChat)openDepMapForNode(entry)}
     if(entry.depNodeId==='leaf-account-session'){
-      openDepMapForNode(entry)
+      review(entry)
       return
     }
     if(entry.depNodeId==='leaf-account-verify'){openAuthModal('verify');return}
     if (entry.depNodeId === DOJO_RUNTIME_NODE_ID) {
       setNotice(DOJO_UNAVAILABLE)
-      openDepMapForNode(entry)
+      review(entry)
       return
     }
     if (siteRef.current.buildPhase === 'awaiting-clarification') {
@@ -3077,13 +3100,13 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     let targetNode = entry.depNodeId ? compiled.nodeMap[entry.depNodeId] : undefined
     if(entry.depNodeId&&(!targetNode||!targetNode.issues.length)){
       setNotice('This recorded issue is no longer a current failing leaf. Review the current map; no different dependency was changed.')
-      openDepMapForNode({level:'info',depNodeId:targetNode?.id??'site-root'});return
+      review({level:'info',depNodeId:targetNode?.id??'site-root'});return
     }
     if (!targetNode || targetNode.issues.length === 0) {
       const failPath = findFailingLeafPath(compiled.root, entry.level === 'warning')
       if (failPath) targetNode = compiled.nodeMap[failPath[failPath.length - 1]]
     }
-    if (targetNode?.id === RESPONSIVE_LEAF_ID) { setResponsiveRecheck(n=>n+1); openDepMapForNode({level:'error',depNodeId:RESPONSIVE_LEAF_ID}); return }
+    if (targetNode?.id === RESPONSIVE_LEAF_ID) { setResponsiveRecheck(n=>n+1); review({level:'error',depNodeId:RESPONSIVE_LEAF_ID}); return }
     const targetAction=targetNode&&mapLeafAction(siteRef.current,targetNode,{local:guest&&!auth.currentUser,approved:siteRef.current.sourceKind===GRAPH_RECIPE_VERSION&&messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)})
     if(targetNode&&targetAction?.kind==='brand'){openMapBrandReview(targetNode.id);return}
     if(targetNode&&targetAction?.kind==='answer'){openMapOwnerInput(targetNode.id);return}
@@ -3091,7 +3114,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       const leaf=targetNode.elementId
       const message=[...messages].reverse().find(m=>m.localBuildPlan&&m.localBuildReceipt)
       if((leaf!=='about-body'&&leaf!=='footer-tagline')||!message?.localBuildPlan||!message.localBuildReceipt){
-        openDepMapForNode({level:entry.level,depNodeId:targetNode.id});setNotice('This dependency requires separate verification; no defaults inserted.');return
+        review({level:entry.level,depNodeId:targetNode.id});setNotice('This dependency requires separate verification; no defaults inserted.');return
       }
       const p=message.localBuildPlan,base=siteRef.current,version=currentRef.current
       try{
@@ -3116,15 +3139,16 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         const base=siteRef.current,result=fixDependencyNode(base,targetNode)
         if(result.site!==base&&commitVerifiedLocalRepair(base,result.site,'Verified local repair: '+targetNode.label,[targetNode.id]))return
       }
-      setNotice(targetAction.detail);openDepMapForNode({level:entry.level,depNodeId:targetNode.id});return
+      setNotice(targetAction.detail);review({level:entry.level,depNodeId:targetNode.id});return
     }
+    if(stayInChat){setNotice('No independently qualified repair for this exact dependency.');return}
     const report = autoCompileSite(siteRef.current)
     if (report.fixesApplied.length > 0) {
       commitVerifiedLocalRepair(siteRef.current,report.site,'Verified local repair ('+report.fixedNodeIds.length+' leaves)',report.fixedNodeIds)
     } else if (report.remainingErrorNodeId || report.remainingWarningNodeId) {
       const depNodeId = report.remainingErrorNodeId ?? report.remainingWarningNodeId
       setNotice('Remaining dependency requires verification or owner input; no change applied.')
-      openDepMapForNode({level:report.remainingErrorNodeId?'error':'warning',depNodeId})
+      review({level:report.remainingErrorNodeId?'error':'warning',depNodeId})
     } else {
       setNotice('No auto-fixable compiler issues remain.')
       addLog('info', 'Quick Fix', 'Dependency map checked — no remaining compiler issues found.', 'site-root')
@@ -3743,6 +3767,11 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     if (!text) return
 
     const repairDraft=repairDraftRef.current
+    if(!repairDraft&&!activeRun&&!localBuildBusy&&!pendingAttachment&&!(overrideItems??selectedItems).length&&isTodoListRequest(text)&&(auth.currentUser?.uid??null)===(authUser?.uid??null)){
+      setRequestedTodo({projectId:activeProjectIdRef.current,revision:currentRef.current,owner:authUser?.uid??null})
+      setPrompt('');setMobilePanel('chat');requestAnimationFrame(()=>requestAnimationFrame(()=>{if(chat.current)chat.current.scrollTop=chat.current.scrollHeight}))
+      return
+    }
     if(!repairDraft){
       const pending=localMessagesRef.current.findIndex(m=>m.repairQuestion&&!m.clarifySubmitted&&m.clarifyingQuestions?.length&&resolveRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,m.repairQuestion))
       if(pending>=0){revealMapQuestion(pending);setNotice('Answer or cancel the current dependency question first. Your unsent prompt is preserved.');return}
@@ -4771,7 +4800,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 })()}
               </Assistant>
             </div>)}
-            {!activeRun && <ProjectChecklistCard key={activeProjectId} checklist={checklist} onAction={openChecklistItem} disabled={localBuildBusy}/>}
+            {requestedTodo?.projectId===activeProjectId&&requestedTodo.revision===current&&requestedTodo.owner===(authUser?.uid??null)&&!activeRun&&<ProjectChecklistCard key={activeProjectId+':'+current} checklist={checklist} onAction={item=>openNextAction({key:item.key,label:item.label,detail:item.detail,kind:'required',item})} disabled={localBuildBusy} onClose={()=>setRequestedTodo(null)}/>}
             {activeRun && (
               <div className="space-y-4">
                 <div className="ml-7 space-y-1">
@@ -4992,23 +5021,26 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               const sourceList = (showUpgradePills ? UPGRADE_SUGGESTIONS : []).filter(
                 opt => opt.action !== 'open-logo' && opt.action !== 'upload-logo',
               )
+              const requiredSuggestions=builderNextActions(checklist,checklistGraph,activePage.id,localBuildBusy)
               activeSuggestions = showUpgradePills ? sourceList.map(opt => ({
                 icon: getFollowUpIcon(opt),
                 label: opt.label,
                 prompt: opt.prompt,
                 followUp: opt,
-              })) : builderNextActions(checklist,checklistGraph,activePage.id,localBuildBusy).map(action=>({
-                icon: 'chevron',
+              })) : [...requiredSuggestions.map(action=>({
+                icon: 'chevron' as const,
                 label: action.label,
                 prompt: '',
                 nextActionKey: action.key,
                 detail: action.detail,
-                onRun: ()=>{
-                  if(action.kind==='required'){openChecklistItem(action.item);return}
-                  if(activeProjectIdRef.current!==checklist.projectId||currentRef.current!==checklist.revision||!checklistGraph?.nodeMap[action.nodeId])return
-                  openDepMapForNode({level:'info',depNodeId:action.nodeId})
+                onRun: ()=>openNextAction(action),
+              })),...builderDraftSuggestions(site,4-requiredSuggestions.length).map(draft=>({
+                icon:'sparkle' as const,label:draft.label,prompt:'',nextActionKey:draft.key,detail:'Draft only. Review and send separately.',
+                onRun:()=>{
+                  if(activeProjectIdRef.current!==checklist.projectId||currentRef.current!==checklist.revision||(auth.currentUser?.uid??null)!==(authUser?.uid??null)||activeRun||localBuildBusy||prompt.trim())return
+                  setMobilePanel('chat');setPrompt(draft.prompt);requestAnimationFrame(()=>input.current?.focus())
                 },
-              }))
+              }))]
             } else if (selectedItems.length > 1) {
               activeSuggestions = [
                 { icon: 'expand', label: 'Larger', prompt: '', onRun: () => selectedItems.forEach(i => bumpFontSize(i, 4)) },
@@ -5185,14 +5217,14 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                     onClick={() => setShowUpgradePills(v => !v)}
                     className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[11px] font-medium transition-colors ${showUpgradePills ? 'bg-white text-black hover:bg-white/90' : 'border border-white/15 text-white/85 hover:border-white/35 hover:bg-white/[0.06]'}`}
                   >
-                    <span>{showUpgradePills ? 'Back' : 'Capabilities'}</span>
+                    <span>{showUpgradePills ? 'Back' : 'Add features'}</span>
                     <Icon name={showUpgradePills ? 'close' : 'plus'} size={12} />
                   </button>
                 )}
               </div>
             )
           })()}
-          {!hasDraft && !selected && !prompt.trim() && !activeRun && !localBuildBusy && !showUpgradePills && <BuilderNextActions checklist={checklist} onAction={openChecklistItem}/>}
+          {!hasDraft && !selected && !prompt.trim() && !activeRun && !localBuildBusy && !showUpgradePills && <BuilderNextActions checklist={checklist} onAction={item=>openNextAction({key:item.key,label:item.label,detail:item.detail,kind:'required',item})}/>}
           {!queueHidden&&promptQueue.length>0&&<QueuedPromptPanel key={activeProjectId} items={promptQueue} busy={Boolean(activeRun||localBuildBusy)} paused={queuePaused} blocked={queueBlock}
             onPause={pausePromptQueue} onMove={(id,target)=>setPromptQueue(prev=>moveQueuedPrompt(prev,id,target))} onEdit={(id,text)=>setPromptQueue(prev=>editQueuedPrompt(prev,id,text))}
             onRemove={id=>setPromptQueue(prev=>prev.filter(item=>item.id!==id))} onClearTarget={id=>setPromptQueue(prev=>prev.map(item=>item.id===id?{...item,selectedItems:[],targetLabel:undefined,versionIndex:current}:item))} onSendNext={sendQueuedPrompt}/>}
@@ -5517,6 +5549,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               onRequestOwnerInput={openMapOwnerInput}
               onReviewBrand={openMapBrandReview}
               localRepairAvailable={guest&&!auth.currentUser}
+              humanWork={{automaticRepairEnabled:guest&&!auth.currentUser,automaticRepairBlocked:automaticRepairBlocked?.projectId===activeProjectId&&automaticRepairBlocked.revision===current?automaticRepairBlocked.ids:[],responsiveUnavailable:responsiveEvidence?.key===layoutKey&&responsiveEvidence.state==='unknown',approved:site.sourceKind===GRAPH_RECIPE_VERSION&&messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)}}
               onReviewPage={(pageId)=>{switchSitePage(pageId);setDrawerView('logs');setDrawerOpen(false);setMobilePanel('preview');setEditMode(true);setNotice('Review this page and provide its missing content or configuration. No default records were added.')}}
               onApplyVerifiedRepair={(next,label,ids)=>commitVerifiedLocalRepair(site,next,label,ids)}
               onRestoreApprovedLeaf={site.sourceKind===GRAPH_RECIPE_VERSION && messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)? (nodeId)=>handleQuickFixFromLog({id:0,level:'error',source:'Dependency Map',message:'Restore exact approved value',time:formatTime(),depNodeId:nodeId}) : undefined}

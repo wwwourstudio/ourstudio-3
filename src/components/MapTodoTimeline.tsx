@@ -4,6 +4,8 @@ import type {MapTodoItem, projectMapTodo} from '../mapTodo'
 
 const tone = {
   error: {dot: 'border-red-400 text-red-300', label: 'text-red-300'},
+  assumption: {dot:'border-sky-400 text-sky-300',label:'text-sky-200'},
+  approval: {dot:'border-violet-400 text-violet-300',label:'text-violet-200'},
   warning: {dot: 'border-amber-400 text-amber-200', label: 'text-amber-200'},
   checking: {dot: 'border-white/60 text-white', label: 'text-muted'},
   clear: {dot: 'border-white/35 text-white/80', label: 'text-muted'},
@@ -12,6 +14,8 @@ const tone = {
 function Row({row, onSelect}: {row: MapTodoItem; onSelect: (id: string) => void}) {
   const colors = tone[row.state]
   const status = row.state === 'clear' ? 'Static checks clear' : [
+    row.assumptions ? `${row.assumptions} ${row.assumptions===1?'assumption':'assumptions'} · owner input needed` : null,
+    row.approvals ? 'Approval needed' : null,
     row.errors ? `${row.errors} ${row.errors === 1 ? 'error' : 'errors'}` : null,
     row.warnings ? `${row.warnings} ${row.warnings === 1 ? 'warning' : 'warnings'}` : null,
     row.checking ? 'Checking sync…' : null,
@@ -45,13 +49,16 @@ export function MapTodoTimeline({todo, onSelect}: {todo: ReturnType<typeof proje
   return <section aria-label="Dependency to-do" data-map-todo="true" className="min-w-0">
     <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted tabular-nums">
       <span className="text-white/80">{todo.open.length} {todo.open.length === 1 ? 'dependency' : 'dependencies'} to review</span>
+      {todo.assumptions>0&&<span className="text-sky-200">{todo.assumptions} {todo.assumptions===1?'assumption':'assumptions'}</span>}
+      {todo.approvals>0&&<span className="text-violet-200">{todo.approvals} {todo.approvals===1?'approval':'approvals'}</span>}
       {todo.errors > 0 && <span className="text-red-300">{todo.errors} {todo.errors === 1 ? 'error' : 'errors'}</span>}
       {todo.warnings > 0 && <span className="text-amber-200">{todo.warnings} {todo.warnings === 1 ? 'warning' : 'warnings'}</span>}
     </div>
     {todo.open.length ? <>
       {list(todo.open, showOpen, 'Unresolved dependencies')}
       {todo.open.length > showOpen && <button type="button" className="mt-1 rounded-md px-2 py-1.5 text-muted hover:bg-white/10" onClick={()=>setShowOpen(n=>n+30)}>Show {Math.min(30,todo.open.length-showOpen)} more · {todo.open.length-showOpen} remaining</button>}
-    </> : <p className="py-2 text-muted">No direct issues in the current map.</p>}
+    </> : <p className="py-2 text-muted">No owner decisions or unresolved blockers in this list.</p>}
+    {todo.automatic.length>0&&<details className="group mt-3 border-t border-line pt-1"><summary className="cursor-pointer text-muted">Automatic checks / repairs · {todo.automatic.length}</summary><p className="my-1 text-[10px] text-muted">Internal diagnostics, not owner tasks. No passing receipt is implied.</p>{list(todo.automatic,showOpen,'Automatic dependency checks')}</details>}
     <details className="group mt-3 border-t border-line pt-1">
       <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between gap-1 rounded-md px-1.5 py-1.5 text-white/75 [&::-webkit-details-marker]:hidden">
         <span>Static checks clear · {todo.clear.length}</span>

@@ -331,6 +331,7 @@ export function getBrandingPreviewCss(site: Site, ctaTextColor: string): string 
 
   const ctaOverride = `background:${cta.background};color:${cta.color};border:${cta.border}`
   const headerCtaOverride = `background:${headerCta.background};color:${headerCta.color};border:${headerCta.border}`
+  const headerCtaHover = b?.buttonStyle==='outline' ? '' : `.header-cta:hover{background:${headerCta.background};border:${headerCta.border};filter:brightness(.93)}`
   return `
   ${Array.from(imports).join('\n  ')}
   :root{
@@ -347,6 +348,7 @@ export function getBrandingPreviewCss(site: Site, ctaTextColor: string): string 
   .cta,.header-cta,.plan-cta,.mod-btn,.mod-btn-primary,.mod-btn-ghost{border-radius:var(--brand-btn-radius)}
   .cta{${ctaOverride}}
   .header-cta{${headerCtaOverride}}
+  ${headerCtaHover}
   .cards details,.plan-card,.quote-card,.mod-card,.mod-detail{border-radius:var(--brand-card-radius)}
   `
 }

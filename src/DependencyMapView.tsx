@@ -4,6 +4,7 @@ import {BrandKitSummary} from './components/BrandKitSummary'
 import { MindMapConnectors } from './components/MindMapConnectors'
 import { MapTodoTimeline } from './components/MapTodoTimeline'
 import { projectMapTodo } from './mapTodo'
+import type { HumanWorkOptions } from './humanDependencyWork'
 import { RESPONSIVE_LEAF_ID, type ResponsiveEvidence } from './responsiveVerification'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -152,6 +153,7 @@ export function DependencyMapView({
   onReviewBrand,
   onReviewPage,
   localRepairAvailable = true,
+  humanWork,
   onApplyVerifiedRepair,
   initialFocusNodeId,
   onBackToSite,
@@ -171,6 +173,7 @@ export function DependencyMapView({
   onReviewBrand?: (nodeId:string)=>void
   onReviewPage?: (pageId:string)=>void
   localRepairAvailable?: boolean
+  humanWork?: HumanWorkOptions
   onApplyVerifiedRepair?: (site:Site,label:string,nodeIds:string[])=>boolean
   initialFocusNodeId?: string | null
   onBackToSite?: () => void
@@ -202,7 +205,7 @@ export function DependencyMapView({
   const [selectedNodeId, setSelectedNodeId] = useState<string>('site-root')
   const [inspectorOpen, setInspectorOpen] = useState(Boolean(initialFocusNodeId && initialFocusNodeId !== 'site-root'))
   const [inspectorMode, setInspectorMode] = useState<'todo'|'properties'>('properties')
-  const todo = useMemo(()=>projectMapTodo(tree, accountContext?.signedIn && accountContext.cloudStatus==='syncing'?'leaf-account-session':null),[tree,accountContext?.signedIn,accountContext?.cloudStatus])
+  const todo = useMemo(()=>projectMapTodo(tree, accountContext?.signedIn && accountContext.cloudStatus==='syncing'?'leaf-account-session':null,{...humanWork,site}),[tree,accountContext?.signedIn,accountContext?.cloudStatus,humanWork,site])
   const [trace, setTrace] = useState<TraceState>({
     running: false,
     direction: 'idle',

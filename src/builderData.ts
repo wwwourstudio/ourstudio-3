@@ -1750,9 +1750,8 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
         if (msg.patch.color !== undefined) {
           target.style.color = msg.patch.color;
           if (msg.id === 'header') {
-            target.querySelectorAll('nav a, .header-cta').forEach(node => {
+            target.querySelectorAll('nav a').forEach(node => {
               if (!node.style.color) node.style.color = msg.patch.color;
-              if (node.classList.contains('header-cta') && !node.style.borderColor) node.style.borderColor = msg.patch.color;
             });
           } else if (msg.id === 'section-journeys') {
             target.querySelectorAll('.section-label, h2, .all').forEach(node => {
@@ -2347,7 +2346,7 @@ export function documentFor(
   const heroColor = colorFor(site.styles['section-hero'])
 
   const cascadeRules = [
-    headerColor ? `header nav a,header .header-cta{color:${headerColor}}header .header-cta{border-color:${headerColor}}` : '',
+    headerColor ? `header nav a{color:${headerColor}}` : '',
     journeysColor ? `#journeys .section-label,#journeys h2,#journeys .all{color:${journeysColor}}` : '',
     aboutColor ? `#about .section-label,#about h2,#about p{color:${aboutColor}}` : '',
     pricingColor ? `#pricing .section-label,#pricing h2,#pricing .sub{color:${pricingColor}}` : '',
