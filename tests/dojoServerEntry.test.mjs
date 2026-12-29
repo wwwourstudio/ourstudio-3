@@ -6,6 +6,10 @@ import { dojoStatus } from '../src/dojoCapabilities.ts'
 
 test('actual production server entry serves the built app and Dojo status-only route on isolated loopback',async t=>{
   process.env.NODE_ENV='production'
+  // Neither hypothetical environment flag may grant runtime or identity authority.
+  process.env.OURSTUDIO_PRIVATE_DOJO_STAGING='1'
+  process.env.OURSTUDIO_ENABLE_PRIVATE_DOJO='1'
+  t.after(()=>{delete process.env.OURSTUDIO_PRIVATE_DOJO_STAGING;delete process.env.OURSTUDIO_ENABLE_PRIVATE_DOJO})
   // Test-only adapter for all-interface production bind; never start a public listener.
   const saved=express.application.listen
   let resolveReady
@@ -27,6 +31,10 @@ test('actual production server entry serves the built app and Dojo status-only r
   const plan=await fetch(base+'/api/ai/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fixture:'original'})})
   assert.equal(plan.status,503)
   assert.equal((await plan.json()).execution,'none')
+  const privateStatus=await fetch(base+'/api/private-dojo/status?projectId=proj-fixture',{headers:{Authorization:'Bearer synthetic-fixture'}})
+  assert.equal(privateStatus.status,503);assert.equal((await privateStatus.json()).productionAuthorized,false)
+  const privateExecute=await fetch(base+'/api/private-dojo/execute',{method:'POST',headers:{Authorization:'Bearer synthetic-fixture','Content-Type':'application/json'},body:'not even JSON'})
+  assert.equal(privateExecute.status,503);assert.equal((await privateExecute.json()).productionAuthorized,false)
   const publish=await fetch(base+'/api/release/publish',{method:'POST',headers:{'Content-Type':'application/json'},body:'not even JSON'})
   assert.equal(publish.status,503)
   assert.equal((await publish.json()).status,'unavailable')

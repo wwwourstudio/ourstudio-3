@@ -5,6 +5,7 @@ import { createServer as createHttpServer } from 'node:http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { aiRouter } from './src/server/aiRoutes.ts';
+import { createPrivateDojoStagingRouter } from './src/server/privateDojoStaging.ts';
 import { createGithubRepositoryRouter } from './src/server/githubRepositoryRoutes.ts';
 import { createReleaseRouter } from './src/server/releaseRoutes.ts';
 import { createAdminRouter } from './src/server/adminRoutes.ts';
@@ -19,6 +20,7 @@ async function startServer() {
   const app = express();
   // Dojo's current status-only boundary declines generation before parsing private bodies.
   app.use('/api/ai', aiRouter);
+  app.use('/api/private-dojo', createPrivateDojoStagingRouter().router); // no canonical staging authority installed
   app.use('/api/release', createReleaseRouter());
   app.use('/api/admin', createAdminRouter()); // deny-only until dedicated verified authority is installed
   app.use('/api/github-connection', createGithubRepositoryRouter());

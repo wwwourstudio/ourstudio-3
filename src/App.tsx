@@ -17,6 +17,7 @@ import {BrandKitSummary} from './components/BrandKitSummary'
 import { elementGraphReference } from './elementGraph'
 import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, verifyResponsiveSite, type ResponsiveEvidence } from './responsiveVerification'
 import { createLocalBuildPlan, compileApprovedGraph, repairApprovedGraphLeaf, GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
+import { discoverPrivateDojoStage, executePrivateDojoStage } from './privateDojoStageClient'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
@@ -922,6 +923,13 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     } else if (projectId !== activeProjectId) setPendingAttachment(null)
   }
 
+  async function ownerStageToken() {
+    if(!authUser||auth.currentUser?.uid!==authUser.uid||!verifiedAccountReady||!cloudHydratedRef.current)throw Error('Verified owner session required.')
+    const token=await authUser.getIdToken()
+    if(auth.currentUser?.uid!==authUser.uid)throw Error('Account changed.')
+    return token
+  }
+
   async function approveLocalGraphPlan(messageIndex: number) {
     if(localBuildLock.current || activeRun || siteRef.current.buildPhase !== 'awaiting-clarification') return
     const plan=messages[messageIndex]?.localBuildPlan
@@ -931,7 +939,16 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const projectId=activeProjectId,version=currentRef.current,baseSite=siteRef.current
     localBuildLock.current=true;setLocalBuildBusy(true);setLocalBuildError('')
     try {
-      const approved=await compileApprovedGraph(plan,{projectId,baseVersion:version,planSeal:plan.seal,explicit:true})
+      // Remote private execution is optional and only discovered for a verified owner. No graph or prompt is uploaded.
+      const stage=authUser&&verifiedAccountReady&&cloudHydratedRef.current?await discoverPrivateDojoStage(projectId,ownerStageToken):null
+      let approved
+      if(stage){
+        if(stage.index!==version||stage.planSeal!==plan.seal||stage.revision!==acknowledgedCloud.current.get(projectId))throw Error('Current approved graph has not been saved to the private staging authority.')
+        approved=await executePrivateDojoStage(stage,ownerStageToken,'build',null,true)
+        const checked=await compileApprovedGraph(plan,{projectId,baseVersion:version,planSeal:plan.seal,explicit:true},approved.receipt)
+        if(JSON.stringify(checked.site)!==JSON.stringify(approved.site)||JSON.stringify(checked.receipt)!==JSON.stringify(approved.receipt)||checked.metrics.reused!==8)throw Error('Independent draft readback failed.')
+        if(auth.currentUser?.uid!==authUser?.uid)throw Error('Owner session changed.')
+      }else approved=await compileApprovedGraph(plan,{projectId,baseVersion:version,planSeal:plan.seal,explicit:true})
       if(activeProjectIdRef.current!==projectId || currentRef.current!==version || JSON.stringify(siteRef.current)!==JSON.stringify(baseSite) || localMessagesRef.current.at(-1)?.localBuildPlan?.seal!==plan.seal) return
       // Confirm the actual rendered editor dependency tree without invoking default-fill auto-repair.
       const compiled=buildDependencyMap(approved.site)
@@ -2797,11 +2814,19 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       }
       const p=message.localBuildPlan,base=siteRef.current,version=currentRef.current
       try{
-        const result=await repairApprovedGraphLeaf(base,p,{projectId:activeProjectId,baseVersion:p.baseVersion,planSeal:p.seal,explicit:true},leaf,message.localBuildReceipt)
+        let result
+        if(authUser){
+          const stage=await discoverPrivateDojoStage(activeProjectId,ownerStageToken)
+          if(!stage||stage.index!==version||stage.planSeal!==p.seal||stage.revision!==acknowledgedCloud.current.get(activeProjectId))throw Error('This owner repair requires a saved current graph and qualified private staging. No change applied.')
+          result=await executePrivateDojoStage(stage,ownerStageToken,'repair',leaf,true)
+          const checked=await repairApprovedGraphLeaf(base,p,{projectId:activeProjectId,baseVersion:p.baseVersion,planSeal:p.seal,explicit:true},leaf,message.localBuildReceipt)
+          if(JSON.stringify(checked.site)!==JSON.stringify(result.site)||JSON.stringify(checked.receipt)!==JSON.stringify(result.receipt)||auth.currentUser?.uid!==authUser.uid)throw Error('Independent current leaf readback failed.')
+        }else result=await repairApprovedGraphLeaf(base,p,{projectId:activeProjectId,baseVersion:p.baseVersion,planSeal:p.seal,explicit:true},leaf,message.localBuildReceipt)
         if(activeProjectIdRef.current!==activeProjectId||currentRef.current!==version||JSON.stringify(siteRef.current)!==JSON.stringify(base))return
         const after=buildDependencyMap(result.site)
         if(after.nodeMap[targetNode.id]?.issues.length)throw new Error('The exact leaf remains unresolved.')
-        commitVerifiedLocalRepair(base,result.site,'Restored approved '+targetNode.label,[targetNode.id])
+        if(authUser){commitSite(result.site,'Restored approved '+targetNode.label,'Dojo staging repair','Verified private staging result; account sync is separate.',targetNode.id)}
+        else commitVerifiedLocalRepair(base,result.site,'Restored approved '+targetNode.label,[targetNode.id])
       }catch(e){setNotice(e instanceof Error?e.message:'The graph leaf remains blocked.')}
       return
     }
@@ -2813,7 +2838,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       const base=siteRef.current,{site:repaired}=fixDependencyNode(base,targetNode)
       if(repaired!==base)commitVerifiedLocalRepair(base,repaired,'Verified local repair: '+targetNode.label,[targetNode.id])
       else if(canRequestOwnerAnswer(targetNode))prefillOwnerRepair(targetNode.id)
-      else setNotice('No qualified local repair; dependency remains blocked.')
+      else setNotice(targetNode.label+': '+(targetNode.issues[0]?.message??'Independent verification is required.')+' No qualified repair for this dependency; no change applied.')
       return
     }
     const report = autoCompileSite(siteRef.current)
