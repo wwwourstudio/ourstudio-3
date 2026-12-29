@@ -47,7 +47,7 @@ export function ComposerAttachmentButton({accept='image/*,video/*',onChange,labe
     trigger.current?.focus()
   }
   return <>
-    <button type="button" ref={trigger} onClick={()=>{if(open)setOpen(false);else setOpen(true)}} aria-label={open?'Close attachment options':'Add attachment'} aria-expanded={open} disabled={disabled} title={label} className="relative grid size-10 shrink-0 place-items-center rounded-xl text-muted/80 transition-colors duration-150 hover:bg-white/[0.08] hover:text-white focus-visible:ring-2 focus-visible:ring-white/40 disabled:opacity-40">
+    <button type="button" ref={trigger} onClick={()=>{if(open)setOpen(false);else setOpen(true)}} aria-label={open?'Close attachment options':'Add attachment'} aria-expanded={open} disabled={disabled} title={label} className="relative grid size-10 shrink-0 place-items-center rounded-xl text-muted/80 transition-colors duration-150 hover:bg-white/[0.08] hover:text-white disabled:opacity-40">
       <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={open?'os-attachment-plus os-attachment-plus-open':'os-attachment-plus'}>
         {confirmed?<path data-attachment-confirmed="true" className="os-attachment-check" d="m5 12 4 4 10-10" pathLength="1"/>:<path d="M12 5v14M5 12h14"/>}
       </svg>
@@ -55,14 +55,14 @@ export function ComposerAttachmentButton({accept='image/*,video/*',onChange,labe
     </button>
     <input ref={input} type="file" accept={accept} onChange={acceptFile} tabIndex={-1} aria-label="Attach image or video" title={label} disabled={disabled} className="sr-only" />
     {open&&createPortal(<div ref={menu} aria-label="Attachment options" role="region" className="fixed z-[100] w-60 max-w-[calc(100vw-16px)] -translate-y-full space-y-1 rounded-xl border border-white/12 bg-[#191919] p-1.5 text-xs shadow-[0_12px_32px_#0009]" style={{left:position.left,top:position.top}}>
-      <button ref={first} type="button" onClick={()=>{setPicking(true);setOpen(false);input.current?.click()}} className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-white/85 hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-white">
+      <button ref={first} type="button" onClick={()=>{setPicking(true);setOpen(false);input.current?.click()}} className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-white/85 hover:bg-white/[0.08] ">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 12v6M9 15h6"/></svg>
         Add files
       </button>
       {signedIn?<button type="button" disabled className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-white/40" title="Repository connection unavailable">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 17h16M8 3v14M11 8h5"/></svg>
         Connect GitHub
-      </button>:onSignIn?<button type="button" onClick={()=>{trigger.current?.focus();setOpen(false);onSignIn()}} className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-white/85 hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-white">
+      </button>:onSignIn?<button type="button" onClick={()=>{trigger.current?.focus();setOpen(false);onSignIn()}} className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-white/85 hover:bg-white/[0.08] ">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 17h16M8 3v14M11 8h5"/></svg>
         Sign in with GitHub
       </button>:null}

@@ -122,7 +122,7 @@ export function LogoStudioPanel({
             onChange={e => setText(e.target.value)}
             placeholder="NORTHLINE"
             aria-label="Logo brand text"
-            className="h-8 w-full rounded-lg bg-white/[0.05] px-2.5 text-[12px] font-medium tracking-wide text-white outline-none transition-colors placeholder:text-muted/45 focus-visible:bg-white/[0.08] focus-visible:ring-1 focus-visible:ring-white/30"
+            className="h-8 w-full rounded-lg bg-white/[0.05] px-2.5 text-[12px] font-medium tracking-wide text-white outline-none transition-colors placeholder:text-muted/45 focus-visible:bg-white/[0.08] "
           />
         </label>
 
@@ -173,10 +173,9 @@ export function LogoStudioPanel({
                   key={swatch}
                   type="button"
                   aria-label={`Set logo mark color ${swatch}`}
+                  aria-pressed={active}
                   onClick={() => setAccent(swatch)}
-                  className={`size-5 rounded-full transition-transform hover:scale-110 ${
-                    active ? 'ring-2 ring-white ring-offset-2 ring-offset-panel' : 'ring-1 ring-white/15'
-                  }`}
+                  className="os-focus-swatch size-5 rounded-full transition-transform hover:scale-110"
                   style={{ backgroundColor: swatch }}
                 />
               )
@@ -194,9 +193,7 @@ export function LogoStudioPanel({
                 aria-label={`Set logo text color ${col}`}
                 aria-pressed={textColor.toLowerCase() === col}
                 onClick={() => setTextColor(col)}
-                className={`size-5 rounded-md transition-transform hover:scale-105 ${
-                  textColor.toLowerCase() === col ? 'ring-2 ring-white' : 'ring-1 ring-white/20'
-                }`}
+                className="os-focus-swatch size-5 rounded-md transition-transform hover:scale-105"
                 style={{ backgroundColor: col }}
               />
             ))}

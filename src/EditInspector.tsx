@@ -1692,7 +1692,7 @@ export function EditInspector({
               }
             }}
             placeholder="Edit text…"
-            className="w-full resize-none rounded-xl bg-white/[0.04] px-3 py-2 text-[12px] leading-relaxed text-white outline-none transition-colors duration-150 placeholder:text-muted/50 focus-visible:bg-white/[0.06] focus-visible:ring-1 focus-visible:ring-white/30"
+            className="w-full resize-none rounded-xl bg-white/[0.04] px-3 py-2 text-[12px] leading-relaxed text-white outline-none transition-colors duration-150 placeholder:text-muted/50 focus-visible:bg-white/[0.06] "
           />
         )}
 
@@ -1751,7 +1751,7 @@ export function EditInspector({
                   aria-label="Choose site page"
                   value={parsePageTarget(effectiveLink)}
                   onChange={e => onCommitLink(selected.id, `page:${e.target.value}`)}
-                  className="h-8 min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-shell px-2 text-[11px] text-white outline-none focus-visible:border-white/40"
+                  className="h-8 min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-shell px-2 text-[11px] text-white outline-none "
                 >
                   {sitePages.map(p => (
                     <option key={p.id} value={p.id}>
@@ -1777,7 +1777,7 @@ export function EditInspector({
                 aria-label="Choose section anchor"
                 value={effectiveLink.startsWith('#') && !effectiveLink.startsWith('#page-') ? effectiveLink : '#contact'}
                 onChange={e => onCommitLink(selected.id, e.target.value)}
-                className="h-8 w-full rounded-lg border border-white/[0.08] bg-shell px-2 text-[11px] text-white outline-none focus-visible:border-white/40"
+                className="h-8 w-full rounded-lg border border-white/[0.08] bg-shell px-2 text-[11px] text-white outline-none "
               >
                 <option value="#top">Top of page (#top)</option>
                 <option value="#journeys">Journeys (#journeys)</option>
@@ -1811,7 +1811,7 @@ export function EditInspector({
                     }
                   }}
                   placeholder="https://example.com or mailto:..."
-                  className="h-8 min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-shell px-2.5 text-[11px] text-white outline-none placeholder:text-muted/45 focus-visible:border-white/40"
+                  className="h-8 min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-shell px-2.5 text-[11px] text-white outline-none placeholder:text-muted/45 "
                 />
                 <button
                   type="submit"

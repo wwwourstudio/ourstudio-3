@@ -17,7 +17,7 @@ type Props = {
   onSelectParent: () => void; onReset: () => void; onResetGeometry?: () => void
   onDelete?: () => void; onVisibility?: () => void
 }
-const row = 'flex min-h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] font-medium text-white/90 hover:bg-white/[0.08] focus-visible:outline-1 focus-visible:outline-white disabled:opacity-40'
+const row = 'flex min-h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] font-medium text-white/90 hover:bg-white/[0.08] disabled:opacity-40'
 export function PreviewContextMenu(p: Props) {
   const menuRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef(p.onClose)

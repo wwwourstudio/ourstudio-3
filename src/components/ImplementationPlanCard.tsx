@@ -26,7 +26,7 @@ export function ImplementationPlanCard({ artifact, messageState, localBuildReady
     section?.scrollIntoView({block:'start'})
   }
   return <>
-    <button type="button" ref={trigger} aria-haspopup="dialog" onClick={() => dialog.current?.showModal()} className="flex min-h-12 w-full items-center gap-2.5 rounded-xl border border-line bg-raised px-3 py-2 text-left text-white hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-white">
+    <button type="button" ref={trigger} aria-haspopup="dialog" onClick={() => dialog.current?.showModal()} className="flex min-h-12 w-full items-center gap-2.5 rounded-xl border border-line bg-raised px-3 py-2 text-left text-white hover:bg-white/[0.08] ">
       <FileText size={17} className="shrink-0 text-muted" aria-hidden="true" />
       <span className="min-w-0 flex-1">
         <span className="block text-xs font-medium">Implementation plan</span>
@@ -38,7 +38,7 @@ export function ImplementationPlanCard({ artifact, messageState, localBuildReady
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-6">
           <span className="flex min-w-0 items-center gap-2 text-sm font-medium"><FileText size={16} aria-hidden="true" /> <span className="hidden sm:inline">Artifacts /</span> Implementation plan</span>
-          <button type="button" autoFocus onClick={close} aria-label="Close implementation plan" className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg border border-white/10 px-3 text-xs text-white/80 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"><X size={14} aria-hidden="true" /> <span>Close</span></button>
+          <button type="button" autoFocus onClick={close} aria-label="Close implementation plan" className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg border border-white/10 px-3 text-xs text-white/80 hover:bg-white/10 "><X size={14} aria-hidden="true" /> <span>Close</span></button>
         </div>
         <div ref={docRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <div className="mx-auto grid max-w-5xl gap-7 px-5 py-7 sm:px-7 lg:grid-cols-[minmax(0,1fr)_190px] lg:gap-12 lg:px-12 lg:py-10">
@@ -46,15 +46,15 @@ export function ImplementationPlanCard({ artifact, messageState, localBuildReady
               <h2 className="mb-2 text-xs font-semibold text-muted">Contents</h2>
               <ul className="flex flex-col gap-2">
                 {sections.map(([id, text]) => <li key={id}>
-                  <button type="button" onClick={()=>jumpTo(id)} className="rounded-md px-2 py-2 text-left text-xs leading-relaxed text-muted hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-white">{text}</button>
+                  <button type="button" onClick={()=>jumpTo(id)} className="rounded-md px-2 py-2 text-left text-xs leading-relaxed text-muted hover:bg-white/5 hover:text-white ">{text}</button>
                 </li>)}
               </ul>
             </nav>
             <details className="order-0 min-w-0 rounded-lg border border-white/10 px-3 py-2 lg:hidden">
-              <summary className="cursor-pointer text-xs font-medium text-muted focus-visible:outline focus-visible:outline-white">Contents</summary>
+              <summary className="cursor-pointer text-xs font-medium text-muted ">Contents</summary>
               <nav aria-label="Implementation plan contents" className="mt-1">
                 <ul className="flex flex-wrap gap-1">
-                  {sections.map(([id,text])=><li key={id}><button type="button" onClick={event=>{const toc=event.currentTarget.closest('details');if(toc)toc.open=false;jumpTo(id)}} className="rounded-md px-2 py-2 text-left text-xs text-muted hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-white">{text}</button></li>)}
+                  {sections.map(([id,text])=><li key={id}><button type="button" onClick={event=>{const toc=event.currentTarget.closest('details');if(toc)toc.open=false;jumpTo(id)}} className="rounded-md px-2 py-2 text-left text-xs text-muted hover:bg-white/5 hover:text-white ">{text}</button></li>)}
                 </ul>
               </nav>
             </details>
@@ -89,7 +89,7 @@ export function ImplementationPlanCard({ artifact, messageState, localBuildReady
           </div>
         </div>
         <div className="shrink-0 border-t border-white/10 px-4 py-3 sm:px-6">
-          <button type="button" onClick={close} className="min-h-11 rounded-lg bg-white px-4 text-sm font-semibold text-black focus-visible:outline-2 focus-visible:outline-white">Back to chat</button>
+          <button type="button" onClick={close} className="min-h-11 rounded-lg bg-white px-4 text-sm font-semibold text-black ">Back to chat</button>
         </div>
       </div>
     </dialog>

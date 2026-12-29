@@ -31,11 +31,6 @@
     background: var(--color-shell);
   }
 
-  :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: 2px;
-  }
-
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -669,5 +664,79 @@
   @container (min-width:500px) {
     .os-map-main[data-map-inspector-open="true"] {grid-template-columns:minmax(0,1fr) 224px;grid-template-rows:minmax(0,1fr)}
     .os-map-inspector {max-height:none;border-top:0;border-left:1px solid var(--color-line)}
+  }
+}
+
+/* Editor chrome only (generated sites render in their own iframe/style sheet).
+   Focus is a real monochrome fill/underline, never a bright frame. Native
+   focus-visible keeps pointer activation quiet and preserves keyboard semantics. */
+:where(a, button, input, select, textarea, summary, [role='button'], [role='tab'], [role='menuitem']):focus {
+  outline:0 none transparent;
+}
+:where(a,button,input,select,textarea,summary,[role='button'],[role='tab'],[role='menuitem']):focus-visible {
+  /* Painted focus feedback is immediate, including icon-only controls. */
+  transition-property:none;
+}
+:where(a, button, [role='button'], [role='tab'], [role='menuitem']):focus-visible {
+  background-color:#747474;
+  color:#fff;
+  text-decoration:underline;
+  text-decoration-thickness:1px;
+  text-underline-offset:.18em;
+}
+summary:focus-visible {
+  color:#fff;
+  text-decoration:underline;
+  text-decoration-thickness:2px;
+  text-underline-offset:.2em;
+}
+:where(input:not([type=checkbox]):not([type=radio]):not([type=color]),textarea):focus-visible {
+  background-color:#333;
+  color:#fff;
+  caret-color:#fff;
+  border-radius:.375rem;
+}
+select:focus-visible {
+  background-color:#747474;
+  color:#fff;
+}
+label:has(> :is(input[type=checkbox],input[type=radio],input[type=color]):focus-visible) {
+  color:#fff;
+  background-color:#747474;
+  border-radius:.375rem;
+  text-decoration:underline;
+  text-underline-offset:.18em;
+}
+.os-focus-swatch {
+  position:relative;
+}
+.os-focus-swatch[aria-pressed=true]::after,
+.os-focus-swatch:focus-visible::after {
+  content:'✓';
+  position:absolute;
+  inset:25%;
+  display:grid;
+  place-items:center;
+  color:white;
+  background:#191919;
+  border-radius:50%;
+  font-size:9px;
+  font-weight:700;
+  line-height:1;
+}
+.os-focus-swatch:focus-visible {
+  transform:scale(1.2);
+  text-decoration:none;
+}
+.os-focus-swatch:focus-visible:not([aria-pressed=true])::after {
+  content:'•';
+  background:#565656;
+}
+@media (forced-colors:active) {
+  :where(a,button,summary,[role='button'],[role='tab'],[role='menuitem'],input,select,textarea):focus-visible {
+    forced-color-adjust:none;
+    background:Highlight;
+    color:HighlightText;
+    caret-color:HighlightText;
   }
 }

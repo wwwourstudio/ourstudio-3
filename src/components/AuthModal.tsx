@@ -4,6 +4,7 @@ import type { User } from 'firebase/auth'
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
   Eye,
   EyeOff,
   LogOut,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react'
 import type { AccountViewId } from '../dependencyMap'
 import {
+  auth,
   changeUserPassword,
   deleteCurrentAccount,
   formatAuthError,
@@ -188,6 +190,14 @@ export function AuthModal({
   const [dialogSession] = useState(() =>
     createDialogSession(window.setTimeout.bind(window), window.clearTimeout.bind(window)),
   )
+  const lastManagedOwner=useRef<string|null>(authUser?.uid??null)
+  useLayoutEffect(()=>{
+    const prior=lastManagedOwner.current,next=authUser?.uid??null
+    lastManagedOwner.current=next
+    if(!open||!prior||prior===next)return
+    // Invalidate only a previously authenticated owner's callbacks; guest sign-in keeps its existing success flow.
+    dialogSession.begin();setBusyAction(null);setSuccessLabel(null);setExiting(false);setConfirmDelete(false);setNewPassword('');setShowPassword(false)
+  },[open,authUser?.uid,dialogSession])
   const latestCallbacks = useRef({ onClose, onAuthenticated, onProfileUpdated })
   latestCallbacks.current = { onClose, onAuthenticated, onProfileUpdated }
 
@@ -226,6 +236,8 @@ export function AuthModal({
     setError('')
     setInfo('')
     setConfirmDelete(false)
+    setNewPassword('')
+    setShowPassword(false)
     setResetSent(false)
     setWavePulse(p => p + 1)
   }, [open, initialView, authUser])
@@ -295,10 +307,13 @@ export function AuthModal({
   const waveMode: WaveMode = successLabel ? 'success' : isBusy ? 'active' : 'ambient'
 
   const switchView = (next: AccountViewId) => {
-    setError('')
+    if(isBusy)return
+    if(!authUser||!['profile','my-sites','verify','security'].includes(next))setError('')
     setInfo('')
     setConfirmDelete(false)
     setShowPassword(false)
+    setNewPassword('')
+    setName(authUser?.displayName||'')
     setResetSent(false)
     setView(next)
     setWavePulse(p => p + 1)
@@ -421,8 +436,13 @@ export function AuthModal({
     }
   }
 
+  const ensureManagedOwner=()=>{
+    if(!authUser||auth.currentUser?.uid!==authUser.uid){setError('Your account changed. Reopen the account before continuing.');return false}
+    return true
+  }
+
   const handleResendVerification = async () => {
-    if (isBusy) return
+    if (isBusy||!ensureManagedOwner()) return
     const sessionToken = dialogSession.token()
     setError('')
     setInfo('')
@@ -441,7 +461,7 @@ export function AuthModal({
   }
 
   const handleCheckVerification = async () => {
-    if (isBusy) return
+    if (isBusy||!ensureManagedOwner()) return
     const sessionToken = dialogSession.token()
     setError('')
     setInfo('')
@@ -467,7 +487,7 @@ export function AuthModal({
 
   const handleSaveProfile = async (event: FormEvent) => {
     event.preventDefault()
-    if (isBusy || !authUser) return
+    if (isBusy || !ensureManagedOwner()) return
     const sessionToken = dialogSession.token()
     setError('')
     setInfo('')
@@ -489,7 +509,7 @@ export function AuthModal({
 
   const handleChangePassword = async (event: FormEvent) => {
     event.preventDefault()
-    if (isBusy || !authUser) return
+    if (isBusy || !ensureManagedOwner()) return
     const sessionToken = dialogSession.token()
     setError('')
     setInfo('')
@@ -514,7 +534,7 @@ export function AuthModal({
   }
 
   const handleSignOut = async () => {
-    if (isBusy) return
+    if (isBusy||!ensureManagedOwner()) return
     const sessionToken = dialogSession.token()
     setBusyAction('signout')
     setWavePulse(p => p + 1)
@@ -532,7 +552,7 @@ export function AuthModal({
   }
 
   const handleDeleteAccount = async () => {
-    if (isBusy || !authUser) return
+    if (isBusy || !ensureManagedOwner()) return
     const sessionToken = dialogSession.token()
     setError('')
     setInfo('')
@@ -566,7 +586,7 @@ export function AuthModal({
       tabIndex={-1}
       onKeyDown={handleDialogKeyDown}
       style={{ alignItems: 'safe center' }}
-      className={`fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#101012] p-4 transition-opacity duration-350 ${
+      className={`fixed inset-0 z-[100] flex items-center justify-center ${showManagedTabs?'overflow-hidden p-2 sm:p-4':'overflow-y-auto p-4'} bg-[#101012] transition-opacity duration-350 ${
         exiting ? 'opacity-0' : 'opacity-100'
       }`}
     >
@@ -579,7 +599,7 @@ export function AuthModal({
         data-studio-route-group="account-vignette" className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,rgba(20,20,20,0.18)_0%,rgba(10,10,12,0.74)_100%)]"
       />
 
-      {!successLabel && (
+      {!successLabel && !showManagedTabs && (
         <button
           type="button"
           onClick={onClose}
@@ -592,8 +612,8 @@ export function AuthModal({
         </button>
       )}
 
-      <div ref={accountPageTarget} inert={pageLoading} data-studio-route-group="account-panel"
-        className={`relative z-10 w-full ${view==='my-sites'&&authUser?'max-w-[620px]':'max-w-[420px]'} overflow-hidden rounded-2xl border border-white/[0.1] bg-[#1a1a1c]/88 p-6 shadow-[0_32px_90px_rgba(0,0,0,0.78)] backdrop-blur-2xl transition-all duration-350 sm:p-7 ${
+      <div ref={accountPageTarget} inert={pageLoading} data-studio-route-group="account-panel" data-managed-account-shell={showManagedTabs?'true':undefined}
+        className={`relative z-10 w-full ${showManagedTabs?'flex h-[min(720px,calc(100dvh-1rem))] max-w-[760px] min-h-0 flex-col p-3 sm:h-[min(720px,calc(100dvh-2rem))] sm:p-5 lg:p-7':'max-w-[420px] p-6 sm:p-7'} overflow-hidden rounded-2xl border border-white/[0.1] bg-[#1a1a1c]/88 shadow-[0_32px_90px_rgba(0,0,0,0.78)] backdrop-blur-2xl transition-all duration-350 ${
           exiting ? 'scale-105 opacity-0' : successLabel ? 'scale-[1.02]' : showManagedTabs ? '' : 'os-fade-up'
         }`}
       >
@@ -637,7 +657,8 @@ export function AuthModal({
             <p className="mt-1.5 text-[12px] text-muted">Entering your studio workspace…</p>
           </div>
         ) : showManagedTabs && authUser ? (
-          <div className="os-fade-in">
+          <div className="os-fade-in flex min-h-0 flex-1 flex-col">
+            <div className="shrink-0" data-account-header>
             {/* Signed-in account header — strictly account icon, zero photo */}
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
@@ -645,21 +666,19 @@ export function AuthModal({
                   <AccountGlyph size={20}/>
                 </span>
                 <div className="min-w-0">
-                  <div className="truncate text-[14.5px] font-semibold text-white">
+                  <div className="[overflow-wrap:anywhere] text-[15px] font-semibold leading-snug text-white sm:text-lg">
                     {authUser.displayName || 'Account'}
                   </div>
-                  <div className="truncate text-[11.5px] text-muted">
+                  <div className="[overflow-wrap:anywhere] text-xs leading-snug text-muted sm:text-sm">
                     {authUser.email || getProviderName(authUser)}
                   </div>
                 </div>
               </div>
-              <span className="shrink-0 rounded-md bg-white/[0.07] px-2 py-1 text-[10px] font-semibold tracking-wide text-white/80 uppercase">
-                {getProviderName(authUser)}
-              </span>
+              <button type="button" onClick={onClose} disabled={isBusy||pageLoading} aria-label="Close account dialog" className={`${accountActionClass} shrink-0`}><AccountGlyph close enter={homeAlignedClose}/></button>
             </div>
 
             {/* Clean status row */}
-            <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px]">
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] sm:mt-3">
               <span className="inline-flex items-center gap-1.5 rounded-md bg-white/[0.05] px-2 py-1 text-muted">
                 <span
                   className={`size-1.5 rounded-full ${
@@ -691,7 +710,7 @@ export function AuthModal({
             </div>
 
             {/* Account sub-page tabs */}
-            {!onVerificationConfirmed&&<div role="tablist" aria-label="Account pages" className="mt-4 grid grid-cols-4 rounded-xl bg-black/35 p-1 text-[11.5px]"
+            {!onVerificationConfirmed&&<div role="tablist" aria-label="Account pages" className="mt-3 grid grid-cols-4 rounded-xl bg-black/35 p-1 text-xs sm:text-sm"
               onKeyDown={event=>{
                 if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return
                 event.preventDefault();event.stopPropagation()
@@ -721,7 +740,7 @@ export function AuthModal({
                     tabIndex={active?0:-1}
                     aria-selected={active}
                     onClick={() => switchView(tab.id)}
-                    className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/75 ${
+                    className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg font-medium transition-colors ${
                       active ? 'bg-white text-black' : 'text-muted hover:text-white'
                     }`}
                   >
@@ -731,49 +750,32 @@ export function AuthModal({
                 )
               })}
             </div>}
+            </div>
 
             <div key={view} id="account-tab-panel" role={!onVerificationConfirmed?'tabpanel':undefined}
-              aria-labelledby={!onVerificationConfirmed?`account-tab-${view}`:undefined} aria-busy={pageLoading} className="mt-5 os-fade-in">
+              aria-labelledby={!onVerificationConfirmed?`account-tab-${view}`:undefined} aria-busy={pageLoading} className="os-fade-in mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin]" data-account-scroll-panel>
               {view==='my-sites'&&<MySitesPage user={authUser} projects={projects} onOpenProject={id=>{onClose();onOpenProject?.(id)}} onCreateNew={()=>{onClose();onCreateNew?.()}}/>}
-              {view === 'profile'  && (
-                <form onSubmit={e => void handleSaveProfile(e)} className="space-y-3.5">
+              {view === 'profile' && (
+                <section className="space-y-4">
                   <h2 className="text-xl font-semibold tracking-tight text-white">Profile</h2>
-                  <div>
-                    <label htmlFor="acct-display-name" className="mb-1 block text-[11px] font-medium text-muted">
-                      Display name
-                    </label>
-                    <input
-                      id="acct-display-name"
-                      type="text"
-                      disabled={isBusy}
-                      value={name}
-                      onChange={e => setName(e.target.value)}
-                      placeholder="Your name"
-                      className="h-10 w-full rounded-xl border border-white/[0.1] bg-black/35 px-3 text-[13px] text-white placeholder:text-muted/45 focus:border-white/35 focus:outline-none disabled:opacity-50"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-medium text-muted">Email address</label>
-                    <div className="flex min-h-10 items-center break-all rounded-xl border border-white/[0.06] bg-white/[0.03] px-3 py-2 text-[13px] text-muted">
-                      {authUser.email || 'No email linked'}
-                    </div>
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={isBusy}
-                    className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-white px-4 text-[13px] font-semibold text-black transition-all hover:bg-white/90 active:scale-[0.985] disabled:opacity-50"
-                  >
-                    {busyAction === 'save-profile' && (
-                      <span className="size-4 animate-spin rounded-full border-2 border-black/25 border-t-black" />
-                    )}
-                    <span>Save profile</span>
-                  </button>
-                </form>
+                  <dl className="divide-y divide-white/[0.08] rounded-xl border border-white/[0.08] px-4">
+                    <div className="py-3"><dt className="text-xs text-muted">Display name</dt><dd className="mt-1 [overflow-wrap:anywhere] text-sm text-white">{authUser.displayName||'No display name'}</dd></div>
+                    <div className="py-3"><dt className="text-xs text-muted">Email address</dt><dd className="mt-1 [overflow-wrap:anywhere] text-sm text-white">{authUser.email||'No email linked'}</dd></div>
+                  </dl>
+                  <details className="group rounded-xl border border-white/[0.08] px-4" onToggle={e=>{if(!e.currentTarget.open&&!isBusy)setName(authUser.displayName||'')}}>
+                    <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-white [&::-webkit-details-marker]:hidden">Edit display name <ChevronDown className="size-4 shrink-0 text-muted group-open:rotate-180"/></summary>
+                    <form onSubmit={e=>void handleSaveProfile(e)} className="space-y-3 border-t border-white/[0.08] pb-4 pt-3">
+                      <label htmlFor="acct-display-name" className="block text-xs text-muted">Display name</label>
+                      <input id="acct-display-name" name="display-name" autoComplete="name" type="text" disabled={isBusy} value={name} onChange={e=>setName(e.target.value)} placeholder="Your name" className="h-11 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3 text-sm text-white disabled:opacity-50"/>
+                      <button type="submit" disabled={isBusy} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-black disabled:opacity-50 sm:w-auto">{busyAction==='save-profile'&&<span className="size-4 animate-spin rounded-full border-2 border-black/25 border-t-black"/>}Save profile</button>
+                    </form>
+                  </details>
+                </section>
               )}
 
               {view === 'verify' && (
-                <div className="space-y-3.5">
-                  <div className="rounded-xl bg-white/[0.04] p-4 text-[12px] leading-relaxed text-muted">
+                <div className="space-y-4"><h2 className="text-xl font-semibold tracking-tight text-white">Email verification</h2>
+                  <div className="rounded-xl border border-white/[0.08] p-4 text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">
                     {accountVerified ? (
                       <div className="flex items-start gap-2.5 text-emerald-200">
                         <Check className="mt-0.5 size-4 shrink-0 text-emerald-400" />
@@ -820,7 +822,7 @@ export function AuthModal({
               )}
 
               {view === 'security' && (
-                <div className="space-y-4">
+                <div className="space-y-4"><h2 className="text-xl font-semibold tracking-tight text-white">Security</h2>
                   <div className="rounded-xl bg-white/[0.04] p-3.5">
                     <div className="text-[11px] font-semibold tracking-wider text-muted/75 uppercase">
                       Linked sign-in methods
@@ -842,20 +844,22 @@ export function AuthModal({
                   </div>
 
                   {isPasswordUser && (
-                    <form onSubmit={e => void handleChangePassword(e)} className="space-y-2.5">
+                    <details className="group rounded-xl border border-white/[0.08] px-4" onToggle={e=>{if(!e.currentTarget.open&&!isBusy){setNewPassword('');setShowPassword(false)}}}>
+                    <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-white [&::-webkit-details-marker]:hidden">Change password <ChevronDown className="size-4 shrink-0 text-muted group-open:rotate-180"/></summary>
+                    <form onSubmit={e => void handleChangePassword(e)} className="space-y-3 border-t border-white/[0.08] pb-4 pt-3">
                       <label htmlFor="acct-new-password" className="block text-[11px] font-medium text-muted">
                         Change password
                       </label>
                       <div className="relative">
                         <input
-                          id="acct-new-password"
+                          id="acct-new-password" name="new-password" autoComplete="new-password"
                           type={showPassword ? 'text' : 'password'}
                           minLength={6}
                           disabled={isBusy}
                           value={newPassword}
                           onChange={e => setNewPassword(e.target.value)}
                           placeholder="New password (6+ chars)"
-                          className="h-10 w-full rounded-xl border border-white/[0.1] bg-black/35 pr-10 pl-3 text-[13px] text-white placeholder:text-muted/45 focus:border-white/35 focus:outline-none disabled:opacity-50"
+                          className="h-10 w-full rounded-xl border border-white/[0.1] bg-black/35 pr-10 pl-3 text-[13px] text-white placeholder:text-muted/45 disabled:opacity-50"
                         />
                         <button
                           type="button"
@@ -891,10 +895,10 @@ export function AuthModal({
                         )}
                         <span>Update password</span>
                       </button>
-                    </form>
+                    </form></details>
                   )}
 
-                  <div className="border-t border-white/[0.08] pt-3"><p className="mb-2 text-[11px] leading-relaxed text-muted">Deleting your sign-in credential does not delete cloud projects, private history, or published releases. You may lose access to them. Export your work first. No project or release is automatically deleted.</p><div className="flex flex-wrap items-center gap-2">
+                  <div className="rounded-xl border border-red-200/15 p-4"><h3 className="mb-1 text-sm font-medium text-white">Account access</h3><p className="mb-3 text-xs leading-relaxed text-muted">Deleting your sign-in credential does not delete cloud projects, private history, or published releases. You may lose access to them. Export your work first. No project or release is automatically deleted.</p><div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       disabled={isBusy}
@@ -914,7 +918,8 @@ export function AuthModal({
                         <Trash2 className="size-3.5" />
                         <span>Delete sign-in</span>
                       </button>
-                    ) : (
+                    ) : (<>
+                      <button type="button" disabled={isBusy} onClick={()=>setConfirmDelete(false)} className="min-h-10 rounded-lg border border-white/10 px-3 text-sm">Cancel</button>
                       <button
                         type="button"
                         disabled={isBusy}
@@ -922,38 +927,25 @@ export function AuthModal({
                         className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-red-500 px-3 text-[12px] font-semibold text-white transition-colors hover:bg-red-400 disabled:opacity-50"
                       >
                         <span>Confirm sign-in deletion</span>
-                      </button>
+                      </button></>
                     )}
                   </div></div>
                 </div>
               )}
+            {onOpenDepMapAccount&&<details className="mt-4 rounded-xl border border-white/[0.08] px-4 py-2"><summary className="cursor-pointer text-sm text-muted ">Account diagnostics</summary><button type="button" onClick={()=>{onClose();onOpenDepMapAccount()}} className="mt-2 min-h-10 text-xs text-white">View Account &amp; Auth in Dependency Map →</button></details>}
             </div>
 
             {error && (
-              <div role="alert" className="mt-3 rounded-xl border border-red-400/25 bg-red-500/[0.08] px-3 py-2 text-[11.5px] leading-relaxed text-red-200">
+              <div role="alert" className="mt-3 shrink-0 max-h-[min(100px,25dvh)] overflow-y-auto rounded-xl border border-red-400/25 bg-red-500/[0.08] px-3 py-2 text-[11.5px] leading-relaxed text-red-200">
                 {error}
               </div>
             )}
             {info && (
-              <div role="status" className="mt-3 rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-[11.5px] leading-relaxed text-white/90">
+              <div role="status" className="mt-3 shrink-0 max-h-[min(100px,25dvh)] overflow-y-auto rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-[11.5px] leading-relaxed text-white/90">
                 {info}
               </div>
             )}
 
-            {onOpenDepMapAccount && (
-              <div className="mt-4 border-t border-white/[0.08] pt-3 text-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose()
-                    onOpenDepMapAccount()
-                  }}
-                  className="text-[11px] font-medium text-muted transition-colors hover:text-white"
-                >
-                  View Account &amp; Auth in Dependency Map →
-                </button>
-              </div>
-            )}
           </div>
         ) : (
           <div key={view} className="os-fade-in">
@@ -1030,7 +1022,7 @@ export function AuthModal({
                     value={name}
                     onChange={e => setName(e.target.value)}
                     placeholder="Alex Rivera"
-                    className="h-10 w-full rounded-xl border border-white/[0.1] bg-black/35 px-3 text-[13px] text-white placeholder:text-muted/45 focus:border-white/35 focus:outline-none disabled:opacity-50"
+                    className="h-10 w-full rounded-xl border border-white/[0.1] bg-black/35 px-3 text-[13px] text-white placeholder:text-muted/45 disabled:opacity-50"
                   />
                 </div>
               )}
@@ -1042,13 +1034,13 @@ export function AuthModal({
                 <input
                   id="auth-email"
                   type="email"
-                  autoComplete="email"
+                  name="email" autoComplete={view==='signin'?'username':'email'}
                   required
                   disabled={isBusy}
                   value={email}
                   onChange={e => setEmail(e.target.value)}
                   placeholder="you@studio.com"
-                  className="h-10 w-full rounded-xl border border-white/[0.1] bg-black/35 px-3 text-[13px] text-white placeholder:text-muted/45 focus:border-white/35 focus:outline-none disabled:opacity-50"
+                  className="h-10 w-full rounded-xl border border-white/[0.1] bg-black/35 px-3 text-[13px] text-white placeholder:text-muted/45 disabled:opacity-50"
                 />
               </div>
 
@@ -1079,7 +1071,7 @@ export function AuthModal({
                       value={password}
                       onChange={e => setPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="h-10 w-full rounded-xl border border-white/[0.1] bg-black/35 pr-10 pl-3 text-[13px] text-white placeholder:text-muted/45 focus:border-white/35 focus:outline-none disabled:opacity-50"
+                      className="h-10 w-full rounded-xl border border-white/[0.1] bg-black/35 pr-10 pl-3 text-[13px] text-white placeholder:text-muted/45 disabled:opacity-50"
                     />
                     <button
                       type="button"

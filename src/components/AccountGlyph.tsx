@@ -14,9 +14,9 @@ const paths={
 } as CSSProperties
 
 /** Exact shared visual geometry for the account trigger and the dialog-owned close control. */
-export const accountActionClass='os-account-trigger inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/[0.025] text-white/70 transition-colors hover:border-white/25 hover:bg-white/[0.06] hover:text-white focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40'
+export const accountActionClass='os-account-trigger inline-flex size-11 shrink-0 items-center justify-center rounded-lg border-0 bg-transparent text-white/70 transition-colors hover:text-white disabled:opacity-40'
 
-export function AccountGlyph({close=false,enter=false,size=20}:{close?:boolean;enter?:boolean;size?:number}){
+export function AccountGlyph({close=false,enter=false,size=16}:{close?:boolean;enter?:boolean;size?:number}){
   return <svg aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 24 24"
     fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"
     data-account-glyph={close?'close':'profile'} data-account-enter={enter?'true':'false'}

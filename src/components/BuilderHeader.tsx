@@ -104,15 +104,15 @@ export function BuilderHeader({
 
   return (
     <header className="flex shrink-0 items-center justify-between gap-2 border-b border-line p-2.5 sm:gap-3 sm:p-3">
-      <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-        <button type="button" onClick={onHome} aria-label="OurStudio home" className="shrink-0 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"><BrandLogo className="[&>span]:hidden sm:[&>span]:inline" /></button>
-        <span className="text-lg text-muted" aria-hidden="true">
+      <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
+        <button type="button" onClick={onHome} aria-label="OurStudio home" className="shrink-0 rounded-lg text-left "><BrandLogo className="[&>span]:hidden sm:[&>span]:inline" /></button>
+        <span className="shrink-0 text-lg text-muted" aria-hidden="true">
           /
         </span>
         <div ref={projectsRef} className="relative min-w-0">
           <button
             type="button"
-            className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-md text-left font-medium text-white hover:text-accent"
+            className="flex min-h-11 w-full min-w-0 max-w-full items-center gap-1.5 rounded-md text-left font-medium text-white hover:text-accent"
             onClick={() => {
               setProjectsOpen(open => !open)
               setRenamingActiveProject(false)
@@ -121,8 +121,9 @@ export function BuilderHeader({
             aria-expanded={projectsOpen}
             aria-controls="studio-projects-panel"
             aria-label={`${activeProject.name} site switcher`}
+            title={activeProject.name}
           >
-            <span className="truncate text-[12px]">{activeProject.name}</span>
+            <span className="min-w-0 flex-1 truncate text-[12px]">{activeProject.name}</span>
             <Icon name="chevron" size={15} />
           </button>
           <AnimatedSiteMenu open={projectsOpen}
@@ -157,7 +158,7 @@ export function BuilderHeader({
                       }}
                       placeholder="Site name…"
                       aria-label="Edit active site name"
-                      className="h-7 min-w-0 flex-1 rounded-md border border-line bg-shell px-2 text-[12px] font-medium text-white outline-none placeholder:text-muted/50 focus-visible:ring-1 focus-visible:ring-white/40"
+                      className="h-7 min-w-0 flex-1 rounded-md border border-line bg-shell px-2 text-[12px] font-medium text-white outline-none placeholder:text-muted/50 "
                     />
                     <button
                       type="submit"
@@ -182,7 +183,7 @@ export function BuilderHeader({
                       <Icon name="pencil" size={11} />
                       <span>Edit</span>
                     </button>
-                    {onOpenSiteConnections&&<button type="button" title="Site connections" aria-label="Site connections" onClick={()=>{setProjectsOpen(false);onOpenSiteConnections()}} className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"><Icon name="settings" size={14}/></button>}
+                    {onOpenSiteConnections&&<button type="button" title="Site connections" aria-label="Site connections" onClick={()=>{setProjectsOpen(false);onOpenSiteConnections()}} className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-white/10 hover:text-white "><Icon name="settings" size={14}/></button>}
                     </div>
                   </div>
                 )}

@@ -64,13 +64,13 @@ export function HomePlanningChat({ initialPrompt, messages, current, onAnswer, o
       {buildError && <p role="alert" className="text-xs text-red-300">{buildError}</p>}
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-white/[0.08] px-4 py-2.5 sm:px-5">
-        <button type="button" onClick={onStartOver} className="mr-auto min-h-10 rounded-md px-2 py-2 text-xs text-white/65 hover:text-white focus-visible:outline focus-visible:outline-white">New project</button>
+        <button type="button" onClick={onStartOver} className="mr-auto min-h-10 rounded-md px-2 py-2 text-xs text-white/65 hover:text-white ">New project</button>
         {current && <div className="flex items-center gap-1.5"><span role="status" className="text-xs text-white/65">Thinking…</span><SendStopButton running={true} canSend={false} onStop={onStop}/></div>}
         {!current && !latest && <button type="button" onClick={onResumeRequest} className="min-h-10 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black">Resume planning</button>}
         {!current && latest?.todo?.retryAction && (snapshot.state === 'blocked' || snapshot.state === 'stopped') &&
           <button type="button" onClick={() => onRetry(latest.todo!.retryAction!)} className="min-h-10 rounded-lg border border-white/15 px-3 py-2 text-xs text-white">Retry planning</button>}
         {ready && latest?.localBuildPlan && onApproveBuild && <button type="button" disabled={buildBusy} onClick={()=>onApproveBuild(messages.length-1)} className="min-h-10 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black disabled:opacity-50">{buildBusy?"Compiling approved graph…":"Approve & Build"}</button>}
-        {ready && <button type="button" disabled={buildBusy} onClick={onOpenEditor} className="min-h-10 rounded-lg border border-white/15 px-3 py-2 text-xs text-white focus-visible:outline focus-visible:outline-white">Open editor</button>}
+        {ready && <button type="button" disabled={buildBusy} onClick={onOpenEditor} className="min-h-10 rounded-lg border border-white/15 px-3 py-2 text-xs text-white ">Open editor</button>}
         {canOpenManual && <button type="button" onClick={onOpenEditor} className="min-h-10 rounded-lg border border-white/15 px-3 py-2 text-xs text-white">Open manual editor</button>}
       </div>
     </section>

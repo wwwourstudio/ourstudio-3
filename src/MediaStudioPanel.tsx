@@ -357,7 +357,7 @@ export function MediaStudioPanel({
               }}
               placeholder="Paste URL & press Enter…"
               aria-label="Image or video URL"
-              className="h-8 min-w-0 flex-1 rounded-lg bg-white/[0.04] px-2.5 text-[11px] text-white outline-none transition-colors duration-150 placeholder:text-muted/50 focus-visible:bg-white/[0.06] focus-visible:ring-1 focus-visible:ring-white/30"
+              className="h-8 min-w-0 flex-1 rounded-lg bg-white/[0.04] px-2.5 text-[11px] text-white outline-none transition-colors duration-150 placeholder:text-muted/50 focus-visible:bg-white/[0.06] "
             />
           </div>
 
@@ -371,9 +371,10 @@ export function MediaStudioPanel({
                     <button
                       type="button"
                       title={`Use ${item.label}`}
+                      aria-pressed={isActive}
                       onClick={() => onMediaUrl(mediaTargetId, item.src)}
                       className={`relative size-full overflow-hidden rounded-lg bg-white/[0.05] transition-transform duration-150 hover:scale-[1.03] ${
-                        isActive ? 'ring-2 ring-white' : 'ring-1 ring-white/10 hover:ring-white/60'
+                        isActive ? 'brightness-125 bg-white/15' : 'hover:brightness-110'
                       }`}
                     >
                       {item.kind === 'video' ? (
@@ -470,7 +471,7 @@ export function MediaStudioPanel({
             rows={2}
             placeholder={isHero ? 'Misty alpine ridge at sunrise, quiet trail…' : 'Boutique cabin overlooking pine valley…'}
             aria-label="AI image prompt"
-            className="flex-1 min-w-0 resize-none rounded-xl bg-white/[0.04] px-2.5 py-2 text-[11.5px] leading-relaxed text-white outline-none placeholder:text-muted/45 focus-visible:bg-white/[0.06] focus-visible:ring-1 focus-visible:ring-white/30"
+            className="flex-1 min-w-0 resize-none rounded-xl bg-white/[0.04] px-2.5 py-2 text-[11.5px] leading-relaxed text-white outline-none placeholder:text-muted/45 focus-visible:bg-white/[0.06] "
           /><PromptAssistActions draft={genPrompt}/></div>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -561,7 +562,7 @@ export function MediaStudioPanel({
             rows={2}
             placeholder="Make the sky golden hour, add gentle fog…"
             aria-label="AI image edit instruction"
-            className="flex-1 min-w-0 resize-none rounded-xl bg-white/[0.04] px-2.5 py-2 text-[11.5px] leading-relaxed text-white outline-none placeholder:text-muted/45 focus-visible:bg-white/[0.06] focus-visible:ring-1 focus-visible:ring-white/30"
+            className="flex-1 min-w-0 resize-none rounded-xl bg-white/[0.04] px-2.5 py-2 text-[11.5px] leading-relaxed text-white outline-none placeholder:text-muted/45 focus-visible:bg-white/[0.06] "
           /><PromptAssistActions draft={editPrompt}/></div>
           <div className="flex flex-wrap gap-1">
             {EDIT_PRESETS.map(preset => (
@@ -622,7 +623,7 @@ export function MediaStudioPanel({
               }}
               placeholder="Paste .mp4 / .webm URL…"
               aria-label="Video URL"
-              className="h-8 min-w-0 flex-1 rounded-lg bg-white/[0.04] px-2.5 text-[11px] text-white outline-none placeholder:text-muted/50 focus-visible:bg-white/[0.06] focus-visible:ring-1 focus-visible:ring-white/30"
+              className="h-8 min-w-0 flex-1 rounded-lg bg-white/[0.04] px-2.5 text-[11px] text-white outline-none placeholder:text-muted/50 focus-visible:bg-white/[0.06] "
             />
           </div>
 
