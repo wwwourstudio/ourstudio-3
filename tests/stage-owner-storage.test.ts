@@ -50,7 +50,7 @@ test('default deny, exact dedicated verified owner before parsing, exact issuer/
  assert.equal(stageOwnerTarget({NODE_ENV:'production'}),null)
  const env={NODE_ENV:'production',OURSTUDIO_RENDER_STAGE:'review-only',OURSTUDIO_STAGE_OWNER_STORAGE:'review-owner-only',OURSTUDIO_STAGE_OWNER_AUTHORITY:'managed-keyless-adc',OURSTUDIO_STAGE_OWNER_FIREBASE_PROJECT:target.projectId,OURSTUDIO_STAGE_OWNER_DATABASE:'(default)',OURSTUDIO_STAGE_OWNER_UID:target.ownerUid,VITE_OURSTUDIO_STAGING_PROJECT_ID:target.projectId,VITE_OURSTUDIO_STAGING_DATABASE_ID:'(default)'}
  assert.deepEqual(stageOwnerTarget(env),target)
- for(const patch of [{NODE_ENV:'development'},{OURSTUDIO_STAGE_OWNER_FIREBASE_PROJECT:'legacy'},{OURSTUDIO_STAGE_OWNER_UID:''},{GOOGLE_CLOUD_PROJECT:'legacy'},{OURSTUDIO_STAGE_OWNER_AUTHORITY:''},{GOOGLE_APPLICATION_CREDENTIALS:'/synthetic/unapproved-credential-file'},{FIRESTORE_EMULATOR_HOST:'127.0.0.1:8080'},{FIREBASE_AUTH_EMULATOR_HOST:'127.0.0.1:9099'}])assert.throws(()=>stageOwnerTarget({...env,...patch}))
+ for(const patch of [{NODE_ENV:'development'},{OURSTUDIO_STAGE_OWNER_FIREBASE_PROJECT:'legacy'},{OURSTUDIO_STAGE_OWNER_UID:''},{GOOGLE_CLOUD_PROJECT:'legacy'},{OURSTUDIO_STAGE_OWNER_AUTHORITY:''},{VITE_OURSTUDIO_STAGING_DRAFT_STORAGE:'firebase-owner-direct'},{GOOGLE_APPLICATION_CREDENTIALS:'/synthetic/unapproved-credential-file'},{FIRESTORE_EMULATOR_HOST:'127.0.0.1:8080'},{FIREBASE_AUTH_EMULATOR_HOST:'127.0.0.1:9099'}])assert.throws(()=>stageOwnerTarget({...env,...patch}))
 })
 test('actual staged client and loopback route: explicit save, full exact server readback, refresh, CAS and immutable history',async()=>{
  const f=new Fixture(),h=await host(f)

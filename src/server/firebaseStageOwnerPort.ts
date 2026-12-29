@@ -7,7 +7,7 @@ import {STAGE_UID,STAGE_PROJECT,STAGE_HASH} from '../stageOwnerProtocol.ts'
 export function stageOwnerTarget(env:NodeJS.ProcessEnv):StageOwnerTarget|null{
  if(!env.OURSTUDIO_STAGE_OWNER_STORAGE)return null
  const uid=env.OURSTUDIO_STAGE_OWNER_UID
- if(env.NODE_ENV!=='production'||env.OURSTUDIO_RENDER_STAGE!=='review-only'||env.OURSTUDIO_STAGE_OWNER_STORAGE!=='review-owner-only'||
+ if(env.VITE_OURSTUDIO_STAGING_DRAFT_STORAGE==='firebase-owner-direct'||env.NODE_ENV!=='production'||env.OURSTUDIO_RENDER_STAGE!=='review-only'||env.OURSTUDIO_STAGE_OWNER_STORAGE!=='review-owner-only'||
  env.OURSTUDIO_STAGE_OWNER_AUTHORITY!=='managed-keyless-adc'||env.GOOGLE_APPLICATION_CREDENTIALS||env.OURSTUDIO_STAGE_OWNER_FIREBASE_PROJECT!=='ourstudio-dojo-staging'||env.OURSTUDIO_STAGE_OWNER_DATABASE!=='(default)'||!uid||!STAGE_UID.test(uid)||
  env.VITE_OURSTUDIO_STAGING_PROJECT_ID!=='ourstudio-dojo-staging'||env.VITE_OURSTUDIO_STAGING_DATABASE_ID!=='(default)'||
  env.FIRESTORE_EMULATOR_HOST||env.FIREBASE_AUTH_EMULATOR_HOST||env.FIREBASE_EMULATOR_HUB||

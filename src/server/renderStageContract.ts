@@ -2,7 +2,7 @@
 import {createHash} from 'node:crypto'
 import {readFileSync,readdirSync,lstatSync} from 'node:fs'
 import {join} from 'node:path'
-import {resolveStageFirebaseConfig} from '../firebaseTarget.ts'
+import {resolveStageFirebaseConfig,resolveStageDraftStorage} from '../firebaseTarget.ts'
 export const STAGE_MANIFEST='ourstudio-render-stage.json'
 export const STAGE_BUILD_MARKER='ourstudio-stage-build.json'
 const stage='ourstudio-dojo-staging'
@@ -18,7 +18,7 @@ export function stageBuildMarker(env:NodeJS.ProcessEnv,mode:string){
  if(mode!=='staging')fail()
  const origin=env.VITE_OURSTUDIO_STAGING_ORIGIN
  const config=resolveStageFirebaseConfig(env,origin)
- return {version:1 as const,mode:'staging' as const,origin,projectId:config.projectId,databaseId:config.firestoreDatabaseId,configDigest:createHash('sha256').update(JSON.stringify(config)).digest('hex')}
+ return {version:1 as const,mode:'staging' as const,origin,projectId:config.projectId,databaseId:config.firestoreDatabaseId,draftStorage:resolveStageDraftStorage(env),configDigest:createHash('sha256').update(JSON.stringify(config)).digest('hex')}
 }
 export function verifyStageBuildMarker(env:NodeJS.ProcessEnv,dir:string){
  const path=join(dir,STAGE_BUILD_MARKER),st=lstatSync(path);if(!st.isFile()||st.isSymbolicLink()||st.size>2048)fail()

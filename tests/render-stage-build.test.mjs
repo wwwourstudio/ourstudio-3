@@ -15,8 +15,13 @@ test('real normal build cannot be fingerprinted as staging, valid stage build bi
  build(normal,null,true);assert(!existsSync('dist/'+STAGE_BUILD_MARKER));fingerprint(false);assert(!existsSync('dist/'+STAGE_MANIFEST))
  build(stage,null,false);assert(!existsSync('dist/'+STAGE_BUILD_MARKER))
  build({...stage,VITE_OURSTUDIO_STAGING_API_KEY:''},'staging',false)
+ const direct={...stage,VITE_OURSTUDIO_STAGING_DRAFT_STORAGE:'firebase-owner-direct'}
+ build(direct,'staging',true);assert(existsSync('dist/'+STAGE_BUILD_MARKER));assert.equal(JSON.parse(readFileSync('dist/'+STAGE_BUILD_MARKER,'utf8')).draftStorage,'firebase-owner-direct')
+ fingerprint(true,direct);assert.equal(verifyRenderStage(direct,'dist').build.draftStorage,'firebase-owner-direct');assert.throws(()=>verifyRenderStage(stage,'dist'))
+ // Return to the default review-only mode for the existing standalone HTTP smoke.
  build(stage,'staging',true);assert(existsSync('dist/'+STAGE_BUILD_MARKER));assert(!existsSync('dist/'+STAGE_MANIFEST))
- const marker=JSON.parse(readFileSync('dist/'+STAGE_BUILD_MARKER,'utf8'));assert.equal(marker.mode,'staging');assert.equal(marker.origin,origin);assert(!JSON.stringify(marker).includes(stage.VITE_OURSTUDIO_STAGING_API_KEY))
+ const marker=JSON.parse(readFileSync('dist/'+STAGE_BUILD_MARKER,'utf8'));assert.equal(marker.mode,'staging');assert.equal(marker.draftStorage,'server-review');assert.equal(marker.origin,origin);assert(!JSON.stringify(marker).includes(stage.VITE_OURSTUDIO_STAGING_API_KEY))
+ fingerprint(false,{...stage,VITE_OURSTUDIO_STAGING_DRAFT_STORAGE:'firebase-owner-direct'});assert(!existsSync('dist/'+STAGE_MANIFEST))
  fingerprint(false,{...stage,VITE_OURSTUDIO_STAGING_API_KEY:'AIza'+'B'.repeat(35)});assert(!existsSync('dist/'+STAGE_MANIFEST))
  fingerprint(true);assert.deepEqual(verifyRenderStage(stage,'dist').build,marker)
  assert.throws(()=>verifyRenderStage({...stage,VITE_OURSTUDIO_STAGING_API_KEY:'AIza'+'B'.repeat(35)},'dist'))
