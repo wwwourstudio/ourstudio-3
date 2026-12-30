@@ -2,6 +2,7 @@ import express from 'express'
 import {adminQuestion,makeAdminManifest} from '../adminHealthContract.ts'
 import type {AdminWorkQueue,QueueView} from './adminWorkQueue.ts'
 import type {EngineeringReader} from './engineeringInventory.ts'
+import type {SourceDeviceAuthority} from './nativeSourceDevice.ts'
 import type {SourcePromotionPort} from './sourcePromotion.ts'
 import type {AnyProtectedSourcePort} from './protectedGitSource.ts'
 import {planDojoSourceLeaf} from './dojoSourceRunner.ts'
@@ -15,7 +16,7 @@ export type AdminAuthority={
  engineeringSnapshot?:EngineeringReader
  /** A real provider validates an enrolled, unexpired device session bound to this exact user.
   * Never infer this from a browser flag, email, Firebase sign-in alone, or claimed device ID. */
- protectedSource?:{port:AnyProtectedSourcePort;promotion?:SourcePromotionPort;verifyDeviceSession(token:string,uid:string):Promise<{uid:string;verified:true;enrolled:true;expiresAt:number}|null>}
+ protectedSource?:{port:AnyProtectedSourcePort;device?:SourceDeviceAuthority;promotion?:SourcePromotionPort;verifyDeviceSession(token:string,uid:string):Promise<{uid:string;verified:true;enrolled:true;expiresAt:number}|null>}
  workQueue?:AdminWorkQueue|{read():Promise<QueueView>;add(task:string):Promise<QueueView>}
 }
 export function createAdminRouter(authority?:AdminAuthority){
@@ -35,6 +36,9 @@ export function createAdminRouter(authority?:AdminAuthority){
   }catch{return res.status(503).json({error:'Private administration unavailable.'})}
  })
  router.get('/session',(_req,res)=>res.json({authorized:true}))
+ router.get('/device/status',async(req,res)=>{const device=authority?.protectedSource?.device;if(!device)return res.status(503).json({error:'Native device session unavailable.'});try{const uid=res.locals.adminUid as string,session=await device.verifyDeviceSession(req.get('authorization')!.slice(7),uid);return res.json({enrolled:true,authorized:Boolean(session),...(session?{expiresAt:session.expiresAt}:{})})}catch{return res.status(503).json({error:'Native device session unavailable.'})}})
+ router.post('/device/authorize',async(req,res)=>{const device=authority?.protectedSource?.device;if(!device)return res.status(503).json({error:'Native device session unavailable.'});try{const uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7),session=await device.authorize(token,uid),identity=await authority!.authenticate(token);if(!session||!identity?.verified||identity.uid!==uid||!identity.platformAdmin){device.revoke();return res.status(403).json({error:'Native device authorization denied.'})}return res.json({enrolled:true,authorized:true,expiresAt:session.expiresAt})}catch{device.revoke();return res.status(503).json({error:'Native device session unavailable.'})}})
+ router.post('/device/revoke',(_req,res)=>{const device=authority?.protectedSource?.device;if(!device)return res.status(503).json({error:'Native device session unavailable.'});device.revoke();return res.json({authorized:false})})
  function deviceAllowed(d:Awaited<ReturnType<NonNullable<AdminAuthority['protectedSource']>['verifyDeviceSession']>>,uid:string){return Boolean(d&&d.uid===uid&&d.verified===true&&d.enrolled===true&&Number.isFinite(d.expiresAt)&&d.expiresAt>Date.now())}
  // System project is not an ordinary draft. There is no deletion route, no client-created record,
  // no arbitrary Git operation and no promotion capability. Fail closed when provisioning is absent.
