@@ -229,6 +229,7 @@ export type Message = {
   localBuildPlan?: import('./graphSiteCompiler').LocalBuildPlan
   localNameExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalNameEdit>>['execution']
   localStyleExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalStyleEdit>>['execution']
+  graphEditExecution?: import('./dojoGraphEdit').GraphEditExecution
   localCopyExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalCopyEdit>>['execution']
   localPreviewExecution?: import('./localCompute').LocalPreviewExecution
   localCapabilityPlan?: boolean
