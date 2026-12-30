@@ -61,7 +61,7 @@ try{
  await frame.locator('[data-el=section-about]').click({position:{x:20,y:40}})
  const tools=page.getByRole('button',{name:'Show element tools'});if(await tools.isVisible())await tools.click()
  const inspector=page.locator('#studio-element-inspector:not([inert])')
- await inspector.getByRole('tab',{name:/^style$/i}).click()
+ await inspector.waitFor();await page.waitForTimeout(800);const styleTab=inspector.getByRole('tab',{name:/^style$/i});await styleTab.click();await page.waitForTimeout(250);if(await styleTab.getAttribute('aria-selected')!=='true'){await styleTab.focus();await page.keyboard.press('Enter');await page.waitForTimeout(250)}assert.equal(await styleTab.getAttribute('aria-selected'),'true')
  const group=inspector.getByRole('group',{name:'Text contrast'})
  await group.getByRole('button',{name:'auto',exact:true}).click()
  await page.waitForFunction(()=>{const p=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2'))[0];return p.versions[p.current].site.styles['section-about'].contrastMode==='auto'})

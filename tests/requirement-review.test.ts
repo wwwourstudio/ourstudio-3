@@ -8,7 +8,7 @@ import {draftRepairQuestion,applyRepairAnswer} from '../src/repairQuestion'
 test('exact generated prompt resolves only current unique missing subtitle; stale or cross-page text never matches',()=>{
  const preview=composeInitialPreview('Build a custom app',true);assert(preview)
  const mixed=preview.site,mixedGraph=buildDependencyMap(mixed),mixedChecklist=deriveProjectChecklist({projectId:'fixture',revision:0,site:mixed,version:{site:mixed,label:'Fixture'},messages:[],graph:mixedGraph,running:false})
- const site={...mixed,styles:{...mixed.styles,'hero-subtitle':{...mixed.styles['hero-subtitle'],color:'#ffffff'}}}
+ const site={...mixed,styles:{...mixed.styles,'hero-subtitle':{...mixed.styles['hero-subtitle'],color:mixed.styles['section-hero'].color,colorSource:'owner' as const}}}
  const graph=buildDependencyMap(site),version={site,label:'Fixture'},checklist=deriveProjectChecklist({projectId:'fixture',revision:0,site,version,messages:[],graph,running:false})
  const prompt=requirementReviewPrompt('Add Hero Subtitle','Home')
  assert.equal(builderComposerDrafts(mixed,mixedChecklist,[],'unknown').find(s=>s.label==='Add Hero Subtitle')?.prompt,prompt)

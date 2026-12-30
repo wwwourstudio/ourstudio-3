@@ -1,4 +1,5 @@
 import type { Site } from './builderData'
+import {automaticPreviewHero,legacyGeneratedHeroPair} from './previewHeroRoles'
 import { formatGoogleFontStack, getGoogleFontImportRule } from './googleFonts'
 
 export type BrandFontId =
@@ -21,6 +22,8 @@ export type SiteBranding = {
   bodyFontName?: string
   displayScale?: number
   displayItalic?: boolean
+  displayWeight?: number
+  bodyWeight?: number
   buttonShape?: ButtonShape
   buttonStyle?: ButtonStyle
   radiusScale?: RadiusScale
@@ -270,9 +273,12 @@ export function applyPaletteToSite(site: Site, palette: BrandPalettePreset): Sit
     if(style.color!==undefined&&style.color===previousBody.color)next.color=palette.bodyText
     nextStyles[id]=next
   }
+  const localHero=automaticPreviewHero(site)
+  if(legacyGeneratedHeroPair(site)){delete nextStyles['hero-kicker'];delete nextStyles['hero-subtitle']}
   nextStyles['section-hero'] = {
     ...(nextStyles['section-hero'] ?? {}),
     backgroundColor: palette.heroBg,
+    ...(localHero ? {color:palette.headerText,colorSource:'preview-role' as const}:{}),
     ...(site.sourceKind==='axiom.local-text-site.v1'&&site.styles['section-hero']?.color===previousBody?.color ? {color:palette.headerText}:{}),
   }
   return {
@@ -295,6 +301,8 @@ export const BRAND_LAYOUT = Object.freeze({
   headerCtaHeight: '40px', headerCtaPadding: '0 16px', bodySize: '15px', bodyLineHeight: '1.6',
   h1Base: 'clamp(38px,6vw,74px)', h2Base: 'clamp(28px,3.6vw,44px)',
 })
+export const BRAND_WEIGHTS=[100,200,300,400,500,600,700,800,900] as const
+export const validBrandWeight=(value:unknown):value is number=>typeof value==='number'&&BRAND_WEIGHTS.some(weight=>value===weight)
 export function resolveBrandTokens(site:Site,ctaTextColor:string) {
   const b=site.branding, font=getBrandFont(b?.displayFont)
   const scale=b?.displayScale??1
@@ -304,11 +312,13 @@ export function resolveBrandTokens(site:Site,ctaTextColor:string) {
   const colors={bodyBg:site.styles.body?.backgroundColor??'#f3f3eb',bodyText:site.styles.body?.color??'#1d221c',headerBg:site.styles.header?.backgroundColor??'#111512',headerText:site.styles.header?.color??'#f6f7f2',heroBg:site.styles['section-hero']?.backgroundColor??'#16201c',heroText:site.styles['section-hero']?.color??'#fff',accent:site.accent}
   const cta=btnStyle==='outline'?{background:'transparent',color:site.accent,border:'1.5px solid '+site.accent}:btnStyle==='contrast'?{background:'#f5f7f0',color:'#111512',border:'1px solid rgba(255,255,255,.2)'}:{background:site.accent,color:ctaTextColor,border:'1px solid transparent'}
   const headerCta=btnStyle==='solid'?{background:site.accent,color:ctaTextColor,border:'1px solid transparent'}:btnStyle==='contrast'?{background:colors.headerText,color:colors.headerBg,border:'1px solid transparent'}:{background:'transparent',color:'inherit',border:'1px solid color-mix(in srgb,currentColor 38%,transparent)'}
-  return {font,displayFamily,bodyFamily,scale,displayItalic:!!b?.displayItalic,btnStyle,btnRadius,cardRadius,colors,cta,headerCta,layout:BRAND_LAYOUT}
+  const displayWeight=validBrandWeight(b?.displayWeight)?String(b.displayWeight):font.displayWeight
+  const bodyWeight=validBrandWeight(b?.bodyWeight)?String(b.bodyWeight):'400'
+  return {font,displayFamily,bodyFamily,displayWeight,bodyWeight,scale,displayItalic:!!b?.displayItalic,btnStyle,btnRadius,cardRadius,colors,cta,headerCta,layout:BRAND_LAYOUT}
 }
 export function getBrandingPreviewCss(site: Site, ctaTextColor: string): string {
   const b = site.branding
-  const {font,displayFamily,bodyFamily,btnRadius,cardRadius,cta,headerCta}=resolveBrandTokens(site,ctaTextColor)
+  const {font,displayFamily,bodyFamily,displayWeight,bodyWeight,btnRadius,cardRadius,cta,headerCta}=resolveBrandTokens(site,ctaTextColor)
   const imports = new Set<string>()
   if (b?.displayFontName) {
     const imp = getGoogleFontImportRule(b.displayFontName)
@@ -338,12 +348,15 @@ export function getBrandingPreviewCss(site: Site, ctaTextColor: string): string 
   :root{
     --brand-display-font:${displayFamily};
     --brand-body-font:${bodyFamily};
+    --brand-display-weight:${displayWeight};
+    --brand-display-scale:${typeof b?.displayScale==='number'&&Number.isFinite(b.displayScale)&&b.displayScale>=.65&&b.displayScale<=1.75?b.displayScale:1};
+    --brand-body-weight:${bodyWeight};
     --brand-btn-radius:${btnRadius};
     --brand-card-radius:${cardRadius};
   }
-  body{font-family:var(--brand-body-font)}
+  body{font-family:var(--brand-body-font)${validBrandWeight(b?.bodyWeight)?';font-weight:var(--brand-body-weight)':''}}
   h1,h2,h3,.plan-price span{font-family:var(--brand-display-font)}
-  h1,h2{font-weight:${font.displayWeight};${displayStyleRule}}
+  h1,h2{font-weight:var(--brand-display-weight);${displayStyleRule}}
   ${h1ScaleRule}
   ${h2ScaleRule}
   .cta,.header-cta,.plan-cta,.mod-btn,.mod-btn-primary,.mod-btn-ghost{border-radius:var(--brand-btn-radius)}

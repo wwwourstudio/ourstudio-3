@@ -37,6 +37,14 @@ function FontPreviewRow({
   onSelect: (entry: GoogleFontEntry) => void
 }) {
   const rowRef = useRef<HTMLButtonElement>(null)
+  const [sampleReady,setSampleReady]=useState(false)
+  useEffect(()=>{
+    if(!document.fonts)return
+    let alive=true
+    const check=()=>{if(alive)setSampleReady(Array.from(document.fonts).some(face=>extractFontFamilyName(face.family).toLowerCase()===entry.family.toLowerCase()&&face.status==='loaded'))}
+    check();document.fonts.addEventListener('loadingdone',check);document.fonts.addEventListener('loadingerror',check);void document.fonts.ready.then(check)
+    return()=>{alive=false;document.fonts.removeEventListener('loadingdone',check);document.fonts.removeEventListener('loadingerror',check)}
+  },[entry.family])
 
   useEffect(() => {
     const el = rowRef.current
@@ -86,14 +94,14 @@ function FontPreviewRow({
       <div className="flex min-w-0 items-center gap-2">
         <span
           aria-hidden="true"
-          className="w-6 shrink-0 text-center text-[14px] leading-none text-white/90"
+          className="w-12 shrink-0 text-center text-[25px] leading-none text-white/90"
           style={{ fontFamily: stack }}
         >
           {sampleText}
         </span>
         <span className="min-w-0">
           <span
-            className="block truncate text-[12.5px] leading-tight text-white"
+            className="block truncate text-[14px] leading-tight text-white"
             style={{ fontFamily: stack }}
           >
             {entry.family}
@@ -104,6 +112,7 @@ function FontPreviewRow({
         <span className="text-[9.5px] uppercase tracking-wider text-muted/50">
           {entry.category}
         </span>
+        {!sampleReady&&<span className="text-[9px] text-white/50" title="Requested face is not confirmed loaded; this sample may be using a fallback.">Fallback</span>}
         {active && <Check className="size-3 text-white" />}
       </div>
     </button>

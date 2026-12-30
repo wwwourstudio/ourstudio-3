@@ -2,11 +2,13 @@ import {OWNER_LOCAL_ONLY} from './localOnlyMode'
 import {LOCAL_PEEL_CSS,LOCAL_PEEL_SCRIPT} from './localPeelPreview'
 import {LOCAL_MOTION_CSS,LOCAL_MOTION_SCRIPT} from './localMotionPreview'
 import { CONTEXT_CONTRAST_CSS, CONTEXT_CONTRAST_SCRIPT, type ContextContrastMode } from './contextContrast'
-import {previewArtCss,renderPreviewArtwork,derivePreviewArt} from './initialPreviewArt'
+import {previewArtCss,renderPreviewArtwork,derivePreviewArt,validPreviewArt} from './initialPreviewArt'
+import {previewStarterCopy} from './previewStarterCopy'
+import {automaticPreviewHero,inheritedPreviewHeroText} from './previewHeroRoles'
 import {renderFooterSocialLinks,type FooterSocialLink,type FooterSocialRequest} from './footerSocial'
 import { hiddenElementCss } from './elementVisibility'
 import { RESPONSIVE_SITE_CSS } from './responsiveCss'
-import { BRAND_LAYOUT, getBrandingPreviewCss, type SiteBranding } from './branding'
+import { BRAND_LAYOUT, getBrandingPreviewCss,resolveBrandTokens,validBrandWeight, type SiteBranding } from './branding'
 import { getElementFontImportRule } from './googleFonts'
 import { getLogoFont, renderSiteLogoHtml, type LogoPairRequest, type SiteLogo } from './logoStudio'
 import {
@@ -87,6 +89,8 @@ export type ElementAnimation = {
 }
 
 export type ElementStyle = {
+  /** Generated role versus explicit editor selection; no derived pixel values stored. */
+  colorSource?: 'preview-role' | 'owner'
   /** Explicit owner-selected context policy; absent means preserve existing styling. */
   contrastMode?: ContextContrastMode
   color?: string
@@ -149,6 +153,7 @@ export type Site = {
   buildPlan?: PendingBuildPlan
   sourceKind?: 'axiom.local-text-site.v1' | 'ourstudio.blog.v1' | 'axiom.local-preview.v2'
   previewArt?: import('./initialPreviewArt').PreviewArt
+  previewCopyKind?: import('./previewStarterCopy').PreviewCopyKind
   dojoIntent?: import('./generalDojoGraph').GoalScope
   previewGraph?: import('./initialPreviewGraph').PreviewGraphNode[]
   previewVisual?: import('./initialPreviewVisual').PreviewVisual
@@ -714,7 +719,7 @@ function renderStyleAttr(style?: ElementStyle, extra = '', contextual = false): 
     animParts.push(`data-anim-shader-speed="${escapeHtml(anim.shaderSpeed || 'medium')}"`)
   }
   const contrastAttr = contextual && style?.contrastMode && ['auto','light','dark'].includes(style.contrastMode)
-    ? ' data-os-contrast-mode="'+style.contrastMode+'"' : contextual && style?.color ? ' data-os-explicit-color=""' : ''
+    ? ' data-os-contrast-mode="'+style.contrastMode+'"' : contextual && style?.color && style.colorSource!=='preview-role' ? ' data-os-explicit-color=""' : ''
   return styleText + insetAttr + contrastAttr + (animParts.length ? ' ' + animParts.join(' ') : '')
 }
 
@@ -2238,11 +2243,16 @@ export function documentFor(
   },
 ) {
   const site = normalizeSite(rawSite)
-  const contextual = !options?.exportMultiPage || Object.values(site.styles).some(style => ['auto','light','dark'].includes(style?.contrastMode ?? ''))
+  const autoHero=automaticPreviewHero(site)
+  const heroMotif=site.sourceKind==='axiom.local-preview.v2'&&!site.mediaOverrides['hero-img']?(validPreviewArt(site.previewArt)?site.previewArt.motif:'plain'):null
+  const contextual = autoHero || !options?.exportMultiPage || Object.values(site.styles).some(style => ['auto','light','dark'].includes(style?.contrastMode ?? ''))
   const styleAttr = (style?: ElementStyle, extra = '') => renderStyleAttr(style, extra, contextual)
   const pages = site.pages ?? defaultPages
   const activePage = getActivePage(site)
   const localPreview = site.sourceKind==='axiom.local-preview.v2'
+  const typography=resolveBrandTokens(site,'#000000')
+  const artTypography={family:site.branding?.displayFont||site.branding?.displayFontName?'var(--brand-display-font)':undefined,weight:validBrandWeight(site.branding?.displayWeight)||site.branding?.displayFont||site.branding?.displayFontName?typography.displayWeight:undefined,scale:site.branding?.displayScale}
+  const renderedBody=site.sourceKind==='axiom.local-preview.v2'&&(site.branding?.displayFont||site.branding?.bodyFontName)&&site.styles.body?.fontFamily==='Arial, sans-serif'?{...site.styles.body,fontFamily:undefined}:site.styles.body
   const visualArt=site.previewArt??(site.buildPhase==='awaiting-homepage-ab'&&site.buildPlan?derivePreviewArt(site.buildPlan.originalPrompt):undefined)
   const localMotion=localPreview&&options?.localMotionPreview===true&&!options.exportMultiPage
   const localPeel=localPreview&&options?.localPeelPreview===true&&!options.exportMultiPage
@@ -2253,7 +2263,7 @@ export function documentFor(
   const txt = (id: string, fallback: string) => {
     const value=site.textOverrides[id] ?? (usesOwnerContent(site) ? id.startsWith('nav-page-')?fallback:id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
     if(localPreview&&id==='journeys-label'&&value==='Add approved content')return 'Overview'
-    return localPreview && !value ? previewPlaceholders[id]??'' : value
+    return localPreview && !value ? previewStarterCopy(site,id)??previewPlaceholders[id]??'' : value
   }
   const media = (id: string, fallbackSrc: string, alt: string, className = '') => {
     const ov = site.mediaOverrides[id]
@@ -2303,16 +2313,16 @@ export function documentFor(
   }
 
   const heroRowHtml: Record<HeroBlockId, () => string> = {
-    kicker: () => `<p data-el="hero-kicker" data-hero-row="kicker" class="kicker"${styleAttr(site.styles['hero-kicker'])}>${escapeHtml(txt('hero-kicker', 'The outdoors is calling'))}</p>`,
+    kicker: () => `<p data-el="hero-kicker" data-hero-row="kicker" class="kicker"${styleAttr(inheritedPreviewHeroText(site,'hero-kicker'))}>${escapeHtml(txt('hero-kicker', 'The outdoors is calling'))}</p>`,
     title: () => `<h1 data-el="hero-title" data-hero-row="title"${styleAttr(site.styles['hero-title'])}>${escapeHtml(txt('hero-title', site.title))}</h1>`,
-    subtitle: () => `<p data-el="hero-subtitle" data-hero-row="subtitle" class="intro"${styleAttr(site.styles['hero-subtitle'])}>${escapeHtml(txt('hero-subtitle', site.subtitle))}</p>`,
+    subtitle: () => `<p data-el="hero-subtitle" data-hero-row="subtitle" class="intro"${styleAttr(inheritedPreviewHeroText(site,'hero-subtitle'))}>${escapeHtml(txt('hero-subtitle', site.subtitle))}</p>`,
     cta: () => `<a data-el="hero-cta" data-hero-row="cta" class="cta" ${linkAttrs('hero-cta', '#journeys')}${styleAttr(site.styles['hero-cta'])}>${escapeHtml(txt('hero-cta', 'Explore journeys'))} <span class="arrow" aria-hidden="true">↗</span></a>`,
   }
 
   const renderPageSections = (ordered: SectionId[]) => {
     let sectionIndex = 0
     const blocks: Record<SectionId, () => string> = {
-      hero: () => `<div data-el="section-hero" data-section-id="hero" class="hero" id="top"${styleAttr(site.styles['section-hero'])}>${media('hero-img', images[0], usesOwnerContent(site)?'Website cover image':'Mountain peaks reflected in a dark alpine lake', 'hero-media')}${usesOwnerContent(site)&&!site.mediaOverrides['hero-img']?.src?renderPreviewArtwork(visualArt):''}<div data-el="hero-copy" class="hero-copy"${styleAttr(site.styles['hero-copy'])}>${site.heroOrder.map(id => heroRowHtml[id]()).join('')}</div></div>`,
+      hero: () => `<div data-el="section-hero" data-section-id="hero" class="hero" id="top"${styleAttr(site.styles['section-hero'])}${autoHero?' data-os-contrast-mode="auto"':''}${heroMotif?' data-os-generated-hero="'+heroMotif+'"':''}>${media('hero-img', images[0], usesOwnerContent(site)?'Website cover image':'Mountain peaks reflected in a dark alpine lake', 'hero-media')}${usesOwnerContent(site)&&!site.mediaOverrides['hero-img']?.src?renderPreviewArtwork(visualArt):''}<div data-el="hero-copy" class="hero-copy"${styleAttr(site.styles['hero-copy'])}>${site.heroOrder.map(id => heroRowHtml[id]()).join('')}</div></div>`,
       journeys: () => {
         sectionIndex += 1
         const num = String(sectionIndex).padStart(2, '0')
@@ -2644,6 +2654,7 @@ export function documentFor(
   footer .footer-social-link{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border:0;border-radius:8px;text-decoration:none}
   footer .footer-social-link:hover,footer .footer-social-link:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
   ${cascadeRules}
+  ${localPreview?'.hero .kicker,.hero .intro{color:inherit}.hero .cta:hover{filter:none}':''}
   ${hasModules ? getModulesPreviewCss(site.accent, ctaTextColor) : ''}
   ${getBrandingPreviewCss(site, ctaTextColor)}
   ${contextual ? CONTEXT_CONTRAST_CSS : ''}
@@ -2654,12 +2665,12 @@ export function documentFor(
   @media(max-width:920px){.faq-layout{grid-template-columns:1fr;gap:28px}.faq-head{position:static}.plans,.quotes{grid-template-columns:1fr 1fr}}
   @media(max-width:920px){.header-inner{gap:8px;flex-wrap:wrap;padding:10px 0}.header-inner>.brand{margin-right:auto;min-width:0;max-width:100%;flex-shrink:1;white-space:normal;overflow-wrap:anywhere}.header-inner>.header-cta{order:1;padding:0 10px;font-size:12px;min-height:44px;white-space:normal;text-align:center}.mobile-nav-toggle{display:inline-flex;order:2}.header-inner>nav{display:none!important;order:3;flex-basis:100%;flex-direction:column;align-items:stretch;gap:4px;padding:8px 0 4px;border-top:1px solid color-mix(in srgb,currentColor 18%,transparent)}.header-inner>nav[data-mobile-open="true"]{display:flex!important}.header-inner>nav a{justify-content:flex-start;min-height:44px;padding:0 8px;white-space:normal}.header-inner{min-height:64px}header{min-height:64px}}
   @media(max-width:680px){.hero{min-height:390px}.section-head{align-items:flex-start}}
-  ${usesOwnerContent(site)&&visualArt?previewArtCss(visualArt,Boolean(site.mediaOverrides['hero-img'])):''}
+  ${usesOwnerContent(site)&&visualArt?previewArtCss(visualArt,Boolean(site.mediaOverrides['hero-img']),artTypography):''}
   ${localMotion?LOCAL_MOTION_CSS:''}
   ${localPeel?LOCAL_PEEL_CSS:''}
   ${RESPONSIVE_SITE_CSS}
   ${hiddenElementCss(site, pages, activePage.id, Boolean(options?.exportMultiPage))}
-  </style></head><body data-el="body"${options?.editMode ? ' data-os-editing="true"' : ''}${hasSpotlight ? ' class="os-ab-focus"' : ''}${styleAttr(site.styles.body)}>
+  </style></head><body data-el="body"${options?.editMode ? ' data-os-editing="true"' : ''}${hasSpotlight ? ' class="os-ab-focus"' : ''}${styleAttr(renderedBody)}>
   <header data-el="header"${styleAttr(site.styles.header)}><div class="header-inner"><a data-el="brand" class="brand" ${linkAttrs('brand', `#page-${pages[0].slug}`, pages[0].id)}${styleAttr(site.styles.brand)}>${headerBrandInner}</a><nav id="os-site-nav" data-el="header-nav" aria-label="Website" data-mobile-open="false"${styleAttr(site.styles['header-nav'])}>${navLinksHtml}</nav><button type="button" class="mobile-nav-toggle" id="os-mobile-nav-toggle" aria-label="Website menu" aria-controls="os-site-nav" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button><a data-el="header-cta" class="header-cta" ${linkAttrs('header-cta', '#contact')}${styleAttr(site.styles['header-cta'])}>${escapeHtml(txt('header-cta', 'Find a trip'))} <span aria-hidden="true">&nbsp;↗</span></a></div></header>
   <main data-el="main"${styleAttr(site.styles.main)}>${mainContentHtml}</main><footer data-el="footer" id="contact"${styleAttr(site.styles.footer)}><div class="footer-inner"><strong data-el="footer-brand"${styleAttr(site.styles['footer-brand'])}>${footerBrandInner}</strong><span data-el="footer-tagline"${styleAttr(site.styles['footer-tagline'])}>${escapeHtml(txt('footer-tagline', 'Small groups. Wild places.'))}</span>${renderFooterSocialLinks(site.footerSocialLinks,site.styles.footer?.backgroundColor)}<a data-el="footer-top" ${linkAttrs('footer-top', '#top')}${styleAttr(site.styles['footer-top'])}>${escapeHtml(txt('footer-top', 'Back to top ↑'))}</a></div></footer>${mobileNavScript}${navScript}${hasModules ? MODULES_PREVIEW_SCRIPT : ''}${scrollRestoreScript}${spotlightScript}${includeMotion ? MOTION_SCRIPT+GENIE_SCROLL_SCRIPT+SCROLL_VIDEO_SCRIPT : ''}${options?.exportMultiPage ? '' : pixelWaveScript(site.accent)}${contextual ? CONTEXT_CONTRAST_SCRIPT : ''}${options?.exportMultiPage ? '' : editScript(options?.selectedIds ?? (options?.selectedId ? [options.selectedId] : []), Boolean(options?.editMode))}${localMotion?LOCAL_MOTION_SCRIPT:''}${localPeel?LOCAL_PEEL_SCRIPT:''}</body></html>`
   return OWNER_LOCAL_ONLY?html.replace(/@import\s+url\(\s*['"]?https?:[^)]*\)\s*;/gi,''):html

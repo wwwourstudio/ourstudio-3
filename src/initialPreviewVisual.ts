@@ -25,5 +25,5 @@ export function previewRoleStyles(dark:boolean,visual:PreviewVisual|null):{accen
  const heroBg=secondary?.heroBg??(dark?'#222222':'#e6e6e6'),heroFg=secondary?.heroText??fg
  const accent=primary?.accent??'#ffffff',buttonBg=primary?.accent??fg,buttonFg=primary?'#ffffff':bg
  for(const [a,b] of [[fg,bg],[headerFg,headerBg],[heroFg,heroBg],[buttonFg,buttonBg]])if(contrastRatio(a,b)<4.5)throw Error('Preview color role contrast below 4.5:1.')
- return {accent,styles:{body:{backgroundColor:bg,color:fg,fontFamily:'Arial, sans-serif'},header:{backgroundColor:headerBg,color:headerFg},footer:{backgroundColor:headerBg,color:headerFg},'section-hero':{backgroundColor:heroBg,color:heroFg},'hero-kicker':{color:heroFg},'hero-subtitle':{color:heroFg},'hero-cta':{backgroundColor:buttonBg,color:buttonFg},'section-journeys':{backgroundColor:bg,color:fg},'section-about':{backgroundColor:bg,color:fg}}}
+ return {accent,styles:{body:{backgroundColor:bg,color:fg,fontFamily:'Arial, sans-serif'},header:{backgroundColor:headerBg,color:headerFg},footer:{backgroundColor:headerBg,color:headerFg},'section-hero':{backgroundColor:heroBg,color:heroFg,colorSource:'preview-role'},'hero-cta':{backgroundColor:buttonBg,color:buttonFg},'section-journeys':{backgroundColor:bg,color:fg},'section-about':{backgroundColor:bg,color:fg}}}
 }

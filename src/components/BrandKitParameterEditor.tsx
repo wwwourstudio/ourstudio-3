@@ -1,7 +1,7 @@
 import {paletteFromAccent} from '../brandPalette'
 import {useMemo,useState} from 'react'
 import type {Site} from '../builderData'
-import {BRAND_FONTS} from '../branding'
+import {BRAND_FONTS,BRAND_WEIGHTS} from '../branding'
 import {checkBrandParameters,initialBrandParameters,validBrandHex,type BrandParameterDraft} from '../brandKitParameters'
 type ColorKey=keyof BrandParameterDraft['colors']
 const field='min-h-9 w-full min-w-0 rounded-md border border-line bg-shell px-2 text-[11px] text-white'
@@ -22,7 +22,7 @@ export function BrandKitParameterEditor({site,onApply,onOpen}:{site:Site;onApply
   catch{setNotice('No confirmed save. Review the current revision.')}
   finally{setBusy(false)}
  }
- return <div aria-label="Editable brand parameters" className="mt-2 min-w-0 space-y-2">
+ return <div aria-label="Editable brand parameters" className="os-dna-parameters mt-2 min-w-0 space-y-2">
   <div className="flex min-w-0 items-center justify-between gap-1"><span className="min-w-0 truncate text-[11px] text-white/75">{checked.kit.logo.label}</span>{onOpen&&<button type="button" onClick={onOpen} className="min-h-8 shrink-0 rounded-md border border-line px-2 text-[10px] text-white">Open editor</button>}</div>
   {checked.kit.issues.filter(issue=>issue.field==='logo').map((issue,i)=><p key={i} className="break-words text-[10px] text-amber-200">{issue.message} Review the mark separately.</p>)}
   <details name="brand-parameter-section" open className="rounded-md border border-line"><summary className={summary}>Colors <span className="float-right text-muted">7</span></summary><div className="space-y-2 px-2 pb-2">
@@ -39,6 +39,8 @@ export function BrandKitParameterEditor({site,onApply,onOpen}:{site:Site;onApply
    <label className="block text-[11px] text-muted">Font pairing<select aria-label="Parameter font pairing" value={draft.font} onChange={e=>change({font:e.target.value as BrandParameterDraft['font']})} className={field}><option value="keep">Keep current pairing</option>{BRAND_FONTS.map(f=><option key={f.id} value={f.id}>{f.pairing}</option>)}</select></label>
    <p className="break-words text-[10px] text-muted">Display: {t.displayFamily} · Body: {t.bodyFamily}</p>
    <label className="flex items-center gap-2 text-[11px] text-muted">Heading scale <input aria-label="Parameter heading scale" type="number" min="0.65" max="1.75" step="0.05" value={draft.scale} onChange={e=>change({scale:e.target.value})} className={field+' ml-auto max-w-[90px]'}/></label>
+   {([{key:'displayWeight',label:'Heading weight'},{key:'bodyWeight',label:'Body weight'}] as const).map(x=><label key={x.key} className="block text-[11px] text-muted">{x.label}<select aria-label={x.label} value={draft[x.key]} onChange={e=>change({[x.key]:e.target.value})} className={field}>{BRAND_WEIGHTS.map(w=><option key={w}>{w}</option>)}</select></label>)}
+   <p className="text-[10px] text-muted">CSS weight; available faces depend on the selected font.</p>
    <label className="flex items-center gap-2 text-[11px] text-muted"><input type="checkbox" checked={draft.italic} onChange={e=>change({italic:e.target.checked})}/> Italic display type</label>
   </div></details>
   <details name="brand-parameter-section" className="rounded-md border border-line"><summary className={summary}>Buttons & corners</summary><div className="space-y-2 px-2 pb-2">
@@ -49,6 +51,6 @@ export function BrandKitParameterEditor({site,onApply,onOpen}:{site:Site;onApply
   <p className="text-[10px] text-muted">Declared token contrast only. Live fonts, images and interaction states need browser checks.</p>
   {checked.errors.length>0&&<p role="status" className="break-words text-[11px] text-amber-200">{checked.errors[0]}</p>}
   {notice&&<p role="status" className="break-words text-[11px] text-muted">{notice}</p>}
-  <div className="flex items-center gap-1"><button type="button" disabled={busy||!checked.ready} onClick={()=>void apply()} className="min-h-9 flex-1 rounded-md bg-white px-2 text-[11px] font-semibold text-black disabled:opacity-40">{busy?'Checking…':'Apply parameters'}</button><button type="button" disabled={busy} onClick={reset} className="min-h-9 rounded-md px-2 text-muted hover:text-white">Reset</button></div>
+  <div className="os-dna-parameter-actions flex items-center gap-2"><button type="button" disabled={busy||!checked.ready} onClick={()=>void apply()} className="min-h-9 flex-1 rounded-md bg-white px-2 text-[11px] font-semibold text-black disabled:opacity-40">{busy?'Checking…':'Apply parameters'}</button><button type="button" disabled={busy} onClick={reset} className="min-h-9 rounded-md px-2 text-muted hover:text-white">Reset</button></div>
  </div>
 }

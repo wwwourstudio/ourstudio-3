@@ -56,10 +56,13 @@ export function renderPreviewArtwork(raw:unknown):string{
 }
 /** Inputs are enumerated primitives only; no generated arbitrary CSS, no network.
  * Inline element styles still take precedence for later owner edits. */
-export function previewArtCss(raw:unknown,hasMedia:boolean){
+export function previewArtCss(raw:unknown,hasMedia:boolean,typography?:{family?:string;weight?:string;scale?:number}){
  if(!validPreviewArt(raw))return ''
  const a=raw,serif=a.typeface==='editorial-serif',statement=a.scale==='statement',center=a.alignment==='center',airy=a.rhythm==='airy'
- const font=serif?'Georgia, "Times New Roman", serif':'Arial, Helvetica, sans-serif'
+ const font=typography?.family??(serif?'Georgia, "Times New Roman", serif':'Arial, Helvetica, sans-serif')
+ const scale=typeof typography?.scale==='number'&&Number.isFinite(typography.scale)&&typography.scale>=.65&&typography.scale<=1.75?typography.scale:1
+ const h=(min:number,vw:number,max:number)=>'clamp('+Math.round(min*scale)+'px,'+(vw*scale).toFixed(2)+'vw,'+Math.round(max*scale)+'px)'
+ const weight=(fallback:string)=>typography?.weight??fallback
  const motif=hasMedia||a.motif==='plain'?'':a.motif==='grid'?
   'background-image:linear-gradient(to right,color-mix(in srgb,currentColor 7%,transparent) 1px,transparent 1px),linear-gradient(to bottom,color-mix(in srgb,currentColor 7%,transparent) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(ellipse at 90% 30%,black,transparent 72%);':
   'background:radial-gradient(ellipse at 95% 14%,color-mix(in srgb,currentColor 8%,transparent),transparent 54%),radial-gradient(ellipse at 80% 85%,color-mix(in srgb,currentColor 5%,transparent),transparent 45%);'
@@ -70,7 +73,7 @@ export function previewArtCss(raw:unknown,hasMedia:boolean){
  .hero:has(.os-purpose-art) .hero-copy{grid-column:1;grid-row:${a.composition==='stacked'?'2':'1'};min-width:0}
  .os-purpose-art{display:block;width:100%;max-width:${a.composition==='stacked'?'min(420px,85%)':'min(520px,100%)'};height:auto;grid-column:${a.composition==='stacked'?'1':'2'};grid-row:1;justify-self:center;pointer-events:none}
  .hero-copy{align-items:${center?'center':'flex-start'};text-align:${center?'center':'left'};gap:0}
- .hero-copy h1{font-family:${font};font-weight:${serif?'400':'750'};font-size:${statement?'clamp(48px,8vw,118px)':'clamp(42px,6.1vw,88px)'};letter-spacing:${serif?'-.045em':'-.062em'};line-height:${serif?'1.02':'.96'};max-width:${statement?'15ch':'19ch'};margin:clamp(18px,3vw,35px) 0 clamp(18px,2.5vw,30px);text-wrap:balance}
+ .hero-copy h1{font-family:${font};font-weight:${weight(serif?'400':'750')};font-size:${statement?h(48,8,118):h(42,6.1,88)};letter-spacing:${serif?'-.045em':'-.062em'};line-height:${serif?'1.02':'.96'};max-width:${statement?'15ch':'19ch'};margin:clamp(18px,3vw,35px) 0 clamp(18px,2.5vw,30px);text-wrap:balance}
  .hero-copy .kicker{font-weight:600;letter-spacing:.17em;font-size:10.5px}
  .hero-copy .intro{font-size:clamp(15px,1.45vw,19px);max-width:48ch;line-height:1.65}
  .hero-copy .cta{border-radius:999px;min-height:48px;padding:12px 22px;margin-top:32px}
@@ -80,6 +83,6 @@ export function previewArtCss(raw:unknown,hasMedia:boolean){
  main>section,main>[data-export-page]>section{padding-block:${airy?'clamp(64px,9vw,132px)':'clamp(38px,6vw,88px)'}}
  header .brand{font-weight:700;font-size:14px;letter-spacing:0}
  @media(max-width:760px){.hero:has(.os-purpose-art){grid-template-columns:minmax(0,1fr)}.os-purpose-art{grid-row:${a.composition==='stacked'?'1':'2'};grid-column:1;max-width:min(360px,95%)}}
- @media(max-width:680px){.hero{min-height:390px;padding-block:56px}.hero-copy h1{font-size:clamp(36px,10.5vw,64px);letter-spacing:-.04em}.hero-copy .cta{margin-top:24px}.os-preview-slot{min-height:150px}}
+ @media(max-width:680px){.hero{min-height:390px;padding-block:56px}.hero-copy h1{font-size:${h(36,10.5,64)};letter-spacing:-.04em}.hero-copy .cta{margin-top:24px}.os-preview-slot{min-height:150px}}
  `
 }

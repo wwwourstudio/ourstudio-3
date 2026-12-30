@@ -15,12 +15,12 @@ const screens=process.env.SCREENSHOT_DIR||'/tmp/os-brand-parameter-editor';await
 try{
  for(const width of [1440,390,320]){
   const ctx=await browser.newContext({viewport:{width,height:width===1440?900:844},reducedMotion:'reduce'}),page=await ctx.newPage(),posts=[],errors=[]
-  await ctx.addInitScript(p=>{if(window===top&&!localStorage.getItem('ourstudio.guest.projects.v2')){localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([p]));localStorage.setItem('ourstudio.guest.activeProject.v2',p.id)}},fixture)
+  await ctx.addInitScript(p=>{if(window===top&&!localStorage.getItem('ourstudio.guest.projects.v2')){localStorage.setItem('ourstudio.onboarding-tour.v1',JSON.stringify({completed:true,dismissed:true,lastChapter:0}));localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([p]));localStorage.setItem('ourstudio.guest.activeProject.v2',p.id)}},fixture)
   page.on('pageerror',e=>errors.push(e.message));await ctx.route('**/*',r=>{if(new URL(r.request().url()).origin!==base)return r.abort();if(r.request().method()==='POST')posts.push(r.request().url());return r.continue()})
   await page.goto(base+'/builder?project='+fixture.id);await page.locator('iframe[title$="website preview"]').waitFor();await page.locator('[data-portal-phase]').waitFor({state:'detached'})
   if(width<1024&&await page.getByRole('button',{name:'Open chat'}).isVisible())await page.getByRole('button',{name:'Open chat'}).click()
-  const summary=page.getByRole('region',{name:'Brand Kit',exact:true}),panel=summary.getByLabel('Editable brand parameters'),save=panel.getByRole('button',{name:'Apply parameters'})
-  await summary.getByText('Shared style parameters',{exact:true}).click();await panel.waitFor()
+  const summary=page.getByRole('region',{name:'Site DNA',exact:true}),dialog=page.getByRole('dialog',{name:'Site DNA',exact:true}),panel=dialog.getByLabel('Editable brand parameters'),save=panel.getByRole('button',{name:'Apply parameters'})
+  assert.equal(await summary.locator('details').count(),0);await summary.getByRole('button',{name:'Edit Site DNA'}).click();await panel.waitFor();await dialog.screenshot({path:screens+'/modal-'+width+'.png'});const rect=await dialog.boundingBox();assert(rect.x>=0&&rect.x+rect.width<=width&&rect.y>=0&&rect.y+rect.height<=(width===1440?900:844));assert(Math.abs((rect.x+rect.width/2)-width/2)<=1)
   assert(await save.isDisabled());await panel.locator('details').first().scrollIntoViewIfNeeded();await page.screenshot({path:screens+'/colors-'+width+'.png'});const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2'))[0])
   await panel.getByRole('textbox',{name:'Canvas text hex',exact:true}).fill('#eeeeee')
   assert(await panel.getByText(/Declared text\/background contrast is below/).isVisible());assert(await save.isDisabled())
@@ -40,14 +40,15 @@ try{
   await page.reload();await page.locator('iframe[title$="website preview"]').waitFor();await page.locator('[data-portal-phase]').waitFor({state:'detached'})
   assert.equal((await stored()).versions.length,2)
   if(width<1024&&await page.getByRole('button',{name:'Open chat'}).isVisible())await page.getByRole('button',{name:'Open chat'}).click()
-  await page.getByRole('region',{name:'Brand Kit',exact:true}).getByText('Shared style parameters',{exact:true}).click()
+  await page.getByRole('region',{name:'Site DNA',exact:true}).getByRole('button',{name:'Edit Site DNA'}).click()
   assert.equal(await page.getByRole('textbox',{name:'Accent hex',exact:true}).inputValue(),'#7dd3fc')
+  await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});assert.equal(await page.evaluate(()=>document.activeElement?.textContent?.trim()),'Edit Site DNA');
   if(width===1440){
    await page.getByRole('button',{name:/\d+ warnings/}).click()
    const row=page.getByRole('log',{name:'Diagnostics messages'}).getByText('Legacy renderer mark is not an owner-confirmed logo; replace or keep explicitly.',{exact:true}).locator('xpath=../..')
    await row.waitFor();await row.getByRole('button',{name:'Show map'}).click()
    const inspector=page.getByRole('region',{name:'Compiler dependency map'}).getByRole('complementary',{name:'Dependency details'})
-   await inspector.getByRole('region',{name:'Brand Kit',exact:true}).waitFor()
+   await inspector.getByRole('region',{name:'Site DNA',exact:true}).waitFor()
    assert.equal(await inspector.getByLabel('Editable brand parameters').count(),0);assert.equal(await inspector.getByRole('textbox',{name:'Accent hex',exact:true}).count(),0)
   }
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)

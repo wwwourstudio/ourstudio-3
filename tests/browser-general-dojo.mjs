@@ -16,7 +16,7 @@ try{
   [1440,900,'Build an inventory app with an AI tool and database','Workspace','ai-tool'],
   [320,568,'I want a website with a mysterious new capability','Welcome',null],
   [390,844,'Build a website with a gallery but not payments and maybe booking','Gallery','gallery'],
-  [390,844,'A neighborhood bakery website','Welcome',null],
+  [390,844,'A neighborhood bakery website','Bakery',null],
   [1440,900,'Design an editorial purple and orange website for a photography studio named "Lumen House"','Lumen House','gallery'],
   [1440,900,'Build a doctor website','Healthcare',null]
  ]){

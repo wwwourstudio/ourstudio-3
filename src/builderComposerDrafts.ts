@@ -19,7 +19,7 @@ export function matchRequirementReview(text:string,site:Site,checklist:ProjectCh
 export function builderComposerDrafts(site:Site,checklist:ProjectChecklist,items:readonly SelectedElement[],role:string):BuilderDraftSuggestion[]{
  const page=getActivePage(site)
  if(!items.length){
-  const pending=builderNextActions(checklist).map(action=>({
+  const pending=builderNextActions(checklist,undefined,page.id).map(action=>({
    key:action.key,label:action.label,
    prompt:action.key==='node:leaf-footer-brand'?'Let me edit the name in the footer.':
      action.key==='node:leaf-brand-logo'?'Open the Brand Kit so I can choose my logo.':

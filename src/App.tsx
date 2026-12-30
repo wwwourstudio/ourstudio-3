@@ -91,6 +91,7 @@ import {previewCopyEdit} from './previewCopy'
 import {mapLeafAction} from './mapLeafAction'
 import { DependencyMapView } from './DependencyMapView'
 import { EditInspector, type SavedElementStyle } from './EditInspector'
+import {materializeLegacyHeroRoles} from './previewHeroRoles'
 import { openOwnerDrafts, recoverDrafts, draftContent } from './ownerDrafts'
 import { auth, firebaseTarget, signOutUser } from './firebase'
 import { clearOtherVerificationRequest } from './emailVerificationFlow'
@@ -1850,12 +1851,20 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       setNotice('Wait for the current private draft to finish syncing before saving Site DNA. Your draft remains unchanged.')
       return false
     }
+    // The editor renders a normalized view (e.g. legacy sites omit default page/layout fields),
+    // while private storage signs the exact raw version. Bind the raw revision only after
+    // proving its displayed normalization is identical to the approved modal base.
+    const storedBase=original.versions[index]?.site
+    if(!storedBase||canonicalJson(normalizeSite(storedBase))!==canonicalJson(base)){
+      setNotice('The displayed Site DNA differs from the confirmed private revision. Reopen the saved site before editing.')
+      return false
+    }
     const originalContent=draftContent(original),basis=JSON.stringify(base),lock={owner:user,project:projectId}
     const currentScope=()=>{const latest=latestRecord();return auth.currentUser===user&&cloudHydratedRef.current&&activeProjectIdRef.current===projectId&&currentRef.current===index&&JSON.stringify(siteRef.current)===basis&&!!latest&&draftContent(latest)===originalContent&&!conflicts.current.has(projectId)}
     brandKitApprovalLock.current=true;ownerNameSave.current=lock
     let attempted=false
     try{
-      const binding=await bindBrandKit(base,projectId,index,owner)
+      const binding=await bindBrandKit(storedBase,projectId,index,owner)
       const work=cloudWrites.current.catch(()=>{}).then(async()=>{
         if(!currentScope()||confirmed.current.get(projectId)!==originalContent||acknowledgedCloud.current.get(projectId)!==expected){
           throw Error('The confirmed private revision changed. Your draft remains unchanged.')
@@ -1953,12 +1962,14 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
 
   function updateElementStyle(id: string, patch: Partial<ElementStyle>, label: string) {
     const currentSite = siteRef.current
-    const nextStyle = { ...(currentSite.styles[id] ?? {}), ...patch }
+    const heroRole=currentSite.sourceKind==='axiom.local-preview.v2'&&['section-hero','hero-kicker','hero-subtitle','hero-title'].includes(id)
+    const styles=heroRole?materializeLegacyHeroRoles(currentSite):currentSite.styles
+    const nextStyle: ElementStyle = { ...(styles[id] ?? {}), ...patch, ...(heroRole&&patch.color!==undefined?{colorSource:'owner' as const}:{}) }
     const geometryOnly=Object.keys(patch).length>0&&Object.keys(patch).every(key=>['width','height','transform'].includes(key))
     const keepLive=geometryOnly&&editModeRef.current&&!hoverPreviewSite&&Boolean(iframeRef.current?.contentWindow)
     if(keepLive)previewElementStyle(id,patch)
     commitSite(
-      { ...currentSite, styles: { ...currentSite.styles, [id]: nextStyle } },
+      { ...currentSite, styles: { ...styles, [id]: nextStyle } },
       `Styled ${label}`,
       'Style',
       `Updated style on ${label}.`, undefined, undefined, keepLive,
@@ -5107,7 +5118,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
               </Assistant>
             )}
             {hasDraft&&!logoStudioOpen&&<BlogEditor key={activeProjectId+':'+current} site={site} save={next=>commitSite(next,'Article added to draft')}/>}
-            {hasDraft&&!logoStudioOpen&&<BrandKitSummary site={site} scopeKey={activeProjectId+':'+current} onApplyParameters={((guest&&!authUser)||Boolean(authUser&&verifiedAccountReady&&cloudHydratedRef.current&&auth.currentUser?.uid===authUser.uid&&acknowledgedCloud.current.has(activeProjectId)&&!conflicts.current.has(activeProjectId)))?(base,draft)=>approveBrandParameters(base,draft,activeProjectId,current):undefined} onOpen={()=>{setBrandingTab('colors');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
+            {hasDraft&&<BrandKitSummary site={site} onOpen={()=>{setBrandingTab('parameters');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
             {guest&&hasDraft&&!isEmptyPlanningProject(activeProject)&&<div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] px-2.5 py-2 text-[11px] text-muted" role="note"><span className="min-w-0 flex-1">{OWNER_LOCAL_ONLY?'Local draft stays on this device.':'Guest draft stays on this device.'}</span>{!OWNER_LOCAL_ONLY&&<button type="button" className="rounded-md px-1.5 py-1 font-medium text-white/80 hover:bg-white/5 hover:text-white " onClick={()=>openAuthModal('signin')}>Sign in to save your work</button>}</div>}
             {conversationMemory && <PrivateChatMemoryCard memory={conversationMemory} open={memoryExpanded} onToggle={()=>setMemoryExpanded(v=>!v)}/> }
             {messages.map((message, i) => conversationMemory&&!memoryExpanded&&i<conversationMemory.artifact.recent.start?null:<div key={i} id={'studio-chat-message-'+i} className="space-y-4">
@@ -5338,6 +5349,8 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
             <SiteBrandingCard
               site={site}
               initialTab={brandingTab}
+              scopeKey={activeProjectId+':'+current}
+              onApplyParameters={((guest&&!authUser)||Boolean(authUser&&verifiedAccountReady&&cloudHydratedRef.current&&auth.currentUser?.uid===authUser.uid&&acknowledgedCloud.current.has(activeProjectId)&&!conflicts.current.has(activeProjectId)))?(base,draft)=>approveBrandParameters(base,draft,activeProjectId,current):undefined}
               onPreviewSite={setHoverPreviewSite}
               onCommitSite={(nextSite, label, detail) => {
                 commitSite(nextSite, label, 'Brand Kit', detail)

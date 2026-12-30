@@ -1,5 +1,5 @@
 import type {Site} from './builderData'
-import {BRAND_KIT_RECIPE,BRAND_FONTS,contrastRatio,resolveBrandTokens} from './branding'
+import {BRAND_KIT_RECIPE,BRAND_FONTS,contrastRatio,resolveBrandTokens,validBrandWeight} from './branding'
 import {canonicalJson,sha256} from './releaseProtocol'
 import {getReadableTextColor} from './builderData'
 
@@ -15,6 +15,7 @@ export function deriveBrandKit(site:Site){
  if(!member(b.displayFont,BRAND_FONTS.map(f=>f.id)))issue('displayFont','Choose a supported font recipe.')
  if(b.displayFontName!==undefined&&!fontName.test(b.displayFontName))issue('displayFontName','Choose a valid font name.')
  if(b.bodyFontName!==undefined&&!fontName.test(b.bodyFontName))issue('bodyFontName','Choose a valid font name.')
+ if(b.displayWeight!==undefined&&!validBrandWeight(b.displayWeight)||b.bodyWeight!==undefined&&!validBrandWeight(b.bodyWeight))issue('fontWeight','Choose a valid typography weight from 100–900.')
  if(!Number.isFinite(t.scale)||t.scale<0.65||t.scale>1.75)issue('displayScale','Choose a supported display scale.')
  if(!member(b.buttonShape,['sharp','rounded','pill'])||!member(b.buttonStyle,['solid','outline','contrast'])||!member(b.radiusScale,['sharp','soft','plush']))issue('shape','Choose a supported button and layout style.')
  for(const [field,value] of Object.entries(t.colors))if(!validHex(value))issue(field,'This declared color must be a valid hex token; confirm the value.')
@@ -41,7 +42,7 @@ export function deriveBrandKit(site:Site){
  pair('header button',t.headerCta.color==='inherit'?t.colors.headerText:t.headerCta.color,t.headerCta.background==='transparent'?t.colors.headerBg:t.headerCta.background)
  // Computed/hover/focus/remote font, inherited colors and responsive geometry are separate actual browser evidence.
  const {font,...tokens}=t
- return {recipe:BRAND_KIT_RECIPE,logo,tokens:{...tokens,displayWeight:font.displayWeight,bodyWeight:'400',buttonWeight:'700',buttonStates:{hover:'renderer-defined',focus:'2px currentColor outline',disabled:'capability-specific'}},contrast,issues,state:issues.some(i=>i.required)?'needs-input': 'declared-only',qualification:'Actual responsive, font loading, override and full-state contrast evidence not certified by this projection.'} as const
+ return {recipe:BRAND_KIT_RECIPE,logo,tokens:{...tokens,buttonWeight:'700',buttonStates:{hover:'renderer-defined',focus:'2px currentColor outline',disabled:'capability-specific'}},contrast,issues,state:issues.some(i=>i.required)?'needs-input': 'declared-only',qualification:'Actual responsive, font loading, override and full-state contrast evidence not certified by this projection.'} as const
 }
 /** Canonical parameters live only in Site; this digest includes exact logo source without exposing it. */
 export function brandKitRevision(site:Site):Promise<string>{return sha256(canonicalJson({recipe:BRAND_KIT_RECIPE,brand:deriveBrandKit(site),logo:site.logo??null,explicitWordmark:site.textOverrides.brand??null}))}

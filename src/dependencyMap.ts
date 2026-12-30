@@ -1,3 +1,4 @@
+import {automaticPreviewHero,inheritedPreviewHeroText,previewHeroContrastFailures} from './previewHeroRoles'
 import {generalPlanForSite} from './generalDojoIntent'
 import {normalizeFooterSocialLinks,socialLeafId,socialPlatform,validSocialUrl} from './footerSocial'
 import {deriveBrandKit} from './brandKit'
@@ -444,6 +445,9 @@ export function buildDependencyMap(
   const buildSectionNode = (page: SitePage, sec: SectionId): DepNode => {
     const scope = `${page.id}-${sec}`
     if (sec === 'hero') {
+      const contrastFailures=previewHeroContrastFailures(site)
+      const contrastIssue=(id:string):DepIssue[]=>contrastFailures.filter(x=>x.id===id).map(x=>({id:id+'-surface-contrast',severity:'error',code:'TEXT_CONTRAST_UNVERIFIED',message:x.message,fixLabel:'Review text contrast'}))
+      const heroBg=site.styles['section-hero']?.backgroundColor??'#202e29'
       return {
         id: `sec-${scope}`,
         label: 'Hero Section',
@@ -453,7 +457,7 @@ export function buildDependencyMap(
         pageId: page.id,
         status: 'ok',
         ownStatus: 'ok',
-        issues: checkStyleIssues('section-hero', site.styles['section-hero'], '#202e29'),
+        issues: checkStyleIssues('section-hero', automaticPreviewHero(site)?{...site.styles['section-hero'],color:undefined}:site.styles['section-hero'], heroBg),
         issueCount: 0,
         errorCount: 0,
         warningCount: 0,
@@ -484,7 +488,8 @@ export function buildDependencyMap(
             ownStatus: 'ok',
             issues: [
               ...checkTextLeaf('hero-kicker', 'Hero kicker', txt('hero-kicker', 'The outdoors is calling'), false),
-              ...checkStyleIssues('hero-kicker', site.styles['hero-kicker'], '#202e29'),
+              ...checkStyleIssues('hero-kicker', inheritedPreviewHeroText(site,'hero-kicker'), heroBg),
+              ...contrastIssue('hero-kicker'),
             ],
             issueCount: 0,
             errorCount: 0,
@@ -502,7 +507,8 @@ export function buildDependencyMap(
             ownStatus: 'ok',
             issues: [
               ...checkTextLeaf('hero-title', 'Hero headline', txt('hero-title', site.title)),
-              ...checkStyleIssues('hero-title', site.styles['hero-title'], '#202e29'),
+              ...checkStyleIssues('hero-title', site.styles['hero-title'], heroBg),
+              ...contrastIssue('hero-title'),
             ],
             issueCount: 0,
             errorCount: 0,
@@ -520,7 +526,8 @@ export function buildDependencyMap(
             ownStatus: 'ok',
             issues: [
               ...checkTextLeaf('hero-subtitle', 'Hero subtitle', txt('hero-subtitle', site.subtitle)),
-              ...checkStyleIssues('hero-subtitle', site.styles['hero-subtitle'], '#202e29'),
+              ...checkStyleIssues('hero-subtitle', inheritedPreviewHeroText(site,'hero-subtitle'), heroBg),
+              ...contrastIssue('hero-subtitle'),
             ],
             issueCount: 0,
             errorCount: 0,
@@ -539,6 +546,7 @@ export function buildDependencyMap(
             issues: [
               ...checkTextLeaf('hero-cta', 'Hero CTA', txt('hero-cta', 'Explore journeys')),
               ...checkStyleIssues('hero-cta', site.styles['hero-cta'], site.accent),
+              ...contrastIssue('hero-cta'),
             ],
             issueCount: 0,
             errorCount: 0,

@@ -18,3 +18,12 @@ test('invalid, low contrast, unsupported scale, and numeric no-op cannot apply',
  assert(!checkBrandParameters(site,{...draft,scale:'1.0'}).ready)
  assert(!checkBrandParameters(site,draft).ready)
 })
+
+test('typed heading and body weights are validated and persist independently',()=>{
+ const base=structuredClone(original),draft=initialBrandParameters(base)
+ const r=checkBrandParameters(base,{...draft,displayWeight:'600',bodyWeight:'500',scale:'1.2'})
+ assert(r.ready,r.errors.join(' '));assert.equal(r.candidate.branding?.displayWeight,600);assert.equal(r.candidate.branding?.bodyWeight,500)
+ assert(!checkBrandParameters(base,{...draft,displayWeight:'700; color:red'}).ready)
+ assert(!checkBrandParameters(base,{...draft,bodyWeight:'501'}).ready)
+ assert.deepEqual(r.candidate.textOverrides,base.textOverrides)
+})

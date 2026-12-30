@@ -35,7 +35,7 @@ export function validBrandUpload(mark:Extract<BrandMarkChoice,{kind:'upload'}>){
 export function previewBrandKit(base:Site,choice:BrandKitChoices):Site{
  let next=base
  const palette=BRAND_PALETTES.find(p=>p.id===choice.palette)
- if(palette){next=applyPaletteToSite(next,palette);next={...next,styles:{...next.styles,'section-hero':{...next.styles['section-hero'],color:palette.headerText}}}}
+ if(palette){next=applyPaletteToSite(next,palette);if(next.sourceKind!=='axiom.local-preview.v2')next={...next,styles:{...next.styles,'section-hero':{...next.styles['section-hero'],color:palette.headerText}}}}
  const font=BRAND_FONTS.find(f=>f.id===choice.font)
  if(font){const {displayFontName,bodyFontName,...rest}=next.branding??{};next={...next,branding:{...rest,displayFont:font.id,displayScale:1,displayItalic:false}}}
  const button=BRAND_BUTTON_PRESETS.find(b=>b.id===choice.buttons)

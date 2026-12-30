@@ -9,7 +9,7 @@ import {encodePlanInputWithBinding,questionsFor} from '../src/plannerContract.ts
 import {runAdvisoryPlan} from '../src/server/advisoryPlanner.ts'
 import {createLocalBuildPlan,compileApprovedGraph} from '../src/graphSiteCompiler.ts'
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright')
-const packaged=(await import(process.env.CHROMIUM_MODULE)).default
+const packaged=process.env.CHROMIUM_MODULE?(await import(process.env.CHROMIUM_MODULE)).default:null
 const server=createServer(async(req,res)=>{const p=new URL(req.url,'http://localhost').pathname;if(p.startsWith('/api/')){res.statusCode=503;return res.end('{"error":"Unavailable"}')}try{const f=p==='/'||p==='/builder'?'dist/index.html':'dist'+p;res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.webp':'image/webp'})[extname(f)]||'application/octet-stream');res.end(await readFile(resolve(f)))}catch{res.statusCode=404;res.end()}})
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port
 let browser
@@ -20,7 +20,7 @@ try{
  const p=await createLocalBuildPlan(project.id,0,advisory.evidence,binding)
  const compiled=await compileApprovedGraph(p,{projectId:p.projectId,baseVersion:0,planSeal:p.seal,explicit:true})
  project.versions.push({site:compiled.site,label:'Approved clinic'});project.current=1
- browser=await chromium.launch({executablePath:await packaged.executablePath(),args:packaged.args,headless:true})
+ browser=await chromium.launch({executablePath:packaged?await packaged.executablePath():process.env.CHROMIUM_EXECUTABLE,args:packaged?packaged.args:['--no-sandbox'],headless:true})
  const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'}),page=await context.newPage(),errors=[],posts=[],blocked=new Set()
  page.on('pageerror',e=>errors.push(e.message))
  await context.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!==base){blocked.add(u.hostname);return route.abort()}if(route.request().method()==='POST')posts.push(u.pathname);return route.continue()})
@@ -33,20 +33,20 @@ try{
    if(site.sourceKind){assert.equal(actual.logo,kit.logo.label);assert.equal(actual.logoSvg,false)}else assert.equal(actual.logoSvg,true)
   }
  }
- await context.addInitScript(p=>{if(window!==window.top)return;if(!localStorage.getItem('ourstudio.guest.projects.v2')){localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([p]));localStorage.setItem('ourstudio.guest.activeProject.v2',p.id)}},project)
+ await context.addInitScript(p=>{if(window!==window.top)return;if(!localStorage.getItem('ourstudio.guest.projects.v2')){localStorage.setItem('ourstudio.onboarding-tour.v1',JSON.stringify({completed:true,dismissed:true,lastChapter:0}));localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([p]));localStorage.setItem('ourstudio.guest.activeProject.v2',p.id)}},project)
  await page.goto(base+'/builder?project='+project.id)
- const card=page.getByRole('region',{name:'Brand Kit',exact:true});await card.waitFor({timeout:15000})
+ const card=page.getByRole('region',{name:'Site DNA',exact:true});await card.waitFor({timeout:15000})
  assert((await card.innerText()).includes('Synthetic Clinic'))
  for(const width of [320,390,1440]){
  await page.setViewportSize({width,height:900})
  const chatToggle=page.getByRole('button',{name:'Open chat',exact:true});if(await chatToggle.isVisible())await chatToggle.click()
- await card.getByRole('button',{name:'Edit Brand Kit'}).click()
- const dialog=page.getByRole('dialog',{name:'Brand Kit'}),dna=dialog.getByRole('region',{name:'Brand DNA preview'})
+ await card.getByRole('button',{name:'Edit Site DNA'}).click()
+ const dialog=page.getByRole('dialog',{name:'Site DNA'}),dna=dialog.getByRole('region',{name:'Brand DNA preview'})
  await dna.waitFor();assert((await dna.innerText()).includes('Synthetic Clinic'))
  const m=await dialog.evaluate(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,scroll:e.scrollWidth,client:e.clientWidth,bg:getComputedStyle(e).backgroundColor}})
  assert(m.left>=0&&m.right<=width&&m.top>=0&&m.bottom<=900&&m.scroll<=m.client+1,JSON.stringify(m))
- assert.equal(m.bg,'rgb(17, 17, 18)');assert.equal(await dna.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)')
- const tabs=dialog.getByRole('tablist',{name:'Brand Kit sections'})
+ assert.equal(m.bg,'rgb(17, 17, 18)');assert.equal(await dna.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(26, 26, 29)')
+ const tabs=dialog.getByRole('tablist',{name:'Site DNA sections'})
  await tabs.getByRole('tab',{name:'Fonts'}).click();await tabs.getByRole('tab',{name:'Fonts'}).press('ArrowRight');assert.equal(await tabs.getByRole('tab',{name:'Buttons'}).getAttribute('aria-selected'),'true')
  await dialog.getByRole('button',{name:/CTA Pill/}).click()
  await tabs.getByRole('tab',{name:'Style'}).click();await dialog.getByRole('button',{name:'Plush',exact:true}).click()
