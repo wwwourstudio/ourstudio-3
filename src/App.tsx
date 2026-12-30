@@ -2,6 +2,8 @@ import {classifyEvidenceQuestion,snapshotSiteEvidence,resolveEvidenceRepair,comp
 import {runDojoSiteEvidence} from './dojoSiteEvidenceClient'
 import {planDojoGraphEdit,graphEditReply} from './dojoGraphEdit'
 import {runDojoGraphEdit} from './dojoGraphEditClient'
+import {isGraphPairRequest,planGraphPair,runGraphPair,verifyGraphPair,type GraphPairDecision} from './dojoGraphPair'
+import {createBuilderEditBrief,resolveBuilderEditBrief} from './builderEditBrief'
 import {DojoCapabilityDisclosure} from './components/DojoCapabilityDisclosure'
 import {isAxiomChatCommand,parseAxiomChatCommand,runAxiomChat,validAxiomChatReceipt,axiomChatReply,specialistHelp} from './axiomBrowserRuntime/chat'
 import {researchReply,researchProviderLabel,validResearchSource,verifyResearchReceipt} from './neoResearch'
@@ -410,6 +412,8 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const [deviceOpen, setDeviceOpen] = useState(false)
   const [newPageName, setNewPageName] = useState('')
   const [hoverPreviewSite, setHoverPreviewSite] = useState<Site | null>(null)
+  const graphPairPreviewEpoch=useRef(0)
+  const [graphPairFocus,setGraphPairFocus]=useState<{project:string;version:number;index:number;choice:'A'|'B'}|null>(null)
   const [abClickSpotlight, setAbClickSpotlight] = useState<{ label: string; ids: string[] } | null>(null)
   const [savedElementStyles, setSavedElementStyles] = useState<SavedElementStyle[]>(() => {
     try {
@@ -2818,9 +2822,52 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     }, 2600)
   }
 
+  async function startGraphPair(text:string,items:SelectedElement[],fromComposer:boolean,submittedPrompt=text){
+    const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,basis=JSON.stringify(base)
+    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||!goalPassOwnerReady(owner)||repairDraftRef.current||pendingAttachment){setNotice('Finish the current input or verify the current owner workspace before comparing. Your draft is unchanged.');return}
+    let decision:GraphPairDecision;try{decision=planGraphPair(base,items)}catch{decision={reason:'The current rendered element graph could not be inspected. Open a normal draft page first.'}}
+    if(!decision.plan){setMessages(prev=>[...prev,{prompt:text,reply:decision.reason+' Your draft is unchanged.'}]);if(fromComposer)setPrompt('');setMobilePanel('chat');return}
+    const plan=decision.plan,abort=new AbortController(),startedAt=performance.now(),steps:TodoStepItem[]=[{label:'Resolve one exact A/B graph scope',status:'done'},{label:'Neo checks both alternatives',status:'in_progress'}]
+    const onHide=()=>{if(document.visibilityState!=='visible')abort.abort()};document.addEventListener('visibilitychange',onHide)
+    const currentScope=()=>auth.currentUser===user&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis&&goalPassOwnerReady(owner)
+    graphPairPreviewEpoch.current++;setHoverPreviewSite(null);localBuildLock.current=true;setLocalBuildBusy(true);setMobilePanel('chat');setNotice('Dojo is building two local graph alternatives…')
+    activeAbortRef.current=abort;activeRunMetaRef.current={prompt:text,startedAt,retryBaseVersion:version,steps};setActiveRun({prompt:text,run:{phaseLabel:'Verifying both exact alternatives…',elapsedMs:0,startedAt,running:true,steps,thoughts:[]}})
+    try{
+      const pair=await runGraphPair(base,plan,project,version,owner,abort.signal);
+      if(abort.signal.aborted||!currentScope())return
+      if(!await verifyGraphPair(base,pair.receipt,pair.a,pair.b,project,version,owner))throw Error('The two exact alternatives could not be independently rechecked. No draft revision changed.')
+      if(abort.signal.aborted||!currentScope())return
+      setEditMode(false);setEditDirty(false);setSelectedItems([]);setToolsOpen(false);setHoverPreviewSite(pair.a.site)
+      if(fromComposer)setPrompt(previous=>previous.trim()===submittedPrompt?'':previous)
+      setGraphPairFocus({project,version,index:localMessagesRef.current.length,choice:'A'})
+      setMessages(prev=>[...prev,{prompt:text,reply:'Two verified '+plan.scope.sectionLabel+' alternatives are ready. Compare A and B, then choose Use to save one. No draft revision has changed. The alternatives are scoped local graph edits, not generated images or a learned model output.',versionIndex:version,localGraphPair:pair.receipt,abChoices:{kind:'local-edit',selected:'A',scope:plan.scope,a:pair.a,b:pair.b}}])
+    }catch(e){if(currentScope()&&!abort.signal.aborted)setNotice(e instanceof Error?e.message:'The exact A/B graph could not be verified. Your draft is unchanged.')}
+    finally{if(activeAbortRef.current===abort){activeAbortRef.current=null;activeRunMetaRef.current=null;setActiveRun(null)}document.removeEventListener('visibilitychange',onHide);localBuildLock.current=false;setLocalBuildBusy(false)}
+  }
+  function previewGraphPair(i:number,choice:'A'|'B'|null){
+    const epoch=++graphPairPreviewEpoch.current,msg=localMessagesRef.current[i],pair=msg?.abChoices,receipt=msg?.localGraphPair,user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,basis=JSON.stringify(base)
+    if(!choice){setHoverPreviewSite(null);return}
+    if(!pair||pair.kind!=='local-edit'||pair.locked||msg.versionIndex!==version||!receipt||!goalPassOwnerReady(owner)||activeRunMetaRef.current||localBuildLock.current)return
+    void verifyGraphPair(base,receipt,pair.a,pair.b,project,version,owner).then(ok=>{if(!ok||epoch!==graphPairPreviewEpoch.current||auth.currentUser!==user||project!==activeProjectIdRef.current||version!==currentRef.current||JSON.stringify(siteRef.current)!==basis||localMessagesRef.current[i]?.abChoices?.locked)return;setGraphPairFocus({project,version,index:i,choice});setHoverPreviewSite(choice==='A'?pair.a.site:pair.b.site);setMobilePanel('preview')})
+  }
+  function cancelGraphPair(i:number){const msg=localMessagesRef.current[i];if(msg?.abChoices?.kind!=='local-edit'||msg.abChoices.locked||activeRunMetaRef.current||localBuildLock.current)return;graphPairPreviewEpoch.current++;setHoverPreviewSite(null);setMessages(prev=>prev.map((m,index)=>index===i&&m.abChoices?{...m,abChoices:{...m.abChoices,locked:true,cancelled:true}}:m));setNotice('Comparison closed. Your draft is unchanged.')}
+  async function chooseGraphPair(i:number,choice:'A'|'B'){
+    const msg=localMessagesRef.current[i],pair=msg?.abChoices,receipt=msg?.localGraphPair,user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,basis=JSON.stringify(base)
+    graphPairPreviewEpoch.current++;setHoverPreviewSite(null)
+    if(!pair||pair.kind!=='local-edit'||pair.locked||!receipt||msg.versionIndex!==version||!goalPassOwnerReady(owner)||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('This comparison no longer belongs to the exact active draft. Nothing changed.');return}
+    localBuildLock.current=true;setLocalBuildBusy(true)
+    try{if(!await verifyGraphPair(base,receipt,pair.a,pair.b,project,version,owner)||auth.currentUser!==user||project!==activeProjectIdRef.current||version!==currentRef.current||JSON.stringify(siteRef.current)!==basis||!goalPassOwnerReady(owner)||localMessagesRef.current[i]?.abChoices?.locked)throw Error('The exact candidate or draft revision changed. Nothing was applied.')
+      const chosen=choice==='A'?pair.a:pair.b;commitSite(chosen.site,'Verified A/B option '+choice,'Dojo / Neo','The selected candidate was independently checked; unrelated graph leaves unchanged.');setNoticeUndoIndex(version);setSelectedItems([]);setEditMode(false);setEditDirty(false);setMobilePanel('preview')
+      setMessages(prev=>prev.map((m,index)=>index===i&&m.abChoices?{...m,versionIndex:currentRef.current,abChoices:{...m.abChoices,selected:choice,locked:true}}:m))
+      setNotice('Saved verified option '+choice+'. You can undo it.')
+    }catch(e){setNotice(e instanceof Error?e.message:'The exact pair could not be verified. Nothing changed.')}
+    finally{localBuildLock.current=false;setLocalBuildBusy(false)}
+  }
+
   function handleChooseAB(msgIndex: number, choice: 'A' | 'B') {
     const msg = messages[msgIndex]
     if (!msg?.abChoices) return
+    if(msg.abChoices.kind==='local-edit'){void chooseGraphPair(msgIndex,choice);return}
     const chosen = choice === 'A' ? msg.abChoices.a : msg.abChoices.b
     const other = choice === 'A' ? msg.abChoices.b : msg.abChoices.a
     const baseForDiff = msg.abChoices.selected === choice ? other.site : siteRef.current
@@ -4140,7 +4187,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   useEffect(()=>{const u=goalUndo.current;if(u&&(u.projectId!==activeProjectId||u.owner!==(authUser?.uid??null)||u.version!==current))goalUndo.current=null},[activeProjectId,authUser?.uid,current])
 
   function goalPassOwnerReady(owner:string|null){return owner===(authUser?.uid??null)&&(owner===null?guest:verifiedAccountReady&&cloudHydratedRef.current&&acknowledgedCloud.current.has(activeProjectIdRef.current)&&!conflicts.current.has(activeProjectIdRef.current))}
-  async function executeGoalPass(text:string,plan:GoalPass,scopeLabel?:string,unresolvedNote?:string){
+  async function executeGoalPass(text:string,plan:GoalPass,scopeLabel?:string,unresolvedNote?:string,submittedPrompt=text){
     const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,basis=canonicalJson(base)
     if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||!goalPassOwnerReady(owner)){setNotice('Verify the current draft and owner before running Dojo. Your prompt is unchanged.');return}
     if(plan.kind==='goal'){
@@ -4158,7 +4205,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       goalUndo.current={before:base,receipt:result.receipt,projectId:project,version:currentRef.current,owner}
       if(!appendGoalLedger(result.receipt,'pass'))addLog('warning','Dojo local history','The local digest ledger could not be retained; draft verification remains separate.')
       const installKind=owner===null&&plan.kind==='goal'?detectInstallRequest(text,false):null
-      setMessages(prev=>[...prev,{prompt:text,reply:(plan.kind==='goal'?'I prepared the requested site changes ('+result.receipt.graphNodeCount+' dependency checks). ':scopeLabel?'I checked '+scopeLabel+'. ':'I checked the current draft. ')+(result.receipt.attached.length?'Added draft features: '+result.receipt.attached.join(', ')+'. ':'')+'Repaired '+result.receipt.fixedNodeIds.length+' eligible issues and verified '+result.receipt.unchangedSiblingDigests.length+' unchanged parts of your draft. Remaining owner inputs and service connections are not qualified. No publish action occurred.'+needs,versionIndex:currentRef.current,goalPassReceipt:result.receipt,...(installKind?{capabilityInstall:{kind:installKind,projectId:project,versionIndex:currentRef.current,status:'pending' as const}}:{})}]);setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('chat')
+      setMessages(prev=>[...prev,{prompt:text,reply:(plan.kind==='goal'?'I prepared the requested site changes ('+result.receipt.graphNodeCount+' dependency checks). ':scopeLabel?'I checked '+scopeLabel+'. ':'I checked the current draft. ')+(result.receipt.attached.length?'Added draft features: '+result.receipt.attached.join(', ')+'. ':'')+'Repaired '+result.receipt.fixedNodeIds.length+' eligible issues and verified '+result.receipt.unchangedSiblingDigests.length+' unchanged parts of your draft. Remaining owner inputs and service connections are not qualified. No publish action occurred.'+needs,versionIndex:currentRef.current,goalPassReceipt:result.receipt,...(installKind?{capabilityInstall:{kind:installKind,projectId:project,versionIndex:currentRef.current,status:'pending' as const}}:{})}]);setPrompt(previous=>previous.trim()===submittedPrompt||normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('chat')
     }catch(e){if(currentScope())setNotice(e instanceof Error?e.message:'Verified Dojo pass unavailable. Your draft is unchanged.')}
     finally{localBuildLock.current=false;setLocalBuildBusy(false)}
   }
@@ -4171,9 +4218,13 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     }catch(e){setNotice(e instanceof Error?e.message:'Undo could not be verified. Nothing changed.')}finally{localBuildLock.current=false;setLocalBuildBusy(false)}
   }
   function runPrompt(rawText: string, overrideItems?: SelectedElement[], options?: { autoApply?: boolean }) {
-    const text = normalizeDojoAddress(rawText)
+    const incoming=rawText.trim()
+    const normalized=resolveBuilderEditBrief(incoming,siteRef.current,overrideItems??selectedItems)
+    if(normalized.reason){setNotice(normalized.reason);return}
+    const text=normalizeDojoAddress(normalized.text??incoming)
     if (!text) return
     if(activeRun||localBuildBusy||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the current request to finish. Your draft is unchanged.');return}
+    if(hasDraft&&!pendingAttachment&&!repairDraftRef.current&&isGraphPairRequest(text)){void startGraphPair(text,[...(overrideItems??selectedItems)],true,incoming);return}
 
     if(isAxiomChatCommand(text)&&!pendingAttachment&&!(overrideItems??selectedItems).length&&!repairDraftRef.current){
       const request=parseAxiomChatCommand(text)
@@ -4191,7 +4242,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     const compound=compoundRepairIntent(text)
     if(compound&&!pendingAttachment&&!repairDraftRef.current&&!(overrideItems??selectedItems).length&&hasDraft){
       const notes=[...(compound.brand?[compound.brand===siteRef.current.title||compound.brand===activeProject.name?'The requested brand name is already present.':'Brand name requested: '+compound.brand+'. The exact rename is a separate verified leaf; no name was assumed or overwritten.']:[]),...compound.needs.map(goal=>goal.goal+' remains blocked at '+goal.leaf+'. No alternate model was used.')]
-      void executeGoalPass(text,{kind:'repair',repair:'all'},undefined,notes.join(' '));setMobilePanel('chat');return
+      void executeGoalPass(text,{kind:'repair',repair:'all'},undefined,notes.join(' '),incoming);setMobilePanel('chat');return
     }
     if(isNextPillQuestion(text)&&hasDraft&&!pendingAttachment&&!repairDraftRef.current){
       const base=siteRef.current,page=getActivePage(base),graph=checklistGraph??buildDependencyMap(base),suggestions=builderComposerDrafts(base,checklist,overrideItems??selectedItems,'unknown',graph)
@@ -4219,7 +4270,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           const node=localGraph.nodeMap[id]
           return /^leaf-[a-z0-9-]{1,150}$/.test(id)&&!!node?.elementId&&node.issues.length>0&&node.issues.every(i=>['FONT_SIZE_BOUNDS','CONTRAST_FAIL','CONTRAST_LOW'].includes(i.code))
         }).slice(0,16)
-        if(nodeIds.length){void executeGoalPass(text,{kind:'repair',repair:'all',nodeIds},requestedRepair.pageName??'selected elements');setMobilePanel('chat');return}
+        if(nodeIds.length){void executeGoalPass(text,{kind:'repair',repair:'all',nodeIds},requestedRepair.pageName??'selected elements',undefined,incoming);setMobilePanel('chat');return}
       }
       if(requestedRepair&&!requestedRepair.nodeIds.length){setMessages(prev=>[...prev,{prompt:text,reply:'I inspected '+(requestedRepair.pageName??'the selected elements')+'. The current dependency graph shows no failing leaf in that scope. Tell me what looks wrong and I can check that exact behavior; no change was made.'}]);setPrompt('');return}
       localBuildLock.current=true;setLocalBuildBusy(true);setNotice(evidenceQuestion.kind==='site'?'Dojo is checking the current site graph…':'Dojo is researching public sources…');setMobilePanel('chat');setPrompt('')
@@ -4241,7 +4292,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       if(activeProjectIdRef.current!==checklist.projectId||currentRef.current!==checklist.revision||owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('The draft changed. Reopen the current page.');return}
       if(isFixSelected(text)){
         const nodeIds=selectedRepairIds(base,graph,pageSelection);
-        if(nodeIds.length){void executeGoalPass(text,{kind:'repair',repair:'all',nodeIds});return}
+        if(nodeIds.length){void executeGoalPass(text,{kind:'repair',repair:'all',nodeIds},undefined,undefined,incoming);return}
         setMessages(prev=>[...prev,{prompt:text,reply:'No eligible deterministic repair is recorded on the selected element. Select a measured invalid leaf or request a site quality review.'}]);
       }else if(isQualityRequest(text)){
         const audit=inspectDojoQuality(base,graph);setMessages(prev=>[...prev,{prompt:text,reply:qualityReply(audit),qualityAudit:audit,versionIndex:currentRef.current}]);
@@ -4383,7 +4434,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
             const nextSite=saved.versions[saved.current].site
             queuePixelWave(siteRef.current,nextSite);versionsRef.current=saved.versions;currentRef.current=saved.current;siteRef.current=nextSite
             setProjects(prev=>prev.map(p=>p.id===project?saved:p));setHoverPreviewSite(null);setVersions(saved.versions);setCurrent(saved.current);setMessages(saved.messages);setWavePulse(p=>p+1)
-            setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand · private save confirmed');settleCloudPhase('save',undefined,project);addLog('info','Dojo local name','Exact private site name and visible text brand saved; no release changed.','site-root')
+            setPrompt(previous=>previous.trim()===incoming||normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand · private save confirmed');settleCloudPhase('save',undefined,project);addLog('info','Dojo local name','Exact private site name and visible text brand saved; no release changed.','site-root')
           }catch(error){if(auth.currentUser===user){if(attempted){conflicts.current.add(project);recordCloudFailure('save',error,project)}if(activeProjectIdRef.current===project)setNotice(error instanceof Error?error.message:'Private rename save could not be confirmed. Review the saved project before retrying.')}}
           finally{if(ownerNameSave.current===lock)ownerNameSave.current=null;localBuildLock.current=false;setLocalBuildBusy(false);if(auth.currentUser===user)reconnect(n=>n+1)}
         })();return
@@ -4407,7 +4458,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           if(readback.activeId!==project||JSON.stringify(saved)!==JSON.stringify(nextRecord))throw Error('Exact private rename save could not be confirmed. Review the saved project before retrying.')
           queuePixelWave(siteRef.current,nextSite);versionsRef.current=nextVersions;currentRef.current=nextVersions.length-1;siteRef.current=nextSite
           setProjects(readback.projects);setHoverPreviewSite(null);setVersions(nextVersions);setCurrent(nextVersions.length-1);setMessages(nextMessages);setWavePulse(p=>p+1)
-          setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand');addLog('info','Dojo local name','Exact site name and visible text brand saved; no release changed.','site-root')
+          setPrompt(previous=>previous.trim()===incoming||normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand');addLog('info','Dojo local name','Exact site name and visible text brand saved; no release changed.','site-root')
         }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local name verification unavailable. Your prompt is unchanged.')}
         finally{localBuildLock.current=false;setLocalBuildBusy(false)}
       })();return
@@ -4424,7 +4475,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           const run=await runLocalStyleEdit(snapshotSite,snapshotItems,text,styleEdit,project,version,owner)
           if(!currentScope())return
           updateElementStyle(run.edit.id,{color:run.edit.value},getElementLabel(run.edit.id))
-          setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('preview')
+          setPrompt(previous=>previous.trim()===incoming||normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('preview')
           setMessages(prev=>[...prev,{prompt:text,reply:`Updated the ${getElementLabel(run.edit.id).toLowerCase()} color in your draft. Local CPU Neo checked the exact color and Dojo verified its renderer. You can undo this change.`,versionIndex:currentRef.current,localStyleExecution:run.execution}])
         }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local color verification unavailable. Your prompt is unchanged.')}
         finally{localBuildLock.current=false;setLocalBuildBusy(false)}
@@ -4443,7 +4494,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           const run=await runLocalCopyEdit(snapshotSite,snapshotItems,text,copyEdit,project,version,owner)
           if(!currentScope())return
           updateElementText(run.edit.id,run.edit.text)
-          setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous)
+          setPrompt(previous=>previous.trim()===incoming||normalizeDojoAddress(previous)===text?'':previous)
           setMobilePanel('preview')
           setMessages(prev=>[...prev,{prompt:text,reply:`Updated the ${getElementLabel(run.edit.id).toLowerCase()} in your draft. Local CPU Neo checked this exact text replacement; Dojo verified it. You can undo this change.`,versionIndex:currentRef.current,localCopyExecution:run.execution}])
         }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local text verification unavailable. Your prompt is unchanged.')}
@@ -4465,13 +4516,13 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       setActiveRun({prompt:text,run:{phaseLabel:'Checking the scoped graph…',elapsedMs:0,startedAt,running:true,steps:editSteps,thoughts:[]}})
       void(async()=>{try{const run=await runDojoGraphEdit(snapshotSite,plan,project,version,owner,abort.signal);if(!currentScope()||abort.signal.aborted)return
       if(JSON.stringify(run.site)!==basis){commitSite(run.site,'Dojo graph edit','Dojo / Neo','Exact typed leaf and renderer checked. No external service or release changed.');setNoticeUndoIndex(version);setEditMode(false);setEditDirty(false);setSelectedItems([]);setMobilePanel('preview')}
-      setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous);setMessages(prev=>[...prev,{prompt:text,reply:graphEditReply(plan)+' Local Neo executed the typed edit; Dojo checked the rendered graph. Nothing was published.',versionIndex:currentRef.current,graphEditExecution:run.execution}])
+      setPrompt(previous=>previous.trim()===incoming||normalizeDojoAddress(previous)===text?'':previous);setMessages(prev=>[...prev,{prompt:text,reply:graphEditReply(plan)+' Local Neo executed the typed edit; Dojo checked the rendered graph. Nothing was published.',versionIndex:currentRef.current,graphEditExecution:run.execution}])
       }catch(e){if(currentScope()&&!abort.signal.aborted)setNotice(e instanceof Error?e.message:'The local graph edit could not be verified. Your prompt and draft are unchanged.')}finally{if(activeAbortRef.current===abort){activeAbortRef.current=null;activeRunMetaRef.current=null;setActiveRun(null)}document.removeEventListener('visibilitychange',onHide);localBuildLock.current=false;setLocalBuildBusy(false)}})();return
     }
     if(graphEdit?.question){setPrompt('');setMobilePanel('chat');setMessages(prev=>[...prev,{prompt:text,reply:graphEdit.question+' Your draft is unchanged.'}]);return}
 
     const goalPass=!pendingAttachment&&!snapshotItems.length&&hasDraft?parseGoalPass(text,snapshotSite):null
-    if(goalPass){void executeGoalPass(text,goalPass);return}
+    if(goalPass){void executeGoalPass(text,goalPass,undefined,undefined,incoming);return}
 
     const socialNetworks=detectFooterSocialRequest(text,snapshotItems.length>0)
     if(socialNetworks!==null){
@@ -5007,8 +5058,11 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
                 {message.abChoices && (
                   <ChangeABCard
                     selected={message.abChoices.selected}
-                    mode={message.abChoices.kind === 'local-preview' ? 'local-preview' : message.abChoices.kind === 'homepage' ? 'homepage' : 'edit'}
-                    locked={Boolean(message.abChoices.locked)}
+                    mode={message.abChoices.kind === 'local-edit' ? 'local-edit' : message.abChoices.kind === 'local-preview' ? 'local-preview' : message.abChoices.kind === 'homepage' ? 'homepage' : 'edit'}
+                    locked={Boolean(message.abChoices.locked||message.abChoices.kind==='local-edit'&&message.versionIndex!==current)}
+                    cancelled={Boolean(message.abChoices.cancelled||message.abChoices.kind==='local-edit'&&!message.abChoices.locked&&message.versionIndex!==current)}
+                    previewChoice={message.abChoices.kind==='local-edit'&&graphPairFocus?.project===activeProjectId&&graphPairFocus.version===current&&graphPairFocus.index===i?graphPairFocus.choice:undefined}
+                    onCancel={message.abChoices.kind==='local-edit'?()=>cancelGraphPair(i):undefined}
                     scopeLabel={
                       message.abChoices.scope?.sectionLabel ||
                       (message.abChoices.kind === 'homepage' ? 'App Core · Home' : undefined)
@@ -5023,7 +5077,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
                       diff: computeVariantDiff(message.abChoices.b.site, message.abChoices.a.site),
                       visual: extractVariantVisualPreview(message.abChoices.b.site, message.abChoices.scope),
                     }}
-                    onPreview={message.abChoices.kind==='local-preview'&&!message.abChoices.locked&&message.versionIndex===current?choice=>{
+                    onPreview={message.abChoices.kind==='local-edit'?choice=>previewGraphPair(i,choice):message.abChoices.kind==='local-preview'&&!message.abChoices.locked&&message.versionIndex===current?choice=>{
                       if(message.localPreviewExecution?.projectId===activeProjectIdRef.current&&message.versionIndex===currentRef.current&&message.abChoices&&verifySavedPreviewPair(message.prompt,message.abChoices.a.site,message.abChoices.b.site)){
                         setHoverPreviewSite(choice?(choice==='A'?message.abChoices.a.site:message.abChoices.b.site):null)
                         if(choice)setMobilePanel('preview')
@@ -5533,7 +5587,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
               </fieldset>
               <div className="flex shrink-0 items-center gap-0 ml-auto">
               <fieldset disabled={builderComposerLocked} className="contents">
-              <PromptAssistActions draft={prompt} alwaysVisible scope={JSON.stringify([authUser?.uid??null,activeProjectId,current])} onApply={site.buildPhase==='awaiting-clarification'&&!messages.length&&!selectedItems.length&&!repairDraftRef.current&&!activeRun&&!localBuildBusy?text=>{if(activeProjectIdRef.current===activeProjectId&&currentRef.current===current&&(auth.currentUser?.uid??null)===(authUser?.uid??null)){setPrompt(text);input.current?.focus()}}:undefined}/>
+              <PromptAssistActions draft={prompt} alwaysVisible scope={JSON.stringify([authUser?.uid??null,activeProjectId,current,activePage.id,selectedItems.map(i=>i.id)])} enhanceDraft={hasDraft?value=>createBuilderEditBrief(value,site,selectedItems,selectionGraph):undefined} onApply={(hasDraft||!messages.length&&!selectedItems.length)&&!repairDraftRef.current&&!pendingAttachment&&!activeRun&&!localBuildBusy?text=>{if(activeProjectIdRef.current===activeProjectId&&currentRef.current===current&&getActivePage(siteRef.current).id===activePage.id&&JSON.stringify(selectedItemsRef.current.map(i=>i.id))===JSON.stringify(selectedItems.map(i=>i.id))&&(auth.currentUser?.uid??null)===(authUser?.uid??null)&&input.current?.value===prompt){setPrompt(text);input.current?.focus()}}:undefined}/>
               </fieldset>
               <SendStopButton
                 running={Boolean(activeRun)}
@@ -5925,6 +5979,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       const canHide = canHideElement(site,activePage.id,selected.id)
       const selStyle = site.styles[selected.id]
       const hasGeom = Boolean(selStyle?.width || selStyle?.height || selStyle?.transform)
+      let pairDecision:GraphPairDecision;try{pairDecision=planGraphPair(site,[selected],selectionGraph??buildElementGraph(site))}catch{pairDecision={reason:'The exact renderer graph for '+selected.id+' could not be read.'}}
       return (
         <PreviewContextMenu
           x={contextMenu.x}
@@ -5948,8 +6003,9 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
             setInspectorFocus(prev => ({ tab, mediaTab, token: prev.token + 1 }))
             setMobilePanel('chat')
           }}
-          aiPairAvailable={false}
-          onAskAiPair={() => setNotice(DOJO_UNAVAILABLE)}
+          aiPairAvailable={Boolean(pairDecision.plan&&!activeRun&&!localBuildBusy)}
+          aiPairReason={pairDecision.reason??(activeRun||localBuildBusy?'Wait for the current Dojo task to complete.':undefined)}
+          onAskAiPair={() => void startGraphPair('Compare A/B styles for '+selected.label,[selected],false)}
           onDuplicate={
             cardMatch
               ? () => duplicateJourneyCard(cardMatch.id)

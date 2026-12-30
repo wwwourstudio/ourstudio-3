@@ -4,8 +4,9 @@ import './PromptAssistActions.css'
 
 /** Only the qualified initial-site route may use this local rules-based brief.
  * No other surface, model, provider or execution is implicitly enabled. */
-export function PromptAssistActions({draft,alwaysVisible=false,onApply,scope,allowBlog=false}:{draft:string;alwaysVisible?:boolean;onApply?:(text:string)=>void;scope?:string;allowBlog?:boolean}){
+export function PromptAssistActions({draft,alwaysVisible=false,onApply,scope,allowBlog=false,enhanceDraft}:{draft:string;alwaysVisible?:boolean;onApply?:(text:string)=>void;scope?:string;allowBlog?:boolean;enhanceDraft?:(value:string)=>{text:string}|null}){
  const candidate=(value:string)=>{
+   if(enhanceDraft)return enhanceDraft(value.trim())
    const brief=createInlinePromptBrief(value.trim())
    return brief&&(allowBlog||brief.category!=='blog')?brief:null
  }

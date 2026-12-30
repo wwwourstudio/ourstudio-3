@@ -13,6 +13,7 @@ type Props = {
   hideReason?: string | null; deleteReason?: string | null
   parentDelete?: { label: string; detail: string; onDelete: () => void } | null
   aiPairAvailable?: boolean
+  aiPairReason?:string
   onClose: () => void
   onOpenTab: (tab: ContextMenuTab, mediaTab?: ContextMenuMediaTab) => void
   onAskAiPair: () => void; onDuplicate?: () => void; onMove: (delta: -1 | 1) => void
@@ -91,9 +92,10 @@ export function PreviewContextMenu(p: Props) {
       <button type="button" role="menuitem" tabIndex={-1} className={row} onClick={()=>setConfirm(null)}>Cancel</button>
       <button type="button" role="menuitem" tabIndex={-1} className={row+' bg-white/10'} onClick={()=>{if(confirm==='parent'&&p.parentDelete)action(p.parentDelete.onDelete);else if(p.onDelete)action(p.onDelete)}}><Trash2 className={ico}/>Confirm delete</button>
     </div>:<>
-      <button type="button" role="menuitem" tabIndex={-1} disabled={!p.aiPairAvailable} onClick={()=>action(p.onAskAiPair)} className={`${row} bg-white/10`} title={!p.aiPairAvailable?'Dojo A/B generation not qualified. Manual editing is available.':undefined}>
+      <button type="button" role="menuitem" tabIndex={-1} disabled={!p.aiPairAvailable} onClick={()=>action(p.onAskAiPair)} className={`${row} bg-white/10`} title={!p.aiPairAvailable?p.aiPairReason??'The selected graph scope is not resolved.':undefined}>
         <Sparkles className={ico}/><span className="min-w-0 flex-1">A/B AI Builder</span>{!p.aiPairAvailable&&<span className="text-[9px] text-white/65">Unavailable</span>}
       </button>
+      {!p.aiPairAvailable&&p.aiPairReason&&<p className="px-2.5 pb-1 text-[10px] leading-snug text-white/55">{p.aiPairReason}</p>}
       <div className="my-1 border-t border-white/[0.06]"/>
       {(isText||isMedia)&&item(isMedia?<ImagePlus className={ico}/>:<Type className={ico}/>,isMedia?'Swap media':'Edit text',()=>p.onOpenTab('content',isMedia?'library':undefined))}
       {item(<Palette className={ico}/>,'Style & font',()=>p.onOpenTab('style'))}
