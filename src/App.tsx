@@ -93,6 +93,7 @@ import { LogoABCard } from './LogoABCard'
 import { type CustomLogoSpec, type LogoPairRequest } from './logoStudio'
 import { SiteBrandingCard, type BrandingTabId } from './SiteBrandingCard'
 import { attachModuleToSite, cascadeDeleteModule, classifyChatIntent, countModuleDependencies, type ModuleType } from './modules'
+import { currentDeviceDraft, prepareGuestRecovery, recoveryDisposition, assertGuestRecoveryCapacity } from './guestDraftRecovery'
 import { createBlankProject, isEmptyPlanningProject, loadProjectsState, saveProjectsState, freshProjectsState, exportProjectBackup, importProjectBackup, type ProjectRecord } from './projectStorage'
 import { PlanReviewCard } from './PlanReviewCard'
 import { CapabilityInstallCard } from './components/CapabilityInstallCard'
@@ -233,6 +234,12 @@ export default function App() {
 
 function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const guest = authUser === null
+  const [recoverableGuest,setRecoverableGuest]=useState(()=>Boolean(authUser&&currentDeviceDraft(window.localStorage)))
+  const [recoveryConfirm,setRecoveryConfirm]=useState(false)
+  const [recoveryBusy,setRecoveryBusy]=useState(false)
+  const [recoveryMessage,setRecoveryMessage]=useState('')
+  const recoveryLock=useRef(false)
+  const recoverySource=useRef<ProjectRecord|null>(null)
   const [initialStore] = useState(() => guest ? loadProjectsState() : freshProjectsState())
   const [projects, setProjects] = useState<ProjectRecord[]>(initialStore.projects)
   const [initialLocation] = useState(() => readWorkspaceLocation(window.location))
@@ -1167,6 +1174,60 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const link=document.createElement('a')
     link.href=url; link.download=slugifyPage(activeProject.name)+'-private-project.json'; link.click()
     window.setTimeout(()=>URL.revokeObjectURL(url),1000)
+  }
+
+  // Explicit transfer only. A guest never becomes another account implicitly.
+  async function recoverDeviceDraft(){
+    if(!authUser||!verifiedAccountReady||!cloudHydratedRef.current||auth.currentUser?.uid!==authUser.uid||!recoveryConfirm||recoveryLock.current)return
+    if(!drafts.current){setRecoveryMessage('Local account recovery is unavailable. Your device draft remains intact.');return}
+    if(firebaseTarget.mode!=='staging'||firebaseTarget.draftStorage!=='firebase-owner-direct'){setRecoveryMessage('Device recovery is not qualified for this connection. Your local draft remains intact.');return}
+    const source=recoverySource.current,latest=currentDeviceDraft(window.localStorage)
+    if(!source||!latest||draftContent(source)!==draftContent(latest)){setRecoveryConfirm(false);setRecoveryMessage('The device draft changed. Review it again before copying.');return}
+    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setRecoveryMessage('Wait for the current edit to finish.');return}
+    const owner=authUser.uid,initialId=activeProjectIdRef.current,initialRevision=currentRef.current
+    const scopeCurrent=()=>auth.currentUser?.uid===owner&&cloudHydratedRef.current
+    const editorCurrent=()=>scopeCurrent()&&activeProjectIdRef.current===initialId&&currentRef.current===initialRevision&&!activeRunMetaRef.current&&!localBuildLock.current&&!mediaTurnRef.current
+    const destination=drafts.current
+    recoveryLock.current=true;setRecoveryBusy(true);setRecoveryMessage('')
+    try{
+      const prepared=await prepareGuestRecovery(source,owner)
+      if(!scopeCurrent())return
+      const work=cloudWrites.current.catch(()=>{}).then(async()=>{
+        if(!scopeCurrent())return
+        // Use a fresh server list after any previous save or interrupted transfer.
+        // Only the chosen destination is copied; no unrelated owner draft is modified.
+        const remote=await loadCloudProjects(authUser)
+        if(!scopeCurrent())return
+        const existing=remote.find(p=>p.id===prepared.project.id)
+        const local=cloudSnapshotRef.current.projects.find(p=>p.id===prepared.project.id)
+        if(conflicts.current.has(prepared.project.id)||local&&(!existing||draftContent(local)!==draftContent(existing)))throw Error('A recovered account copy already has local changes. Open it from your sites. Nothing was overwritten.')
+        const disposition=recoveryDisposition(existing,prepared.revision)
+        if(disposition==='conflict')throw Error('A recovered account copy already has changes. Open it from your sites. Nothing was overwritten.')
+        let recovered:ProjectRecord
+        if(disposition==='open'&&existing)recovered=existing
+        else {
+          await assertGuestRecoveryCapacity(remote,prepared.project)
+          if(!scopeCurrent())return
+          const saved=await saveCloudProject(authUser,prepared.project)
+          if(saved.revision!==prepared.revision)throw Error('The exact copy could not be verified.')
+          recovered={...prepared.project,cloudRevision:saved.revision}
+        }
+        if(!scopeCurrent())return
+        // The direct client reads every saved snapshot and checks the fresh manifest
+        // before acknowledgement. The original guest storage is never removed.
+        await destination.save(recovered,false)
+        if(!scopeCurrent())return
+        if(!editorCurrent()){setRecoveryMessage('Your draft was copied and verified. Reopen this recovery to continue, or open it from your sites.');return}
+        confirmed.current.set(recovered.id,draftContent(recovered));acknowledgedCloud.current.set(recovered.id,recovered.cloudRevision!)
+        cancelProjectRun();setProjects(prev=>[recovered,...prev.filter(p=>p.id!==recovered.id&&!isEmptyPlanningProject(p))])
+        setActiveProjectId(recovered.id);setVersions(recovered.versions);setCurrent(recovered.current);setMessages(recovered.messages)
+        setPrompt(recovered.messages.length===0?recovered.initialPrompt??'':'');setMobilePanel(mobilePlanningPanel(recovered.versions[recovered.current]?.site,recovered.messages,recovered.id,recovered.current))
+        setSelectedItems([]);setEditMode(false);setEditDirty(false);setHoverPreviewSite(null);setRevision(r=>r+1)
+        setRecoveryConfirm(false);setRecoverableGuest(false);recoverySource.current=null;navigateWorkspace(recovered.id);setNotice('Device draft copied and verified. Original retained.')
+      })
+      cloudWrites.current=work;await work
+    }catch(error){if(scopeCurrent())setRecoveryMessage(error instanceof Error&&/^(A recovered account copy|The staging (site|workspace) limit)/.test(error.message)?error.message:'Could not verify the account copy. Your original device draft remains intact. Try again or sign out to use it locally.')}
+    finally{recoveryLock.current=false;setRecoveryBusy(false)}
   }
 
   async function importPrivateBackup(file: File) {
@@ -4503,6 +4564,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       </div>
     </main>
   }
+  const deviceRecovery=authUser&&recoverableGuest&&firebaseTarget.mode==='staging'&&firebaseTarget.draftStorage==='firebase-owner-direct'?<aside aria-label="Recover device draft" className="mx-3 mt-2 rounded-xl bg-[#242424] px-3 py-2 text-xs text-white/85">
+    {recoveryConfirm?<><p>Copy {recoverySource.current?.name??'your last device draft'} to {authUser.email??'this verified account'}? The original stays on this device.</p><div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={recoveryBusy} onClick={()=>void recoverDeviceDraft()} className="min-h-9 rounded-lg bg-white px-3 font-medium text-black disabled:opacity-50">{recoveryBusy?'Verifying copy…':'Copy draft'}</button><button type="button" disabled={recoveryBusy} onClick={()=>{setRecoveryConfirm(false);recoverySource.current=null;setRecoveryMessage('')}} className="min-h-9 rounded-lg px-3 text-white/70">Cancel</button></div></>:<div className="flex flex-wrap items-center justify-between gap-2"><span>A draft is saved on this device.</span><button type="button" onClick={()=>{const source=currentDeviceDraft(window.localStorage);if(!source){setRecoverableGuest(false);return}recoverySource.current=source;setRecoveryConfirm(true);setRecoveryMessage('')}} className="min-h-9 rounded-lg bg-white/10 px-3 font-medium">Recover draft</button></div>}
+    {recoveryMessage&&<p role="status" className="mt-2 text-white/70">{recoveryMessage}</p>}
+  </aside>:null
   const privateAdminActive=Boolean(authUser&&privateAdminOwner===authUser.uid)
   const routeOverlay=routeLoading ? <PortalTransition key={routeLoading.id} entrance={routeLoading} ready={!routeLoading.waitForPreview||privateAdminActive||workspaceView==='home'||!hasDraft||routePreviewReady===routeLoading.id} target={routeTargetRef} onDone={()=>finishRouteLoader(routeLoading)} /> : null
   if(authUser&&privateAdminActive)return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="admin" className="os-route-target min-h-dvh"><AdminDojoChat key={authUser.uid} getToken={privateAdminToken} onClose={closePrivateAdmin}/></div>{routeOverlay}</>
@@ -4532,6 +4597,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       onImport={authUser ? file=>void importPrivateBackup(file) : undefined}
       importError={backupError}
     />
+    {deviceRecovery&&<div className="fixed inset-x-0 bottom-4 z-20 mx-auto max-w-md">{deviceRecovery}</div>}
     <AuthModal open={authModalOpen} homeAlignedClose initialView={authModalView} authUser={authUser} cloudStatus={cloudStatus} projects={projects}
       onOpenProject={switchProject} onCreateNew={()=>finishHomePlanning(false)}
       onClose={()=>setAuthModalOpen(false)} onAuthenticated={provider=>{setAuthTick(t=>t+1);setNotice(`Signed in with ${provider}. Syncing projects…`)}}
@@ -4540,6 +4606,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
 
   return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="builder" className="os-route-target os-builder-viewport flex min-h-0 flex-col overflow-clip bg-shell text-sm text-ink">
+    {deviceRecovery}
     <BuilderHeader
       projectsRef={projectsRef}
       accountRef={accountRef}
