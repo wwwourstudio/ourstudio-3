@@ -76,7 +76,8 @@ export function runDisposableNeoWorker<TResult>(options: NeoWorkerJobOptions<TRe
       cleanup()
       resolve(result)
     }
-    worker.postMessage(options.payload, [port2])
+    if(options.signal?.aborted){fail('Operation cancelled.');try{port2.close()}catch{};return}
+    try{worker.postMessage(options.payload, [port2])}catch{try{port2.close()}catch{};fail(options.errorMessage)}
   })
 }
 
