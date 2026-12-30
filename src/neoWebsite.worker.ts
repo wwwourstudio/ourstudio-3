@@ -1,3 +1,4 @@
+import {proposeLocalName} from './localNameEdit'
 import {proposeLocalStyle} from './localStyleEdit'
 import {proposeLocalCopy} from './localCopyEdit'
 import {composeInitialPreview} from './initialPreviewGraph'
@@ -17,6 +18,7 @@ self.onmessage = async (event:MessageEvent<LocalJob>)=>{
       if(!result)throw Error('Unsupported preview request')
       port.postMessage({requestId,result});return
     }
+    if(action.op==='name'){port.postMessage({requestId,result:await proposeLocalName(action)});return}
     if(action.op==='style'){port.postMessage({requestId,result:await proposeLocalStyle(action)});return}
     if(action.op==='copy'){port.postMessage({requestId,result:await proposeLocalCopy(action)});return}
     const {op,plan,approval,site,leaf,previous}=action

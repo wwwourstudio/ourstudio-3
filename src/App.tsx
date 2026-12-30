@@ -10,7 +10,7 @@ import {originalLocalPrompt,advisoryPromptFor} from './promptBrief'
 import {detectCategory} from './plannerContract'
 import {startBlog} from './localBlog'
 import {BlogEditor} from './components/BlogEditor'
-import { runLocalGraph, runLocalRepair, runLocalInitialPreview, runLocalCopyEdit, runLocalStyleEdit } from './localCompute'
+import { runLocalGraph, runLocalRepair, runLocalInitialPreview, runLocalCopyEdit, runLocalStyleEdit, runLocalNameEdit } from './localCompute'
 import { assistantPlainText, exactRewindVersion, messageTiming, reuseMessagePrompt, timestampAppendedMessages } from './chatMessageActions'
 import {checkBrandParameters,type BrandParameterDraft} from './brandKitParameters'
 import {BrandKitWorkflowCard} from './components/BrandKitWorkflowCard'
@@ -77,6 +77,9 @@ import { HOME_MEDIA_ACCEPT, validateHomeAttachment, answerHomeContext, homeRevis
 import {mobilePlanningPanel} from './mobilePlanningPanel'
 import {PlanningWorkingMap} from './components/PlanningWorkingMap'
 import type {GraphNodeProgress} from './graphSiteCompiler'
+import {previewNameEdit} from './previewNameEdit'
+import {applyNameProposal} from './localNameEdit'
+import {saveVerifiedOwnerName} from './ownerNameCommit'
 import {previewStyleEdit} from './previewStyleEdit'
 import {previewCopyEdit} from './previewCopy'
 import {mapLeafAction} from './mapLeafAction'
@@ -763,7 +766,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   // autosave, and never rehydrates/overwrites the current local editor.
   async function retryCloudSync(){
     if(!authUser||!verifiedAccountReady||!cloudHydratedRef.current||auth.currentUser?.uid!==authUser.uid){openAuthModal(authUser?'profile':'signin');return}
-    if(cloudRetryInFlight.current||cloudStatus==='syncing')return
+    if(cloudRetryInFlight.current||cloudStatus==='syncing'||ownerNameSave.current?.owner.uid===authUser.uid&&ownerNameSave.current.project===activeProjectIdRef.current)return
     const owner=authUser.uid,projectId=activeProjectIdRef.current
     if(conflicts.current.has(projectId)){setNotice('Export your local changes and review the newer cloud revision before retrying.');return}
     const scopeCurrent=()=>auth.currentUser?.uid===owner&&activeProjectIdRef.current===projectId&&cloudHydratedRef.current
@@ -808,13 +811,14 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   }
 
   const cloudWrites = useRef<Promise<unknown>>(Promise.resolve())
+  const ownerNameSave=useRef<{owner:User;project:string}|null>(null)
   const acknowledgedCloud = useRef(new Map<string,string>())
   useEffect(() => {
     if (!authUser || !verifiedAccountReady || !cloudHydratedRef.current) return
     let active=true
     const sameOwner=()=>active && auth.currentUser?.uid===authUser.uid
     const proj=projects.find(p=>p.id===activeProjectId)
-    if(!proj || !sameOwner() || deletingProjects.current.has(proj.id)) return
+    if(!proj || !sameOwner() || deletingProjects.current.has(proj.id)||ownerNameSave.current?.owner.uid===authUser.uid&&ownerNameSave.current.project===proj.id) return
     const snapshot={...proj,versions,current,messages}
     if(isEmptyPlanningProject(snapshot)) return
     const content=draftContent(snapshot)
@@ -835,7 +839,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     cloudSaveTimerRef.current=window.setTimeout(() => {
       if(!sameOwner()) return
       cloudWrites.current=cloudWrites.current.catch(()=>{}).then(async()=>{
-        if(!sameOwner()||deletingProjects.current.has(snapshot.id)) return
+        if(!sameOwner()||deletingProjects.current.has(snapshot.id)||ownerNameSave.current?.owner.uid===authUser.uid&&ownerNameSave.current.project===snapshot.id) return
         try {
           const result=await saveCloudProject(authUser,{...snapshot,cloudRevision:acknowledgedCloud.current.get(snapshot.id)??snapshot.cloudRevision})
           if(auth.currentUser?.uid!==authUser.uid)return
@@ -4037,6 +4041,73 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           return
         }
       }
+    }
+
+    if(!pendingAttachment&&snapshotSite.logo&&!snapshotItems.length&&/^(?:please )?rename (?:the )?site to (?:"[^"\n]+"|“[^”\n]+”)[.!]?$/i.test(text)){
+      setNotice('This site has a custom logo. Review its brand kit before changing the public text name. Nothing was changed.');return
+    }
+    const nameEdit=!pendingAttachment&&previewNameEdit(snapshotSite,activeProject.name,snapshotItems,text)
+    if(nameEdit){
+      // The authenticated branch uses only the existing owner-direct CAS and
+      // verified readback. It cannot write guest storage or release namespaces.
+      if(!guest||authUser||auth.currentUser){
+        const user=auth.currentUser,project=activeProjectIdRef.current,version=currentRef.current,basis=JSON.stringify(snapshotSite)
+        if(!user||authUser?.uid!==user.uid||!verifiedAccountReady||!cloudHydratedRef.current||firebaseTarget.mode!=='staging'||firebaseTarget.draftStorage!=='firebase-owner-direct'||ownerNameSave.current){setNotice('Verify the exact private owner workspace before renaming. No name changed.');return}
+        const latestRecord=()=>{const data=cloudSnapshotRef.current,p=data.projects.find(p=>p.id===project);return p&&activeProjectIdRef.current===project?{...p,versions:data.versions,current:data.current,messages:data.messages}:null}
+        const original=latestRecord(),expected=acknowledgedCloud.current.get(project)
+        if(!original||original.name!==nameEdit.oldName||!expected||conflicts.current.has(project)||confirmed.current.get(project)!==draftContent(original)){setNotice('Wait for the current private site to finish saving before renaming. Your prompt is unchanged.');return}
+        const originalContent=draftContent(original),lock={owner:user,project}
+        const currentScope=()=>{const latest=latestRecord();return auth.currentUser===user&&cloudHydratedRef.current&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis&&!!latest&&draftContent(latest)===originalContent&&!conflicts.current.has(project)}
+        localBuildLock.current=true;setLocalBuildBusy(true);ownerNameSave.current=lock;setNotice('Checking the exact site name on this device…')
+        void(async()=>{
+          let attempted=false
+          try{
+            const run=await runLocalNameEdit(snapshotSite,original.name,snapshotItems,text,nameEdit,project,version,user.uid)
+            if(!currentScope())return
+            const work=cloudWrites.current.catch(()=>{}).then(async()=>{
+              if(!currentScope()||confirmed.current.get(project)!==originalContent||acknowledgedCloud.current.get(project)!==expected)throw Error('The confirmed private revision changed. Your prompt is unchanged.')
+              return saveVerifiedOwnerName({...original,cloudRevision:expected},user.uid,run.edit,run.execution,text,currentScope,async next=>{attempted=true;setCloudStatus('syncing');return saveCloudProject(user,next)})
+            })
+            cloudWrites.current=work
+            const result=await work
+            if(auth.currentUser!==user)return
+            const saved=result.record
+            confirmed.current.set(project,draftContent(saved));acknowledgedCloud.current.set(project,saved.cloudRevision!)
+            if(!result.scopeCurrent||!currentScope()){
+              conflicts.current.add(project);recordCloudFailure('save',Error('Private draft changed during the confirmed rename; reopen the saved workspace.'),project)
+              if(activeProjectIdRef.current===project)setNotice('The private rename was saved, but this editor changed. Reopen your saved site before another edit.');return
+            }
+            const nextSite=saved.versions[saved.current].site
+            queuePixelWave(siteRef.current,nextSite);versionsRef.current=saved.versions;currentRef.current=saved.current;siteRef.current=nextSite
+            setProjects(prev=>prev.map(p=>p.id===project?saved:p));setHoverPreviewSite(null);setVersions(saved.versions);setCurrent(saved.current);setMessages(saved.messages);setWavePulse(p=>p+1)
+            setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand · private save confirmed');settleCloudPhase('save',undefined,project);addLog('info','Dojo local name','Exact private site name and visible text brand saved; no release changed.','site-root')
+          }catch(error){if(auth.currentUser===user){if(attempted){conflicts.current.add(project);recordCloudFailure('save',error,project)}if(activeProjectIdRef.current===project)setNotice(error instanceof Error?error.message:'Private rename save could not be confirmed. Review the saved project before retrying.')}}
+          finally{if(ownerNameSave.current===lock)ownerNameSave.current=null;localBuildLock.current=false;setLocalBuildBusy(false);if(auth.currentUser===user)reconnect(n=>n+1)}
+        })();return
+      }
+      const project=activeProjectIdRef.current,version=currentRef.current,basis=JSON.stringify(snapshotSite),oldName=activeProject.name
+      const currentScope=()=>!auth.currentUser&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis
+      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Checking the exact site name on this device…')
+      void(async()=>{
+        try{
+          const run=await runLocalNameEdit(snapshotSite,oldName,snapshotItems,text,nameEdit,project,version,null)
+          if(!currentScope())return
+          const stored=loadProjectsState(),record=stored.projects.find(p=>p.id===project)
+          if(stored.activeId!==project||!record||record.name!==oldName||record.current!==version||JSON.stringify(record.versions[version]?.site)!==basis||JSON.stringify(record.versions)!==JSON.stringify(versionsRef.current)||JSON.stringify(record.messages)!==JSON.stringify(localMessagesRef.current))throw Error('The saved project changed. Your prompt is unchanged; reopen the current draft.')
+          const nextSite=applyNameProposal(snapshotSite,run.edit),previous=versionsRef.current[version]?.capabilityBindings
+          const nextVersions=[...versionsRef.current,{site:nextSite,label:'Renamed site and brand',time:formatTime(),elementGraph:elementGraphReference(),...(previous?{capabilityBindings:previous}:{})}]
+          const priorMessages=localMessagesRef.current,nextMessages=timestampAppendedMessages(priorMessages,[...priorMessages,{prompt:text,reply:`Renamed this draft and its text brand to ${run.edit.name}. The headline, page paths and any published link are unchanged. Local CPU Neo checked the name and Dojo verified its renderer.`,versionIndex:nextVersions.length-1,localNameExecution:run.execution}],Date.now())
+          const nextRecord={...record,name:run.edit.name,versions:nextVersions,current:nextVersions.length-1,messages:nextMessages,updatedAt:new Date().toISOString()}
+          const nextRecords=stored.projects.map(p=>p.id===project?nextRecord:p)
+          saveProjectsState(nextRecords,project)
+          const readback=loadProjectsState(),saved=readback.projects.find(p=>p.id===project)
+          if(readback.activeId!==project||JSON.stringify(saved)!==JSON.stringify(nextRecord))throw Error('Exact private rename save could not be confirmed. Review the saved project before retrying.')
+          queuePixelWave(siteRef.current,nextSite);versionsRef.current=nextVersions;currentRef.current=nextVersions.length-1;siteRef.current=nextSite
+          setProjects(readback.projects);setHoverPreviewSite(null);setVersions(nextVersions);setCurrent(nextVersions.length-1);setMessages(nextMessages);setWavePulse(p=>p+1)
+          setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand');addLog('info','Dojo local name','Exact site name and visible text brand saved; no release changed.','site-root')
+        }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local name verification unavailable. Your prompt is unchanged.')}
+        finally{localBuildLock.current=false;setLocalBuildBusy(false)}
+      })();return
     }
 
     const styleEdit = !pendingAttachment && previewStyleEdit(snapshotSite,snapshotItems,text)

@@ -1,3 +1,5 @@
+import {literalNameProposal,verifyLocalName,type NameAction,type NameEdit,type NameResult} from './localNameEdit'
+import {verifyNameRenderer} from './previewNameEdit'
 import {runScopedLeafGraph,LeafGraphBlocked} from './localCopyGraph'
 import {literalStyleProposal,verifyLocalStyle,type StyleAction,type StyleEdit,type StyleResult} from './localStyleEdit'
 import {verifyStyleRenderer} from './previewStyleEdit'
@@ -25,7 +27,8 @@ type Action = {plan:LocalBuildPlan;approval:LocalApproval} & (
 export type PreviewJob={requestId:string;action:{op:'preview';prompt:string;projectId:string;baseVersion:number}}
 export type CopyJob={requestId:string;action:CopyAction}
 export type StyleJob={requestId:string;action:StyleAction}
-export type LocalJob = {requestId:string;action:Action}|PreviewJob|CopyJob|StyleJob
+export type NameJob={requestId:string;action:NameAction}
+export type LocalJob = {requestId:string;action:Action}|PreviewJob|CopyJob|StyleJob|NameJob
 export type LocalPreviewExecution={policy:'matrix.local-admission.v1';device:'local-cpu';leaseScope:'same-origin'|'tab-only';requestId:string;projectId:string;baseVersion:number;resultDigest:string;elapsedMs:number;verified:true}
 
 
@@ -146,4 +149,25 @@ export async function runLocalStyleEdit(site:Site,selection:SelectedElement[],pr
    },async(a,e,r)=>await verifyLocalStyle(a,e,r)&&verifyStyleRenderer(a.site,r.edit))
   return {edit:result.edit,execution:{policy:allocation.policy,device:allocation.device,leaseScope,operation:'style' as const,requestId,...scope,resultDigest:result.resultDigest,elapsedMs:Math.round(performance.now()-start),verified:true as const,graph:evidence}}
  })}catch(e){if(e instanceof LeafGraphBlocked)throw Error('Local color graph is blocked. Your draft is unchanged.');throw e}
+}
+
+export const NAME_GRAPH_RECIPE='ourstudio.dojo.name-graph.v1' as const
+const NAME_GRAPH_NODES=[{id:'scope',deps:[]},{id:'literal-name',deps:['scope']},{id:'neo-name',deps:['literal-name']},{id:'independent-render-check',deps:['scope','literal-name','neo-name']}] as const
+export async function runLocalNameEdit(site:Site,projectName:string,selection:SelectedElement[],prompt:string,expected:NameEdit,projectId:string,baseVersion:number,owner:string|null){
+ const scope=await copyScope(site,projectId,baseVersion,owner),action:NameAction={op:'name',scope,site,projectName,selection,prompt}
+ const allocation=planLocalMatrixGraph(NAME_GRAPH_NODES,4,new TextEncoder().encode(JSON.stringify(action)).length),start=performance.now()
+ try{return await withLocalMatrixLease(async leaseScope=>{
+  const requestId=crypto.randomUUID()
+  const {result,evidence}=await runScopedLeafGraph(action,expected,owner,NAME_GRAPH_RECIPE,NAME_GRAPH_NODES,
+   (a,e)=>JSON.stringify(literalNameProposal(a.site,a.projectName,a.selection,a.prompt))===JSON.stringify(e)&&verifyNameRenderer(a.site,e),async()=>{
+    const worker=new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'}),{port1,port2}=new MessageChannel();let timer:number|undefined
+    try{return await new Promise<NameResult>((resolve,reject)=>{
+     const fail=()=>reject(Error('Local Neo could not check this exact name edit. Your draft is unchanged.'))
+     timer=window.setTimeout(fail,allocation.deadlineMs);worker.onerror=fail;port1.onmessageerror=fail
+     port1.onmessage=({data})=>{if(data?.requestId!==requestId||data.blocked||!data.result)return fail();resolve(data.result)}
+     worker.postMessage({requestId,action} satisfies NameJob,[port2])
+    })}finally{window.clearTimeout(timer);worker.terminate();port1.close()}
+   },async(a,e,r)=>await verifyLocalName(a,e,r)&&verifyNameRenderer(a.site,r.edit))
+  return {edit:result.edit,execution:{policy:allocation.policy,device:allocation.device,leaseScope,operation:'name' as const,requestId,...scope,resultDigest:result.resultDigest,elapsedMs:Math.round(performance.now()-start),verified:true as const,graph:evidence}}
+ })}catch(e){if(e instanceof LeafGraphBlocked)throw Error('Local name graph is blocked. Your draft is unchanged.');throw e}
 }
