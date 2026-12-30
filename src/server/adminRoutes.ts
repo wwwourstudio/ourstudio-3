@@ -55,7 +55,7 @@ export function createAdminRouter(authority?:AdminAuthority){
    if(!await current())return res.status(403).json({error:'Access denied.'})
    if(body.action==='prepare')return res.json(result)
    if(result.id!==body.receiptId)return res.status(409).json({error:'Source receipt changed; review again.'})
-   const proposal=source.port.stage(uid,body.change);return proposal&&proposal.candidateSha256===result.afterSha256?res.json({result,proposal}):res.status(409).json({error:'Source proposal readback unavailable.'})
+   const proposal=source.port.stage(uid,body.change,result);return proposal&&proposal.candidateSha256===result.afterSha256?res.json({result,proposal}):res.status(409).json({error:'Source proposal readback unavailable.'})
   }catch{return res.status(503).json({error:'Protected Neo source execution unavailable.'})}
  })
  // Owner-only whole-project source qualification and explicitly approved branch promotion.

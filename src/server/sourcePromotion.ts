@@ -25,12 +25,12 @@ export function createSourcePromotion(config:{source:ProtectedSourcePort;checkou
  function readReceipt(uid:string,id:string){if(!sha(id))return null;try{const data=JSON.parse(readFileSync(join(root,id+'.json'),'utf8')),q=data.q as SourceQualification;if(data.ownerKey!==digest(uid)||q.id!==id||!sha(q.bundleSha256)||!gitHash(q.commit)||!gitHash(q.base)||!gitHash(q.tree)||digest(JSON.stringify({ownerKey:data.ownerKey,...Object.fromEntries(Object.entries(q).filter(([k])=>k!=='id'))}))!==id)return null
  const work=realpathSync(data.work);if(!work.startsWith(root+sep)||!lstatSync(join(work,'candidate.bundle')).isFile()||digest(readFileSync(join(work,'candidate.bundle')))!==q.bundleSha256)return null
  const checkout=join(work,'checkout');if(git(checkout,'rev-parse','HEAD')!==q.commit||git(checkout,'rev-parse','HEAD^{tree}')!==q.tree||git(checkout,'rev-parse','HEAD^')!==q.base||git(checkout,'status','--porcelain')||git(checkout,'diff','--name-only',q.base,q.commit)!==q.path||digest(readFileSync(join(checkout,q.path)))!==q.candidateSha256)return null
- const record=config.source.readStaged?.(uid,q.proposalId);if(!record||record.receipt.candidateSha256!==q.candidateSha256||record.change.revision!==q.base||record.change.path!==q.path)return null
+ const record=config.source.readStaged?.(uid,q.proposalId);if(!record?.neoReceipt||record.receipt.candidateSha256!==q.candidateSha256||record.change.revision!==q.base||record.change.path!==q.path)return null
  return {q,bundle:join(work,'candidate.bundle')}
  }catch{return null}}
  return {
  async qualify(uid,id){if(busy||!sha(id)||!config.source.readStaged)return null;busy=true;try{
-  const staged=config.source.readStaged(uid,id);if(!staged)return null;const {change,candidate,receipt}=staged,project=config.source.project();if(project.revision!==change.revision||project.tree!==change.tree||digest(candidate)!==receipt.candidateSha256)return null
+  const staged=config.source.readStaged(uid,id);if(!staged?.neoReceipt)return null;const {change,candidate,receipt}=staged,project=config.source.project();if(project.revision!==change.revision||project.tree!==change.tree||digest(candidate)!==receipt.candidateSha256)return null
   const work=mkdtempSync(join(root,'qualification-')),checkout=join(work,'checkout'),tmp=join(work,'tmp');mkdirSync(checkout);mkdirSync(tmp)
   git(checkout,'init','--quiet');git(checkout,'fetch','--no-tags','--depth=1',sourceRoot,change.revision);git(checkout,'checkout','--detach',change.revision)
   if(git(checkout,'rev-parse','HEAD^{tree}')!==change.tree||git(checkout,'status','--porcelain')||git(checkout,'rev-parse','HEAD:'+change.path)!==change.blob)return null
