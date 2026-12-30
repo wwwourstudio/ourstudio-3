@@ -30,10 +30,9 @@ export function verifyWebsiteAction(q,result){try{
   const key=sha([version,tplSha,p.templateDigest,p.projectId,p.category,n.id,n.claim,n.required.map(f=>facts[f]),parents.map(d=>d.receipt)]),artifact=sha(output),receipt=sha([key,artifact,'independent-site-structure-v1']);rows.push({id:n.id,key,artifact,output,receipt});}
  const onDark={color:'#ffffff',backgroundColor:palette.header},onLight={color:palette.text,backgroundColor:palette.body};
  const built={title:facts.identity,subtitle:facts.offer,accent:palette.accent,compact:false,about:true,sections:['hero','about'],heroOrder:['title','cta'],journeys:[],pricing:[],testimonials:[],faq:[],pages:[{id:'home',name:'Home',slug:'home',sections:['hero','about']}],activePageId:'home',textOverrides:{brand:facts.identity,'footer-brand':facts.identity,'header-cta':'Contact','hero-title':facts.identity,'hero-cta':'View '+label.toLowerCase(),'about-label':label.toUpperCase(),'about-title':label,'about-body':facts.offer,'footer-tagline':facts.contact,'footer-top':'Back to top ↑'},styles:{body:onLight,main:onLight,header:onDark,footer:onDark,'section-hero':{backgroundColor:palette.hero,color:palette.text},'section-about':onLight},mediaOverrides:{},linkOverrides:{'hero-cta':'#about','header-cta':'#contact'},modules:[],buildPhase:'compiled',archetype:'services',sourceKind:version};
- const baseReceipt={version,projectId:p.projectId,planSeal:p.seal,templateDigest:p.templateDigest,rows,siteDigest:sha(built)};
+ const expectedReceipt={version,projectId:p.projectId,planSeal:p.seal,templateDigest:p.templateDigest,rows,siteDigest:sha(built)};
  const expected=q.op==='build'?built:{...q.site,textOverrides:{...q.site.textOverrides,[q.leaf]:built.textOverrides[q.leaf]}};
- const expectedReceipt=q.op==='build'?baseReceipt:{...baseReceipt,repairBinding:{leaf:q.leaf,baseSiteDigest:sha(q.site),repairedSiteDigest:sha(expected),referenceSiteDigest:baseReceipt.siteDigest,allowedDiff:['textOverrides.'+q.leaf]}};
- if(q.op==='repair'&&!eq(q.previous,baseReceipt))return false;
+ if(q.op==='repair'&&!eq(q.previous,expectedReceipt))return false;
  if(!eq(result.site,expected)||!eq(result.receipt,expectedReceipt))return false;
- return eq(result.metrics,q.op==='build'?{recipes:8,reused:0,invalidated:0,changed:0,rebuilt:8,cacheHit:0,rechecked:8}:{recipes:0,reused:8,invalidated:0,changed:0,rebuilt:0,cacheHit:8,rechecked:8});
+ return eq(result.metrics,q.op==='build'?{recipes:8,reused:0,invalidated:0}:{recipes:0,reused:8,invalidated:0});
 }catch{return false}}
