@@ -1,0 +1,25 @@
+import {readFileSync,lstatSync,realpathSync,mkdirSync,existsSync} from 'node:fs'
+import {join,sep} from 'node:path'
+import {execFileSync} from 'node:child_process'
+import {createFirebaseLocalOwnerAuth} from '../src/server/firebaseLocalOwnerAuth.ts'
+import {createNativeSourceDevice} from '../src/server/nativeSourceDevice.ts'
+import {createOwnerLocalGithubWriter} from '../src/server/localGithubSourceWriter.ts'
+import {createMacIsolatedSourceChecks} from '../src/server/isolatedSourceChecks.ts'
+import {createSourcePromotion} from '../src/server/sourcePromotion.ts'
+import {createRuntimeProtectedSourceAuthority} from '../src/server/runtimeProtectedSourceAuthority.ts'
+import {startOwnerLocalProtectedSource} from '../src/server/ownerLocalProtectedSource.ts'
+/** Operator-owned private configuration file. Never load user-supplied paths or credentials through HTTP. */
+if(process.platform!=='darwin'||process.argv.length!==4||process.argv[2]!=='--config')throw Error('Use the Mac owner-local source startup with one private config file.')
+const configPath=realpathSync(process.argv[3]);if(lstatSync(process.argv[3]).isSymbolicLink()||(lstatSync(configPath).mode&0o077)!==0)throw Error('Private owner config required.')
+const c=JSON.parse(readFileSync(configPath,'utf8')),keys=['ownerUid','firebaseProjectId','firebaseAuthMode','firebaseApiKey','ownerHome','githubExecutable','gitExecutable','githubUserId','repositoryId','explicitOwnerApproval','checkout','revision','privateDirectory','dependencies','nodeExecutable','helperPath','helperSha256','publicKeyFile','distDirectory','port']
+if(!c||Object.keys(c).some(k=>!keys.includes(k))||c.firebaseProjectId!=='ourstudio-dojo-staging'||c.explicitOwnerApproval!==true||c.githubUserId!==82258008||c.repositoryId!==1514777180||!c.ownerUid||!Number.isSafeInteger(c.port)||c.port<1024||c.port>65535)throw Error('Exact dedicated owner and existing repository approval required.')
+const privateDirectory=realpathSync(c.privateDirectory),checkout=realpathSync(c.checkout),dist=realpathSync(c.distDirectory)
+if((lstatSync(privateDirectory).mode&0o077)!==0||lstatSync(c.privateDirectory).isSymbolicLink()||privateDirectory===checkout||privateDirectory.startsWith(checkout+sep)||checkout.startsWith(privateDirectory+sep)||privateDirectory===dist||privateDirectory.startsWith(dist+sep)||dist.startsWith(privateDirectory+sep))throw Error('Separate private source authority directory required.')
+const sub=(name:string)=>{const p=join(privateDirectory,name);if(!existsSync(p))mkdirSync(p,{mode:0o700});if(lstatSync(p).isSymbolicLink()||(lstatSync(p).mode&0o077)!==0)throw Error('Private subdirectory required.');return p}
+const head=execFileSync(c.gitExecutable,['-C',checkout,'rev-parse','HEAD'],{stdio:['ignore','pipe','pipe'],timeout:5000}).toString().trim();if(head!==c.revision)throw Error('Pinned source revision changed.')
+const auth=createFirebaseLocalOwnerAuth({projectId:c.firebaseProjectId,ownerUid:c.ownerUid,mode:c.firebaseAuthMode,apiKey:c.firebaseApiKey}),device=createNativeSourceDevice({ownerUid:c.ownerUid,helperPath:c.helperPath,helperSha256:c.helperSha256,publicKeyFile:c.publicKeyFile}),writer=createOwnerLocalGithubWriter({ownerUid:c.ownerUid,ownerHome:c.ownerHome,githubExecutable:c.githubExecutable,gitExecutable:c.gitExecutable,privateDirectory:sub('writer'),expectedGithubUserId:c.githubUserId,expectedRepositoryId:c.repositoryId,explicitOwnerApproval:true}),checks=createMacIsolatedSourceChecks({nodeExecutable:c.nodeExecutable,dependencies:c.dependencies,gitExecutable:c.gitExecutable})
+// Preflight the already-linked GitHub identity and exact repository main; read only.
+const grant=await writer.current(c.ownerUid);if(!grant||grant.mainHead!==c.revision)throw Error('Existing GitHub CLI owner or pinned main could not be verified.')
+const authority=createRuntimeProtectedSourceAuthority({firebaseProjectId:c.firebaseProjectId,dedicatedAdminUid:c.ownerUid,auth,device,verifyDeviceSession:(token,uid)=>device.verifyDeviceSession(token,uid),readPlatformEvidence:async()=>[],checkout,revision:c.revision,proposalDirectory:sub('proposals'),promotion:port=>createSourcePromotion({source:port,checkout,privateDirectory:sub('qualification'),dependencies:c.dependencies,checks,writer})})
+const server=startOwnerLocalProtectedSource(authority,dist,c.port);server.once('listening',()=>console.log('OurStudio private source workspace listening on http://localhost:'+c.port+' (loopback only; sign in and authorize Touch ID).'))
+for(const event of ['SIGINT','SIGTERM'] as const)process.once(event,()=>{device.revoke();server.close(()=>process.exit(0))})
