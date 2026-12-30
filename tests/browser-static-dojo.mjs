@@ -63,12 +63,14 @@ try {
    assert.match(await input.inputValue(),/subtitle|logo|footer/i)
    assert.equal((await project()).current,previous)
    await input.press('Enter')
-   if(name==='Add Hero Subtitle' || name==='Add Footer Brand'){
-     const subtitle=name==='Add Hero Subtitle'
-     const editor=page.getByRole('textbox',{name:subtitle?/Edit text for Hero subtitle/i:/Edit text for Footer brand/i})
-     await editor.fill('New owner copy')
-     await editor.press('Enter')
-     await frame.locator(subtitle?'[data-el="hero-subtitle"]':'[data-el="footer-brand"]').filter({hasText:'New owner copy'}).waitFor()
+   if(name==='Add Hero Subtitle'){
+     const question=chat.getByRole('textbox',{name:'Your answer'}),editor=page.getByRole('textbox',{name:/Edit text for Hero subtitle/i});await Promise.race([question.waitFor(),editor.waitFor()]);assert.equal((await project()).current,previous)
+     if(await question.isVisible()){await question.fill('New owner copy');await chat.getByRole('button',{name:'Save',exact:true}).last().click();await chat.getByRole('button',{name:'Submit answer'}).click()}else{assert((await chat.innerText()).includes('What exact text should be used for Hero Subtitle?'));await editor.fill('New owner copy');await editor.press('Enter')}
+     await frame.locator('[data-el="hero-subtitle"]').filter({hasText:'New owner copy'}).waitFor()
+   } else if(name==='Add Footer Brand'){
+     const editor=page.getByRole('textbox',{name:/Edit text for Footer brand/i})
+     await editor.fill('New owner copy');await editor.press('Enter')
+     await frame.locator('[data-el="footer-brand"]').filter({hasText:'New owner copy'}).waitFor()
    } else {
      await chat.getByRole('region',{name:'Brand Kit workflow'}).waitFor()
      assert.equal((await project()).current,previous)

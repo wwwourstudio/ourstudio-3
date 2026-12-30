@@ -24,7 +24,7 @@ import {deriveProjectChecklist} from './projectChecklist'
 import {ProjectChecklistCard} from './components/ProjectChecklistCard'
 import {StudioSidebarDivider} from './components/StudioSidebarDivider'
 import {builderNextActions,isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
-import {builderComposerDrafts} from './builderComposerDrafts'
+import {builderComposerDrafts,matchRequirementReview} from './builderComposerDrafts'
 import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './components/DomainChoicePanel'
 import {detectReleaseChatAction,validReleaseChatAction} from './releaseChatAction'
 import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
@@ -3967,7 +3967,8 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     if (!text) return
     if(activeRun||localBuildBusy||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the current request to finish. Your draft is unchanged.');return}
 
-    if(OWNER_LOCAL_ONLY&&guest&&!auth.currentUser&&siteRef.current.sourceKind==='axiom.local-preview.v2'&&!pendingAttachment&&!(overrideItems??selectedItems).length){
+    const requirementReview=matchRequirementReview(text,siteRef.current,checklist,checklistGraph)
+    if(!requirementReview&&OWNER_LOCAL_ONLY&&guest&&!auth.currentUser&&siteRef.current.sourceKind==='axiom.local-preview.v2'&&!pendingAttachment&&!(overrideItems??selectedItems).length){
       const plan=planLocalCapabilityBrief(text)
       if(plan.requested.length||plan.excluded.length||plan.uncertain.length||plan.blocked.length){
         const unresolved=plan.uncertain.length||plan.blocked.length
@@ -4005,6 +4006,22 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       setPrompt('');setMobilePanel('chat')
       if(snapshotSite.buildPhase==='awaiting-clarification'){setMessages(prev=>[...prev,{prompt:text,reply:'Complete the required details and approve a draft before reviewing publishing.'}]);return}
       setMessages(prev=>[...prev,{prompt:text,reply:'Review the exact current revision and publishing requirements. No purchase or publication has been requested from a provider.',releaseChatAction:{kind:releaseAction,projectId:activeProjectIdRef.current,versionIndex:currentRef.current}}]);return
+    }
+
+    // A generated review prompt is an explicit request to inspect the exact current
+    // missing dependency, not an instruction to invent copy or call a remote model.
+    if(requirementReview){
+      const node=requirementReview.node,owner=auth.currentUser?.uid??null
+      if(snapshotItems.length||pendingAttachment||!hasDraft||!node||activeProjectIdRef.current!==checklist.projectId||currentRef.current!==checklist.revision||owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){
+        setNotice('The exact current requirement could not be confirmed. Reopen its current suggestion; your draft is unchanged.');return
+      }
+      if(node.id===BRAND_KIT_LEAF||node.id==='leaf-brand-logo'){setPrompt('');void openGuidedBrandKit();return}
+      if(guest&&!auth.currentUser&&typedRepairQuestionKind(node)){setPrompt('');openMapOwnerInput(node.id);return}
+      const pageId=node.pageId??getActivePage(snapshotSite).id
+      if(node.elementId&&['hero-title','hero-subtitle','footer-brand','about-body','footer-tagline'].includes(node.elementId)&&node.issues.some(i=>i.code==='EMPTY_COPY')&&graphSelectionShape(buildElementGraph(snapshotSite),node.elementId,pageId)?.kind==='text'){
+        setMessages(prev=>[...prev,{prompt:text,reply:'What exact text should be used for '+node.label+'? Enter it in the existing text editor. Nothing has been changed.'}]);setPrompt('');handleInspectFromDepMap(node.elementId,pageId,'content');return
+      }
+      setMessages(prev=>[...prev,{prompt:text,reply:node.label+' needs your exact input. '+node.issues[0].message+' The current workspace does not have a qualified answer adapter for this requirement. No change was made; review the existing dependency map.'}]);setPrompt('');setMobilePanel('chat');return
     }
 
     // A project without a homepage always uses the planning/assumption flow.
