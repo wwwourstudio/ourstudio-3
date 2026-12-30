@@ -7,7 +7,6 @@ import { Check, Copy, Download, ExternalLink, Globe, Loader2, Trash2, X, Wrench 
 import {
   listPublishedSites,
   publishSiteToCloud,
-  sanitizeSlug,
   unpublishSiteFromCloud,
   type PublishedSiteSummary,
 } from './cloudProjects'
@@ -18,6 +17,9 @@ import {ReleaseProgressPanel} from './components/ReleaseProgressPanel'
 import {checkReleaseAuthority} from './releaseClient'
 import {canonicalJson,releaseVersionSnapshot} from './releaseProtocol'
 import {BrandLogo} from './components/BrandLogo'
+export function proposedPlatformLink(name:string):string {
+  return name.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,64).replace(/-+$/g,'')
+}
 export type PublishLocalFix='plan'|'responsive'|'dependencies'|'revision'
 import {startReview, reviewed, requested, received, readback, blocked, fraction, type ReleaseProgress} from './releaseProgress'
 
@@ -27,6 +29,7 @@ export function PublishModal({
   returnFocus,
   projectName,
   projectId,
+  hasPublishedRevision=false,
   versionIndex,
   versionLabel,
   versionSnapshot,
@@ -51,6 +54,7 @@ export function PublishModal({
   returnFocus?:()=>HTMLElement|null
   projectName: string
   projectId: string
+  hasPublishedRevision?:boolean
   versionIndex: number
   versionLabel: string
   versionSnapshot?:Version
@@ -70,8 +74,19 @@ export function PublishModal({
   onProgress?: (phase: 'idle' | 'publishing' | 'confirmed', completion?:number) => void
   onUnpublished?: (slug: string) => void
 }) {
-  const defaultSlug = sanitizeSlug(`${projectName}-${versionLabel}`)
-  const [slug, setSlug] = useState(defaultSlug)
+  // This is a proposal, not an available/reserved URL. A project category or
+  // version label is never public identity. Unknown names remain editable blanks.
+  const actualName=(value:string|undefined)=>{const name=value?.trim().replace(/\s+/g,' ')??'';return name&&!/^untitled project$/i.test(name)&&!/\(suggested\)$/i.test(name)?name:''}
+  const releaseName=actualName(site.textOverrides.brand)||actualName(site.logo?.kind==='custom'?site.logo.text:undefined)||actualName(projectName)||actualName(site.title)
+  const displayName=releaseName||'Site name needed'
+  const defaultSlug=proposedPlatformLink(releaseName)
+  const scope=JSON.stringify([authUser?.uid??null,projectId])
+  const [linkDrafts,setLinkDrafts]=useState<Record<string,string>>({})
+  const confirmedLinks=useRef(new Map<string,{project:string;owner:string;index:number;identity:string;url:string;slug:string}>())
+  const prior=confirmedLinks.current.get(scope)
+  const needsExistingLink=hasPublishedRevision&&!prior&&linkDrafts[scope]===undefined
+  const slug=linkDrafts[scope]??prior?.slug??(hasPublishedRevision?'':defaultSlug)
+  const setSlug=(next:string)=>setLinkDrafts(prev=>({...prev,[scope]:next}))
   const [publishing, setPublishing] = useState(false)
   const [authorityStatus,setAuthorityStatus]=useState<'checking'|'available'|'unavailable'>('checking')
   const [workflow,setWorkflow]=useState<ReleaseProgress|null>(null)
@@ -133,7 +148,6 @@ export function PublishModal({
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [publishedUrl, setPublishedUrl] = useState('')
-  const confirmedHere=useRef<{project:string;owner:string;index:number;identity:string;url:string;slug:string}|null>(null)
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null)
 
   const listRequest=useRef(0)
@@ -165,8 +179,6 @@ export function PublishModal({
 
   useEffect(() => {
     if (open) {
-      const prior=confirmedHere.current
-      setSlug(prior?.project===projectId&&prior.owner===authUser?.uid&&versionIndex>prior.index?prior.slug:defaultSlug)
       setError('')
       setNotice('')
       setCopiedSlug(null)
@@ -186,7 +198,6 @@ export function PublishModal({
   const slugValid=/^[a-z0-9][a-z0-9_-]{0,63}$/.test(slug)
   const checks={compiled:releaseCompiled,responsive:responsiveVerified,signedIn:Boolean(authUser),reason:releaseBlock}
   const gateKey=canonicalJson([checks,snapshotIdentity,authUser?.uid??'guest']);currentGate.current=gateKey
-  const prior=confirmedHere.current
   const newerDraft=Boolean(prior&&prior.project===projectId&&prior.owner===authUser?.uid&&versionIndex>prior.index&&snapshotIdentity!==prior.identity)
   const localFix:PublishLocalFix|undefined=site.buildPhase!=='compiled'?'plan':capabilityBlockedReason?'dependencies':!responsiveVerified?'responsive':!versionSnapshot||canonicalJson(versionSnapshot.site)!==canonicalJson(site)?'revision':!releaseCompiled?'dependencies':undefined
   const fixDescription=failedAttempt?'Review existing links before making another release request. No retry is automatic.':localFix?'Resolve the exact blocked dependency or owner question before publishing.':!authUser?'Sign in to verify ownership.':'Recheck the release connection only. A new publish requires your approval.'
@@ -215,7 +226,7 @@ export function PublishModal({
       if(reviewGate.current!==currentGate.current){setFailedAttempt(true);setReviewOnly(true);show(blocked(stage,'Release inputs changed before confirmation. Review existing links.'),'idle');return}
       stage=readback(stage,result.url,window.location.origin)
       if(stage.phase!=='confirmed')throw new Error('Exact public artifact not confirmed.')
-      setSlug(result.slug);setPublishedUrl(result.url);confirmedHere.current={project:projectId,owner:authUser.uid,index:versionIndex,identity:snapshotIdentity,url:result.url,slug:result.slug}
+      setSlug(result.slug);setPublishedUrl(result.url);confirmedLinks.current.set(scope,{project:projectId,owner:authUser.uid,index:versionIndex,identity:snapshotIdentity,url:result.url,slug:result.slug})
       onPublished(result.slug,result.url);show(stage,'confirmed');void loadList()
     }catch(err){if(token===attempt.current){setFailedAttempt(true);setReviewOnly(true);show(blocked(stage,err instanceof Error&&['TimeoutError','AbortError'].includes(err.name)?'Release confirmation timed out. The outcome is not verified.':'The exact release or public artifact could not be confirmed.'),'idle')}}
     finally{if(token===attempt.current){working.current=false;setPublishing(false);setBusySlug(null)}}
@@ -245,7 +256,7 @@ export function PublishModal({
     try {
       await unpublishSiteFromCloud(authUser, targetSlug)
       setPublishedList(prev => prev.filter(item => item.slug !== targetSlug))
-      if(confirmedHere.current?.slug===targetSlug&&confirmedHere.current.owner===authUser.uid)confirmedHere.current=null
+      if(confirmedLinks.current.get(scope)?.slug===targetSlug)confirmedLinks.current.delete(scope)
       if (publishedUrl===publishedList.find(item=>item.slug===targetSlug)?.url) {
         setPublishedUrl('')
       }
@@ -277,14 +288,14 @@ export function PublishModal({
           <div className="flex items-center gap-2"><BrandLogo size="sm" showWordmark={false}/><h2 className="text-sm font-semibold">{startInConnections?'Site connections':'Publish '+versionLabel}</h2></div>
           <button type="button" onClick={close} disabled={working.current} aria-label="Close publish dialog" className="inline-flex size-8 items-center justify-center rounded-lg text-white/55 hover:bg-white/[.08] hover:text-white"><X className="size-4"/></button>
         </header>
-        {workflow?<ReleaseProgressPanel state={workflow} onBack={()=>setWorkflow(null)} onPublish={()=>void publishExact(workflow,attempt.current)} onRetry={fix} failed={failedAttempt} fixDescription={fixDescription} projectName={projectName} versionLabel={versionLabel} publishedAt={publishedList.find(item=>item.slug===slug&&item.versionLabel===versionSnapshot?.label)?.updatedAtLabel} onRepublish={()=>void review(chosen.current,false)}/>:<>
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto px-5 py-4">
-            <section aria-label="Publish setup" className="space-y-4">
-              <div><h3 className="text-base font-semibold">{projectName}</h3><p className="mt-1 text-xs text-white/55">Release {versionLabel} to the web.</p></div>
+        {workflow?<ReleaseProgressPanel state={workflow} onBack={()=>setWorkflow(null)} onPublish={()=>void publishExact(workflow,attempt.current)} onRetry={fix} failed={failedAttempt} fixDescription={fixDescription} projectName={displayName} versionLabel={versionLabel} publishedAt={publishedList.find(item=>item.slug===slug&&item.versionLabel===versionSnapshot?.label)?.updatedAtLabel} onRepublish={()=>void review(chosen.current,false)}/>:<>
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 py-3">
+            <section aria-label="Publish setup" className="space-y-3">
+              <div><h3 className="break-words text-base font-semibold">{displayName}</h3><p className="mt-1 text-xs text-white/55">Release {versionLabel} to the web.</p></div>
               {newerDraft&&prior&&<div className="space-y-1 rounded-lg bg-white/[.055] p-3 text-xs"><p className="font-semibold">Unpublished changes</p><p className="text-white/65">This newer revision has not been published. Review it before updating the previous release.</p><a href={prior.url} target="_blank" rel="noopener noreferrer" className="underline text-white/80">Visit previous release</a></div>}
               <div className="space-y-2"><p className="flex items-center gap-2 text-xs font-semibold"><span className="grid size-5 place-items-center rounded-full bg-white/10 text-[10px]">1</span>Domain and URL</p><DomainChoicePanel key={projectId+':'+versionIndex+':'+(authUser?.uid??'guest')} draft={domainDraft} onDraftChange={onDomainDraftChange} integration={domainIntegration}/>
-              {(domainDraft?.mode??'platform')==='platform'&&<div className="space-y-1.5"><label htmlFor="publish-slug" className="text-xs text-white/65">Platform link name</label><input id="publish-slug" type="text" value={slug} aria-invalid={!slugValid} onChange={e=>{setSlug(e.target.value);setError('')}} className="min-h-9 w-full min-w-0 rounded-md bg-white/[.07] px-2 text-xs text-white outline-none"/><p className="break-all text-[10px] leading-relaxed text-white/50">{slugValid?'Proposed URL · /?preview='+slug:'Use 1–64 lowercase letters, numbers, hyphens or underscores.'}</p></div>}</div>
-              <div className="space-y-2 border-t border-white/10 pt-3"><p className="flex items-center gap-2 text-xs font-semibold"><span className="grid size-5 place-items-center rounded-full bg-white/10 text-[10px]">2</span>Final touches</p><div className="flex min-w-0 items-start gap-3 rounded-lg bg-white/[.045] p-3">{localLogo?<img src={localLogo} alt="Saved site logo" className="size-10 shrink-0 rounded-md object-contain grayscale"/>:<span className="grid size-10 shrink-0 place-items-center rounded-md bg-white/10 text-white/65" aria-label="Site icon preview unavailable"><Globe size={18}/></span>}<div className="min-w-0"><p className="break-words text-xs font-semibold">{site.title||siteWordmark||projectName}</p>{site.subtitle&&<p className="mt-1 line-clamp-2 break-words text-[11px] text-white/60">{site.subtitle}</p>}<p className="mt-1 text-[10px] text-white/45">Saved site summary · {versionLabel}</p></div></div></div>
+              {(domainDraft?.mode??'platform')==='platform'&&<div className="space-y-1.5"><label htmlFor="publish-slug" className="text-xs text-white/65">Platform link name</label><input id="publish-slug" type="text" value={slug} aria-invalid={!slugValid} onChange={e=>{setSlug(e.target.value);setError('')}} className="min-h-9 w-full min-w-0 rounded-md bg-white/[.07] px-2 text-xs text-white outline-none"/><p className="break-all text-[10px] leading-relaxed text-white/50">{slugValid?'Proposed link name · '+slug+' · verified HTTPS address after release.':needsExistingLink?'Choose an existing published link below, or explicitly enter a new link name.':'Enter 1–64 lowercase letters, numbers, hyphens or underscores.'}</p></div>}</div>
+              <div className="space-y-2 border-t border-white/10 pt-3"><p className="flex items-center gap-2 text-xs font-semibold"><span className="grid size-5 place-items-center rounded-full bg-white/10 text-[10px]">2</span>Final touches</p><div className="flex min-w-0 items-start gap-3 rounded-lg bg-white/[.045] p-3">{localLogo?<img src={localLogo} alt="Saved site logo" className="size-10 shrink-0 rounded-md object-contain grayscale"/>:<span className="grid size-10 shrink-0 place-items-center rounded-md bg-white/10 text-white/65" aria-label="Site icon preview unavailable"><Globe size={18}/></span>}<div className="min-w-0"><p className="break-words text-xs font-semibold">{site.title||siteWordmark||displayName}</p>{site.subtitle&&<p className="mt-1 line-clamp-2 break-words text-[11px] text-white/60">{site.subtitle}</p>}<p className="mt-1 text-[10px] text-white/45">Saved site summary · {versionLabel}</p></div></div></div>
               <p role="status" className="flex items-center gap-2 text-xs text-white/65">
                 {authorityStatus==='checking'?<Loader2 className="size-3.5 animate-spin"/>:authorityStatus==='available'?<Check className="size-3.5"/>:<span aria-hidden="true" className="size-2 rounded-full bg-white/50"/>}
                 {authorityStatus==='checking'?'Checking release connection…':authorityStatus==='available'?'Release authority available':'Release connection unavailable'}
@@ -295,7 +306,7 @@ export function PublishModal({
             <details ref={connectionsDetails} className="border-y border-white/10 py-2">
               <summary className="cursor-pointer py-2 text-xs text-white/75">Connections & checks</summary>
               <div className="space-y-3 pb-2 text-[11px] text-white/60">
-                <p>Connections apply only to {projectName}. Sign-in alone does not verify a provider.</p>
+                <p>Connections apply only to this site. Sign-in alone does not verify a provider.</p>
                 <dl className="grid grid-cols-[1fr_auto] gap-y-2 border-b border-white/10 pb-3"><dt>Hosting</dt><dd>Unverified</dd><dt>Domain</dt><dd>Optional · unverified</dd><dt>GitHub</dt><dd>Unverified</dd><dt>Database</dt><dd>Unverified</dd><dt>Other connections</dt><dd>Unverified</dd></dl>
                 <dl className="grid grid-cols-[1fr_auto] gap-y-2"><dt>Dependencies</dt><dd>{releaseCompiled?'Checked':'Pending'}</dd><dt>Responsive evidence</dt><dd>{responsiveVerified?'Checked':'Pending'}</dd><dt>Owner</dt><dd>{authUser?'Signed in':'Sign in required'}</dd><dt>Release authority</dt><dd>{authorityStatus==='available'?'Available':authorityStatus==='checking'?'Checking':'Unavailable'}</dd></dl>
                 <button type="button" disabled={exporting} onClick={()=>void onDownloadHtml()} className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-xs text-white/70 hover:bg-white/[.08]"><Download className="size-3.5"/>{exporting?'Preparing…':'Download'}</button>

@@ -38,6 +38,7 @@ The OurStudio design and dependency audit defines the priorities. Checked items 
 - [ ] Replace generic draft placeholders with relevant content, and implement functional custom app workflows beyond the layout preview.
 - [x] Brand Kit opens a centered dark dialog with a white Brand DNA preview using the actual site title/brand and declared design tokens. Local Chromium at 320, 390 and 1440 pixels verifies keyboard tabs, Escape, no overflow, real button/radius/wordmark commits, original content retained, reload, and no external POST.
 - [ ] Verify remaining reusable component editing, full-state contrast and undo on staging.
+- [x] Publish link proposal uses actual public brand or durable site title, not revision/category labels. Local synthetic browser at 320, 390 and 1440 pixels verifies manual link preservation by owner/project, known existing-link review, no fake URL and no external publish or domain action.
 - [ ] Connect customer-owned hosting, data and domain services. Verify live functionality, DNS, TLS and rollback before allowing publication.
 - [ ] Continue the motion and design studies in the master audit.
 

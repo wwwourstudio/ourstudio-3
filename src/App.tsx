@@ -5705,8 +5705,9 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       open={publishModalOpen}
       startInConnections={publishConnectionsOpen}
       returnFocus={()=>projectsRef.current?.querySelector<HTMLElement>('button[aria-label$="site switcher"]')??null}
-      projectName={projectDisplayName(activeProject)}
+      projectName={activeProject.name}
       projectId={activeProject.id}
+      hasPublishedRevision={versions.some(v=>v.published===true)}
       versionIndex={publishTarget?.versionIndex ?? current}
       versionLabel={`V${(publishTarget?.versionIndex ?? current) + 1}`}
       versionSnapshot={versions[publishTarget?.versionIndex??current]}
