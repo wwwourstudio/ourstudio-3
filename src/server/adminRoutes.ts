@@ -1,6 +1,8 @@
 import express from 'express'
 import {adminQuestion,makeAdminManifest} from '../adminHealthContract.ts'
 import type {EngineeringReader} from './engineeringInventory.ts'
+import type {ProtectedSourcePort} from './protectedGitSource.ts'
+import {allowedSystemSource,gitHash,validSourceChange,readSystemProject} from '../protectedSystemProject.ts'
 /** Installed only by a separately qualified identity verifier. Never infer super-admin from email or browser state. */
 export type AdminAuthority={
  mode:'fixture'|'runtime'
@@ -8,6 +10,9 @@ export type AdminAuthority={
  authenticate(token:string):Promise<{uid:string;verified:boolean;platformAdmin:boolean}|null>
  readPlatformEvidence():Promise<unknown>
  engineeringSnapshot?:EngineeringReader
+ /** A real provider validates an enrolled, unexpired device session bound to this exact user.
+  * Never infer this from a browser flag, email, Firebase sign-in alone, or claimed device ID. */
+ protectedSource?:{port:ProtectedSourcePort;verifyDeviceSession(token:string,uid:string):Promise<{uid:string;verified:true;enrolled:true;expiresAt:number}|null>}
 }
 export function createAdminRouter(authority?:AdminAuthority){
  const router=express.Router()
@@ -21,10 +26,31 @@ export function createAdminRouter(authority?:AdminAuthority){
    const identity=await authority.authenticate(auth.slice(7))
    if(!identity?.verified)return res.status(401).json({error:'Authentication required.'})
    if(identity.uid!==authority.dedicatedAdminUid||identity.platformAdmin!==true)return res.status(403).json({error:'Access denied.'})
+   res.locals.adminUid=identity.uid
    next()
   }catch{return res.status(503).json({error:'Private administration unavailable.'})}
  })
  router.get('/session',(_req,res)=>res.json({authorized:true}))
+ function deviceAllowed(d:Awaited<ReturnType<NonNullable<AdminAuthority['protectedSource']>['verifyDeviceSession']>>,uid:string){return Boolean(d&&d.uid===uid&&d.verified===true&&d.enrolled===true&&Number.isFinite(d.expiresAt)&&d.expiresAt>Date.now())}
+ // System project is not an ordinary draft. There is no deletion route, no client-created record,
+ // no arbitrary Git operation and no promotion capability. Fail closed when provisioning is absent.
+ router.use('/system-project',async(req,res,next)=>{
+  const source=authority?.protectedSource;if(!source)return res.status(404).json({error:'Not available.'})
+  try{const uid=res.locals.adminUid as string;if(!deviceAllowed(await source.verifyDeviceSession(req.get('authorization')!.slice(7),uid),uid))return res.status(403).json({error:'Access denied.'});next()}catch{return res.status(503).json({error:'Protected source unavailable.'})}
+ })
+ router.get('/system-project',(_req,res)=>{try{const project=readSystemProject(authority!.protectedSource!.port.project());if(!project||project.mode!==authority!.mode)throw Error('Invalid source project.');res.json(project)}catch{res.status(503).json({error:'Protected source unavailable.'})}})
+ router.get('/system-project/file',(req,res)=>{
+  const revision=req.query.revision,path=req.query.path;if(!gitHash(revision)||!allowedSystemSource(path))return res.status(400).json({error:'Invalid source reference.'})
+  try{const f=authority!.protectedSource!.port.file(revision,path);return f?res.json(f):res.status(409).json({error:'Source revision or file unavailable.'})}catch{return res.status(503).json({error:'Protected source unavailable.'})}
+ })
+ router.post('/system-project/proposals',express.json({limit:'32kb'}),async(req,res)=>{
+  if(!validSourceChange(req.body))return res.status(400).json({error:'Supply one nonempty, exact literal source change.'})
+  try{const source=authority!.protectedSource!,uid=res.locals.adminUid as string;
+   // Recheck immediately before the durable write, not merely before parsing.
+   const identity=await authority!.authenticate(req.get('authorization')!.slice(7));if(!identity?.verified||identity.uid!==uid||!identity.platformAdmin||!deviceAllowed(await source.verifyDeviceSession(req.get('authorization')!.slice(7),uid),uid))return res.status(403).json({error:'Access denied.'})
+   const receipt=source.port.stage(uid,req.body);return receipt?res.json(receipt):res.status(409).json({error:'Source changed or literal was not unique. Refresh and review.'})
+  }catch{return res.status(503).json({error:'Protected source unavailable.'})}
+ })
  const getManifest=async()=>makeAdminManifest(await authority!.readPlatformEvidence(),authority!.mode)
  router.get('/graph',async(_req,res)=>{try{res.json(await getManifest())}catch{res.status(503).json({error:'Platform evidence unavailable.'})}})
  // Optional owner-provisioned snapshot. No default data, no file path from requests.

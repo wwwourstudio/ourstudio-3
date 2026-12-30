@@ -1,5 +1,7 @@
 import {projectDisplayName} from '../projectDisplayName'
-import { useEffect,useState } from 'react'
+import { useEffect,useState,type ReactNode } from 'react'
+import {ProtectedSystemProject} from './ProtectedSystemProject'
+import {SYSTEM_PROJECT_ID} from '../protectedSystemProject'
 import { ChevronDown } from 'lucide-react'
 import type { User } from 'firebase/auth'
 import { isEmptyPlanningProject,type ProjectRecord } from '../projectStorage'
@@ -28,14 +30,15 @@ export function MySitesPage({user,projects,onOpenProject,onCreateNew}:{user:User
   if(!user||auth.currentUser?.uid!==user.uid)return <p role="status" className="text-sm text-muted">Sign in to see your private sites.</p>
   if(!user.emailVerified)return <p role="status" className="text-sm text-muted">Verify your email to see your private sites.</p>
   const own=release?.owner===user.uid?release:null
-  return <MySitesContent projects={projects} status={own?.status??'loading'} releases={own?.rows??[]} onOpenProject={onOpenProject} onCreateNew={onCreateNew} onRetry={()=>setRetry(x=>x+1)}/>
+  return <MySitesContent projects={projects} status={own?.status??'loading'} releases={own?.rows??[]} onOpenProject={onOpenProject} onCreateNew={onCreateNew} onRetry={()=>setRetry(x=>x+1)} protectedProject={<ProtectedSystemProject key={user.uid} user={user}/>}/>
 }
 
-export function MySitesContent({projects,status,releases,onOpenProject,onCreateNew,onRetry}:{projects:ProjectRecord[];status:'loading'|'ready'|'error';releases:PublishedSiteSummary[];onOpenProject:(id:string)=>void;onCreateNew:()=>void;onRetry:()=>void}){
-  const working=projects.filter(project=>!isEmptyPlanningProject(project))
+export function MySitesContent({projects,status,releases,onOpenProject,onCreateNew,onRetry,protectedProject}:{protectedProject?:ReactNode;projects:ProjectRecord[];status:'loading'|'ready'|'error';releases:PublishedSiteSummary[];onOpenProject:(id:string)=>void;onCreateNew:()=>void;onRetry:()=>void}){
+  const working=projects.filter(project=>project.id!==SYSTEM_PROJECT_ID&&!isEmptyPlanningProject(project))
   const row='flex min-h-14 w-full min-w-0 items-center gap-3 px-3 py-3 text-left hover:bg-white/[0.05] '
   return <section aria-label="My sites" className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-xl font-semibold tracking-tight text-white">My sites</h2><p className="mt-1 text-xs text-muted">Your working projects and published releases.</p></div><button type="button" onClick={onCreateNew} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg bg-white px-3 text-xs font-semibold text-black hover:bg-white/90"><Icon name="plus" size={13}/>New site</button></div>
+    {protectedProject}
     <details open className="group rounded-xl border border-white/[0.08]"><summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium text-white [&::-webkit-details-marker]:hidden"><h3 className="flex-1">Working</h3><span className="text-xs text-muted">{working.length}</span><ChevronDown className="size-4 text-muted group-open:rotate-180"/></summary>
       {working.length?<ul className="divide-y divide-white/[0.07] border-t border-white/[0.07]">{working.map(project=><li key={project.id}><button type="button" onClick={()=>onOpenProject(project.id)} className={row}><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-muted"><Icon name="monitor" size={18}/></span><span className="min-w-0 flex-1"><span className="block [overflow-wrap:anywhere] text-sm font-medium leading-snug text-white">{projectDisplayName(project)}</span><span className="block text-xs text-muted">{project.versions[project.current]?.site.buildPhase==='awaiting-clarification'?'Planning':`Version ${project.current+1}`} · {project.cloudRevision?'Cloud project':'Cloud save not confirmed'}</span></span><span className="hidden shrink-0 text-xs text-white/65 sm:inline">Edit</span><Icon name="diagonal" size={13}/></button></li>)}</ul>:<p className="px-3 pb-4 text-xs text-muted">No working projects yet. Start a new site when you're ready.</p>}
     </details>
