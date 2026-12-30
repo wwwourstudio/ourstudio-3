@@ -18,7 +18,7 @@ try{
   [390,844,'Build a website with a gallery but not payments and maybe booking','Gallery','gallery'],
   [390,844,'A neighborhood bakery website','Welcome',null],
   [1440,900,'Design an editorial purple and orange website for a photography studio named "Lumen House"','Lumen House','gallery'],
-  [1440,900,'Build a doctor website','Welcome',null]
+  [1440,900,'Build a doctor website','Healthcare',null]
  ]){
   const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'})
   const page=await context.newPage(),posts=[],errors=[]
@@ -30,6 +30,7 @@ try{
   await page.locator('[data-studio-route-scene=settled][data-studio-route-view=home]').waitFor({timeout:30000})
    const home=page.getByRole('textbox',{name:'What would you like to build?'})
    await home.fill(prompt);await page.getByRole('button',{name:'Send prompt',exact:true}).waitFor();assert.equal(await home.inputValue(),prompt);await home.press('Enter')
+   await page.getByRole('button',{name:'Use A',exact:true}).click()
    const frame=page.frameLocator('iframe[title$="website preview"]')
    await frame.getByRole('heading',{level:1,name:title,exact:true}).waitFor({timeout:30000})
    await page.waitForFunction(()=>{const ps=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')??'[]');const p=ps.find(p=>p.id===localStorage.getItem('ourstudio.guest.activeProject.v2'));return !!p?.versions[p.current]?.site.dojoIntent},{timeout:20000})

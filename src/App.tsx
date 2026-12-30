@@ -10,6 +10,8 @@ import {originalLocalPrompt,advisoryPromptFor} from './promptBrief'
 import {detectCategory} from './plannerContract'
 import {startBlog} from './localBlog'
 import {BlogEditor} from './components/BlogEditor'
+import {verifySavedPreviewPair} from './initialPreviewVerifier'
+import {canonicalJson} from './releaseProtocol'
 import { runLocalGraph, runLocalRepair, runLocalInitialPreview, runLocalCopyEdit, runLocalStyleEdit, runLocalNameEdit } from './localCompute'
 import { assistantPlainText, exactRewindVersion, messageTiming, reuseMessagePrompt, timestampAppendedMessages } from './chatMessageActions'
 import {checkBrandParameters,type BrandParameterDraft} from './brandKitParameters'
@@ -1106,7 +1108,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       // Browser geometry is checked only after this draft is mounted; any other error blocks the preview.
       const structuralErrors = Object.values(compiled.nodeMap).some(node=>node.id!==RESPONSIVE_LEAF_ID && node.issues.some(issue=>issue.severity==='error'))
       if(structuralErrors) throw new Error('The generated draft still has unresolved dependency errors.')
-      commitSite({...approved.site,...(baseSite.dojoIntent?{dojoIntent:baseSite.dojoIntent}:{})},'Built approved website draft','Dojo','Verified bounded text-only dependency graph. No external generation or publication.')
+      commitSite({...approved.site,...(baseSite.dojoIntent?{dojoIntent:baseSite.dojoIntent}:{}),...(localExecution&&baseSite.previewArt?{previewArt:baseSite.previewArt}:{})},'Built approved website draft','Dojo','Verified bounded text-only dependency graph. No external generation or publication.')
       const measuredElapsedMs=Math.max(0,Math.round(performance.now()-buildStartedAt))
       setMessages(prev=>[...prev,{prompt:'Approve & Build',processingElapsedMs:measuredElapsedMs,reply:'Your approved website draft is built and editable. It uses only the public details and visual direction you supplied; no stock media, bookings, payments or publication implied.'+(localExecution?' Dojo verified all eight text-only Neo outputs on this device. The broader application plan and owner dashboard remain separate, unqualified requirements.':''),localBuildPlan:plan,localExecution,localBuildReceipt:approved.receipt,versionIndex:versionsRef.current.length-1,dependencyTimeline:{state:'draft-ready',steps:['complete','complete','complete','complete']}}])
       setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name:projectNameAfterBuild(p.name,approved.site.title),homePlanning:false}:p))
@@ -1362,6 +1364,11 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   }
 
   function switchSitePage(pageId: string) {
+    if(hoverPreviewSite&&messages.some(m=>m.abChoices?.kind==='local-preview'&&!m.abChoices.locked&&m.versionIndex===currentRef.current)){
+      const target=hoverPreviewSite.pages?.find(p=>p.id===pageId)
+      if(target){setHoverPreviewSite({...hoverPreviewSite,activePageId:target.id,sections:[...target.sections]});setPagesOpen(false)}
+      return
+    }
     const currentSite = normalizeSite(siteRef.current)
     const target = (currentSite.pages ?? []).find(p => p.id === pageId)
     if (!target || target.id === currentSite.activePageId) {
@@ -2665,6 +2672,27 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     const baseForDiff = msg.abChoices.selected === choice ? other.site : siteRef.current
     setHoverPreviewSite(null)
 
+    // First-draft local A/B is a design choice, not the historical remote
+    // homepage expansion path. Exact current scope is required before saving.
+    if(msg.abChoices.kind==='local-preview'){
+      const receipt=msg.localPreviewExecution
+      const stable=(candidate:Site)=>{const {activePageId,sections,...content}=candidate;return canonicalJson(content)}
+      if(msg.abChoices.locked||!receipt||receipt.projectId!==activeProjectIdRef.current||msg.versionIndex!==currentRef.current||
+        activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||(auth.currentUser?.uid??null)!==(authUser?.uid??null)||(authUser!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))||
+        stable(siteRef.current)!==stable(msg.abChoices.a.site)||!verifySavedPreviewPair(msg.prompt,msg.abChoices.a.site,msg.abChoices.b.site)){setNotice('This design choice belongs to an older draft. Your current edits were preserved.');return}
+      if(choice!=='A')commitSite(chosen.site,`Selected draft ${choice}: ${chosen.title}`,'Dojo / Neo','Selected the independently checked visual composition.')
+      setMessages(prev=>prev.map((m,idx)=>idx===msgIndex&&m.abChoices?{...m,abChoices:{...m.abChoices,selected:choice,locked:true},versionIndex:currentRef.current}:m))
+      const needsQuestions=detectCategory(advisoryPromptFor(msg.prompt))!=='unspecified'
+      setMobilePanel(needsQuestions?'chat':'preview')
+      if(needsQuestions){setDrawerOpen(false);setDrawerView('logs');runPlanFlow('auto','new-site',msg.prompt)}
+      else {
+        // For untyped briefs retain the exact current requirement pills.
+        // A direction choice alone must not start a different text edit.
+        setMobilePanel('chat');setNotice('Direction selected. Review the remaining exact required details in chat.')
+      }
+      return
+    }
+
     // Phase B: Choosing A or B on an unlocked Homepage A/B card triggers full graph expansion
     if (msg.abChoices.kind === 'homepage' && !msg.abChoices.locked && msg.abChoices.plan) {
       const lockedPlan = { ...msg.abChoices.plan, chosenHomepage: choice }
@@ -3962,6 +3990,39 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     setPublishTarget({site:siteRef.current,versionIndex:currentRef.current});setPublishModalOpen(true)
   }
 
+  function startFirstDraftPair(text:string,projectId:string,owner:string|null){
+    const ownerUser=auth.currentUser
+    if(localBuildLock.current||activeProjectIdRef.current!==projectId||(ownerUser?.uid??null)!==owner||(authUser?.uid??null)!==owner||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setPrompt(text);setNotice('Wait for your current private workspace before preparing the draft.');return}
+        // User submission authorizes only a local draft, not release or external
+        // tools. Retain current owner/revision while the bounded Neo returns.
+        const baseVersion=currentRef.current,baseSite=JSON.stringify(siteRef.current)
+        localBuildLock.current=true;setLocalBuildBusy(true);setPrompt('')
+        void (async()=>{
+          try{
+            const run=await runLocalInitialPreview(text,projectId,baseVersion)
+            if(activeProjectIdRef.current!==projectId||currentRef.current!==baseVersion||JSON.stringify(siteRef.current)!==baseSite||auth.currentUser!==ownerUser||(owner!==null&&!cloudHydratedRef.current))return
+            if(!run)throw Error('No qualified provisional preview for this request.')
+            const preview=run.result.a,alternate=run.result.b
+            commitSite(preview.site,'Initial local preview A','Dojo / Neo','Two independently checked draft compositions. Missing owner inputs and connections remain unresolved.')
+            if(preview.intent.name)setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name:projectNameAfterBuild(p.name,preview.intent.name)}:p))
+            const isApp = preview.site.dojoIntent?.kind === 'app'
+            const reply = [
+              isApp ? 'Compare two layout drafts. The app features still need to be built and tested.' : 'Compare two complete draft layouts before deciding. Neither has been published.',
+              'Choose A or B, then we can fill the remaining public details.',
+              preview.intent.visual?.status === 'owner-input' ? 'Your colors still need review.' : '',
+              preview.site.dojoIntent ? followUpForScope(preview.site.dojoIntent) : '',
+            ].filter(Boolean).join(' ')
+            const option=(draft:typeof preview)=>({title:draft.site.previewArt?.composition==='stacked'?'Artwork-first stacked composition':'Split artwork and copy',summary:'Same brief and page roles; original vector art, not a photo.',site:draft.site})
+            setMessages([{prompt:text,reply,versionIndex:currentRef.current,localPreviewExecution:run.execution,abChoices:{kind:'local-preview',selected:'A',locked:false,a:option(preview),b:option(alternate)}}])
+            // No factual questionnaire runs until the exact current direction is chosen.
+            setMobilePanel('chat')
+
+          }catch(e){
+            if(activeProjectIdRef.current===projectId&&currentRef.current===baseVersion&&auth.currentUser===ownerUser&&(owner===null||cloudHydratedRef.current)){setPrompt(text);setNotice(e instanceof Error?e.message:'Local preview unavailable; your brief is preserved.')}
+          }finally{localBuildLock.current=false;setLocalBuildBusy(false)}
+        })()
+  }
+
   function runPrompt(rawText: string, overrideItems?: SelectedElement[], options?: { autoApply?: boolean }) {
     const text = rawText.trim()
     if (!text) return
@@ -4024,8 +4085,11 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       setMessages(prev=>[...prev,{prompt:text,reply:node.label+' needs your exact input. '+node.issues[0].message+' The current workspace does not have a qualified answer adapter for this requirement. No change was made; review the existing dependency map.'}]);setPrompt('');setMobilePanel('chat');return
     }
 
-    // A project without a homepage always uses the planning/assumption flow.
+    // Use the same exact preview-first workflow from an empty builder composer.
     if (snapshotSite.buildPhase === 'awaiting-clarification') {
+      if(!localMessagesRef.current.length&&!pendingAttachment&&!snapshotItems.length&&generalNewSiteScope(originalLocalPrompt(text))){
+        startFirstDraftPair(text,activeProjectIdRef.current,auth.currentUser?.uid??null);return
+      }
       runPlanFlow('auto', 'new-site', text)
       return
     }
@@ -4663,39 +4727,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
         setMobilePanel('preview')
         return
       }
-      if(generalNewSiteScope(originalLocalPrompt(handoff.text))){
-        // User submission authorizes only a local draft, not release or external
-        // tools. Retain current owner/revision while the bounded Neo returns.
-        const baseVersion=currentRef.current,baseSite=JSON.stringify(siteRef.current)
-        setLocalBuildBusy(true)
-        void (async()=>{
-          try{
-            const run=await runLocalInitialPreview(handoff.text,project.id,baseVersion)
-            if(activeProjectIdRef.current!==project.id||currentRef.current!==baseVersion||JSON.stringify(siteRef.current)!==baseSite||(auth.currentUser?.uid??null)!==handoff.owner)return
-            if(!run)throw Error('No qualified provisional preview for this request.')
-            const preview=run.result
-            commitSite(preview.site,'Initial local preview','Dojo / Neo','Independent provisional structural and scope check passed. Missing owner inputs and connections remain unresolved.')
-            if(preview.intent.name)setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:projectNameAfterBuild(p.name,preview.intent.name)}:p))
-            const isApp = preview.site.dojoIntent?.kind === 'app'
-            const reply = [
-              isApp ? 'This is a layout draft. The app features still need to be built and tested.' : 'Your draft is ready to edit. It hasn’t been published.',
-              'Select text in the preview or try this in chat. Set the headline to “Your new headline”.',
-              preview.intent.visual?.status === 'owner-input' ? 'Your colors still need review.' : '',
-              preview.site.dojoIntent ? followUpForScope(preview.site.dojoIntent) : '',
-            ].filter(Boolean).join(' ')
-            setMessages([{prompt:handoff.text,reply,versionIndex:currentRef.current,localPreviewExecution:run.execution}])
-            // Keep the provisional website visible, but expose the required
-            // questions in its mobile chat dock instead of hiding them after
-            // the initial preview commit. Generic drafts remain preview-first.
-            const needsQuestions=detectCategory(advisoryPromptFor(handoff.text))!=='unspecified'
-            setMobilePanel(needsQuestions?'chat':'preview')
-            if(needsQuestions){setDrawerOpen(false);setDrawerView('logs');runPlanFlow('auto','new-site',handoff.text)}
-          }catch(e){
-            if(activeProjectIdRef.current===project.id&&(auth.currentUser?.uid??null)===handoff.owner){setPrompt(handoff.text);setNotice(e instanceof Error?e.message:'Local preview unavailable; your brief is preserved.')}
-          }finally{setLocalBuildBusy(false)}
-        })()
-        return
-      }
+      if(generalNewSiteScope(originalLocalPrompt(handoff.text))){startFirstDraftPair(handoff.text,project.id,handoff.owner);return}
       runPlanFlow('auto','new-site',handoff.text);return
     }
     const reply=answerHomeContext(scoped,handoff.text)
@@ -5043,7 +5075,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
                 {message.abChoices && (
                   <ChangeABCard
                     selected={message.abChoices.selected}
-                    mode={message.abChoices.kind === 'homepage' ? 'homepage' : 'edit'}
+                    mode={message.abChoices.kind === 'local-preview' ? 'local-preview' : message.abChoices.kind === 'homepage' ? 'homepage' : 'edit'}
                     locked={Boolean(message.abChoices.locked)}
                     scopeLabel={
                       message.abChoices.scope?.sectionLabel ||
@@ -5059,6 +5091,12 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
                       diff: computeVariantDiff(message.abChoices.b.site, message.abChoices.a.site),
                       visual: extractVariantVisualPreview(message.abChoices.b.site, message.abChoices.scope),
                     }}
+                    onPreview={message.abChoices.kind==='local-preview'&&!message.abChoices.locked&&message.versionIndex===current?choice=>{
+                      if(message.localPreviewExecution?.projectId===activeProjectIdRef.current&&message.versionIndex===currentRef.current&&message.abChoices&&verifySavedPreviewPair(message.prompt,message.abChoices.a.site,message.abChoices.b.site)){
+                        setHoverPreviewSite(choice?(choice==='A'?message.abChoices.a.site:message.abChoices.b.site):null)
+                        if(choice)setMobilePanel('preview')
+                      }
+                    }:undefined}
                     onSelect={choice => handleChooseAB(i, choice)}
                   />
                 )}

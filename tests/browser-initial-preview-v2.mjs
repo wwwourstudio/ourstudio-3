@@ -18,7 +18,7 @@ try{
   [1440,900,'Build a photography website','Gallery','Gallery'],
   [390,844,'Build a rental website named "Studio One" with booking','Studio One','Rentals'],
   [320,568,'Create a dark website for an architecture business','Welcome',null],
-  [390,844,'Build a blue and green website for a doctor','Welcome',null]
+  [390,844,'Build a blue and green website for a doctor','Healthcare',null]
  ]){
   const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'})
   const page=await context.newPage(),posts=[],errors=[],outbound=[]
@@ -28,6 +28,7 @@ try{
   await page.locator('[data-studio-route-scene=settled][data-studio-route-view=home]').waitFor({timeout:30000})
   const home=page.getByRole('textbox',{name:'What would you like to build?'})
   await home.fill(prompt);await page.getByRole('button',{name:'Send prompt',exact:true}).waitFor();assert.equal(await home.inputValue(),prompt);await home.press('Enter')
+  const choices=page.getByRole('radiogroup',{name:'Preview draft direction'});await choices.waitFor({timeout:30000});await choices.getByRole('radio').first().click()
   const frame=page.frameLocator('iframe[title$="website preview"]')
   await frame.getByRole('heading',{level:1,name:title,exact:true}).waitFor({timeout:20000})
   assert.equal(await frame.locator('img').count(),0);assert.equal(await frame.locator('form').count(),0)
@@ -50,9 +51,34 @@ try{
   await page.reload()
   await frame.getByRole('heading',{level:1,name:title,exact:true}).waitFor({timeout:15000})
   assert.deepEqual(posts,[]);assert.deepEqual(errors,[])
+  if(prompt.includes('doctor')){
+   const open=page.getByRole('button',{name:'Open chat',exact:true});if(await open.isVisible())await open.click()
+   const group=page.getByRole('radiogroup',{name:'Preview draft direction'})
+   await group.getByRole('radio',{name:/Artwork-first stacked/}).click()
+   await frame.locator('[data-original-art="health"][data-art-composition="stacked"]').waitFor()
+   assert.deepEqual(posts,[])
+   if(await open.isVisible())await open.click()
+   await page.getByRole('button',{name:'Use B',exact:true}).click()
+   try{await page.getByText('What public name should appear in the header?',{exact:true}).last().waitFor({timeout:10000})}catch(e){console.log('MOBILE PAIR failure DOM',await page.locator('body').innerText());console.log('STATE',await page.evaluate(()=>{const ps=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2'));const p=ps.find(x=>x.id===localStorage.getItem('ourstudio.guest.activeProject.v2'));return {id:p.id,current:p.current,versions:p.versions.length,message:p.messages.map(m=>({reply:m.reply,versionIndex:m.versionIndex,locked:m.abChoices?.locked,selected:m.abChoices?.selected,receipt:m.localPreviewExecution})),art:p.versions[p.current]?.site.previewArt}}));throw e}
+   assert.equal(posts.filter(x=>x==='/api/ai/plan').length,0)
+   console.log('PASS mobile explicit B choice comes before first question')
+  }
   console.log('PASS exact local preview and reload',width,height,'external origins intercepted/blocked',new Set(outbound).size)
   await context.close()
  }
+ const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'})
+ await ctx.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort())
+ const blank=createBlankProject()
+ await ctx.addInitScript(p=>{if(window!==window.top||localStorage.getItem('ourstudio.guest.projects.v2'))return;localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([p]));localStorage.setItem('ourstudio.guest.activeProject.v2',p.id)},blank)
+ const empty=await ctx.newPage()
+ await empty.goto(base+'/builder?project='+blank.id);await empty.locator('[data-studio-route-scene=settled]').waitFor()
+ const composer=empty.getByRole('textbox',{name:'Describe a website change'})
+ await composer.fill('Build a doctor website');await composer.press('Enter')
+ await empty.getByRole('radiogroup',{name:'Preview draft direction'}).waitFor({timeout:30000})
+ const first=empty.getByText('Doctor or clinic website: What is the exact public business or practice name?',{exact:true}).last()
+ assert.equal(await first.count(),0)
+ await empty.getByRole('button',{name:'Use A',exact:true}).click();await first.waitFor({timeout:30000})
+ await ctx.close();console.log('PASS actual empty builder composer same first-pair-before-questions workflow')
  const plan={originalPrompt:'Build a doctor website',archetype:'services',brandName:'Example Clinic',answers:[]}
  const old=await buildHomepageSiteFromVariant({title:'A',summary:'A',swatch:'#2563eb',heroTitle:'Example Clinic',heroSubtitle:'Owner supplied wording',heroKicker:'Welcome',heroCta:'Explore'},'Example Clinic','services',plan)
  for(const phase of ['awaiting-homepage-ab','compiled'])for(const width of [320,390,1440]){

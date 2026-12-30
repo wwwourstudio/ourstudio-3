@@ -1,7 +1,7 @@
 import {proposeLocalName} from './localNameEdit'
 import {proposeLocalStyle} from './localStyleEdit'
 import {proposeLocalCopy} from './localCopyEdit'
-import {composeInitialPreview} from './initialPreviewGraph'
+import {composeInitialPreviewPair} from './initialPreviewGraph'
 // One job and one private reply channel per worker. There is no fetch,
 // provider, shell, general chat or user-script execution interface.
 import {compileLocalMultiPageGraph,repairLocalMultiPageGraphLeaf} from './graphSiteCompiler'
@@ -14,7 +14,7 @@ self.onmessage = async (event:MessageEvent<LocalJob>)=>{
   try {
     if(action.op==='preview'){
       if(!/^proj-[a-z0-9-]{4,80}$/.test(action.projectId)||!Number.isSafeInteger(action.baseVersion)||action.baseVersion<0)throw Error('Invalid preview scope')
-      const result=composeInitialPreview(action.prompt,true)
+      const result=composeInitialPreviewPair(action.prompt)
       if(!result)throw Error('Unsupported preview request')
       port.postMessage({requestId,result});return
     }

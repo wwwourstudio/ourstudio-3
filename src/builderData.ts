@@ -2,7 +2,7 @@ import {OWNER_LOCAL_ONLY} from './localOnlyMode'
 import {LOCAL_PEEL_CSS,LOCAL_PEEL_SCRIPT} from './localPeelPreview'
 import {LOCAL_MOTION_CSS,LOCAL_MOTION_SCRIPT} from './localMotionPreview'
 import { CONTEXT_CONTRAST_CSS, CONTEXT_CONTRAST_SCRIPT, type ContextContrastMode } from './contextContrast'
-import {previewArtCss} from './initialPreviewArt'
+import {previewArtCss,renderPreviewArtwork,derivePreviewArt} from './initialPreviewArt'
 import {renderFooterSocialLinks,type FooterSocialLink,type FooterSocialRequest} from './footerSocial'
 import { hiddenElementCss } from './elementVisibility'
 import { RESPONSIVE_SITE_CSS } from './responsiveCss'
@@ -294,7 +294,7 @@ export type Message = {
   }>
   abChoices?: {
     selected: 'A' | 'B'
-    kind?: 'edit' | 'homepage'
+    kind?: 'edit' | 'homepage' | 'local-preview'
     locked?: boolean
     scope?: AbTargetScope
     plan?: PendingBuildPlan
@@ -2243,11 +2243,12 @@ export function documentFor(
   const pages = site.pages ?? defaultPages
   const activePage = getActivePage(site)
   const localPreview = site.sourceKind==='axiom.local-preview.v2'
+  const visualArt=site.previewArt??(site.buildPhase==='awaiting-homepage-ab'&&site.buildPlan?derivePreviewArt(site.buildPlan.originalPrompt):undefined)
   const localMotion=localPreview&&options?.localMotionPreview===true&&!options.exportMultiPage
   const localPeel=localPreview&&options?.localPeelPreview===true&&!options.exportMultiPage
   // Unknown business facts stay empty in SiteState and remain exact chat questions.
   // Only neutral, intent-derived navigation copy is shown while they are unanswered.
-  const previewHeading=(site.textOverrides['journeys-title']|| (site.dojoIntent?.kind==='app'?'Workspace':site.dojoIntent?.requested.includes('services')?'Services':'Welcome'))
+  const previewHeading=(site.textOverrides['journeys-title']|| (visualArt?.graphic==='health'?'Healthcare':site.dojoIntent?.kind==='app'?'Workspace':site.dojoIntent?.requested.includes('services')?'Services':'Welcome'))
   const previewPlaceholders:Record<string,string>={brand:'Website','hero-title':previewHeading,'footer-brand':'Website'}
   const txt = (id: string, fallback: string) => {
     const value=site.textOverrides[id] ?? (usesOwnerContent(site) ? id.startsWith('nav-page-')?fallback:id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
@@ -2311,7 +2312,7 @@ export function documentFor(
   const renderPageSections = (ordered: SectionId[]) => {
     let sectionIndex = 0
     const blocks: Record<SectionId, () => string> = {
-      hero: () => `<div data-el="section-hero" data-section-id="hero" class="hero" id="top"${styleAttr(site.styles['section-hero'])}>${media('hero-img', images[0], usesOwnerContent(site)?'Website cover image':'Mountain peaks reflected in a dark alpine lake', 'hero-media')}<div data-el="hero-copy" class="hero-copy"${styleAttr(site.styles['hero-copy'])}>${site.heroOrder.map(id => heroRowHtml[id]()).join('')}</div></div>`,
+      hero: () => `<div data-el="section-hero" data-section-id="hero" class="hero" id="top"${styleAttr(site.styles['section-hero'])}>${media('hero-img', images[0], usesOwnerContent(site)?'Website cover image':'Mountain peaks reflected in a dark alpine lake', 'hero-media')}${usesOwnerContent(site)&&!site.mediaOverrides['hero-img']?.src?renderPreviewArtwork(visualArt):''}<div data-el="hero-copy" class="hero-copy"${styleAttr(site.styles['hero-copy'])}>${site.heroOrder.map(id => heroRowHtml[id]()).join('')}</div></div>`,
       journeys: () => {
         sectionIndex += 1
         const num = String(sectionIndex).padStart(2, '0')
@@ -2653,7 +2654,7 @@ export function documentFor(
   @media(max-width:920px){.faq-layout{grid-template-columns:1fr;gap:28px}.faq-head{position:static}.plans,.quotes{grid-template-columns:1fr 1fr}}
   @media(max-width:920px){.header-inner{gap:8px;flex-wrap:wrap;padding:10px 0}.header-inner>.brand{margin-right:auto;min-width:0;max-width:100%;flex-shrink:1;white-space:normal;overflow-wrap:anywhere}.header-inner>.header-cta{order:1;padding:0 10px;font-size:12px;min-height:44px;white-space:normal;text-align:center}.mobile-nav-toggle{display:inline-flex;order:2}.header-inner>nav{display:none!important;order:3;flex-basis:100%;flex-direction:column;align-items:stretch;gap:4px;padding:8px 0 4px;border-top:1px solid color-mix(in srgb,currentColor 18%,transparent)}.header-inner>nav[data-mobile-open="true"]{display:flex!important}.header-inner>nav a{justify-content:flex-start;min-height:44px;padding:0 8px;white-space:normal}.header-inner{min-height:64px}header{min-height:64px}}
   @media(max-width:680px){.hero{min-height:390px}.section-head{align-items:flex-start}}
-  ${localPreview?previewArtCss(site.previewArt,Boolean(site.mediaOverrides['hero-img'])):''}
+  ${usesOwnerContent(site)&&visualArt?previewArtCss(visualArt,Boolean(site.mediaOverrides['hero-img'])):''}
   ${localMotion?LOCAL_MOTION_CSS:''}
   ${localPeel?LOCAL_PEEL_CSS:''}
   ${RESPONSIVE_SITE_CSS}

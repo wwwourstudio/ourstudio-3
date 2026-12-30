@@ -45,6 +45,7 @@ try {
  if (prompt==='Build a custom app') {
    await home.fill(prompt)
    await home.press('Enter')
+   await chat.getByRole('button',{name:'Use A',exact:true}).click()
    await frame.locator('[data-el="hero-title"]').waitFor()
    const input=chat.getByRole('textbox',{name:'Describe a website change'})
    await input.click()
@@ -81,6 +82,7 @@ try {
  }
  await home.fill(prompt)
  await home.press('Enter')
+ await chat.getByRole('button',{name:'Use A',exact:true}).click()
  await chat.getByText(/What is the exact public business/).last().waitFor()
  await answer(name)
  await chat.getByText(/What (?:services|products) may the public/).last().waitFor()

@@ -1,7 +1,7 @@
 // A bounded local composition, not a trained model or an approved release.
 // Only declared structure and one explicitly quoted name may cross the boundary.
 import type { Site, SectionId, SitePage } from './builderData'
-import {derivePreviewArt} from './initialPreviewArt'
+import {derivePreviewArt,alternatePreviewArt} from './initialPreviewArt'
 import { detectCategory } from './plannerContract'
 import {generalNewSiteScope,signedIntentClauses} from './generalDojoIntent'
 import { originalLocalPrompt } from './promptBrief'
@@ -62,4 +62,13 @@ export function composeInitialPreview(prompt:string, general=false):InitialPrevi
   site.previewGraph=graph
   if(dojoIntent){site.dojoIntent=dojoIntent;site.previewArt=derivePreviewArt(scope)}
   return {intent,graph,site}
+}
+
+export type InitialPreviewPair={a:InitialPreview;b:InitialPreview}
+export function composeInitialPreviewPair(prompt:string):InitialPreviewPair|null{
+ const a=composeInitialPreview(prompt,true)
+ if(!a?.site.previewArt)return null
+ const b:InitialPreview=structuredClone(a)
+ b.site.previewArt=alternatePreviewArt(a.site.previewArt)
+ return {a,b}
 }

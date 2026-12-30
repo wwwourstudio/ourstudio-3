@@ -6,8 +6,9 @@ import {verifyStyleRenderer} from './previewStyleEdit'
 import {COPY_GRAPH_NODES,runCopyGraph} from './localCopyGraph'
 import {copyScope,type CopyAction,type CopyResult,type CopyEdit} from './localCopyEdit'
 import {generalNewSiteScope} from './generalDojoIntent'
-import {verifyInitialPreview} from './initialPreviewVerifier'
-import type {InitialPreview} from './initialPreviewGraph'
+import {verifyInitialPreviewPair} from './initialPreviewVerifier'
+import {canonicalJson} from './releaseProtocol'
+import type {InitialPreviewPair} from './initialPreviewGraph'
 import {originalLocalPrompt} from './promptBrief'
 import {describePlannedGraph,type LocalBuildPlan,type LocalApproval,type GraphNodeProgress,type PlanningGraphNode,type GraphCompileResult,type LocalBuildReceipt} from "./graphSiteCompiler"
 import {verifyWebsiteAction} from "./browserVerifier.mjs"
@@ -84,25 +85,25 @@ export function runLocalRepair(site:Site,plan:LocalBuildPlan,approval:LocalAppro
 /** The same canonical Neo worker, bounded preview-only operation. Matrix sees
  * topology/bytes, not the prompt. The owning Dojo independently checks the
  * returned proposal before the exact current project can accept it. */
-export async function runLocalInitialPreview(prompt:string,projectId:string,baseVersion:number):Promise<{result:InitialPreview;execution:LocalPreviewExecution}|null>{
+export async function runLocalInitialPreview(prompt:string,projectId:string,baseVersion:number):Promise<{result:InitialPreviewPair;execution:LocalPreviewExecution}|null>{
  const original=originalLocalPrompt(prompt.trim())
  if(!generalNewSiteScope(original))return null
  if(!/^proj-[a-z0-9-]{4,80}$/.test(projectId)||!Number.isSafeInteger(baseVersion)||baseVersion<0)throw Error('Invalid local preview scope.')
  const action={op:'preview' as const,prompt:original,projectId,baseVersion}
- const allocation=planLocalMatrixGraph([{id:'intent',deps:[]},{id:'palette',deps:['intent']},{id:'composition',deps:['intent','palette']},{id:'preview',deps:['composition']}],4,new TextEncoder().encode(JSON.stringify(action)).length)
+ const allocation=planLocalMatrixGraph([{id:'intent',deps:[]},{id:'palette',deps:['intent']},{id:'composition-a',deps:['intent','palette']},{id:'composition-b',deps:['intent','palette']},{id:'pair-verification',deps:['composition-a','composition-b']}],5,new TextEncoder().encode(JSON.stringify(action)).length)
  const start=performance.now()
  return withLocalMatrixLease(async leaseScope=>{
   const requestId=crypto.randomUUID(),worker=new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'}),{port1,port2}=new MessageChannel()
   let timer:number|undefined
   try{
-   const result=await new Promise<InitialPreview>((resolve,reject)=>{
+   const result=await new Promise<InitialPreviewPair>((resolve,reject)=>{
     const fail=()=>reject(Error('Local Neo could not complete the provisional preview. Your brief is preserved.'))
     timer=window.setTimeout(fail,allocation.deadlineMs);worker.onerror=fail;port1.onmessageerror=fail
     port1.onmessage=({data})=>{if(data?.requestId!==requestId||data.blocked||!data.result)return fail();resolve(data.result)}
     worker.postMessage({requestId,action} satisfies PreviewJob,[port2])
    })
-   if(!verifyInitialPreview(original,result,true))throw Error('The provisional Neo result failed independent verification.')
-   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(result.site)))),x=>x.toString(16).padStart(2,'0')).join('')
+   if(!verifyInitialPreviewPair(original,result))throw Error('The provisional Neo result failed independent verification.')
+   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonicalJson([result.a.site,result.b.site])))),x=>x.toString(16).padStart(2,'0')).join('')
    return {result,execution:{policy:allocation.policy,device:allocation.device,leaseScope,requestId,projectId,baseVersion,resultDigest:digest,elapsedMs:Math.round(performance.now()-start),verified:true}}
   }finally{window.clearTimeout(timer);worker.terminate();port1.close()}
  })

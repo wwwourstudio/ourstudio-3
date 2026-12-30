@@ -18,7 +18,7 @@ try{
   await context.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin!==base){outbound.push(u.hostname);return r.abort()}if(r.request().method()==='POST')calls.push({path:u.pathname,body:r.request().postData()});return r.continue()})
   await page.goto(base);await page.locator('[data-studio-route-scene=settled][data-studio-route-view=home]').waitFor({timeout:30000})
   const home=page.getByRole('textbox',{name:'What would you like to build?'})
-  await home.fill('I want to build a website for a doctor');await home.press('Enter')
+  await home.fill('I want to build a website for a doctor');await home.press('Enter');await page.getByRole('button',{name:'Use A',exact:true}).click()
   const question='Doctor or clinic website: What is the exact public business or practice name?'
   const dock=page.locator('#studio-chat-dock')
   const frame=page.frameLocator('iframe[title$="website preview"]')
