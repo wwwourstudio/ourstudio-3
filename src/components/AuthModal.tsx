@@ -1,3 +1,4 @@
+import {AccountRecoveryPanel} from './AccountRecoveryPanel'
 import {DojoCapabilityDisclosure} from './DojoCapabilityDisclosure'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -777,6 +778,7 @@ export function AuthModal({
                       <button type="submit" disabled={isBusy} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-black disabled:opacity-50 sm:w-auto">{busyAction==='save-profile'&&<span className="size-4 animate-spin rounded-full border-2 border-black/25 border-t-black"/>}Save profile</button>
                     </form>
                   </details>
+                  <AccountRecoveryPanel key={authUser.uid} user={authUser}/>
                 </section>
               )}
 
