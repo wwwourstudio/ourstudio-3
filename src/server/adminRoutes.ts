@@ -2,6 +2,7 @@ import express from 'express'
 import {adminQuestion,makeAdminManifest} from '../adminHealthContract.ts'
 import type {EngineeringReader} from './engineeringInventory.ts'
 import type {ProtectedSourcePort} from './protectedGitSource.ts'
+import {planDojoSourceLeaf} from './dojoSourceRunner.ts'
 import {allowedSystemSource,gitHash,validSourceChange,readSystemProject} from '../protectedSystemProject.ts'
 /** Installed only by a separately qualified identity verifier. Never infer super-admin from email or browser state. */
 export type AdminAuthority={
@@ -42,6 +43,19 @@ export function createAdminRouter(authority?:AdminAuthority){
  router.get('/system-project/file',(req,res)=>{
   const revision=req.query.revision,path=req.query.path;if(!gitHash(revision)||!allowedSystemSource(path))return res.status(400).json({error:'Invalid source reference.'})
   try{const f=authority!.protectedSource!.port.file(revision,path);return f?res.json(f):res.status(409).json({error:'Source revision or file unavailable.'})}catch{return res.status(503).json({error:'Protected source unavailable.'})}
+ })
+ // Exact authenticated protected Dojo source chat. Never routes a normal site or guest into source execution.
+ router.post('/system-project/dojo',express.json({limit:'32kb'}),async(req,res)=>{
+  const body=req.body;if(!body||!validSourceChange(body.change)||!['prepare','stage'].includes(body.action)||Object.keys(body).sort().join(',')!==(body.action==='prepare'?'action,change':'action,change,receiptId')||(body.action==='stage'&&!/^[0-9a-f]{64}$/.test(body.receiptId)))return res.status(400).json({error:'Supply one exact source leaf for Dojo.'})
+  try{const source=authority!.protectedSource!,uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7)
+   const current=async()=>{const identity=await authority!.authenticate(token);return Boolean(identity?.verified&&identity.uid===uid&&identity.platformAdmin&&deviceAllowed(await source.verifyDeviceSession(token,uid),uid))}
+   if(!await current())return res.status(403).json({error:'Access denied.'})
+   const result=await planDojoSourceLeaf(source.port,uid,body.change);if(!result)return res.status(409).json({error:'Exact Neo source or module compile leaf unavailable. Source unchanged.'})
+   if(!await current())return res.status(403).json({error:'Access denied.'})
+   if(body.action==='prepare')return res.json(result)
+   if(result.id!==body.receiptId)return res.status(409).json({error:'Source receipt changed; review again.'})
+   const proposal=source.port.stage(uid,body.change);return proposal&&proposal.candidateSha256===result.afterSha256?res.json({result,proposal}):res.status(409).json({error:'Source proposal readback unavailable.'})
+  }catch{return res.status(503).json({error:'Protected Neo source execution unavailable.'})}
  })
  router.post('/system-project/proposals',express.json({limit:'32kb'}),async(req,res)=>{
   if(!validSourceChange(req.body))return res.status(400).json({error:'Supply one nonempty, exact literal source change.'})

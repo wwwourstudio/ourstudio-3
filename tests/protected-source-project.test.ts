@@ -8,6 +8,7 @@ import {join} from 'node:path'
 import {createAdminRouter} from '../src/server/adminRoutes.ts'
 import {createProtectedGitSource} from '../src/server/protectedGitSource.ts'
 import {SYSTEM_PROJECT_ID,allowedSystemSource,applyScopedSourceChange,readSystemProject,readSystemFile,readSystemProposal,type SourceChange} from '../src/protectedSystemProject.ts'
+import {readDojoSourceReceipt} from '../src/dojoSourceContract.ts'
 import {STAGE_PROJECT} from '../src/stageOwnerProtocol.ts'
 const remote='https://github.com/wwwourstudio/ourstudio-3.git'
 export function systemFixture(directory:string){
@@ -41,5 +42,10 @@ test('dedicated verified owner plus independently enrolled device required for e
  assert.equal((await req(endpoint,'owner','DELETE')).status,404);assert.equal((await req(endpoint+'/proposals','owner','DELETE')).status,404)
  const change={revision:project.revision,tree:project.tree,path:file.path,blob:file.blob,before:'"Original"',after:'"Updated"'};assert.equal((await req(endpoint+'/proposals','owner','POST',{...change,execute:'git push'})).status,400)
  checks=0;revokeOnSecond=true;assert.equal((await req(endpoint+'/proposals','owner','POST',change)).status,403);assert.equal(writes,0);revokeOnSecond=false
- const result=await req(endpoint+'/proposals','owner','POST',change);assert.equal(result.status,200);assert.equal((await result.json()).status,'staged-not-applied');assert.equal(writes,1);revoked=true;assert.equal((await req(endpoint,'owner')).status,403);assert.equal((await req(endpoint+'/proposals','owner','POST',change)).status,403);assert.equal(writes,1);assert.equal(f.git('status','--porcelain'),'')
+ const chat=endpoint+'/dojo',prepare={action:'prepare',change};assert.equal((await req(chat,'ordinary','POST',prepare)).status,403);assert.equal((await req(chat,'no-device','POST',prepare)).status,403);assert.equal((await req(chat,'owner','POST',{...prepare,execute:'git push'})).status,400)
+ const bad=await req(chat,'owner','POST',{action:'prepare',change:{...change,after:'const ='}});assert.equal(bad.status,409);assert.equal(writes,0)
+ const prepared=await req(chat,'owner','POST',prepare);assert.equal(prepared.status,200);const leaf=readDojoSourceReceipt(await prepared.json(),change)!;assert(leaf);assert.equal(leaf.graph[1].actor,'Neo');assert.equal(leaf.graph[4].status,'unavailable');assert.notEqual(leaf.afterSha256,leaf.beforeSha256);assert.equal(writes,0)
+ assert.equal((await req(chat,'owner','POST',{action:'stage',change,receiptId:'a'.repeat(64)})).status,409);assert.equal(writes,0)
+ const compiled=await req(chat,'owner','POST',{action:'stage',change,receiptId:leaf.id});assert.equal(compiled.status,200);const compiledBody=await compiled.json();assert.equal(compiledBody.result.id,leaf.id);assert.equal(compiledBody.proposal.candidateSha256,leaf.afterSha256);assert.equal(writes,1)
+ const result=await req(endpoint+'/proposals','owner','POST',change);assert.equal(result.status,200);assert.equal((await result.json()).status,'staged-not-applied');assert.equal(writes,2);revoked=true;assert.equal((await req(endpoint,'owner')).status,403);assert.equal((await req(endpoint+'/proposals','owner','POST',change)).status,403);assert.equal(writes,2);assert.equal(f.git('status','--porcelain'),'')
 })
