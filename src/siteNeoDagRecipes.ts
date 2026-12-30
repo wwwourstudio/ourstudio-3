@@ -1,3 +1,4 @@
+import type {ContrastGpuEvidence} from './foregroundContrastGpu'
 import {canonicalJson} from './releaseProtocol'
 import type {NeoDagAction,NeoDagVerification} from './neoDependencyDag'
 import {requestedPageRole} from './requestedPreviewPages'
@@ -6,7 +7,7 @@ export type SiteNeoInput={dependencyId:string}
 export type SiteFinding={dependencyId:string;label:string;status:'healthy'|'owner-input'|'unqualified'|'repair-eligible'|'repaired';evidence:'verified-observation'|'required-owner-input'|'unqualified-dependency'|'verified-deterministic-repair';issues:{code:string;message:string}[]}
 export type SiteStylePatch={elementId:string;changes:Pick<ElementStyle,'fontSize'|'color'>;sourceDependencyId:string}
 export type SitePagePatch={pageId:string;sourceDependencyId:string}
-export type SiteNeoNote={findings:SiteFinding[];patches:SiteStylePatch[];pagePatches?:SitePagePatch[];childDigests:string[];staticOnly:true}
+export type SiteNeoNote={findings:SiteFinding[];patches:SiteStylePatch[];pagePatches?:SitePagePatch[];childDigests:string[];staticOnly:true;compute?:ContrastGpuEvidence}
 export type SiteNeoLeafSnapshot={dependencyId:string;label:string;elementId:string|null;status:SiteFinding['status'];issues:SiteFinding['issues'];style:{fontSize?:string;color?:string;backgroundColor?:string}|null;page?:SitePage}
 export const SITE_NEO_RECIPES=Object.freeze(['site-node-check','site-style-repair','site-page-route-repair','site-note-merge','site-requirement-check'] as const)
 const same=(a:unknown,b:unknown)=>canonicalJson(a)===canonicalJson(b)
@@ -24,7 +25,7 @@ const fail=(note:SiteNeoNote,code:string):NeoDagVerification<SiteNeoNote>=>({sta
 function luminance(hex:string){if(!/^#[\da-f]{3}(?:[\da-f]{3})?$/i.test(hex))return null;const raw=hex.length===4?hex.slice(1).split('').map(c=>c+c).join(''):hex.slice(1),channels=[0,2,4].map(i=>parseInt(raw.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*channels[0]+.7152*channels[1]+.0722*channels[2]}
 /** Worker sees only one exact current dependency snapshot, its minimal scalar
  * values, and independently admitted child notes. Never the full site or owner data store. */
-export function evaluateSiteNeoLeaf(leaf:SiteNeoLeafSnapshot|null,action:NeoDagAction<SiteNeoInput,SiteNeoNote>):NeoDagVerification<SiteNeoNote>{
+export function evaluateSiteNeoLeaf(leaf:SiteNeoLeafSnapshot|null,action:NeoDagAction<SiteNeoInput,SiteNeoNote>,compute?:ContrastGpuEvidence):NeoDagVerification<SiteNeoNote>{
  const node=action.node,empty:SiteNeoNote={findings:[],patches:[],childDigests:[],staticOnly:true}
  if(!safe(node.input?.dependencyId)||!SITE_NEO_RECIPES.includes(node.recipe as typeof SITE_NEO_RECIPES[number])||node.deps.length!==action.children.length||node.deps.some((id,i)=>id!==action.children[i].nodeId)||action.children.some(c=>!same(c.scope,action.scope)))return fail(empty,'invalid-site-dependency-scope')
  let note:SiteNeoNote;try{note=collapseSiteNeoNotes(action.children)}catch{return fail(empty,'conflicting-child-notes')}
@@ -38,7 +39,7 @@ export function evaluateSiteNeoLeaf(leaf:SiteNeoLeafSnapshot|null,action:NeoDagA
  if(!safe(leaf.elementId)||leaf.status!=='repair-eligible'||!leaf.style)return fail(note,leaf.status==='owner-input'?'owner-input-required':'unqualified-style-repair')
  const changes:SiteStylePatch['changes']={};for(const issue of leaf.issues){
   if(issue.code==='FONT_SIZE_BOUNDS'){const px=leaf.style.fontSize?.match(/^(\d+(?:\.\d+)?)px$/i);if(!px||!Number.isFinite(Number(px[1])))return fail(note,'unqualified-font-value');changes.fontSize=String(Math.max(10,Math.min(180,Number(px[1]))))+'px'}
-  else if(issue.code==='CONTRAST_FAIL'||issue.code==='CONTRAST_LOW'){const bg=leaf.style.backgroundColor?luminance(leaf.style.backgroundColor):null;if(!leaf.style.color||luminance(leaf.style.color)===null||bg===null)return fail(note,'unqualified-contrast-background');const black=(bg+.05)/.05,white=1.05/(bg+.05);if(Math.max(black,white)<4.5)return fail(note,'unqualified-contrast-ratio');changes.color=black>=white?'#000000':'#ffffff'}
+  else if(issue.code==='CONTRAST_FAIL'||issue.code==='CONTRAST_LOW'){const bg=leaf.style.backgroundColor?luminance(leaf.style.backgroundColor):null;if(!leaf.style.color||luminance(leaf.style.color)===null||bg===null)return fail(note,'unqualified-contrast-background');const black=(bg+.05)/.05,white=1.05/(bg+.05);if(Math.max(black,white)<4.5)return fail(note,'unqualified-contrast-ratio');changes.color=compute&&compute.background===leaf.style.backgroundColor?.toLowerCase()&&['#000000','#ffffff'].includes(compute.color)?compute.color:black>=white?'#000000':'#ffffff';if(compute&&changes.color===compute.color)note.compute=compute}
   else return fail(note,'unqualified-style-repair')
  }
  if(!Object.keys(changes).length)return fail(note,'no-qualified-change')

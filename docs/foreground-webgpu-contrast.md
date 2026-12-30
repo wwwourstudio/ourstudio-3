@@ -1,0 +1,16 @@
+# Foreground WebGPU skill qualification — contrast polarity v1
+
+Scope: active site's explicitly admitted deterministic contrast repair only. This is not a general website decoder, model training, arbitrary shader execution, rendering verification, background work, or native protected-source authority. No fingerprint/Touch ID is requested for ordinary browser GPU access. Protected native source access remains separately authorized.
+
+Dependency graph and admission:
+
+1. Exact owner/site revision remains current and the document is visible; abort on scope or visibility change.
+2. Existing dependency graph admits a scalar style repair with a contrast issue and explicit valid RGB background. Noncontrast recipes never request GPU. No prompt, source code, customer database, or model weights enter the GPU.
+3. Lazily request one low-power WebGPU adapter and one device for the active DAG; refuse known software/fallback adapters. Bound adapter/device/shader/dispatch waits, serialize dispatches, cap 64 one-workgroup dispatches per request, use only the RGB input, sentinel result and four-byte readback buffers. Destroy buffers after each result and the device on completion, abort, failure or hidden tab. No retained session or idle compute.
+4. Fixed reviewed WGSL computes black/white contrast polarity. A sentinel detects missing writes and a validation scope rejects invalid dispatches. Readback must exactly match the independent JavaScript RGB/WCAG polarity calculation. Any mismatch or unavailable device uses the existing CPU worker path; no GPU receipt is minted.
+5. The actual GPU readback candidate is supplied to the disposable Neo style worker. The site verifier independently recomputes the expected CPU note and resulting graph patch and checks the private readback binding. The receipt records only kernel, color input/output, dispatch count and readback size. An untrusted claim without matching readback is rejected. A prior GPU receipt does not mint a new GPU run.
+6. Promotion remains the existing verified local draft operation. Geometry, content, services, release and publishing readiness are separate dependencies.
+
+Qualification fixtures: `tests/foreground-contrast-gpu.test.ts` covers malformed input, polarity threshold, absent/aborted session, fabricated readback claim and wrong-polarity refusal. `tests/browser-neo-dependency-dag.mjs` uses actual Chrome workers and disposable site fixtures. Default hardware path requires no GPU flag; set `REQUIRE_REAL_WEBGPU=1` when evaluating an available non-software adapter and `DISABLE_WEBGPU=1` for explicit no-API fallback. Actual observed GPU output for `#202020` is `#ffffff` and exact CPU agreement. Do not infer acceleration speed, GPU availability on every device, or general learned ability from this one skill.
+
+Research/training extension: additional WGSL leaves require a separate typed input contract, resource ceiling, actual non-software dispatch/readback fixture, independent CPU or numerical-tolerance comparison, failure and cancellation cases, and graph receipt admission. Keep failed/unqualified recipes distinct from successful skills; reference tutorials require appropriate permissions. Never promote a GPU/model badge based only on adapter presence.

@@ -1,3 +1,4 @@
+import {createForegroundContrastGpu,type ContrastGpuEvidence} from './foregroundContrastGpu'
 import {appendRequestedPreviewPages,hasRequestedPage,requestedPageRole} from './requestedPreviewPages'
 import {canonicalJson} from './releaseProtocol'
 import {copyScope} from './localCopyEdit'
@@ -29,8 +30,8 @@ export function planSiteNeoDag(site:Site,scope:NeoDagScope,options:{mode:SiteNeo
 /** Dojo compiles the base graph once and supplies the minimal per-leaf snapshot.
  * Only a qualified repair gets the three scalar style values it needs. */
 export function siteNeoLeafSnapshot(site:Site,node:DepNode|undefined):SiteNeoLeafSnapshot|null{if(!node||node.accountRoute)return null;const action=node.issues.length?mapLeafAction(site,node,{local:true,approved:false}):null,status=!node.issues.length?'healthy':action?.kind==='local'?'repair-eligible':node.issues.every(i=>isOwnerAssumption(i,node))?'owner-input':'unqualified',style=status==='repair-eligible'&&node.elementId?site.styles[node.elementId]:null;return {dependencyId:node.id,label:node.label,elementId:node.elementId??null,status,issues:node.issues.map(i=>({code:i.code,message:i.message})),style:style?{fontSize:style.fontSize,color:style.color,backgroundColor:style.backgroundColor}:null,...(status==='repair-eligible'&&node.issues.some(i=>i.code==='DOJO_PAGE_MISSING')?{page:requestedPageRole(node.id.replace(/^leaf-dojo-/,'').replaceAll('--',':'))}:{})}}
-export async function verifySiteNeoLeaf(site:Site,graph:DependencyCompileResult,action:NeoDagAction<SiteNeoInput,SiteNeoNote>,result:NeoDagVerification<SiteNeoNote>){
- try{const n=graph.nodeMap[action.node.input.dependencyId],leaf=siteNeoLeafSnapshot(site,n),expected=evaluateSiteNeoLeaf(leaf,action);if(!same(expected,result))return false
+export async function verifySiteNeoLeaf(site:Site,graph:DependencyCompileResult,action:NeoDagAction<SiteNeoInput,SiteNeoNote>,result:NeoDagVerification<SiteNeoNote>,compute?:ContrastGpuEvidence){
+ try{const n=graph.nodeMap[action.node.input.dependencyId],leaf=siteNeoLeafSnapshot(site,n),expected=evaluateSiteNeoLeaf(leaf,action);const {compute:claimed,...actualNote}=result.note;if(claimed&&(!compute||!same(claimed,compute))||compute&&result.status==='verified'&&action.node.recipe==='site-style-repair'&&!claimed)return false;if(!same(expected,{...result,note:actualNote}))return false
   if(result.status==='verified'&&action.node.recipe==='site-page-route-repair'){const candidate=n&&fixDependencyNode(site,n);const patch=result.note.pagePatches?.find(p=>p.sourceDependencyId===n?.id);if(!candidate||candidate.site===site||!patch||!hasRequestedPage(candidate.site,n!.id.replace(/^leaf-dojo-/,'').replaceAll('--',':'))||!candidate.site.pages?.some(p=>p.id===patch.pageId))return false}
   if(result.status==='verified'&&action.node.recipe==='site-style-repair'){
    const actual=n&&fixDependencyNode(site,n);if(!actual||actual.site===site||!n.elementId)return false
@@ -62,7 +63,7 @@ function escalationsFor(plan:SiteNeoPlan,report:SiteNeoReport,graph:DependencyCo
  return [...rows.values()]
 }
 /** One origin-wide Matrix lease for the bounded DAG; only each admitted leaf
- * runs its own disposable CPU Neo. All unresolved facts are handed back to
+ * runs its own disposable Neo; a compatible foreground contrast leaf may use local WebGPU. All unresolved facts are handed back to
  * Dojo, never inferred by a worker. A verified observation is not a repair. */
 export async function runSiteNeoDependencyDag(site:Site,plan:SiteNeoPlan,options:NeoDagOptions<SiteNeoNote>&{projectId:string;revision:number;owner:string|null}){
  const snapshot=structuredClone(site),scope=await bindSiteNeoDagScope(snapshot,options.projectId,options.revision,options.owner)
@@ -70,13 +71,13 @@ export async function runSiteNeoDependencyDag(site:Site,plan:SiteNeoPlan,options
  for(const node of plan.nodes)if(!SITE_NEO_RECIPES.includes(node.recipe as typeof SITE_NEO_RECIPES[number])||!safe(node.input?.dependencyId))throw Error('Unknown deterministic site recipe. No dependency started.')
  const graph=buildDependencyMap(snapshot),leaves=new Map<string,SiteNeoLeafSnapshot|null>();const leafFor=(id:string)=>{if(!leaves.has(id))leaves.set(id,siteNeoLeafSnapshot(snapshot,graph.nodeMap[id]));return leaves.get(id)??null}
  return withLocalMatrixLease(async()=>{
-  const report=await runNeoDependencyDag(plan,{
+  const gpu=createForegroundContrastGpu(options.isCurrent,options.signal),gpuEvidence=new Map<string,ContrastGpuEvidence>();try{const report=await runNeoDependencyDag(plan,{
    run:async(action,context)=>{
     const leaf=leafFor(action.node.input.dependencyId);if(new TextEncoder().encode(canonicalJson({leaf,action})).length>NEO_DAG_LIMITS.nodeInputBytes)throw new NeoDagExecutionError('node-input-budget','Atomic leaf input exceeds the local Matrix byte budget.')
-    return runDisposableNeoWorker<NeoDagVerification<SiteNeoNote>>({createWorker:()=>new Worker(new URL('./siteNeoDependencyDag.worker.ts',import.meta.url),{type:'module',name:action.neoId}),requestId:context.executionId,payload:{requestId:context.executionId,leaf,action},signal:context.signal,deadlineMs:context.deadlineMs,errorMessage:'Neo dependency unavailable: '+action.node.id,validateProgress:progress=>same(progress,{phase:'started',nodeId:action.node.id,neoId:action.neoId,executionId:context.executionId}),onProgress:()=>context.observeWorkerStart(),extractResult:data=>data.result as NeoDagVerification<SiteNeoNote>|undefined})
-   },verify:(action,result)=>verifySiteNeoLeaf(snapshot,graph,action,result)
+    const compute=action.node.recipe==='site-style-repair'&&leaf?.status==='repair-eligible'&&leaf.style?.backgroundColor&&leaf.issues.some(i=>i.code==='CONTRAST_FAIL'||i.code==='CONTRAST_LOW')?await gpu.choose(leaf.style.backgroundColor,context.signal):null;if(context.signal.aborted||!options.isCurrent())throw Error('cancelled');if(compute)gpuEvidence.set(action.node.id,compute);return runDisposableNeoWorker<NeoDagVerification<SiteNeoNote>>({createWorker:()=>new Worker(new URL('./siteNeoDependencyDag.worker.ts',import.meta.url),{type:'module',name:action.neoId}),requestId:context.executionId,payload:{requestId:context.executionId,leaf,action,...(compute?{compute}:{})},signal:context.signal,deadlineMs:context.deadlineMs,errorMessage:'Neo dependency unavailable: '+action.node.id,validateProgress:progress=>same(progress,{phase:'started',nodeId:action.node.id,neoId:action.neoId,executionId:context.executionId}),onProgress:()=>context.observeWorkerStart(),extractResult:data=>data.result as NeoDagVerification<SiteNeoNote>|undefined})
+   },verify:(action,result)=>verifySiteNeoLeaf(snapshot,graph,action,result,gpuEvidence.get(action.node.id))
   },options)
   const denied={site:snapshot,verified:false,fixedNodeIds:[] as string[],reason:'The site scope changed; no candidate assembled.'};const candidate=options.isCurrent()?assembleSiteNeoCandidate(snapshot,report):denied;const partialCandidate=options.isCurrent()&&!report.outcomes.some(o=>o.status==='cancelled')?assembleSiteNeoCandidate(snapshot,report,true):denied;const escalations=escalationsFor(plan,report,graph)
-  return {report,candidate,partialCandidate,escalations,decisionProvenance:{verifiedDeterministicEvidence:true,learnedInferencePerformed:false,creativeChoicePerformed:false,ownerFactsInferred:false},requirementsComplete:report.complete&&escalations.length===0&&candidate.verified}
+  return {report,candidate,partialCandidate,escalations,decisionProvenance:{verifiedDeterministicEvidence:true,learnedInferencePerformed:false,creativeChoicePerformed:false,ownerFactsInferred:false},requirementsComplete:report.complete&&escalations.length===0&&candidate.verified}}finally{gpu.close()}
  })
 }

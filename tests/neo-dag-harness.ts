@@ -28,3 +28,6 @@ const requestedPageFixture=async()=>{
  return {nodeIds,plan,result:await runSiteNeoDependencyDag(site,plan,options)}
 }
 ;(window as unknown as {runRequestedPageFixture:typeof requestedPageFixture}).runRequestedPageFixture=requestedPageFixture
+
+const gpuContrastFixture=async()=>{const site=normalizeSite(structuredClone(original));site.styles['hero-title']={fontSize:'40px',color:'#202020',backgroundColor:'#202020'};const options={projectId:'proj-gpu-contrast-fixture',revision:0,owner:null,isCurrent:()=>true};const scope=await bindSiteNeoDagScope(site,options.projectId,options.revision,options.owner),id='leaf-home-hero-title',plan=planSiteNeoDag(site,scope,{mode:'repair',nodeIds:[id]});return {id,plan,result:await runSiteNeoDependencyDag(site,plan,options),original:site}};
+;(window as unknown as {runGpuContrastFixture:typeof gpuContrastFixture}).runGpuContrastFixture=gpuContrastFixture
