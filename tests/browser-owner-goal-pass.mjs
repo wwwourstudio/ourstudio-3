@@ -21,7 +21,7 @@ const vite=await createServer({server:{host:'127.0.0.1',port:0,hmr:false},plugin
 await vite.listen();const origin='http://127.0.0.1:'+vite.httpServer.address().port
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE,args:['--no-sandbox']})
 const site={...normalizeSite(structuredClone(original)),styles:{...original.styles,'hero-subtitle':{color:'#888888',backgroundColor:'#888888',padding:'14px'},brand:{fontSize:'200px'},'header-cta':{color:'not-a-color'},'section-hero':{padding:'22px'}}}
-const fixture={id:'proj-owner-goal',name:'Synthetic owner fixture',updatedAt:'2026-01-01T00:00:00Z',versions:[{site,label:'Fixture'}],current:0,messages:[]}
+const fixture={id:'proj-owner-goal',name:'Synthetic owner fixture',updatedAt:'2026-01-01T00:00:00Z',versions:[{site,label:'Fixture'}],current:0,messages:[{prompt:'Awaiting required owner details',reply:'Owner details not supplied.',clarifyingQuestions:[{question:'What is your approved public story?',options:[]}]}]}
 const bundle=await preparePrivateProject(fixture),sha=x=>createHash('sha256').update(canonicalJson(x)).digest('hex')
 try{for(const width of [1440,390,320]){
  const context=await browser.newContext({viewport:{width,height:width===1440?900:width===390?844:568},reducedMotion:'reduce'})

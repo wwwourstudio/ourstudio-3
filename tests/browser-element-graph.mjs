@@ -54,7 +54,7 @@ try {
  const map=await openMap(a.page)
  assert.equal(await map.getByRole('button',{name:'Compile',exact:true}).count(),1)
  assert.equal(await map.getByRole('complementary',{name:'Dependency details'}).count(),0)
- assert.equal(await map.getByRole('button',{name:'Check & Fix',exact:true}).isVisible(),false)
+ assert.equal(await map.getByRole('button',{name:'Fix',exact:true}).isVisible(),true)
  if(process.env.SCREENSHOT_DIR){await mkdir(process.env.SCREENSHOT_DIR,{recursive:true});await a.page.screenshot({path:process.env.SCREENSHOT_DIR+'/map-desktop-initial.png'})}
  const inventory=map.locator('[data-graph-inventory]')
  const tally=await inventory.locator(':scope > summary').innerText()
