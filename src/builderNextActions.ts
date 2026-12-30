@@ -12,12 +12,14 @@ export function builderNextActions(checklist:ProjectChecklist, _graph?:Dependenc
   if(running)return []
   const result:BuilderNextAction[]=[]
   const seen=new Set<string>()
-  const currentPage=(item:ChecklistItem)=>Boolean(pageId&&item.action?.kind==='map'&&item.action.nodeId.startsWith('leaf-'+pageId+'-'))
+  const nodePage=(id:string)=>{let n=_graph?.nodeMap[id];const seen=new Set<string>();while(n&&!seen.has(n.id)){if(n.pageId)return n.pageId;seen.add(n.id);const p=_graph?.parentMap[n.id];n=p?_graph?.nodeMap[p]:undefined}return undefined}
+  const currentPage=(item:ChecklistItem)=>Boolean(pageId&&item.action?.kind==='map'&&(nodePage(item.action.nodeId)===pageId||item.action.nodeId.startsWith('leaf-'+pageId+'-')))
   // Equal-priority questions for the visible page should precede unrelated shared/footer leaves.
   const ordered=pageId?[...checklist.items].sort((a,b)=>a.priority-b.priority||Number(currentPage(b))-Number(currentPage(a))):checklist.items
   for(const item of ordered){
     const action=item.action
     if(item.taskKind!=='assumption'||!action||action.kind==='composer'||action.kind==='review-release')continue
+    if(pageId&&action.kind==='map'&&nodePage(action.nodeId)&&nodePage(action.nodeId)!==pageId)continue
     const key=item.key.startsWith('node:')?item.key:action.kind==='map'?'node:'+action.nodeId:action.kind==='responsive'?'node:'+RESPONSIVE_LEAF_ID:JSON.stringify(action)
     if(seen.has(key))continue
     seen.add(key)

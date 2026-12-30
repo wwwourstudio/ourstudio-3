@@ -233,6 +233,8 @@ export type Message = {
   localCopyExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalCopyEdit>>['execution']
   localPreviewExecution?: import('./localCompute').LocalPreviewExecution
   localCapabilityPlan?: boolean
+  qualityAudit?: import('./dojoQuality').QualityAudit
+  featureSuggestions?: {name:string;prompt:string}[]
   goalPassReceipt?: import('./localGoalPass').GoalPassReceipt
   axiomChatReceipt?: import('./axiomBrowserRuntime/chat').AxiomChatReceipt
   siteEvidenceReceipt?: import('./dojoEvidenceQuestion').SiteEvidenceResult
