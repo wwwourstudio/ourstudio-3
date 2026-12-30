@@ -247,6 +247,7 @@ export type Message = {
   siteEvidenceReceipt?: import('./dojoEvidenceQuestion').SiteEvidenceResult
   tutorialStudy?:{reference:string;logicalInstanceId:string;graph:{id:string;deps:string[];state:string}[]}
   researchReceipt?: import('./neoResearch').ResearchReceipt
+  githubAuditReceipt?: import('./neoGithubAudit').GithubAuditReceipt
   localExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalGraph>>['execution']
   localBuildReceipt?: import('./graphSiteCompiler').LocalBuildReceipt
   capabilityInstall?: import('./capabilityInstallFlow').InstallRequest

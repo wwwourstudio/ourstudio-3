@@ -7,6 +7,9 @@ import {isGraphPairRequest,planGraphPair,runGraphPair,verifyGraphPair,type Graph
 import {createBuilderEditBrief,resolveBuilderEditBrief,type BuilderEditBrief} from './builderEditBrief'
 import {isAxiomChatCommand,parseAxiomChatCommand,runAxiomChat,validAxiomChatReceipt,axiomChatReply,specialistHelp} from './axiomBrowserRuntime/chat'
 import {researchReply,researchProviderLabel,validResearchSource,verifyResearchReceipt} from './neoResearch'
+import {isGithubAuditRequest,parseGithubAuditIntent,githubAuditReply} from './neoGithubAudit'
+import {runGithubAudit} from './neoGithubAuditClient'
+import {GithubAuditCard} from './GithubAuditCard'
 import {runDojoResearch} from './neoResearchClient'
 import {appendGoalLedger} from './localGoalLedger'
 import {LiveDojoPass} from './components/LiveDojoPass'
@@ -4314,6 +4317,17 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     if(activeRun||localBuildBusy||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the current request to finish. Your draft is unchanged.');return}
     if(hasDraft&&!pendingAttachment&&!repairDraftRef.current&&isGraphPairRequest(text)){void startGraphPair(text,[...(overrideItems??selectedItems)],true,incoming);return}
 
+    if(isGithubAuditRequest(text)&&!pendingAttachment&&!(overrideItems??selectedItems).length&&!repairDraftRef.current){
+      const intent=parseGithubAuditIntent(text);
+      if(!intent){setMessages(prev=>[...prev,{prompt:text,reply:'Enter the exact public repository, for example “Audit GitHub owner/repository” or “Audit GitHub owner/repository #38”. This only reads public metadata.'}]);setPrompt('');return}
+      const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current;
+      if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('Verify your current workspace first. Your prompt is unchanged.');return}
+      const currentScope=()=>auth.currentUser===user&&activeProjectIdRef.current===project&&currentRef.current===version;
+      const controller=new AbortController(),cancelIfHidden=()=>{if(document.visibilityState!=='visible')controller.abort()};document.addEventListener('visibilitychange',cancelIfHidden);
+      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Dojo is inspecting public GitHub checks…');setMobilePanel('chat');setPrompt('');
+      void (async()=>{try{const receipt=await runGithubAudit(intent,controller.signal);if(currentScope()&&!controller.signal.aborted)setMessages(prev=>[...prev,{prompt:text,reply:githubAuditReply(receipt),githubAuditReceipt:receipt}]);}catch(e){if(currentScope())setMessages(prev=>[...prev,{prompt:text,reply:e instanceof Error?e.message:'GitHub audit unavailable. Nothing changed.'}])}finally{document.removeEventListener('visibilitychange',cancelIfHidden);localBuildLock.current=false;setLocalBuildBusy(false)}})();return
+    }
+
     const tutorialCommand=parseTutorialSkillCommand(text)
     if(tutorialCommand&&!pendingAttachment&&!repairDraftRef.current&&!(overrideItems??selectedItems).length&&hasDraft){
       const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,basis=canonicalJson(base)
@@ -5091,6 +5105,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
                 {validAxiomChatReceipt(message.axiomChatReceipt)&&<details aria-label="Canonical Axiom inference receipt" className="mt-2 rounded-lg border border-line p-2 text-xs text-muted"><summary className="cursor-pointer text-white">Canonical Axiom · {message.axiomChatReceipt.backend}</summary><p>Source {message.axiomChatReceipt.sourceCommit}</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap wrap-break-word">{JSON.stringify(message.axiomChatReceipt.result,null,2)}</pre></details>}
                 {message.siteEvidenceReceipt&&<div aria-label="Current site evidence" className="mt-2 space-y-2 text-xs text-muted">{message.siteEvidenceReceipt.missingLeaf&&<p>{message.siteEvidenceReceipt.missingLeaf} unavailable</p>}{message.siteEvidenceReceipt.nodes.map(node=><div key={node.id} className="rounded border border-line p-2"><strong className="text-white">{node.label}</strong> · {node.status}<p>{node.id}</p>{node.issues.map((issue,i)=><p key={i}>{issue.code}: {issue.message}</p>)}<button type="button" className="text-white underline" onClick={()=>openDepMapForNode({level:'info',depNodeId:node.id})}>Inspect dependency</button></div>)}</div>}
                 {message.tutorialStudy&&<details className="mt-2 text-xs text-muted" aria-label="Neo tutorial dependency graph"><summary>Neo study graph · {message.tutorialStudy.logicalInstanceId.slice(0,12)}</summary>{message.tutorialStudy.graph.map(node=><p key={node.id}>{node.id.split(':').at(-1)} · {node.state}</p>)}</details>}
+                {message.githubAuditReceipt&&<GithubAuditCard receipt={message.githubAuditReceipt}/>}
                 {message.researchReceipt&&verifyResearchReceipt({topic:message.researchReceipt.topic,providers:message.researchReceipt.providers},message.researchReceipt)&&<div className="mt-2 space-y-2 text-xs" aria-label="Public research sources">{message.researchReceipt.notes.filter(validResearchSource).map(source=><a key={source.provider+':'+source.id} href={source.url} target="_blank" rel="noopener noreferrer" className="block rounded-lg border border-line p-3 hover:bg-white/5"><span className="block text-muted">{researchProviderLabel(source.provider)}</span><strong className="block text-white wrap-break-word">{source.title}</strong>{source.detail&&<span className="block text-muted wrap-break-word">{source.detail}</span>}</a>)}<details className="text-muted"><summary>Research dependencies</summary><p>Dojo request → Neo public source retrieval → source metadata check → Dojo response</p>{message.researchReceipt.outcomes.map(outcome=><p key={outcome.provider}>{researchProviderLabel(outcome.provider)}: {outcome.status==='complete'?outcome.sources.length+' results':'unavailable'}</p>)}</details></div>}
                 {message.qualityAudit&&<details className="mt-2 text-xs text-muted"><summary className="cursor-pointer">Current dependency findings</summary>{message.qualityAudit.leaves.map(leaf=><div key={leaf.id} className="mt-2 border-l border-line pl-2"><strong className="text-white">{leaf.label} · {leaf.kind==='repair'?'Eligible repair':leaf.kind==='owner'?'Owner input':'Unqualified'}</strong><p className="break-all">{leaf.id}</p>{leaf.details.map((detail,index)=><p key={index}>{leaf.codes[index]}: {detail}</p>)}</div>)}</details>}
                 {message.featureSuggestions&&message.versionIndex===current&&i===messages.length-1&&<div className="mt-2 flex flex-wrap gap-1">{message.featureSuggestions.map(feature=><button key={feature.prompt} type="button" disabled={Boolean(activeRun||localBuildBusy)} onClick={()=>prefillBuilderDraft(feature.prompt)} className="rounded-lg border border-line px-2 py-1 text-xs">{feature.name}</button>)}</div>}
