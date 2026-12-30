@@ -102,8 +102,8 @@ try{
    const scoped=form.getByRole('textbox',{name:/Describe a change to/})
    await scoped.click()
    const selectedGroup=form.getByRole('group',{name:/Suggestions for/});await selectedGroup.waitFor()
-   await selectedGroup.getByRole('button',{name:'Refine text'}).click()
-   assert.match(await scoped.inputValue(),/hero-title/)
+   await selectedGroup.getByRole('button',{name:'Make text bold'}).click()
+   assert.equal(await scoped.inputValue(),'Make it bold')
    assert.deepEqual((await stored()).map(x=>x.versions),initial.map(x=>x.versions))
    assert.equal(await page.getByRole('region',{name:'Compiler dependency map'}).count(),0)
   }
