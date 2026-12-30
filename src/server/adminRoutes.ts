@@ -4,6 +4,8 @@ import type {EngineeringReader} from './engineeringInventory.ts'
 import type {SourcePromotionPort} from './sourcePromotion.ts'
 import type {ProtectedSourcePort} from './protectedGitSource.ts'
 import {planDojoSourceLeaf} from './dojoSourceRunner.ts'
+import {planUnresolvedImport} from './dojoImportRepair.ts'
+import {validImportRepairRequest} from '../dojoImportRepairContract.ts'
 import {allowedSystemSource,gitHash,validSourceChange,readSystemProject} from '../protectedSystemProject.ts'
 /** Installed only by a separately qualified identity verifier. Never infer super-admin from email or browser state. */
 export type AdminAuthority={
@@ -47,7 +49,11 @@ export function createAdminRouter(authority?:AdminAuthority){
  })
  // Exact authenticated protected Dojo source chat. Never routes a normal site or guest into source execution.
  router.post('/system-project/dojo',express.json({limit:'32kb'}),async(req,res)=>{
-  const body=req.body;if(!body||!validSourceChange(body.change)||!['prepare','stage'].includes(body.action)||Object.keys(body).sort().join(',')!==(body.action==='prepare'?'action,change':'action,change,receiptId')||(body.action==='stage'&&!/^[0-9a-f]{64}$/.test(body.receiptId)))return res.status(400).json({error:'Supply one exact source leaf for Dojo.'})
+  const body=req.body;if(body?.action==='repair-import'){
+   if(!validImportRepairRequest(body))return res.status(400).json({error:'Select one tracked TypeScript file and ask Dojo to fix its unresolved import. Other repair types are not qualified.'})
+   try{const source=authority!.protectedSource!,uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7);const current=async()=>{const identity=await authority!.authenticate(token);return Boolean(identity?.verified&&identity.uid===uid&&identity.platformAdmin&&deviceAllowed(await source.verifyDeviceSession(token,uid),uid))};if(!await current())return res.status(403).json({error:'Access denied.'});const planned=await planUnresolvedImport(source.port,uid,body);if(!await current())return res.status(403).json({error:'Access denied.'});return planned.ok?res.json(planned.result):res.status(409).json({error:planned.reason})}catch{return res.status(503).json({error:'Protected compiler diagnostic unavailable.'})}
+  }
+  if(!body||!validSourceChange(body.change)||!['prepare','stage'].includes(body.action)||Object.keys(body).sort().join(',')!==(body.action==='prepare'?'action,change':'action,change,receiptId')||(body.action==='stage'&&!/^[0-9a-f]{64}$/.test(body.receiptId)))return res.status(400).json({error:'Supply one exact source leaf for Dojo.'})
   try{const source=authority!.protectedSource!,uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7)
    const current=async()=>{const identity=await authority!.authenticate(token);return Boolean(identity?.verified&&identity.uid===uid&&identity.platformAdmin&&deviceAllowed(await source.verifyDeviceSession(token,uid),uid))}
    if(!await current())return res.status(403).json({error:'Access denied.'})
