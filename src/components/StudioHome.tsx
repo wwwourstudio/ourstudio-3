@@ -1,3 +1,5 @@
+import {isAxiomChatCommand,parseAxiomChatCommand,runAxiomChat,axiomChatReply,specialistHelp,type AxiomChatReceipt} from '../axiomBrowserRuntime/chat'
+import {DojoCapabilityDisclosure} from './DojoCapabilityDisclosure'
 import {projectDisplayName} from '../projectDisplayName'
 import {OWNER_LOCAL_ONLY} from '../localOnlyMode'
 import {PromptAssistActions} from './PromptAssistActions'
@@ -47,6 +49,10 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   const [values,setValues]=useState<Record<string,string>>({})
   const [focusInside,setFocusInside]=useState(false)
   const [sending,setSending]=useState(false)
+  const [specialist,setSpecialist]=useState<{reply:string;receipt?:AxiomChatReceipt}|null>(null)
+  const [specialistBusy,setSpecialistBusy]=useState(false)
+  const specialistEpoch=useRef(0)
+  useEffect(()=>{specialistEpoch.current++;setSpecialist(null);setSpecialistBusy(false);return ()=>{specialistEpoch.current++}},[authUser?.uid,selectedId,routeScene,accountDialogOpen])
   const sendTimer=useRef<number|null>(null)
   const sendLock=useRef(false)
   const [attachmentMenuOpen,setAttachmentMenuOpen]=useState(false)
@@ -168,7 +174,19 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = value.trim()
-    if(busy||renaming||sendLock.current||(!text&&!selected)||(!text&&!staged))return
+    if(busy||renaming||sendLock.current||specialistBusy||(!text&&!selected)||(!text&&!staged))return
+    if(isAxiomChatCommand(text)&&!staged&&!selected&&!accountDialogOpen){
+      const request=parseAxiomChatCommand(text)
+      setValue('')
+      if(!request){setSpecialist({reply:specialistHelp});return}
+      const owner=auth.currentUser,token=++specialistEpoch.current
+      let visible=true;const hidden=()=>{if(document.visibilityState!=='visible')visible=false}
+      document.addEventListener('visibilitychange',hidden)
+      const current=()=>visible&&specialistEpoch.current===token&&auth.currentUser===owner
+      setSpecialistBusy(true);setSpecialist(null)
+      void runAxiomChat(request,current).then(receipt=>{if(current())setSpecialist({reply:axiomChatReply(receipt),receipt})}).catch(e=>{if(current())setSpecialist({reply:e instanceof Error?e.message:'Local model failed.'})}).finally(()=>{document.removeEventListener('visibilitychange',hidden);if(specialistEpoch.current===token)setSpecialistBusy(false)})
+      return
+    }
     // A short, single decorative handoff sweep. No AI completion or simulated
     // progress is claimed. Retain the exact prompt and attachment; repeated
     // Enter/click cannot queue a second dispatch.
@@ -213,7 +231,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
             {staged&&<div className="flex min-w-0 items-center gap-2 border-b border-white/10 px-2 py-2 text-xs"><span className="min-w-0 flex-1 truncate">{staged.name}</span><span className="shrink-0 text-white/50">Local</span><button type="button" onClick={()=>setAttachment(null)} disabled={sending} aria-label={`Remove ${staged.name}`} className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-white/10">×</button></div>}
             <label htmlFor="studio-first-prompt" className="sr-only">What would you like to build?</label>
             <div className="relative min-w-0 flex-1">
-            <textarea ref={input} id="studio-first-prompt" rows={expanded?2:1} value={value} readOnly={sending} maxLength={1000} onChange={event=>setValue(event.target.value)}
+            <textarea ref={input} id="studio-first-prompt" rows={expanded?2:1} value={value} readOnly={sending||specialistBusy} maxLength={4096} onChange={event=>setValue(event.target.value)}
               onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}
               placeholder={showPlaceholder||focusInside?'':selected?(suggestions[0]?.label??'What should we improve next?'):'What would you like to build?'}
               className={`block w-full min-w-0 resize-none bg-transparent px-2 py-2 ${expanded?"text-base":"text-sm sm:text-base"} leading-6 text-white outline-none ${showPlaceholder?"placeholder:text-transparent":"placeholder:text-white/55"} ${expanded?"field-sizing-content min-h-16 max-h-48":"[field-sizing:fixed] h-10 min-h-10 max-h-10 overflow-hidden"}`}/>
@@ -221,11 +239,14 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
             </div>
             <div className={`flex min-w-0 items-center gap-1 ${expanded?'justify-between':'shrink-0 justify-end'}`}>
               {expanded&&<ComposerAttachmentButton disabled={sending} accept={HOME_MEDIA_ACCEPT} onChange={e=>{const f=e.target.files?.[0];e.target.value='';return f?attach(f):false}} onMenuOpenChange={setAttachmentMenuOpen} signedIn={Boolean(authUser)} onSignIn={OWNER_LOCAL_ONLY?undefined:()=>onOpenAccount('signin')}/>}
-              <div className="flex shrink-0 items-center gap-0"><PromptAssistActions draft={value} alwaysVisible allowBlog scope={JSON.stringify([authUser?.uid??null,scope,routeScene])} onApply={!selected&&!sending&&!busy&&routeScene==='settled'&&!accountDialogOpen?text=>{if((auth.currentUser?.uid??null)===(authUser?.uid??null)){setValue(text);input.current?.focus()}}:undefined}/><SendStopButton running={false} canSend={!sending&&Boolean(value.trim()||selected&&staged)} onStop={()=>{}}/></div>
+              <div className="flex shrink-0 items-center gap-0"><PromptAssistActions draft={value} alwaysVisible allowBlog scope={JSON.stringify([authUser?.uid??null,scope,routeScene])} onApply={!selected&&!sending&&!busy&&routeScene==='settled'&&!accountDialogOpen?text=>{if((auth.currentUser?.uid??null)===(authUser?.uid??null)){setValue(text);input.current?.focus()}}:undefined}/><SendStopButton running={false} canSend={!sending&&!specialistBusy&&Boolean(value.trim()||selected&&staged)} onStop={()=>{}}/></div>
             </div>
             {attachmentError&&<p role="alert" className="px-2 pb-1 text-xs text-red-300">{attachmentError}</p>}
             {staged&&<p className="px-2 pb-1 text-[11px] text-white/60">Local media. Place it explicitly in the editor; chat does not analyze or upload it.</p>}
           </form>
+          {specialistBusy&&<p role="status" className="text-xs text-white/70">Dojo is running canonical Axiom locally…</p>}
+          {specialist&&<div className="rounded-lg border border-white/10 p-3 text-xs" aria-label="Dojo home reply"><strong>Dojo</strong><p className="mt-1 text-white/80">{specialist.reply}</p>{specialist.receipt&&<details aria-label="Home canonical Axiom receipt"><summary>Canonical Axiom · {specialist.receipt.backend}</summary><pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(specialist.receipt.result,null,2)}</pre></details>}</div>}
+          <DojoCapabilityDisclosure/>
           <div ref={menu} className="os-home-project-chooser relative flex justify-start">
             <button ref={menuTrigger} type="button" aria-label="Choose site" aria-description={selected?"Current site: "+projectDisplayName(selected):"New site"} title={selected?"Choose site · "+projectDisplayName(selected):"Choose site · New site"} disabled={sending} aria-expanded={menuOpen} aria-controls="index-project-menu" onClick={()=>{if(menuOpen)closeMenu();else setMenuOpen(true)}} className="os-home-site-trigger relative inline-flex size-10 shrink-0 items-center justify-center gap-0.5 rounded-xl border-none text-white/65 transition-colors hover:text-white disabled:opacity-40">
               <Icon name="globe" size={17}/><Icon name="chevron" size={11}/>

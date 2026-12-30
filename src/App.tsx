@@ -1,5 +1,6 @@
 import {planDojoGraphEdit,graphEditReply} from './dojoGraphEdit'
 import {runDojoGraphEdit} from './dojoGraphEditClient'
+import {DojoCapabilityDisclosure} from './components/DojoCapabilityDisclosure'
 import {isAxiomChatCommand,parseAxiomChatCommand,runAxiomChat,validAxiomChatReceipt,axiomChatReply,specialistHelp} from './axiomBrowserRuntime/chat'
 import {isResearchRequest,parseResearchIntent,researchReply,researchProviderLabel,validResearchSource,verifyResearchReceipt} from './neoResearch'
 import {runDojoResearch} from './neoResearchClient'
@@ -134,7 +135,7 @@ import { DependencyGraphTimeline } from './components/DependencyGraphTimeline'
 import { graphTimelinePending, graphTimelineBlocked, timelineFromPlanResponse, readSavedTimeline, type GraphTimelineSnapshot } from './dependencyTimeline'
 import { StudioLoader } from './components/StudioLoader'
 import { PortalTransition, type RouteEntrance } from './components/PortalTransition'
-import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE } from './dojoCapabilities'
+import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE,isDojoUnavailableMessage } from './dojoCapabilities'
 import { readWorkspaceLocation, workspaceHref } from './workspaceRoute'
 import {
   assets,
@@ -511,7 +512,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const [logs, setLogs] = useState<LogEntry[]>(() => {
     const latest = activeProject.messages.at(-1)
     const restoredRuntimeBlock = readSavedTimeline(latest?.dependencyTimeline)?.state === 'blocked' &&
-      latest?.todo?.stepItems?.some(step => step.error === DOJO_UNAVAILABLE)
+      latest?.todo?.stepItems?.some(step => isDojoUnavailableMessage(step.error??''))
     return [
       ...(restoredRuntimeBlock ? [{ id: 2, level: 'error' as const, source: 'Dojo runtime', message: DOJO_UNAVAILABLE, time: formatTime(), depNodeId: DOJO_RUNTIME_NODE_ID }] : []),
       { id: 1, level: 'info', source: 'Preview', message: activeProject.versions[activeProject.current]?.site.buildPhase === 'awaiting-clarification' ? 'Planning workspace ready. No website built.' : `Rendered ${activeProject.name} draft (Version ${activeProject.current + 1}).`, time: formatTime() },
@@ -1685,7 +1686,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   function addLog(level: LogLevel, source: string, message: string, depNodeId?: string) {
     const id = nextLogId.current++
     // A missing AI runtime is an external dependency, never a site-content defect.
-    const blocked = level === 'error' && message === DOJO_UNAVAILABLE
+    const blocked = level === 'error' && isDojoUnavailableMessage(message)
     setLogs(prev => [{ id, level, source: blocked ? 'Dojo runtime' : source, message, time: formatTime(), depNodeId: blocked ? DOJO_RUNTIME_NODE_ID : depNodeId }, ...prev].slice(0, 100))
   }
 
@@ -3952,7 +3953,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
             todo: {
               steps: steps.map(s => s.label),
               stepItems: steps.map(s => ({ ...s })),
-              thoughts: [errMsg === DOJO_UNAVAILABLE ? 'Dojo runtime qualification is required before planning can continue.' : 'Fix the issue above or retry the request.'],
+              thoughts: [isDojoUnavailableMessage(errMsg) ? 'Dojo runtime qualification is required before planning can continue.' : 'Fix the issue above or retry the request.'],
               durationMs,
               failed: true,
               retryAction: {
@@ -4555,7 +4556,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     // Dojo owns the entire composer. Unsupported edits ask for exact input,
     // rather than routing private project state to the legacy always-503 API.
     const question=graphEdit?.question??'Which exact element or feature should I change? Describe one text replacement, color, font size, spacing, page, section, or named capability. I will not guess or change your draft without a qualified edit.'
-    setPrompt('');setMobilePanel('chat');setMessages(prev=>[...prev,{prompt:text,reply:question+' Your draft is unchanged.'}])
+    setPrompt('');setMobilePanel('chat');setMessages(prev=>[...prev,{prompt:text,reply:question+' Dependency: axiom.website_edit (learned website head unavailable for this request). Your draft is unchanged.'}])
 
   }
 
@@ -4825,7 +4826,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       }} className={`os-studio-chat ${expanded ? 'hidden' : mobilePanel === 'chat' ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-col bg-panel lg:border-r lg:border-line`}>
         <div ref={chat} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-[15px] text-[12px]">
           <div role="log" aria-label="Conversation" className="space-y-5">
-            <details className="text-xs text-muted"><summary className="cursor-pointer">Dojo · installed Axiom model</summary><p className="mt-1">{specialistHelp}</p></details>
+            <details className="text-xs text-muted"><summary className="cursor-pointer">Dojo · installed Axiom model</summary><p className="mt-1">{specialistHelp}</p><DojoCapabilityDisclosure/></details>
             {hasDraft&&!logoStudioOpen&&<LiveDojoPass busy={localBuildBusy||Boolean(activeRun)} disabled={!goalPassOwnerReady(auth.currentUser?.uid??null)} onRun={text=>{if(prompt.trim()||repairDraftRef.current||localMessagesRef.current.some(m=>m.repairQuestion&&!m.clarifySubmitted&&m.clarifyingQuestions?.length&&resolveRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,m.repairQuestion))){setNotice('Finish or cancel the current chat input first. Your unsent prompt is preserved.');return false}const plan=parseGoalPass(text,siteRef.current);if(!plan){setNotice('This goal is outside the qualified local graph recipes. No changes made.');return false}void executeGoalPass(text,plan);return true}}/>}
             {messages.length === 0 && !activeRun && (
               <Assistant showLabel>

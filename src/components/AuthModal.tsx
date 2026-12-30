@@ -1,3 +1,4 @@
+import {DojoCapabilityDisclosure} from './DojoCapabilityDisclosure'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { User } from 'firebase/auth'
@@ -1197,6 +1198,7 @@ export function AuthModal({
             </div>
           </div>
         )}
+        {showManagedTabs&&!successLabel&&<div className="shrink-0 mt-2"><DojoCapabilityDisclosure key={authUser?.uid+':'+view} allowSpecialist/></div>}
       </div>
       {pageEntrance&&<PortalTransition key={pageEntrance.id} entrance={pageEntrance} target={accountPageTarget} ready={true} onDone={()=>{if(accountPageSequence.current===pageEntrance.id){setPageReveal(pageEntrance.id);setPageEntrance(null)}}}/>}
     </div>,
