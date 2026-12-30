@@ -43,6 +43,7 @@ export type BuilderHeaderProps = {
   getAdminToken?:()=>Promise<string>
   onOpenPrivateAdmin?:()=>void
   onOpenDepMapAccount: () => void
+  onReplayTour?: () => void
   onSignIn: () => void
   onSignOut: () => void
 }
@@ -79,6 +80,7 @@ export function BuilderHeader({
   onOpenAccount,
   getAdminToken,onOpenPrivateAdmin,
   onOpenDepMapAccount,
+  onReplayTour,
   onSignIn,
   onSignOut,
 }: BuilderHeaderProps) {
@@ -225,7 +227,7 @@ export function BuilderHeader({
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2.5 rounded-lg">
-        <AccountSettingsMenu accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} onOpenAccount={onOpenAccount} onSignIn={onSignIn} onSignOut={onSignOut} onOpenDepMapAccount={onOpenDepMapAccount} onOpenHistory={onOpenHistory} onOpenPublish={onOpenPublish} versionLabel={`V${currentVersionIndex+1}`} />
+        <AccountSettingsMenu accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} onOpenAccount={onOpenAccount} onSignIn={onSignIn} onSignOut={onSignOut} onOpenDepMapAccount={onOpenDepMapAccount} onOpenHistory={onOpenHistory} onOpenPublish={onOpenPublish} onReplayTour={onReplayTour} versionLabel={`V${currentVersionIndex+1}`} />
         {!OWNER_LOCAL_ONLY&&<button
           type="button"
           onClick={onOpenPublish}

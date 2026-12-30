@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type RefObject} from 'react'
 import {describePlannedGraph,type LocalBuildPlan,type PlanningGraphNode,type GraphNodeProgress} from '../graphSiteCompiler'
 import type {GraphTimelineSnapshot} from '../dependencyTimeline'
+import {getSharedRafScheduler} from '../rafScheduler'
 
 const labels:Record<PlanningGraphNode['id'],string>={brand:'Brand',identity:'Identity',offer:'Offering',contact:'Contact',header:'Header',content:'Content',footer:'Footer',site:'Website structure'}
 const stages=['Scope','Required inputs','Plan','Build'] as const
@@ -9,8 +10,8 @@ function PlanningEdges({root,nodes}:{root:RefObject<HTMLDivElement|null>;nodes:P
  const [edges,setEdges]=useState<{width:number;height:number;paths:{id:string;d:string}[]}|null>(null)
  useEffect(()=>{
   const el=root.current;if(!el)return
-  let frame=0
-  const update=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{
+  let cancel:(()=>void)|null=null
+  const measure=()=>{
    const width=el.clientWidth,height=el.clientHeight,r=el.getBoundingClientRect()
    if(width<560){setEdges(null);return}
    const cards=new Map(Array.from(el.querySelectorAll<HTMLElement>('[data-planning-node]')).map(card=>[card.dataset.planningNode!,card.getBoundingClientRect()]))
@@ -21,9 +22,10 @@ function PlanningEdges({root,nodes}:{root:RefObject<HTMLDivElement|null>;nodes:P
     return [{id:dep+'-'+node.id,d:`M ${x} ${y} V ${mid} H ${tx} V ${ty}`}]
    }))
    setEdges(old=>JSON.stringify(old)===JSON.stringify({width,height,paths})?old:{width,height,paths})
-  })}
+  }
+  const update=()=>{cancel?.();cancel=getSharedRafScheduler().scheduleOnce('measure',measure,{respectReducedMotion:false})}
   const observer=new ResizeObserver(update);observer.observe(el);el.querySelectorAll('[data-planning-node]').forEach(card=>observer.observe(card));update()
-  return()=>{observer.disconnect();cancelAnimationFrame(frame)}
+  return()=>{observer.disconnect();cancel?.()}
  },[root,nodes])
  return edges?<svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${edges.width} ${edges.height}`} fill="none" stroke="#858585" strokeOpacity=".6" strokeWidth="1.2" strokeLinecap="round">{edges.paths.map(p=><path key={p.id} data-planning-edge={p.id} d={p.d}/>)}</svg>:null
 }

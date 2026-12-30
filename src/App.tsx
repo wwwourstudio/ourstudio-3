@@ -82,6 +82,10 @@ import type {GraphNodeProgress} from './graphSiteCompiler'
 import {previewNameEdit} from './previewNameEdit'
 import {applyNameProposal} from './localNameEdit'
 import {saveVerifiedOwnerName} from './ownerNameCommit'
+import {saveVerifiedOwnerBrandKit,saveVerifiedOwnerBrandParameters} from './ownerBrandKitCommit'
+import {resolveNewerBuiltVersion,planningStarterSuggestions} from './revisionCoherence'
+import {bindAxiomInstancePair,type AxiomInstancePair} from './axiomSiteInstance'
+import {OnboardingTour,readTourPersistence} from './components/OnboardingTour'
 import {previewStyleEdit} from './previewStyleEdit'
 import {previewCopyEdit} from './previewCopy'
 import {mapLeafAction} from './mapLeafAction'
@@ -522,6 +526,26 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const selectionGraph=useMemo(()=>{if(!selected||selectedItems.length!==1)return null;try{return buildElementGraph(site)}catch{return null}},[versions,current,Boolean(selected),selectedItems.length===1,activePage.id])
   const selectedRole=selected?selectedElementRole(selectionGraph,selected,activePage.id):'unknown'
   const sitePages = site.pages ?? []
+  const [hostInstancePair,setHostInstancePair]=useState<AxiomInstancePair|null>(null)
+  const [siteInstancePair,setSiteInstancePair]=useState<AxiomInstancePair|null>(null)
+  const [tourOpen,setTourOpen]=useState(false)
+  useEffect(()=>{
+    let alive=true
+    const scope=authUser?`private:${authUser.uid}`:'guest'
+    void bindAxiomInstancePair('ourstudio-host',scope,'ourstudio-shell').then(pair=>{if(alive)setHostInstancePair(pair)}).catch(()=>{})
+    return()=>{alive=false}
+  },[authUser?.uid])
+  useEffect(()=>{
+    let alive=true
+    const scope=authUser?`private:${authUser.uid}`:'guest'
+    void bindAxiomInstancePair('site',scope,activeProjectId).then(pair=>{if(alive)setSiteInstancePair(pair)}).catch(()=>{})
+    return()=>{alive=false}
+  },[authUser?.uid,activeProjectId])
+  useEffect(()=>{
+    if(workspaceView==='builder'&&!readTourPersistence().dismissed){
+      setTourOpen(true)
+    }
+  },[workspaceView])
 
   const siteRef = useRef(site)
   siteRef.current = site
@@ -1700,76 +1724,179 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     if(authUser)return auth.currentUser?.uid===authUser.uid?'private:'+authUser.uid:null
     return auth.currentUser?null:'guest'
   }
-  async function openGuidedBrandKit(legacyIndex?:number){
-    if(activeRun||localBuildBusy||brandKitApprovalLock.current){setNotice('Wait for the current request before reviewing this kit.');return}
-    if(siteRef.current.buildPhase==='awaiting-clarification'){setNotice('Complete the plan before reviewing the website brand kit.');return}
-    const owner=brandOwnerScope(),projectId=activeProjectIdRef.current,index=currentRef.current,base=siteRef.current,serial=++brandKitReviewSerial.current
-    if(!owner){setNotice('Account scope could not be confirmed. No brand kit changed.');return}
-    try{
-      const binding=await bindBrandKit(base,projectId,index,owner)
-      if(serial!==brandKitReviewSerial.current||brandOwnerScope()!==owner||activeProjectIdRef.current!==projectId||currentRef.current!==index||JSON.stringify(siteRef.current)!==JSON.stringify(base))return
-      const currentMessages=localMessagesRef.current
-      const existing=currentMessages.findIndex(m=>m.brandKitWorkflow?.status==='pending'&&m.brandKitWorkflow.revision===binding.revision&&m.brandKitWorkflow.projectId===projectId)
-      if(existing>=0){revealMapQuestion(existing);return}
-      const last=currentMessages.at(-1),lastIndex=currentMessages.length-1
-      const replacingLegacy=legacyIndex===lastIndex&&last?.repairQuestion?.nodeId===BRAND_KIT_LEAF
-      if(composerQuestionBlock(currentMessages)&&!replacingLegacy){revealMapQuestion(lastIndex);setNotice('Finish or cancel the current required questions before opening another repair.');return}
-      const repair=draftRepairQuestion(base,projectId,index,BRAND_KIT_LEAF)
-      if(repairDraftRef.current){const former=repairDraftRef.current.prompt;setPrompt(value=>value===former?'':value)}
-      repairDraftRef.current=null;setHoverPreviewSite(null);setLogoStudioOpen(false);setSelectedItems([]);setDrawerView('logs');setDrawerOpen(false);setMobilePanel('chat');setMemoryExpanded(true)
-      setMessages(prev=>{
-        const same=prev.findIndex(m=>m.brandKitWorkflow?.status==='pending'&&m.brandKitWorkflow.revision===binding.revision&&m.brandKitWorkflow.projectId===projectId)
-        if(same>=0)return prev
-        const old=typeof legacyIndex==='number'?prev[legacyIndex]:undefined
-        const reusable=old&&(old.repairQuestion?.nodeId===BRAND_KIT_LEAF||old.brandKitWorkflow)&&(!old.repairQuestion||old.repairQuestion.projectId===projectId)
-        const card:Message={prompt:'',reply:'Choose the shared style and confirm your exact owner mark before saving. Nothing has been assumed.',brandKitWorkflow:binding,...(repair?{repairQuestion:repair}:{}),clarifyingQuestions:[{question:'Review the exact Brand Kit',options:[],depNodeId:BRAND_KIT_LEAF}],clarifySubmitted:false}
-        return reusable?prev.map((m,i)=>i===legacyIndex?card:m):[...prev,card]
-      })
-      revealMapQuestion(replacingLegacy?lastIndex:currentMessages.length)
-    }catch{setNotice('Exact Brand Kit revision could not be opened. No change applied.')}
+  async function openGuidedBrandKit(_legacyIndex?:number){
+    if(activeRun||localBuildBusy||brandKitApprovalLock.current){setNotice('Wait for the current request before updating Site DNA.');return}
+    if(siteRef.current.buildPhase==='awaiting-clarification'){setNotice('Complete the plan before editing Site DNA.');return}
+    if(repairDraftRef.current){const former=repairDraftRef.current.prompt;setPrompt(value=>value===former?'':value)}
+    repairDraftRef.current=null
+    setHoverPreviewSite(null)
+    setBrandingTab('colors')
+    setLogoStudioOpen(true)
+    setSelectedItems([])
+    setDrawerView('logs')
+    setDrawerOpen(false)
+    setMobilePanel('chat')
+    setNotice('Swatches, typography, button corners, and mark controls now live directly inside Site DNA.')
   }
   async function approveGuidedBrandKit(msgIndex:number,binding:BrandKitWorkflowBinding,choice:BrandKitChoices|'existing'):Promise<boolean>{
     if(brandKitApprovalLock.current||activeRun||localBuildBusy)return false
     const owner=brandOwnerScope(),projectId=activeProjectIdRef.current,index=currentRef.current,base=siteRef.current
-    // The existing verified local repair receipt is guest-only. Never copy a private owner kit into guest storage.
-    if(owner!=='guest'||!guest||auth.currentUser||binding.projectId!==projectId||binding.versionIndex!==index)return false
-    brandKitApprovalLock.current=true
+    if(!owner||binding.projectId!==projectId||binding.versionIndex!==index)return false
+    if(owner==='guest'){
+      if(!guest||auth.currentUser)return false
+      brandKitApprovalLock.current=true
+      try{
+        if(!await exactBrandKitBinding(base,projectId,index,owner,binding))return false
+        const latest=localMessagesRef.current[msgIndex]?.brandKitWorkflow
+        if(!latest||latest.status!=='pending'||latest.revision!==binding.revision||brandOwnerScope()!==owner||activeProjectIdRef.current!==projectId||currentRef.current!==index||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
+        const checked=choice==='existing'?null:checkBrandKitCandidate(base,choice)
+        if(choice==='existing'?!validExistingBrandKit(base):!checked?.ready)return false
+        if(checked&&JSON.stringify(checked.candidate)!==JSON.stringify(base)&&!commitVerifiedLocalRepair(base,checked.candidate,'Approved Brand Kit',[BRAND_KIT_LEAF]))return false
+        setMessages(prev=>prev.map((m,i)=>i===msgIndex&&m.brandKitWorkflow?.revision===binding.revision?{...m,brandKitWorkflow:{...binding,status:'approved'},clarifySubmitted:true,reply:checked?'Brand Kit approved. Exact local checks passed; rendered browser checks remain separate.':'Existing Brand Kit confirmed. No new version was needed.'}:m))
+        return true
+      }catch{setNotice('Brand Kit could not be verified. No confirmation recorded.');return false}
+      finally{brandKitApprovalLock.current=false}
+    }
+    const user=auth.currentUser
+    if(!user||!authUser||authUser.uid!==user.uid||owner!==`private:${user.uid}`||!verifiedAccountReady||!cloudHydratedRef.current||ownerNameSave.current){
+      setNotice('Verify your private account session before saving this Brand Kit. Your draft remains unchanged.')
+      return false
+    }
+    const latestRecord=()=>{const data=cloudSnapshotRef.current,p=data.projects.find(item=>item.id===projectId);return p&&activeProjectIdRef.current===projectId?{...p,versions:data.versions,current:data.current,messages:data.messages}:null}
+    const original=latestRecord(),expected=acknowledgedCloud.current.get(projectId)
+    if(!original||!expected||conflicts.current.has(projectId)||confirmed.current.get(projectId)!==draftContent(original)){
+      setNotice('Wait for the current private draft to finish syncing before saving this Brand Kit. Your draft remains unchanged.')
+      return false
+    }
+    const originalContent=draftContent(original),basis=JSON.stringify(base),lock={owner:user,project:projectId}
+    const currentScope=()=>{const latest=latestRecord();return auth.currentUser===user&&cloudHydratedRef.current&&activeProjectIdRef.current===projectId&&currentRef.current===index&&JSON.stringify(siteRef.current)===basis&&!!latest&&draftContent(latest)===originalContent&&!conflicts.current.has(projectId)}
+    brandKitApprovalLock.current=true;ownerNameSave.current=lock
+    let attempted=false
     try{
-      if(!await exactBrandKitBinding(base,projectId,index,owner,binding))return false
-      const latest=localMessagesRef.current[msgIndex]?.brandKitWorkflow
-      if(!latest||latest.status!=='pending'||latest.revision!==binding.revision||brandOwnerScope()!==owner||activeProjectIdRef.current!==projectId||currentRef.current!==index||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
-      const checked=choice==='existing'?null:checkBrandKitCandidate(base,choice)
-      if(choice==='existing'?!validExistingBrandKit(base):!checked?.ready)return false
-      if(checked&&JSON.stringify(checked.candidate)!==JSON.stringify(base)&&!commitVerifiedLocalRepair(base,checked.candidate,'Approved Brand Kit',[BRAND_KIT_LEAF]))return false
-      setMessages(prev=>prev.map((m,i)=>i===msgIndex&&m.brandKitWorkflow?.revision===binding.revision?{...m,brandKitWorkflow:{...binding,status:'approved'},clarifySubmitted:true,reply:checked?'Brand Kit approved. Exact local checks passed; rendered browser checks remain separate.':'Existing Brand Kit confirmed. No new version was needed.'}:m))
+      const work=cloudWrites.current.catch(()=>{}).then(async()=>{
+        if(!currentScope()||confirmed.current.get(projectId)!==originalContent||acknowledgedCloud.current.get(projectId)!==expected){
+          throw Error('The confirmed private revision changed. Your draft remains unchanged.')
+        }
+        return saveVerifiedOwnerBrandKit({...original,cloudRevision:expected},user.uid,binding,msgIndex,choice,currentScope,async next=>{
+          attempted=true;setCloudStatus('syncing')
+          return saveCloudProject(user,next)
+        })
+      })
+      cloudWrites.current=work
+      const result=await work
+      if(auth.currentUser!==user)return false
+      const saved=result.record
+      confirmed.current.set(projectId,draftContent(saved))
+      acknowledgedCloud.current.set(projectId,saved.cloudRevision!)
+      if(!result.scopeCurrent||!currentScope()){
+        conflicts.current.add(projectId)
+        recordCloudFailure('save',Error('Private draft changed during Brand Kit save; reopen the saved workspace.'),projectId)
+        if(activeProjectIdRef.current===projectId)setNotice('Brand Kit was saved, but this editor changed. Reopen your saved site before editing.')
+        return true
+      }
+      const nextSite=saved.versions[saved.current].site
+      queuePixelWave(siteRef.current,nextSite)
+      versionsRef.current=saved.versions;currentRef.current=saved.current;siteRef.current=nextSite
+      setProjects(prev=>prev.map(p=>p.id===projectId?saved:p))
+      setHoverPreviewSite(null);setVersions(saved.versions);setCurrent(saved.current);setMessages(saved.messages);setWavePulse(p=>p+1)
+      settleCloudPhase('save',undefined,projectId)
+      setNotice(result.changed?'Brand Kit approved and saved to your private account.':'Existing Brand Kit confirmed in your private account.')
+      addLog('info','Brand Kit','Exact private owner Brand Kit saved with revision readback.',BRAND_KIT_LEAF)
       return true
-    }catch{setNotice('Brand Kit could not be verified. No confirmation recorded.');return false}
-    finally{brandKitApprovalLock.current=false}
+    }catch(error){
+      if(auth.currentUser===user){
+        if(attempted){conflicts.current.add(projectId);recordCloudFailure('save',error,projectId)}
+        if(activeProjectIdRef.current===projectId)setNotice(error instanceof Error?error.message:'Brand Kit save could not be confirmed. Your draft remains unchanged.')
+      }
+      return false
+    }finally{
+      if(ownerNameSave.current===lock)ownerNameSave.current=null
+      brandKitApprovalLock.current=false
+    }
   }
   async function approveBrandParameters(base:Site,draft:BrandParameterDraft,projectId:string,index:number):Promise<boolean>{
     const owner=brandOwnerScope()
-    if(owner!=='guest'||!guest||auth.currentUser||activeRun||localBuildBusy||brandKitApprovalLock.current||activeProjectIdRef.current!==projectId||currentRef.current!==index||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
-    brandKitApprovalLock.current=true
+    if(!owner||activeRun||localBuildBusy||brandKitApprovalLock.current||activeProjectIdRef.current!==projectId||currentRef.current!==index||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
+    if(owner==='guest'){
+      if(!guest||auth.currentUser)return false
+      brandKitApprovalLock.current=true
+      try{
+        const binding=await bindBrandKit(base,projectId,index,owner)
+        if(!await exactBrandKitBinding(siteRef.current,activeProjectIdRef.current,currentRef.current,brandOwnerScope()??'unavailable',binding)||activeProjectIdRef.current!==projectId||currentRef.current!==index||brandOwnerScope()!==owner||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
+        const result=checkBrandParameters(base,draft)
+        if(!result.ready)return false
+        const next=result.candidate
+        const leaf=buildDependencyMap(next).nodeMap[BRAND_KIT_LEAF]
+        if(leaf?.issues.length===0)return commitVerifiedLocalRepair(base,next,'Updated Site DNA parameters',[BRAND_KIT_LEAF])
+        const previous=versionsRef.current[currentRef.current]?.capabilityBindings
+        const nextVersions=[...versionsRef.current,{site:next,label:'Updated Site DNA parameters',time:formatTime(),elementGraph:elementGraphReference(),...(previous?{capabilityBindings:previous}:{})}]
+        const pending=projects.map(p=>p.id===projectId?{...p,versions:nextVersions,current:nextVersions.length-1,messages,updatedAt:new Date().toISOString()}:p)
+        if(!saveProjectsState(pending,projectId))return false
+        const saved=loadProjectsState().projects.find(p=>p.id===projectId)
+        if(saved?.current!==nextVersions.length-1||JSON.stringify(saved.versions[saved.current]?.site)!==JSON.stringify(next))return false
+        commitSite(next,'Updated Site DNA parameters','Site DNA','Exact local Site DNA parameter values saved; remaining issues stay open.',BRAND_KIT_LEAF)
+        return true
+      }catch{setNotice('Exact Site DNA save was not confirmed.');return false}
+      finally{brandKitApprovalLock.current=false}
+    }
+    const user=auth.currentUser
+    if(!user||!authUser||authUser.uid!==user.uid||owner!==`private:${user.uid}`||!verifiedAccountReady||!cloudHydratedRef.current||ownerNameSave.current){
+      setNotice('Verify your private account session before saving Site DNA. Your draft remains unchanged.')
+      return false
+    }
+    const latestRecord=()=>{const data=cloudSnapshotRef.current,p=data.projects.find(item=>item.id===projectId);return p&&activeProjectIdRef.current===projectId?{...p,versions:data.versions,current:data.current,messages:data.messages}:null}
+    const original=latestRecord(),expected=acknowledgedCloud.current.get(projectId)
+    if(!original||!expected||conflicts.current.has(projectId)||confirmed.current.get(projectId)!==draftContent(original)){
+      setNotice('Wait for the current private draft to finish syncing before saving Site DNA. Your draft remains unchanged.')
+      return false
+    }
+    const originalContent=draftContent(original),basis=JSON.stringify(base),lock={owner:user,project:projectId}
+    const currentScope=()=>{const latest=latestRecord();return auth.currentUser===user&&cloudHydratedRef.current&&activeProjectIdRef.current===projectId&&currentRef.current===index&&JSON.stringify(siteRef.current)===basis&&!!latest&&draftContent(latest)===originalContent&&!conflicts.current.has(projectId)}
+    brandKitApprovalLock.current=true;ownerNameSave.current=lock
+    let attempted=false
     try{
       const binding=await bindBrandKit(base,projectId,index,owner)
-      if(!await exactBrandKitBinding(siteRef.current,activeProjectIdRef.current,currentRef.current,brandOwnerScope()??'unavailable',binding)||activeProjectIdRef.current!==projectId||currentRef.current!==index||brandOwnerScope()!==owner||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
-      const result=checkBrandParameters(base,draft)
-      if(!result.ready)return false
-      const next=result.candidate
-      const leaf=buildDependencyMap(next).nodeMap[BRAND_KIT_LEAF]
-      if(leaf?.issues.length===0)return commitVerifiedLocalRepair(base,next,'Approved Brand Kit parameters',[BRAND_KIT_LEAF])
-      // A mark can remain unresolved while the explicitly edited shared values are qualified.
-      // Do not clear its warning, claim the kit resolved, or permit new static errors.
-      const previous=versionsRef.current[currentRef.current]?.capabilityBindings
-      const nextVersions=[...versionsRef.current,{site:next,label:'Approved Brand Kit parameters',time:formatTime(),elementGraph:elementGraphReference(),...(previous?{capabilityBindings:previous}:{})}]
-      const pending=projects.map(p=>p.id===projectId?{...p,versions:nextVersions,current:nextVersions.length-1,messages,updatedAt:new Date().toISOString()}:p)
-      if(!saveProjectsState(pending,projectId))return false
-      const saved=loadProjectsState().projects.find(p=>p.id===projectId)
-      if(saved?.current!==nextVersions.length-1||JSON.stringify(saved.versions[saved.current]?.site)!==JSON.stringify(next))return false
-      commitSite(next,'Approved Brand Kit parameters','Brand Kit','Exact local parameter values saved; remaining Brand Kit issues stay open.',BRAND_KIT_LEAF)
+      const work=cloudWrites.current.catch(()=>{}).then(async()=>{
+        if(!currentScope()||confirmed.current.get(projectId)!==originalContent||acknowledgedCloud.current.get(projectId)!==expected){
+          throw Error('The confirmed private revision changed. Your draft remains unchanged.')
+        }
+        return saveVerifiedOwnerBrandParameters({...original,cloudRevision:expected},user.uid,binding,draft,currentScope,async next=>{
+          attempted=true;setCloudStatus('syncing')
+          return saveCloudProject(user,next)
+        })
+      })
+      cloudWrites.current=work
+      const result=await work
+      if(auth.currentUser!==user)return false
+      const saved=result.record
+      confirmed.current.set(projectId,draftContent(saved))
+      acknowledgedCloud.current.set(projectId,saved.cloudRevision!)
+      if(!result.scopeCurrent||!currentScope()){
+        conflicts.current.add(projectId)
+        recordCloudFailure('save',Error('Private draft changed during Site DNA save; reopen the saved workspace.'),projectId)
+        if(activeProjectIdRef.current===projectId)setNotice('Site DNA was saved, but this editor changed. Reopen your saved site before editing.')
+        return true
+      }
+      if(!result.changed)return true
+      const nextSite=saved.versions[saved.current].site
+      queuePixelWave(siteRef.current,nextSite)
+      versionsRef.current=saved.versions;currentRef.current=saved.current;siteRef.current=nextSite
+      setProjects(prev=>prev.map(p=>p.id===projectId?saved:p))
+      setHoverPreviewSite(null);setVersions(saved.versions);setCurrent(saved.current);setWavePulse(p=>p+1)
+      settleCloudPhase('save',undefined,projectId)
+      setNotice('Site DNA updated and saved to your private account.')
+      addLog('info','Site DNA','Exact private owner Site DNA parameters saved with revision readback.',BRAND_KIT_LEAF)
       return true
-    }catch{setNotice('Exact Brand Kit parameter save was not confirmed.');return false}
-    finally{brandKitApprovalLock.current=false}
+    }catch(error){
+      if(auth.currentUser===user){
+        if(attempted){conflicts.current.add(projectId);recordCloudFailure('save',error,projectId)}
+        if(activeProjectIdRef.current===projectId)setNotice(error instanceof Error?error.message:'Site DNA save could not be confirmed. Your draft remains unchanged.')
+      }
+      return false
+    }finally{
+      if(ownerNameSave.current===lock)ownerNameSave.current=null
+      brandKitApprovalLock.current=false
+    }
   }
 
   function closeGuidedBrandKit(msgIndex:number,binding:BrandKitWorkflowBinding){
@@ -2491,7 +2618,10 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     if(report.fixedNodeIds.length&&!commitVerifiedLocalRepair(base,report.site,'Verified local repair ('+report.fixedNodeIds.length+' leaves)',report.fixedNodeIds))setAutomaticRepairBlocked({projectId:activeProjectId,revision:current,ids:report.fixedNodeIds})
   },[activeProjectId,current,hasDraft,workspaceView,routeLoading,activeRun,localBuildBusy,editMode,hoverPreviewSite,messages])
   useEffect(()=>{
-    if(!hasDraft)return
+    if(!hasDraft){
+      setLogs(prev=>prev.filter(l=>l.source!=='Dependency validation'))
+      return
+    }
     const currentGraph=buildDependencyMap(site)
     const staticRows=Object.values(currentGraph.nodeMap).filter(n=>n.id!==RESPONSIVE_LEAF_ID&&!n.accountRoute).flatMap(n=>n.issues.map(issue=>({level:issue.severity,depNodeId:n.id,message:issue.message})))
     setLogs(prev=>{
@@ -4744,15 +4874,15 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const builderComposerLocked=Boolean(activeRun||localBuildBusy||mediaTurn)
   const builderComposerDialog=Boolean(authModalOpen||accountOpen||publishModalOpen||publishConnectionsOpen||contextMenu||logoStudioOpen||(selected&&toolsOpen)||builderAttachmentOpen||requestedTodo||composerQuestionBlock(messages))
   const builderComposerExpanded=Boolean(builderComposerFocused||prompt.trim()||pendingAttachment||builderAttachmentOpen||builderComposerLocked)
-  const builderComposerSuggestionsVisible=Boolean(hasDraft&&builderComposerFocused&&!builderComposerLocked&&!builderComposerDialog&&!prompt.trim()&&!repairDraftRef.current&&!pendingAttachment)
-  const builderDraftOptions=hasDraft?builderComposerDrafts(site,checklist,selectedItems,selectedRole):[]
+  const builderDraftOptions=hasDraft?builderComposerDrafts(site,checklist,selectedItems,selectedRole):planningStarterSuggestions()
+  const builderComposerSuggestionsVisible=Boolean(!builderComposerLocked&&!builderComposerDialog&&!prompt.trim()&&!repairDraftRef.current&&!pendingAttachment&&(builderComposerFocused||!hasDraft))
   const builderDrafts=builderComposerSuggestionsVisible?builderDraftOptions:[]
   const builderIdlePhrases=builderDraftOptions.map(suggestion=>suggestion.label)
   const builderShowTyping=!builderComposerExpanded&&!builderComposerDialog&&!prompt&&builderIdlePhrases.length>0
   function prefillBuilderDraft(text:string){
-    if(!builderComposerSuggestionsVisible||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||input.current?.value.trim()||
-      activeProjectIdRef.current!==activeProjectId||currentRef.current!==current||(auth.currentUser?.uid??null)!==(authUser?.uid??null)||
-      getActivePage(siteRef.current).id!==activePage.id||JSON.stringify(selectedItemsRef.current.map(item=>item.id))!==JSON.stringify(selectedItems.map(item=>item.id)))return
+    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||input.current?.value.trim()||
+      activeProjectIdRef.current!==activeProjectId||currentRef.current!==current||(auth.currentUser?.uid??null)!==(authUser?.uid??null))return
+    if(hasDraft&&(getActivePage(siteRef.current).id!==activePage.id||JSON.stringify(selectedItemsRef.current.map(item=>item.id))!==JSON.stringify(selectedItems.map(item=>item.id))))return
     setPrompt(text);setMobilePanel('chat');setBuilderComposerFocused(true);requestAnimationFrame(()=>input.current?.focus())
   }
   function submit(event: FormEvent) {
@@ -4956,6 +5086,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
         setDrawerView('map')
         setMobilePanel('preview')
       }}
+      onReplayTour={() => setTourOpen(true)}
       onSignIn={() => openAuthModal('signin')}
       onSignOut={() => {
         void signOutUser().then(() => setNotice('Signed out. Local drafts remain saved.'))
@@ -4976,7 +5107,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
               </Assistant>
             )}
             {hasDraft&&!logoStudioOpen&&<BlogEditor key={activeProjectId+':'+current} site={site} save={next=>commitSite(next,'Article added to draft')}/>}
-            {hasDraft&&!logoStudioOpen&&<BrandKitSummary site={site} scopeKey={activeProjectId+':'+current} onApplyParameters={guest&&!authUser?(base,draft)=>approveBrandParameters(base,draft,activeProjectId,current):undefined} onOpen={()=>{if(checklistGraph?.nodeMap[BRAND_KIT_LEAF]?.issues.some(issue=>issue.severity==='error')){void openGuidedBrandKit();return}setBrandingTab('colors');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
+            {hasDraft&&!logoStudioOpen&&<BrandKitSummary site={site} scopeKey={activeProjectId+':'+current} onApplyParameters={((guest&&!authUser)||Boolean(authUser&&verifiedAccountReady&&cloudHydratedRef.current&&auth.currentUser?.uid===authUser.uid&&acknowledgedCloud.current.has(activeProjectId)&&!conflicts.current.has(activeProjectId)))?(base,draft)=>approveBrandParameters(base,draft,activeProjectId,current):undefined} onOpen={()=>{setBrandingTab('colors');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
             {guest&&hasDraft&&!isEmptyPlanningProject(activeProject)&&<div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] px-2.5 py-2 text-[11px] text-muted" role="note"><span className="min-w-0 flex-1">{OWNER_LOCAL_ONLY?'Local draft stays on this device.':'Guest draft stays on this device.'}</span>{!OWNER_LOCAL_ONLY&&<button type="button" className="rounded-md px-1.5 py-1 font-medium text-white/80 hover:bg-white/5 hover:text-white " onClick={()=>openAuthModal('signin')}>Sign in to save your work</button>}</div>}
             {conversationMemory && <PrivateChatMemoryCard memory={conversationMemory} open={memoryExpanded} onToggle={()=>setMemoryExpanded(v=>!v)}/> }
             {messages.map((message, i) => conversationMemory&&!memoryExpanded&&i<conversationMemory.artifact.recent.start?null:<div key={i} id={'studio-chat-message-'+i} className="space-y-4">
@@ -5133,7 +5264,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
                     onDismiss={() => handleDismissPlan(i)}
                   />
                 )}
-                {message.brandKitWorkflow?.status==='pending'&&<BrandKitWorkflowCard key={message.brandKitWorkflow.revision} site={site} available={message.brandKitWorkflow.projectId===activeProjectId&&message.brandKitWorkflow.versionIndex===current} canApprove={guest&&!authUser} onApprove={choice=>approveGuidedBrandKit(i,message.brandKitWorkflow!,choice)} onCancel={()=>closeGuidedBrandKit(i,message.brandKitWorkflow!)} onReopen={()=>void openGuidedBrandKit(i)}/>}
+                {message.brandKitWorkflow?.status==='pending'&&<BrandKitWorkflowCard key={message.brandKitWorkflow.revision} site={site} available={message.brandKitWorkflow.projectId===activeProjectId&&message.brandKitWorkflow.versionIndex===current} canApprove={(guest&&!authUser)||Boolean(authUser&&verifiedAccountReady&&cloudHydratedRef.current&&auth.currentUser?.uid===authUser.uid&&acknowledgedCloud.current.has(activeProjectId)&&!conflicts.current.has(activeProjectId))} onApprove={choice=>approveGuidedBrandKit(i,message.brandKitWorkflow!,choice)} onCancel={()=>closeGuidedBrandKit(i,message.brandKitWorkflow!)} onReopen={()=>void openGuidedBrandKit(i)}/>}
                 {!message.brandKitWorkflow&&message.repairQuestion?.nodeId===BRAND_KIT_LEAF&&<button type="button" onClick={()=>void openGuidedBrandKit(i)} className="mt-2 min-h-10 rounded-lg border border-line px-3 text-xs font-medium text-white hover:bg-white/10">Review current Brand Kit</button>}
                 {!message.brandKitWorkflow&&message.repairQuestion?.nodeId!==BRAND_KIT_LEAF&&message.clarifyingQuestions && message.clarifyingQuestions.length > 0 && (
                   <AssumptionChecklist
@@ -5367,6 +5498,10 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
               requestedTab={inspectorFocus.tab}
               requestedMediaTab={inspectorFocus.mediaTab}
               requestedTabToken={inspectorFocus.token}
+              motionScope={(() => {
+                const ownerScope = brandOwnerScope()
+                return ownerScope ? { ownerScope, projectId: activeProjectId, revision: current } : undefined
+              })()}
                   />
                 </div>
               </div>
@@ -5377,6 +5512,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
             onSubmit={submit}
             data-builder-composer="true"
             data-composer-expanded={builderComposerExpanded?'true':'false'}
+            data-pills-visible={builderDrafts.length?'true':'false'}
             data-composer-locked={builderComposerLocked?'true':'false'}
             data-composer-focused={builderComposerFocused?'true':'false'}
             aria-busy={builderComposerLocked||undefined}
@@ -5409,7 +5545,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
             <div className="os-builder-pill-fold" data-pills-visible={builderDrafts.length?'true':'false'} inert={!builderDrafts.length} aria-hidden={!builderDrafts.length}>
               <div className="min-h-0 overflow-hidden">
                 {builderDrafts.length>0&&<ComposerSuggestionRail label={selected?'Suggestions for '+selected.label:'Suggested next actions'} className="px-2.5 pt-2.5 pb-1.5">
-                  {builderDrafts.map(suggestion=><button key={suggestion.key} type="button" data-next-action-key={suggestion.key} title="Draft only. Review and send separately." onClick={()=>prefillBuilderDraft(suggestion.prompt)} className="os-composer-suggestion min-h-8 max-w-full rounded-full border border-white/10 bg-white/[0.025] px-2.5 text-left text-[11px] text-white/75 transition-colors hover:bg-white/[0.08] hover:text-white">{suggestion.label}</button>)}
+                  {builderDrafts.map(suggestion=><button key={suggestion.key} type="button" data-next-action-key={suggestion.key} title="Draft only. Review and send separately." onMouseDown={e=>e.preventDefault()} onClick={()=>prefillBuilderDraft(suggestion.prompt)} className="os-composer-suggestion min-h-8 max-w-full rounded-full border border-white/10 bg-white/[0.025] px-2.5 text-left text-[11px] text-white/75 transition-colors hover:bg-white/[0.08] hover:text-white">{suggestion.label}</button>)}
                 </ComposerSuggestionRail>}
               </div>
             </div>
@@ -5654,12 +5790,29 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
         />}
         <div className="relative flex min-h-0 flex-1 justify-center overflow-clip bg-panel p-2 sm:p-4 xl:p-5">
           <WaveguideBackground pulseKey={wavePulse+routeParticleKey} active={routeScene!=='loading'} interactive={routeScene==='settled'} background="#101012" />
-          {!hasDraft ? (
-            <PlanningWorkingMap projectId={activeProjectId} revision={current}
-              plan={messages.at(-1)?.localBuildReceipt?undefined:messages.at(-1)?.localBuildPlan}
-              timeline={activeRun?.dependencyTimeline??readSavedTimeline([...messages].reverse().find(m=>m.dependencyTimeline)?.dependencyTimeline)}
-              busy={localBuildBusy} error={localBuildError} progress={planningProgress}/>
-          ) : (() => {
+          {!hasDraft ? (() => {
+            const newerBuilt = resolveNewerBuiltVersion(versions, current, messages)
+            return (
+              <div className="relative z-10 flex min-h-0 w-full min-w-0 flex-col gap-2">
+                {newerBuilt && (
+                  <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 bg-shell/95 px-3 py-2 text-xs text-ink">
+                    <span className="min-w-0">Viewing planning seed V{current + 1}. A newer built draft (V{newerBuilt.versionNumber}) is saved in this project.</span>
+                    <button
+                      type="button"
+                      onClick={() => rollbackToVersion(newerBuilt.index)}
+                      className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-[11px] font-semibold text-black hover:bg-white/90"
+                    >
+                      Switch to Draft V{newerBuilt.versionNumber}
+                    </button>
+                  </div>
+                )}
+                <PlanningWorkingMap projectId={activeProjectId} revision={current}
+                  plan={messages.at(-1)?.localBuildReceipt?undefined:messages.at(-1)?.localBuildPlan}
+                  timeline={activeRun?.dependencyTimeline??readSavedTimeline([...messages].reverse().find(m=>m.dependencyTimeline)?.dependencyTimeline)}
+                  busy={localBuildBusy} error={localBuildError} progress={planningProgress}/>
+              </div>
+            )
+          })() : (() => {
             const spotlightIds = abClickSpotlight?.ids ?? []
             const activeBadge = abClickSpotlight ? abClickSpotlight.label : null
             const badgeCount = abClickSpotlight ? spotlightIds.length : 0
@@ -5762,6 +5915,9 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           currentVersionNumber={current + 1}
           responsiveStatus={hasDraft ? layoutVerified ? 'verified' : responsiveEvidence?.key === layoutKey && responsiveEvidence.state === 'failed' ? 'failed' : 'pending' : undefined}
           onShowResponsive={() => openDepMapForNode({level:layoutVerified ? 'info' : 'error',depNodeId:RESPONSIVE_LEAF_ID})}
+          hostInstancePair={hostInstancePair}
+          siteInstancePair={siteInstancePair}
+          onReplayTour={() => setTourOpen(true)}
         />
       </section>
       {!expanded && <button ref={mobileChatToggle} type="button" aria-controls="studio-chat-dock" aria-expanded={mobilePanel === 'chat'} className="os-studio-chat-toggle lg:hidden" onClick={() => setMobilePanel(mobilePanel === 'chat' ? 'preview' : 'chat')}>
@@ -6027,5 +6183,6 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       )}
       {notice && <button type="button" aria-label="Dismiss notification" onClick={()=>{setNotice('');setNoticeUndoIndex(null)}} className="grid size-7 shrink-0 place-items-center rounded-md text-white/65 hover:bg-white/10 hover:text-white "><Icon name="close" size={13}/></button>}
     </div>
+    <OnboardingTour open={tourOpen} onClose={() => setTourOpen(false)} />
   </div>{routeOverlay}</>
 }

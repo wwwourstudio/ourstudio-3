@@ -14,6 +14,7 @@ import {describePlannedGraph,type LocalBuildPlan,type LocalApproval,type GraphNo
 import {verifyWebsiteAction} from "./browserVerifier.mjs"
 import type {Site,SelectedElement} from "./builderData"
 import {planLocalMatrixGraph,withLocalMatrixLease} from "./localMatrixPolicy"
+import {runDisposableNeoWorker} from "./neoWorkerPool"
 
 // Compatibility entry point for topology-only policy checks. Actual dispatch
 // passes the exact serialized byte budget to the same planner before admission.
@@ -44,33 +45,20 @@ async function dispatch(action:Action, progress?:(event:GraphNodeProgress)=>void
   const allocation=planLocalMatrixGraph(nodes,8,bytes)
   return withLocalMatrixLease(async leaseScope=>{
     const requestId=crypto.randomUUID()
-    const worker=new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'})
-    const {port1,port2}=new MessageChannel()
-    let timer:number|undefined
-    try {
-      const result=await new Promise<GraphCompileResult>((resolve,reject)=>{
-        const fail=()=>reject(Error('Local Neo could not complete this action. Your draft is unchanged.'))
-        timer=window.setTimeout(fail,allocation.deadlineMs)
-        worker.onerror=fail
-        port1.onmessageerror=fail
-        port1.onmessage=({data})=>{
-          if(data?.requestId!==requestId||data.blocked) return fail()
-          if(data.progress){
-            if(!allocation.checks.includes(data.progress.id))return fail()
-            progress?.(data.progress)
-          } else resolve(data.result)
-        }
-        worker.postMessage({requestId,action} satisfies LocalJob,[port2])
-      })
-      if(!await verifyWebsiteAction(action,result))throw Error('Local Neo verification failed. Your draft is unchanged.')
-      return {result,execution:{...allocation,leaseScope,operation:action.op,requestId,projectId:plan.projectId,
-        baseVersion:plan.baseVersion,planSeal:plan.seal,siteDigest:result.receipt.siteDigest,
-        elapsedMs:Math.round(performance.now()-start)}}
-    } finally {
-      window.clearTimeout(timer)
-      worker.terminate()
-      port1.close()
-    }
+    const result=await runDisposableNeoWorker<GraphCompileResult>({
+      createWorker:()=>new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'}),
+      requestId,
+      payload:{requestId,action} satisfies LocalJob,
+      deadlineMs:allocation.deadlineMs,
+      errorMessage:'Local Neo could not complete this action. Your draft is unchanged.',
+      validateProgress:p=>Boolean(p&&typeof p==='object'&&allocation.checks.includes((p as GraphNodeProgress).id)),
+      onProgress:p=>progress?.(p as GraphNodeProgress),
+      extractResult:data=>data.result as GraphCompileResult|undefined,
+    })
+    if(!await verifyWebsiteAction(action,result))throw Error('Local Neo verification failed. Your draft is unchanged.')
+    return {result,execution:{...allocation,leaseScope,operation:action.op,requestId,projectId:plan.projectId,
+      baseVersion:plan.baseVersion,planSeal:plan.seal,siteDigest:result.receipt.siteDigest,
+      elapsedMs:Math.round(performance.now()-start)}}
   })
 }
 
@@ -93,19 +81,18 @@ export async function runLocalInitialPreview(prompt:string,projectId:string,base
  const allocation=planLocalMatrixGraph([{id:'intent',deps:[]},{id:'palette',deps:['intent']},{id:'composition-a',deps:['intent','palette']},{id:'composition-b',deps:['intent','palette']},{id:'pair-verification',deps:['composition-a','composition-b']}],5,new TextEncoder().encode(JSON.stringify(action)).length)
  const start=performance.now()
  return withLocalMatrixLease(async leaseScope=>{
-  const requestId=crypto.randomUUID(),worker=new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'}),{port1,port2}=new MessageChannel()
-  let timer:number|undefined
-  try{
-   const result=await new Promise<InitialPreviewPair>((resolve,reject)=>{
-    const fail=()=>reject(Error('Local Neo could not complete the provisional preview. Your brief is preserved.'))
-    timer=window.setTimeout(fail,allocation.deadlineMs);worker.onerror=fail;port1.onmessageerror=fail
-    port1.onmessage=({data})=>{if(data?.requestId!==requestId||data.blocked||!data.result)return fail();resolve(data.result)}
-    worker.postMessage({requestId,action} satisfies PreviewJob,[port2])
-   })
-   if(!verifyInitialPreviewPair(original,result))throw Error('The provisional Neo result failed independent verification.')
-   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonicalJson([result.a.site,result.b.site])))),x=>x.toString(16).padStart(2,'0')).join('')
-   return {result,execution:{policy:allocation.policy,device:allocation.device,leaseScope,requestId,projectId,baseVersion,resultDigest:digest,elapsedMs:Math.round(performance.now()-start),verified:true}}
-  }finally{window.clearTimeout(timer);worker.terminate();port1.close()}
+  const requestId=crypto.randomUUID()
+  const result=await runDisposableNeoWorker<InitialPreviewPair>({
+   createWorker:()=>new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'}),
+   requestId,
+   payload:{requestId,action} satisfies PreviewJob,
+   deadlineMs:allocation.deadlineMs,
+   errorMessage:'Local Neo could not complete the provisional preview. Your brief is preserved.',
+   extractResult:data=>data.result as InitialPreviewPair|undefined,
+  })
+  if(!verifyInitialPreviewPair(original,result))throw Error('The provisional Neo result failed independent verification.')
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonicalJson([result.a.site,result.b.site])))),x=>x.toString(16).padStart(2,'0')).join('')
+  return {result,execution:{policy:allocation.policy,device:allocation.device,leaseScope,requestId,projectId,baseVersion,resultDigest:digest,elapsedMs:Math.round(performance.now()-start),verified:true}}
  })
 }
 
@@ -117,16 +104,16 @@ export async function runLocalCopyEdit(site:Site,selection:SelectedElement[],pro
  const start=performance.now()
  return withLocalMatrixLease(async leaseScope=>{
   const requestId=crypto.randomUUID()
-  const {result,evidence}=await runCopyGraph(action,expected,owner,async()=>{
-   const worker=new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'}),{port1,port2}=new MessageChannel()
-   let timer:number|undefined
-   try{return await new Promise<CopyResult>((resolve,reject)=>{
-    const fail=()=>reject(Error('Local Neo could not check this exact text edit. Your draft is unchanged.'))
-    timer=window.setTimeout(fail,allocation.deadlineMs);worker.onerror=fail;port1.onmessageerror=fail
-    port1.onmessage=({data})=>{if(data?.requestId!==requestId||data.blocked||!data.result)return fail();resolve(data.result)}
-    worker.postMessage({requestId,action} satisfies CopyJob,[port2])
-   })}finally{window.clearTimeout(timer);worker.terminate();port1.close()}
-  })
+  const {result,evidence}=await runCopyGraph(action,expected,owner,()=>
+   runDisposableNeoWorker<CopyResult>({
+    createWorker:()=>new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'}),
+    requestId,
+    payload:{requestId,action} satisfies CopyJob,
+    deadlineMs:allocation.deadlineMs,
+    errorMessage:'Local Neo could not check this exact text edit. Your draft is unchanged.',
+    extractResult:data=>data.result as CopyResult|undefined,
+   })
+  )
   return {edit:result.edit,execution:{policy:allocation.policy,device:allocation.device,leaseScope,operation:'copy' as const,requestId,...scope,resultDigest:result.resultDigest,elapsedMs:Math.round(performance.now()-start),verified:true as const,graph:evidence}}
  })
 }
@@ -139,15 +126,15 @@ export async function runLocalStyleEdit(site:Site,selection:SelectedElement[],pr
  try{return await withLocalMatrixLease(async leaseScope=>{
   const requestId=crypto.randomUUID()
   const {result,evidence}=await runScopedLeafGraph(action,expected,owner,STYLE_GRAPH_RECIPE,STYLE_GRAPH_NODES,
-   (a,e)=>JSON.stringify(literalStyleProposal(a.site,a.selection,a.prompt))===JSON.stringify(e)&&verifyStyleRenderer(a.site,e),async()=>{
-    const worker=new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'}),{port1,port2}=new MessageChannel();let timer:number|undefined
-    try{return await new Promise<StyleResult>((resolve,reject)=>{
-     const fail=()=>reject(Error('Local Neo could not check this exact color edit. Your draft is unchanged.'))
-     timer=window.setTimeout(fail,allocation.deadlineMs);worker.onerror=fail;port1.onmessageerror=fail
-     port1.onmessage=({data})=>{if(data?.requestId!==requestId||data.blocked||!data.result)return fail();resolve(data.result)}
-     worker.postMessage({requestId,action} satisfies StyleJob,[port2])
-    })}finally{window.clearTimeout(timer);worker.terminate();port1.close()}
-   },async(a,e,r)=>await verifyLocalStyle(a,e,r)&&verifyStyleRenderer(a.site,r.edit))
+   (a,e)=>JSON.stringify(literalStyleProposal(a.site,a.selection,a.prompt))===JSON.stringify(e)&&verifyStyleRenderer(a.site,e),()=>
+    runDisposableNeoWorker<StyleResult>({
+     createWorker:()=>new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'}),
+     requestId,
+     payload:{requestId,action} satisfies StyleJob,
+     deadlineMs:allocation.deadlineMs,
+     errorMessage:'Local Neo could not check this exact color edit. Your draft is unchanged.',
+     extractResult:data=>data.result as StyleResult|undefined,
+    }),async(a,e,r)=>await verifyLocalStyle(a,e,r)&&verifyStyleRenderer(a.site,r.edit))
   return {edit:result.edit,execution:{policy:allocation.policy,device:allocation.device,leaseScope,operation:'style' as const,requestId,...scope,resultDigest:result.resultDigest,elapsedMs:Math.round(performance.now()-start),verified:true as const,graph:evidence}}
  })}catch(e){if(e instanceof LeafGraphBlocked)throw Error('Local color graph is blocked. Your draft is unchanged.');throw e}
 }
@@ -160,15 +147,15 @@ export async function runLocalNameEdit(site:Site,projectName:string,selection:Se
  try{return await withLocalMatrixLease(async leaseScope=>{
   const requestId=crypto.randomUUID()
   const {result,evidence}=await runScopedLeafGraph(action,expected,owner,NAME_GRAPH_RECIPE,NAME_GRAPH_NODES,
-   (a,e)=>JSON.stringify(literalNameProposal(a.site,a.projectName,a.selection,a.prompt))===JSON.stringify(e)&&verifyNameRenderer(a.site,e),async()=>{
-    const worker=new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'}),{port1,port2}=new MessageChannel();let timer:number|undefined
-    try{return await new Promise<NameResult>((resolve,reject)=>{
-     const fail=()=>reject(Error('Local Neo could not check this exact name edit. Your draft is unchanged.'))
-     timer=window.setTimeout(fail,allocation.deadlineMs);worker.onerror=fail;port1.onmessageerror=fail
-     port1.onmessage=({data})=>{if(data?.requestId!==requestId||data.blocked||!data.result)return fail();resolve(data.result)}
-     worker.postMessage({requestId,action} satisfies NameJob,[port2])
-    })}finally{window.clearTimeout(timer);worker.terminate();port1.close()}
-   },async(a,e,r)=>await verifyLocalName(a,e,r)&&verifyNameRenderer(a.site,r.edit))
+   (a,e)=>JSON.stringify(literalNameProposal(a.site,a.projectName,a.selection,a.prompt))===JSON.stringify(e)&&verifyNameRenderer(a.site,e),()=>
+    runDisposableNeoWorker<NameResult>({
+     createWorker:()=>new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'}),
+     requestId,
+     payload:{requestId,action} satisfies NameJob,
+     deadlineMs:allocation.deadlineMs,
+     errorMessage:'Local Neo could not check this exact name edit. Your draft is unchanged.',
+     extractResult:data=>data.result as NameResult|undefined,
+    }),async(a,e,r)=>await verifyLocalName(a,e,r)&&verifyNameRenderer(a.site,r.edit))
   return {edit:result.edit,execution:{policy:allocation.policy,device:allocation.device,leaseScope,operation:'name' as const,requestId,...scope,resultDigest:result.resultDigest,elapsedMs:Math.round(performance.now()-start),verified:true as const,graph:evidence}}
  })}catch(e){if(e instanceof LeafGraphBlocked)throw Error('Local name graph is blocked. Your draft is unchanged.');throw e}
 }

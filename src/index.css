@@ -908,7 +908,7 @@ body:has(#root > .os-builder-viewport) #root {
 .os-composer-suggestion::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;padding:1px;opacity:0;background:conic-gradient(from var(--os-thinking-angle),#555,#fff 27%,#666 49%,#555);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
 .os-composer-suggestion:hover::after,.os-composer-suggestion:focus-visible::after{animation:os-home-metallic-open .78s ease-out both}
 .os-builder-composer .os-home-placeholder{font-size:13px;top:8px}
-.os-builder-composer[data-composer-expanded="false"] .os-builder-pill-fold{display:none}
+.os-builder-composer[data-composer-expanded="false"]:not([data-pills-visible="true"]) .os-builder-pill-fold{display:none}
 :is(.os-home-composer,.os-builder-composer) :is(.os-prompt-assist,button[aria-label="Add attachment"],button[aria-label="Close attachment options"]){position:relative;width:40px;height:40px;flex:0 0 40px;border-radius:12px;background:transparent;transform:none;isolation:isolate}
 :is(.os-home-composer,.os-builder-composer) :is(button[aria-label="Add attachment"],button[aria-label="Close attachment options"])::before{content:"";position:absolute;inset:4px;border-radius:8px;background:rgba(255,255,255,.06);z-index:-1;pointer-events:none}
 :is(.os-home-composer,.os-builder-composer) :is(button[aria-label="Add attachment"],button[aria-label="Close attachment options"]):is(:hover,:focus-visible)::before{background:rgba(255,255,255,.11)}
