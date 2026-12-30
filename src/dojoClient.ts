@@ -1,6 +1,6 @@
 import {advisoryPromptFor} from './promptBrief.ts'
 import { encodePlanInputWithBinding, readAdvisoryResponse } from './plannerContract.ts'
-import { DOJO_UNAVAILABLE, isDojoOperation, readDojoStatus, unavailableOperation } from './dojoCapabilities.ts'
+import { isDojoOperation, readDojoStatus, unavailableOperation } from './dojoCapabilities.ts'
 import type { DojoStatus } from './dojoCapabilities.ts'
 
 /** Status discovery only. Never upload a private payload to an unqualified service. */
@@ -35,9 +35,7 @@ export async function requestDojoOperation(url: string, signal?: AbortSignal): P
   if (signal?.aborted) throw new DOMException('Request stopped.', 'AbortError')
   // Do not trust arbitrary 'qualified' strings from a response or send to a legacy endpoint.
   // An authenticated transport and independently qualified implementations must be added separately.
-  return new Response(JSON.stringify(status ? unavailableOperation(path) : {
-    error: DOJO_UNAVAILABLE, status: 'unavailable', execution: 'none', productionAuthorized: false,
-  }), { status: 503, headers: { 'Content-Type': 'application/json' } })
+  return new Response(JSON.stringify({...unavailableOperation(path),privateStatus:status?'unavailable':'unconfirmed'}), { status: 503, headers: { 'Content-Type': 'application/json' } })
 }
 
 /** Only the source-pinned advisory contract can receive a minimal typed request, never raw prompt or site. */

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { resolve, extname } from 'node:path'
-import { dojoStatus, DOJO_UNAVAILABLE } from '../src/dojoCapabilities.ts'
+import { dojoStatus, unavailableOperation } from '../src/dojoCapabilities.ts'
 
 // Same built shell and navigation coverage as the legacy planner fixtures, without pretending the
 // replacement runtime can generate a plan. Never contact an external service.
@@ -88,7 +88,7 @@ try {
   await page.reload({waitUntil:'domcontentloaded'})
   await homeChat.locator('[data-dependency-state=blocked]').waitFor()
   assert.equal(calls.length,1)
-  const failure = page.getByText('Planning failed: ' + DOJO_UNAVAILABLE, { exact: true }).first()
+  const failure = page.getByText('Planning failed: ' + unavailableOperation('/plan').error, { exact: true }).first()
   await failure.waitFor({ timeout: 15000 })
   assert.deepEqual(calls, [{ path: '/api/ai/status', search: '', method: 'GET', body: null }])
   assert.equal(await page.locator('iframe').count(), 0)

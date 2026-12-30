@@ -12,10 +12,17 @@ try{
  let modelGets=0,posts=0
  await context.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==base)return r.abort();if(r.request().method()==='POST')posts++;if(/\/(teacher-checkpoint|heads|visual|dense)-/.test(u.pathname))modelGets++;return r.continue()})
  const page=await context.newPage();await page.goto(base)
- const home=page.getByRole('textbox',{name:'What would you like to build?'});await home.fill('Build a photography website named "River Light"');await home.press('Enter')
+ const home=page.getByRole('textbox',{name:'What would you like to build?'})
+ await home.fill('Dojo JEPA: [0.2,0.4,0.6,0.3,0.5,0.7]');await home.press('Enter')
+ const homeReceipt=page.getByLabel('Home canonical Axiom receipt');await homeReceipt.waitFor({timeout:20000});await homeReceipt.locator('summary').click()
+ assert.match(await homeReceipt.innerText(),/wasm-cpu/);assert.match(await homeReceipt.innerText(),/"predicted_states":/);assert(modelGets>=4)
+ assert.equal(await page.locator('[data-studio-route-view=home]').count(),1)
+ console.log('Direct home Dojo JEPA curriculum actual canonical WASM CPU PASS')
+ const initialModelGets=modelGets;
+await home.fill('Build a photography website named "River Light"');await home.press('Enter')
  await page.frameLocator('iframe[title$="website preview"]').getByRole('heading',{name:'River Light',exact:true}).waitFor({timeout:30000})
  await page.getByRole('dialog').getByRole('button',{name:'Skip',exact:true}).click()
- assert.equal(modelGets,0)
+ assert.equal(modelGets,initialModelGets)
  const before=await page.evaluate(()=>{const id=localStorage.getItem('ourstudio.guest.activeProject.v2');return JSON.stringify(JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')).find(p=>p.id===id).versions)})
  const box=page.getByRole('textbox',{name:'Describe a website change'})
  await box.fill('Dojo math: ∀ a b cap : Nat, a + b ≤ cap → a ≤ cap ∧ b ≤ cap');await box.press('Enter')
@@ -24,7 +31,7 @@ try{
  const text=await receipt.innerText()
  assert.match(text,/wasm-cpu/);assert.match(text,/c2cbb6109e4cbb66a634839ea9ac7df28638344c/);assert.match(text,/"tactic":/)
  const after=await page.evaluate(()=>{const id=localStorage.getItem('ourstudio.guest.activeProject.v2');return JSON.stringify(JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')).find(p=>p.id===id).versions)})
- assert.equal(before,after);assert.equal(posts,0);assert(modelGets>=4)
+ assert.equal(before,after);assert.equal(posts,0);assert(modelGets>=initialModelGets)
  console.log('Direct Dojo chat actual canonical local WASM CPU inference PASS',text)
  await context.close()
 }finally{await browser.close();await new Promise(r=>server.close(r))}
