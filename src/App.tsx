@@ -1,3 +1,5 @@
+import {planDojoGraphEdit,graphEditReply} from './dojoGraphEdit'
+import {runDojoGraphEdit} from './dojoGraphEditClient'
 import {isResearchRequest,parseResearchIntent,researchReply,researchProviderLabel,validResearchSource,verifyResearchReceipt} from './neoResearch'
 import {runDojoResearch} from './neoResearchClient'
 import {appendGoalLedger} from './localGoalLedger'
@@ -51,17 +53,15 @@ import { discoverPrivateDojoStage, executePrivateDojoStage } from './privateDojo
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type SetStateAction } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
-  applyAiPatch,
   buildHomepageSiteFromVariant,
   convertBlueprintToModule,
-  requestAiEdit,
   requestAiExpandGraph,
   requestAiImages,
   requestAiPlan,
   slugifyPage,
 } from './aiClient'
 import { computeVariantDiff } from './abDiff'
-import { enforceSameSectionPair, extractVariantVisualPreview, resolveAbTargetScope } from './abScope'
+import { extractVariantVisualPreview } from './abScope'
 import { AssumptionChecklist } from './AssumptionChecklist'
 import { ChangeABCard } from './ChangeABCard'
 import { deleteCloudProject, loadCloudProjects, saveCloudProject, syncUserProfile } from './cloudProjects'
@@ -3976,46 +3976,6 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     })()
   }
 
-  function buildUserTasteContext(snapshotSite: Site): string[] {
-    const picks: string[] = []
-    if (snapshotSite.branding) {
-      const b = snapshotSite.branding
-      const parts = [
-        b.displayFontName || b.displayFont ? `display font ${b.displayFontName || b.displayFont}` : '',
-        b.bodyFontName ? `body font ${b.bodyFontName}` : '',
-        b.displayItalic ? 'italic display headings' : '',
-        b.buttonShape ? `button shape ${b.buttonShape}` : '',
-        b.buttonStyle ? `button style ${b.buttonStyle}` : '',
-        b.radiusScale ? `radius ${b.radiusScale}` : '',
-        b.paletteId ? `palette ${b.paletteId}` : '',
-        snapshotSite.accent ? `accent ${snapshotSite.accent}` : '',
-      ].filter(Boolean)
-      if (parts.length > 0) picks.push(`Brand Kit: ${parts.join(', ')}`)
-    } else if (snapshotSite.accent) {
-      picks.push(`Site accent color: ${snapshotSite.accent}`)
-    }
-    if (snapshotSite.logo?.kind === 'custom') {
-      picks.push(`Logo style: ${snapshotSite.logo.font} wordmark with accent ${snapshotSite.logo.accent}`)
-    }
-    const recentMsgs = messages.slice(-12).reverse()
-    for (const msg of recentMsgs) {
-      if (msg.abChoices?.selected) {
-        const chosen = msg.abChoices.selected === 'A' ? msg.abChoices.a : msg.abChoices.b
-        picks.push(`Past A/B pick: "${chosen.title}" — ${chosen.summary.slice(0, 90)}`)
-      }
-      if (msg.imageTest?.selected) {
-        const chosenImg = msg.imageTest.selected === 'A' ? msg.imageTest.a : msg.imageTest.b
-        if (chosenImg?.title) picks.push(`Past image pick: ${chosenImg.title}`)
-      }
-      if (picks.length >= 8) break
-    }
-    const recentSaved = savedElementStyles.slice(0, 3)
-    for (const st of recentSaved) {
-      const details = [st.style.color && `text ${st.style.color}`, st.style.backgroundColor && `bg ${st.style.backgroundColor}`, st.style.borderRadius && `radius ${st.style.borderRadius}`].filter(Boolean).join(', ')
-      if (details) picks.push(`Saved style "${st.title}": ${details}`)
-    }
-    return picks.slice(0, 10)
-  }
 
   function stopActiveRun() {
     const controller = activeAbortRef.current
@@ -4422,6 +4382,24 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       return
     }
 
+    let graphEdit:ReturnType<typeof planDojoGraphEdit>=null
+    if(!pendingAttachment&&hasDraft){try{graphEdit=planDojoGraphEdit(snapshotSite,snapshotItems,text)}catch{graphEdit={question:'I could not inspect the current element graph. Reopen the current page or choose another exact element.'}}}
+    if(graphEdit?.plan){
+      const ownerUser=auth.currentUser,owner=ownerUser?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,basis=JSON.stringify(snapshotSite),plan=graphEdit.plan;
+      if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('Verify the current owner workspace before editing. Your prompt is unchanged.');return}
+      const currentScope=()=>auth.currentUser===ownerUser&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis&&(!owner||cloudHydratedRef.current)
+      const abort=new AbortController();const onHide=()=>{if(document.visibilityState!=='visible')abort.abort()};document.addEventListener('visibilitychange',onHide);
+      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Dojo is checking the exact graph edit…')
+      const startedAt=performance.now(),editSteps:TodoStepItem[]=[{label:'Resolve exact selected or named graph leaf',status:'done'},{label:'Execute typed Neo edit and check renderer',status:'in_progress'}]
+      activeAbortRef.current=abort;activeRunMetaRef.current={prompt:text,startedAt,retryBaseVersion:version,retryAction:{kind:'edit',prompt:text},steps:editSteps}
+      setActiveRun({prompt:text,run:{phaseLabel:'Checking the scoped graph…',elapsedMs:0,startedAt,running:true,steps:editSteps,thoughts:[]}})
+      void(async()=>{try{const run=await runDojoGraphEdit(snapshotSite,plan,project,version,owner,abort.signal);if(!currentScope()||abort.signal.aborted)return
+      if(JSON.stringify(run.site)!==basis){commitSite(run.site,'Dojo graph edit','Dojo / Neo','Exact typed leaf and renderer checked. No external service or release changed.');setNoticeUndoIndex(version);setEditMode(false);setEditDirty(false);setSelectedItems([]);setMobilePanel('preview')}
+      setPrompt(previous=>previous.trim()===text?'':previous);setMessages(prev=>[...prev,{prompt:text,reply:graphEditReply(plan)+' Local Neo executed the typed edit; Dojo checked the rendered graph. Nothing was published.',versionIndex:currentRef.current,graphEditExecution:run.execution}])
+      }catch(e){if(currentScope()&&!abort.signal.aborted)setNotice(e instanceof Error?e.message:'The local graph edit could not be verified. Your prompt and draft are unchanged.')}finally{if(activeAbortRef.current===abort){activeAbortRef.current=null;activeRunMetaRef.current=null;setActiveRun(null)}document.removeEventListener('visibilitychange',onHide);localBuildLock.current=false;setLocalBuildBusy(false)}})();return
+    }
+    if(graphEdit?.question){setPrompt('');setMobilePanel('chat');setMessages(prev=>[...prev,{prompt:text,reply:graphEdit.question+' Your draft is unchanged.'}]);return}
+
     const goalPass=!pendingAttachment&&!snapshotItems.length&&hasDraft?parseGoalPass(text,snapshotSite):null
     if(goalPass){void executeGoalPass(text,goalPass);return}
 
@@ -4560,344 +4538,11 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       return
     }
 
-    const targetSummary =
-      snapshotItems.length === 1
-        ? `<${snapshotItems[0].tag}> ${snapshotItems[0].label}`
-        : snapshotItems.length > 1
-          ? `${snapshotItems.length} items: ${snapshotItems.map(item => `<${item.tag}> ${item.label}`).join(', ')}`
-          : undefined
+    // Dojo owns the entire composer. Unsupported edits ask for exact input,
+    // rather than routing private project state to the legacy always-503 API.
+    const question=graphEdit?.question??'Which exact element or feature should I change? Describe one text replacement, color, font size, spacing, page, section, or named capability. I will not guess or change your draft without a qualified edit.'
+    setPrompt('');setMobilePanel('chat');setMessages(prev=>[...prev,{prompt:text,reply:question+' Your draft is unchanged.'}])
 
-    const thoughts =
-      snapshotItems.length > 0
-        ? [
-            `Scoped request exclusively to ${targetSummary}.`,
-            'Preparing Option A (requested) and Option B (complementary variation) for instant switching.',
-            'Balancing readable font contrast automatically whenever background colors change.',
-          ]
-        : [
-            `Interpreting request: “${text.slice(0, 80)}${text.length > 80 ? '…' : ''}”`,
-            'Building 2 side-by-side variations so you can A/B compare right in chat.',
-            'Keeping the studio typography and layout rhythm consistent.',
-          ]
-
-    const editSteps: TodoStepItem[] = [
-      {
-        label:
-          snapshotItems.length > 0
-            ? `Inspect ${snapshotItems.length === 1 ? snapshotItems[0].label : `${snapshotItems.length} selected items`}`
-            : 'Review current page layout',
-        status: 'done',
-      },
-      {
-        label: 'Draft Option A & Option B variations',
-        status: 'in_progress',
-        detail: 'Requesting tailored A/B patches from studio editor.',
-      },
-      {
-        label: 'Apply requested page updates',
-        status: 'pending',
-      },
-      {
-        label: 'Auto-compile dependency map',
-        status: 'pending',
-      },
-    ]
-
-    const startedAt = performance.now()
-    let stepStartedAt = startedAt
-    const autoApply = Boolean(options?.autoApply)
-    const pastPicks = buildUserTasteContext(snapshotSite)
-    const editAbort = new AbortController()
-    activeAbortRef.current?.abort()
-    activeAbortRef.current = editAbort
-    activeRunMetaRef.current = {
-      prompt: text,
-      target: targetSummary,
-      startedAt,
-      retryAction: { kind: 'edit', prompt: text },
-      steps: editSteps,
-    }
-    setPrompt('')
-    setLogoStudioOpen(false)
-    setWavePulse(p => p + 1)
-    setActiveRun({
-      prompt: text,
-      target: targetSummary,
-      run: {
-        phaseLabel: autoApply ? 'Matching your brand & past picks…' : 'Drafting A/B variations…',
-        elapsedMs: 0,
-        startedAt,
-        running: true,
-        steps: editSteps.map(s => ({ ...s })),
-        thoughts,
-      },
-    })
-    const pushEditState = (phaseLabel: string, nextSteps: TodoStepItem[]) => {
-      setActiveRun(prev =>
-        prev ? { ...prev, run: { ...prev.run, phaseLabel, steps: nextSteps.map(s => ({ ...s })) } } : prev,
-      )
-    }
-
-    runTimersRef.current.forEach(id => window.clearTimeout(id))
-    runTimersRef.current = []
-
-    void (async () => {
-      let activeIdx = 1
-      try {
-        const targetScope = resolveAbTargetScope(snapshotSite, text, snapshotItems)
-        const skeletonIds =
-          snapshotItems.length > 0
-            ? snapshotItems.map(item => item.id)
-            : targetScope.sectionId
-              ? [`section-${targetScope.sectionId}`]
-              : targetScope.allowedElementIds && targetScope.allowedElementIds.length > 0
-                ? targetScope.allowedElementIds.includes('header')
-                  ? ['header']
-                  : targetScope.allowedElementIds.includes('footer')
-                    ? ['footer']
-                    : targetScope.allowedElementIds
-                : []
-        if (skeletonIds.length > 0) {
-          setAiSkeleton(skeletonIds, snapshotSite.accent)
-        }
-        const aiResult = await requestAiEdit({
-          prompt: text,
-          site: snapshotSite,
-          activePageId: snapshotSite.activePageId || 'home',
-          selectedItems: snapshotItems,
-          targetScope,
-          pastPicks,
-          autoApply,
-          signal: editAbort.signal,
-        })
-        editSteps[1] = {
-          ...editSteps[1],
-          status: 'done',
-          durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
-          detail: `Prepared "${aiResult.variantA.title}" and "${aiResult.variantB.title}" (${targetScope.sectionLabel}).`,
-        }
-        activeIdx = 2
-        stepStartedAt = performance.now()
-        editSteps[2] = { ...editSteps[2], status: 'in_progress' }
-        pushEditState('Applying scoped section patches…', editSteps)
-
-        const { patchA, patchB } = enforceSameSectionPair(
-          aiResult.variantA.patch,
-          aiResult.variantB.patch,
-          targetScope,
-        )
-        const rawA = applyAiPatch(snapshotSite, patchA)
-        const rawB = applyAiPatch(snapshotSite, patchB)
-        editSteps[2] = {
-          ...editSteps[2],
-          status: 'done',
-          durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
-        }
-        activeIdx = 3
-        stepStartedAt = performance.now()
-        editSteps[3] = { ...editSteps[3], status: 'in_progress' }
-        pushEditState('Compiling dependency map…', editSteps)
-
-        const compileA = autoCompileSite(rawA)
-        const compileB = autoCompileSite(rawB)
-        const siteA = compileA.site
-        const siteB = compileB.site
-        const compileNodeId =
-          compileA.remainingErrorNodeId ??
-          compileA.remainingWarningNodeId ??
-          compileA.fixedNodeIds[0] ??
-          'site-root'
-
-        editSteps[3] = {
-          ...editSteps[3],
-          status: 'done',
-          durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
-          detail:
-            compileA.fixesApplied.length > 0
-              ? `${compileA.fixesApplied.length} auto-fix${compileA.fixesApplied.length === 1 ? '' : 'es'} applied (${compileA.compiled.errorCount} errors).`
-              : `${compileA.compiled.errorCount} errors, ${compileA.compiled.warningCount} warnings.`,
-        }
-
-        commitSite(siteA, aiResult.variantA.title || text, 'AI Edit', undefined, compileNodeId)
-        if (compileA.compiled.errorCount > 0) {
-          addLog(
-            'error',
-            'Compiler',
-            `Auto-compile found ${compileA.compiled.errorCount} remaining error(s) after ${compileA.fixesApplied.length} fix(es).`,
-            compileNodeId,
-          )
-        } else if (compileA.compiled.warningCount > 0) {
-          addLog(
-            'warning',
-            'Compiler',
-            `Auto-compile finished with ${compileA.compiled.warningCount} warning(s) after ${compileA.fixesApplied.length} fix(es).`,
-            compileNodeId,
-          )
-        } else if (compileA.fixesApplied.length > 0) {
-          addLog(
-            'info',
-            'Compiler',
-            `Auto-compiled via Dependency Map (${compileA.fixesApplied.length} leaf fix${compileA.fixesApplied.length === 1 ? '' : 'es'} applied).`,
-            compileNodeId,
-          )
-        } else {
-          addLog('info', 'Compiler', 'Auto-compiled via Dependency Map (0 errors, 0 warnings).', 'site-root')
-        }
-
-        if (snapshotItems.length > 0) {
-          setEditMode(false)
-          setEditDirty(false)
-          setSelectedItems([])
-        }
-
-        const compileThoughts =
-          compileA.fixesApplied.length > 0
-            ? [`Auto-repaired leaves before committing: ${compileA.fixesApplied.slice(0, 3).join('; ')}.`]
-            : ['Dependency Map compilation passed cleanly before commit.']
-
-        const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
-        const committedVersionIndex = versionsRef.current.length
-        const abEntries: SavedElementStyle[] = []
-        const touchedIds = new Set<string>([
-          ...Object.keys(siteA.styles),
-          ...Object.keys(siteB.styles),
-          ...snapshotItems.map(item => item.id),
-        ])
-        for (const tid of touchedIds) {
-          const sa = siteA.styles[tid]
-          const sb = siteB.styles[tid]
-          if (sa && Object.keys(sa).length > 0 && JSON.stringify(sa) !== JSON.stringify(snapshotSite.styles[tid])) {
-            abEntries.push({
-              id: `ab-${Date.now()}-${tid}-a`,
-              targetId: tid,
-              title: aiResult.variantA.title,
-              style: sa,
-              source: 'ab',
-              createdAt: Date.now(),
-            })
-          }
-          if (sb && Object.keys(sb).length > 0 && JSON.stringify(sb) !== JSON.stringify(snapshotSite.styles[tid])) {
-            abEntries.push({
-              id: `ab-${Date.now()}-${tid}-b`,
-              targetId: tid,
-              title: aiResult.variantB.title,
-              style: sb,
-              source: 'ab',
-              createdAt: Date.now() + 1,
-            })
-          }
-        }
-        if (abEntries.length > 0) {
-          setSavedElementStyles(prev => {
-            const next = [...abEntries, ...prev].slice(0, 80)
-            try {
-              persistGuestStyles(next)
-            } catch {
-              // Ignore quota errors.
-            }
-            return next
-          })
-        }
-        setActiveRun(null)
-        if (autoApply) {
-          setNoticeUndoIndex(Math.max(0, versionsRef.current.length - 2))
-          setNotice(`Auto-applied "${aiResult.variantA.title}" using your brand kit & past picks.`)
-        }
-        const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
-        setMessages(prev => [
-          ...prev,
-          {
-            prompt: text,
-            reply: autoApply
-              ? `Auto-applied "${aiResult.variantA.title}" based on your Brand Kit and past picks. ${aiResult.reply}`
-              : aiResult.reply,
-            target: targetSummary,
-            siteSnapshot: siteA,
-            versionIndex: committedVersionIndex,
-            processingElapsedMs:measuredElapsedMs,
-            todo: {
-              steps: editSteps.map(s => s.label),
-              stepItems: editSteps.map(s => ({ ...s })),
-              thoughts: [...(aiResult.thoughts.length ? aiResult.thoughts : thoughts), ...compileThoughts],
-              durationMs,
-            },
-            clarifyingQuestions: (() => {
-              const merged = [
-                ...(aiResult.clarifyingQuestions ?? []).map(q => ({
-                  question: q.question,
-                  options: q.options,
-                })),
-                ...compileA.assumptions.map(a => ({
-                  question: a.question,
-                  options: a.options,
-                  depNodeId: a.depNodeId,
-                  detail: a.detail,
-                })),
-              ]
-              return merged.length > 0 ? merged.slice(0, 3) : undefined
-            })(),
-            abChoices: {
-              selected: 'A',
-              scope: targetScope,
-              a: {
-                title: aiResult.variantA.title,
-                summary: aiResult.variantA.summary,
-                swatch: aiResult.variantA.swatch || siteA.accent,
-                site: siteA,
-              },
-              b: {
-                title: aiResult.variantB.title,
-                summary: aiResult.variantB.summary,
-                swatch: aiResult.variantB.swatch || siteB.accent,
-                site: siteB,
-              },
-            },
-            followUps: aiResult.followUps,
-          },
-        ])
-      } catch (error) {
-        if (editAbort.signal.aborted) return
-        const errMsg = error instanceof Error ? error.message : 'Unable to reach AI editor.'
-        const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
-        addLog('error', 'AI Edit', errMsg)
-        editSteps[activeIdx] = {
-          ...editSteps[activeIdx],
-          status: 'failed',
-          durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
-          error: errMsg,
-        }
-        clearAiSkeleton()
-        setActiveRun(null)
-        const editNotice = errMsg === DOJO_UNAVAILABLE
-          ? 'AI editing is offline. Select text in the preview to edit it, or type Set the headline to “Your new headline”.'
-          : `AI edit failed: ${errMsg}`
-        setNotice(editNotice)
-        const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
-        setMessages(prev => [
-          ...prev,
-          {
-            prompt: text,
-            reply: editNotice,
-            target: targetSummary,
-            processingElapsedMs:measuredElapsedMs,
-            todo: {
-              steps: editSteps.map(s => s.label),
-              stepItems: editSteps.map(s => ({ ...s })),
-              thoughts: ['No changes were applied. You can retry this request.'],
-              durationMs,
-              failed: true,
-              retryAction: { kind: 'edit', prompt: text },
-            },
-          },
-        ])
-      } finally {
-        runTimersRef.current.forEach(id => window.clearTimeout(id))
-        runTimersRef.current = []
-        if (activeAbortRef.current === editAbort) activeAbortRef.current = null
-        activeRunMetaRef.current = null
-        input.current?.focus()
-      }
-    })()
   }
 
   // Index prompts are consumed once, only after the exact owner/project editor is mounted.
