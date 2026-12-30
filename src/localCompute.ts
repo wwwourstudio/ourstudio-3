@@ -1,10 +1,12 @@
+import {COPY_GRAPH_NODES,runCopyGraph} from './localCopyGraph'
+import {copyScope,type CopyAction,type CopyResult,type CopyEdit} from './localCopyEdit'
 import {generalNewSiteScope} from './generalDojoIntent'
 import {verifyInitialPreview} from './initialPreviewVerifier'
 import type {InitialPreview} from './initialPreviewGraph'
 import {originalLocalPrompt} from './promptBrief'
 import {describePlannedGraph,type LocalBuildPlan,type LocalApproval,type GraphNodeProgress,type PlanningGraphNode,type GraphCompileResult,type LocalBuildReceipt} from "./graphSiteCompiler"
 import {verifyWebsiteAction} from "./browserVerifier.mjs"
-import type {Site} from "./builderData"
+import type {Site,SelectedElement} from "./builderData"
 import {planLocalMatrixGraph,withLocalMatrixLease} from "./localMatrixPolicy"
 
 // Compatibility entry point for topology-only policy checks. Actual dispatch
@@ -18,7 +20,8 @@ type Action = {plan:LocalBuildPlan;approval:LocalApproval} & (
   | {op:'repair';site:Site;leaf:'about-body'|'footer-tagline';previous:LocalBuildReceipt}
 )
 export type PreviewJob={requestId:string;action:{op:'preview';prompt:string;projectId:string;baseVersion:number}}
-export type LocalJob = {requestId:string;action:Action}|PreviewJob
+export type CopyJob={requestId:string;action:CopyAction}
+export type LocalJob = {requestId:string;action:Action}|PreviewJob|CopyJob
 export type LocalPreviewExecution={policy:'matrix.local-admission.v1';device:'local-cpu';leaseScope:'same-origin'|'tab-only';requestId:string;projectId:string;baseVersion:number;resultDigest:string;elapsedMs:number;verified:true}
 
 
@@ -95,5 +98,27 @@ export async function runLocalInitialPreview(prompt:string,projectId:string,base
    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(result.site)))),x=>x.toString(16).padStart(2,'0')).join('')
    return {result,execution:{policy:allocation.policy,device:allocation.device,leaseScope,requestId,projectId,baseVersion,resultDigest:digest,elapsedMs:Math.round(performance.now()-start),verified:true}}
   }finally{window.clearTimeout(timer);worker.terminate();port1.close()}
+ })
+}
+
+/** Explicit literal edit, not a learned editor. Same local Matrix lease and disposable Neo. */
+export async function runLocalCopyEdit(site:Site,selection:SelectedElement[],prompt:string,expected:CopyEdit,projectId:string,baseVersion:number,owner:string|null){
+ const scope=await copyScope(site,projectId,baseVersion,owner)
+ const action:CopyAction={op:'copy',scope,site,selection,prompt}
+ const allocation=planLocalMatrixGraph(COPY_GRAPH_NODES,4,new TextEncoder().encode(JSON.stringify(action)).length)
+ const start=performance.now()
+ return withLocalMatrixLease(async leaseScope=>{
+  const requestId=crypto.randomUUID()
+  const {result,evidence}=await runCopyGraph(action,expected,owner,async()=>{
+   const worker=new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'}),{port1,port2}=new MessageChannel()
+   let timer:number|undefined
+   try{return await new Promise<CopyResult>((resolve,reject)=>{
+    const fail=()=>reject(Error('Local Neo could not check this exact text edit. Your draft is unchanged.'))
+    timer=window.setTimeout(fail,allocation.deadlineMs);worker.onerror=fail;port1.onmessageerror=fail
+    port1.onmessage=({data})=>{if(data?.requestId!==requestId||data.blocked||!data.result)return fail();resolve(data.result)}
+    worker.postMessage({requestId,action} satisfies CopyJob,[port2])
+   })}finally{window.clearTimeout(timer);worker.terminate();port1.close()}
+  })
+  return {edit:result.edit,execution:{policy:allocation.policy,device:allocation.device,leaseScope,operation:'copy' as const,requestId,...scope,resultDigest:result.resultDigest,elapsedMs:Math.round(performance.now()-start),verified:true as const,graph:evidence}}
  })
 }

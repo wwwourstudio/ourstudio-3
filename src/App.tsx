@@ -9,7 +9,7 @@ import {originalLocalPrompt,advisoryPromptFor} from './promptBrief'
 import {detectCategory} from './plannerContract'
 import {startBlog} from './localBlog'
 import {BlogEditor} from './components/BlogEditor'
-import { runLocalGraph, runLocalRepair, runLocalInitialPreview } from './localCompute'
+import { runLocalGraph, runLocalRepair, runLocalInitialPreview, runLocalCopyEdit } from './localCompute'
 import { assistantPlainText, exactRewindVersion, messageTiming, reuseMessagePrompt, timestampAppendedMessages } from './chatMessageActions'
 import {checkBrandParameters,type BrandParameterDraft} from './brandKitParameters'
 import {BrandKitWorkflowCard} from './components/BrandKitWorkflowCard'
@@ -4003,13 +4003,21 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
 
     const copyEdit = !pendingAttachment && previewCopyEdit(snapshotSite, snapshotItems, text)
     if (copyEdit) {
-      updateElementText(copyEdit.id, copyEdit.text)
-      setPrompt('')
-      setMobilePanel('preview')
-      setMessages(prev => [...prev, {
-        prompt: text, reply: `Updated the ${getElementLabel(copyEdit.id).toLowerCase()} in your draft. You can undo this change.`,
-        versionIndex: currentRef.current,
-      }])
+      const ownerUser=auth.currentUser,owner=ownerUser?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,basis=JSON.stringify(snapshotSite)
+      if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('Verify the current owner workspace before editing. Your prompt is unchanged.');return}
+      const currentScope=()=>auth.currentUser===ownerUser&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis&&(!owner||cloudHydratedRef.current)
+      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Checking the literal text edit on this device…')
+      void (async()=>{
+        try{
+          const run=await runLocalCopyEdit(snapshotSite,snapshotItems,text,copyEdit,project,version,owner)
+          if(!currentScope())return
+          updateElementText(run.edit.id,run.edit.text)
+          setPrompt(previous=>previous.trim()===text?'':previous)
+          setMobilePanel('preview')
+          setMessages(prev=>[...prev,{prompt:text,reply:`Updated the ${getElementLabel(run.edit.id).toLowerCase()} in your draft. Local CPU Neo checked this exact text replacement; Dojo verified it. You can undo this change.`,versionIndex:currentRef.current,localCopyExecution:run.execution}])
+        }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local text verification unavailable. Your prompt is unchanged.')}
+        finally{localBuildLock.current=false;setLocalBuildBusy(false)}
+      })()
       return
     }
 

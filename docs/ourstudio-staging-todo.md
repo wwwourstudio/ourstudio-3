@@ -26,7 +26,7 @@ The OurStudio design and dependency audit defines the priorities. Checked items 
 ## P0 · Dojo and protected source
 
 - [x] Run the pinned planner on the device for clinic, service and product catalog sites. Verify the plan against the server implementation, then approve, build, edit and reload with the network blocked.
-- [x] Support exact quoted headline and subtitle replacements on the active page.
+- [x] Support exact quoted headline and subtitle replacements on the active page. Local CPU Neo executes the bounded literal edit through the four-step Dojo dependency graph; the owning app independently verifies scope and response before a single new version. Offline Hosting fixture confirms exact preview and receipt, reload, denied-worker no-op, and unsupported open-ended abstention; a synthetic verified owner fixture confirms private autosave/readback and retained guest bytes. This is not a learned model or unrestricted chat editing.
 - [ ] Connect and verify the private companion for open-ended edits. Require the correct owner, current revision, consent, expiry and independent result checks.
 - [ ] Add the protected OurStudio source project only after server-verified admin identity and device authorization. Test source review, rollback and recovery.
 - [ ] Verify CPU and GPU routing, capability checks and the repair workflow on the actual owner device.

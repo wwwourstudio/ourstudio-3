@@ -52,6 +52,17 @@ try{for(const width of [1440,390,320]){
  await page.reload();await page.locator('[data-studio-route-scene="settled"]').waitFor({timeout:30000});assert.equal(page.url(),destination)
  assert.equal(await page.getByRole('button',{name:'Recover draft'}).count(),0)
  assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('fixture-owner-remote')).length),1);assert.equal(await page.evaluate(()=>localStorage.getItem('ourstudio.guest.projects.v2')),raw);assert.deepEqual(errors,[])
+ if(width===1440){
+   const initial=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('fixture-owner-remote'))[0]);const initialManifest=JSON.parse(initial.bundle.manifest)
+   const chat=page.getByRole('complementary',{name:'Studio chat'}),input=chat.getByRole('textbox',{name:'Describe a website change'}),frame=page.frameLocator('iframe[title$="website preview"]')
+   await input.fill('Set the headline to “Verified owner edit”');await input.press('Enter')
+   await frame.locator('[data-el="hero-title"]').filter({hasText:'Verified owner edit'}).waitFor({timeout:30000})
+   await page.waitForFunction(()=>{const row=JSON.parse(sessionStorage.getItem('fixture-owner-remote'))[0],m=JSON.parse(row.bundle.manifest),msg=row.bundle.snapshots.find(s=>s.digest===m.messageRefs.at(-1));return JSON.parse(msg.body).localCopyExecution?.graph?.status==='verified-to-commit'},{},{timeout:30000})
+   const saved=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('fixture-owner-remote'))[0]);const manifest=JSON.parse(saved.bundle.manifest),version=JSON.parse(saved.bundle.snapshots.find(s=>s.digest===manifest.versionRefs[manifest.current]).body),last=JSON.parse(saved.bundle.snapshots.find(s=>s.digest===manifest.messageRefs.at(-1)).body)
+   assert.equal(saved.id,initial.id);assert.equal(manifest.current,initialManifest.current+1);assert.equal(version.site.title,'Verified owner edit');assert.equal(last.localCopyExecution.projectId,saved.id);assert.equal(last.localCopyExecution.baseVersion,initialManifest.current);assert.equal(last.localCopyExecution.device,'local-cpu');assert(last.localCopyExecution.graph.notes.every(n=>n.state==='verified'));assert.equal(await page.evaluate(()=>localStorage.getItem('ourstudio.guest.projects.v2')),raw)
+   await page.reload();await page.locator('[data-studio-route-scene="settled"]').waitFor({timeout:30000});await frame.locator('[data-el="hero-title"]').filter({hasText:'Verified owner edit'}).waitFor();assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('fixture-owner-remote'))[0].bundle.revision),saved.bundle.revision);assert.equal(await page.evaluate(()=>localStorage.getItem('ourstudio.guest.projects.v2')),raw)
+   console.log('PASS actual synthetic verified owner composer worker, exact private manifest version+receipt readback, reload and untouched guest storage')
+ }
  console.log('PASS actual Chromium',width,'automatic exact fixture save, reload, no banner or duplicate; external blocked',external.length)
  await ctx.close()
 }

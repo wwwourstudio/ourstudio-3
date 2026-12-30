@@ -1,3 +1,4 @@
+import {proposeLocalCopy} from './localCopyEdit'
 import {composeInitialPreview} from './initialPreviewGraph'
 // One job and one private reply channel per worker. There is no fetch,
 // provider, shell, general chat or user-script execution interface.
@@ -15,6 +16,7 @@ self.onmessage = async (event:MessageEvent<LocalJob>)=>{
       if(!result)throw Error('Unsupported preview request')
       port.postMessage({requestId,result});return
     }
+    if(action.op==='copy'){port.postMessage({requestId,result:await proposeLocalCopy(action)});return}
     const {op,plan,approval,site,leaf,previous}=action
     const result=op==='build'
       ?await compileApprovedGraph(plan,approval,undefined,progress=>port.postMessage({requestId,progress}))

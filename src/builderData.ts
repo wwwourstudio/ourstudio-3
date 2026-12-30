@@ -222,6 +222,7 @@ export type Message = {
   brandKitWorkflow?: import('./brandKitWorkflow').BrandKitWorkflowBinding
   releaseChatAction?: import('./releaseChatAction').ReleaseChatAction
   localBuildPlan?: import('./graphSiteCompiler').LocalBuildPlan
+  localCopyExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalCopyEdit>>['execution']
   localPreviewExecution?: import('./localCompute').LocalPreviewExecution
   localCapabilityPlan?: boolean
   localExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalGraph>>['execution']
