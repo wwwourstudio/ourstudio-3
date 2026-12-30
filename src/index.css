@@ -915,11 +915,11 @@ body:has(#root > .os-builder-viewport) #root {
 /* The sparkle icon has no filled backing, even on hover. Keep its full hit
    target, and use a restrained keyboard-only outline. The occasional sheen
    belongs to the icon stroke, not the button or a processing state. */
-:is(.os-home-composer,.os-builder-composer) .os-prompt-assist:is(:hover,:focus-visible){background:transparent}
+:is(.os-home-composer,.os-builder-composer) .os-prompt-assist[data-prompt-active="true"]:is(:hover,:focus-visible){background:transparent}
 :is(.os-home-composer,.os-builder-composer) .os-prompt-assist:focus-visible{outline:1px solid #ffffff55;outline-offset:-4px}
 .os-assist-sheen-stop{stop-color:#dce9ff;stop-opacity:0}
-:is(.os-home-composer,.os-builder-composer) .os-assist-sheen-stop{animation:os-assist-sheen 7s ease-in-out infinite}
-@keyframes os-assist-sheen{0%,79%,96%,100%{stop-opacity:0}86%{stop-opacity:.75}92%{stop-opacity:.18}}
+:is(.os-home-composer,.os-builder-composer) .os-prompt-assist[data-prompt-active="true"] .os-assist-sheen-stop{animation:os-assist-sheen 900ms ease-in-out both}
+@keyframes os-assist-sheen{0%,100%{stop-opacity:0}45%{stop-opacity:.75}70%{stop-opacity:.18}}
 @media(prefers-reduced-motion:reduce){.os-assist-sheen-stop{animation:none!important;stop-opacity:0}}
 @media(prefers-reduced-motion:reduce){.os-composer-suggestion::after{animation:none!important}.os-composer-suggestion:hover::after,.os-composer-suggestion:focus-visible::after{opacity:.8}}
 

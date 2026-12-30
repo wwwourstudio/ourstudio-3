@@ -5296,7 +5296,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                       ? `Describe a change to ${selected.label}`
                       : 'Describe a website change'
                 }
-                placeholder={builderComposerFocused||builderComposerLocked?'':
+                placeholder={builderShowTyping||builderComposerFocused||builderComposerLocked?'':
                   selectedItems.length > 1
                     ? `Change ${selectedItems.length} selected items…`
                     : selected

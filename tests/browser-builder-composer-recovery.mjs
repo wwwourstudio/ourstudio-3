@@ -28,14 +28,14 @@ try{
   const input=form.locator('textarea'),pills=form.locator('[data-builder-pill-fold],.os-builder-pill-fold')
   const group=form.getByRole('group',{name:'Suggested next actions'})
   const settle=async()=>{await page.locator('iframe[title$="website preview"]').waitFor();await page.locator('[data-portal-phase]').waitFor({state:'detached'});if(width<1024&&!await chat.isVisible())await page.getByRole('button',{name:'Open chat',exact:true}).click();await form.waitFor()}
-  const sparkle=async()=>{const e=form.locator('[data-prompt-enhance]'),s=form.getByRole('button',{name:'Send prompt'}),a=await e.boundingBox(),b=await s.boundingBox();assert.equal(a.width,40);assert.equal(a.height,40);assert(Math.abs(a.x+a.width-b.x)<=1&&Math.abs(a.y-b.y)<=1);assert.equal(await e.evaluate(x=>getComputedStyle(x).backgroundColor),'rgba(0, 0, 0, 0)');await e.hover();assert.equal(await e.evaluate(x=>getComputedStyle(x).backgroundColor),'rgba(0, 0, 0, 0)');assert.equal(await e.evaluate(x=>getComputedStyle(x,'::before').content),'none');const names=await e.locator('stop').evaluateAll(xs=>xs.map(x=>getComputedStyle(x).animationName));assert.deepEqual(names,Array(5).fill(width===1440?'os-assist-sheen':'none'));await page.mouse.move(0,0)}
+  const sparkle=async()=>{const e=form.locator('[data-prompt-enhance]'),s=form.getByRole('button',{name:'Send prompt'}),a=await e.boundingBox(),b=await s.boundingBox();assert.equal(a.width,40);assert.equal(a.height,40);assert(Math.abs(a.x+a.width-b.x)<=1&&Math.abs(a.y-b.y)<=1);assert.equal(await e.evaluate(x=>getComputedStyle(x).backgroundColor),'rgba(0, 0, 0, 0)');await e.hover();assert.equal(await e.evaluate(x=>getComputedStyle(x).backgroundColor),'rgba(0, 0, 0, 0)');assert.equal(await e.evaluate(x=>getComputedStyle(x,'::before').content),'none');const names=await e.locator('stop').evaluateAll(xs=>xs.map(x=>getComputedStyle(x).animationName));assert.deepEqual(names,Array(5).fill('none'));await page.mouse.move(0,0)}
   const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')))
   await page.goto(base+'/builder?project=draft-alpha');await settle()
   const initial=await stored()
   await input.evaluate(e=>e.blur())
   await page.waitForFunction(()=>document.querySelector('[data-builder-composer]')?.dataset.composerExpanded==='false')
   assert.equal(await form.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(16, 16, 18)')
-  assert((await input.getAttribute('placeholder')).length>0)
+  assert.equal(await input.getAttribute('placeholder'),'');assert(await form.locator('[data-home-placeholder=true]').isVisible())
   assert.equal(await group.count(),0);await sparkle()
   if(screens)await page.screenshot({path:screens+'/collapsed-'+width+'.png'})
   await input.hover();const idleHover=await form.evaluate(e=>getComputedStyle(e,'::after').animationName);assert.equal(idleHover,width===1440?'os-home-metallic-open':'none');await page.mouse.move(0,0)

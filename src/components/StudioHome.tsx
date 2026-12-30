@@ -214,7 +214,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
             <div className="relative min-w-0 flex-1">
             <textarea ref={input} id="studio-first-prompt" rows={expanded?2:1} value={value} readOnly={sending} maxLength={1000} onChange={event=>setValue(event.target.value)}
               onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}
-              placeholder={focusInside?'':selected?(suggestions[0]?.label??'What should we improve next?'):'What would you like to build?'}
+              placeholder={showPlaceholder||focusInside?'':selected?(suggestions[0]?.label??'What should we improve next?'):'What would you like to build?'}
               className={`block w-full min-w-0 resize-none bg-transparent px-2 py-2 ${expanded?"text-base":"text-sm sm:text-base"} leading-6 text-white outline-none ${showPlaceholder?"placeholder:text-transparent":"placeholder:text-white/55"} ${expanded?"field-sizing-content min-h-16 max-h-48":"[field-sizing:fixed] h-10 min-h-10 max-h-10 overflow-hidden"}`}/>
             {showPlaceholder&&<HomeTypingPlaceholder phrases={phrases}/>}
             </div>

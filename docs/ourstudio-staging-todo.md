@@ -6,6 +6,7 @@ The OurStudio design and dependency audit defines the priorities. Checked items 
 
 - [x] Keep suggestions on one line in both composers. Fade only the edges with more content. Check horizontal scrolling and keyboard access at 320, 390 and 1440 pixels.
 - [x] Hide the placeholder on focus. Keep the prompt editable after Enhance and require Send before building.
+- [x] At 320, 390 and 1440 pixels, both composers use a single visible placeholder; empty Enhance matches Send's idle color; populated Enhance has one 900 ms sheen, not a loop or hover animation. Reduced motion stays static. Local Chromium only.
 - [x] Check the four custom app suggestions. Sending Add Hero Subtitle or Add Footer Brand opens the matching editor. Sending Add Brand Mark or Complete Brand Kit opens the Brand Kit workflow.
 - [x] Show the current draft’s publishing requirements with links to the corresponding checks.
 - [ ] Deploy the reviewed build to Firebase Hosting and verify the served files, homepage, builder and loader on desktop and mobile.

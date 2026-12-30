@@ -25,10 +25,10 @@ try{
     await input.fill(draft)
     const icon=enhance(scope);assert(await icon.isVisible());assert(await icon.isDisabled());assert.equal(await icon.getAttribute('aria-disabled'),'true')
     const rect=await icon.boundingBox();assert(rect.width>=40&&rect.height>=40&&rect.x>=0&&rect.x+rect.width<=width+1);assert.equal(await icon.locator('svg').getAttribute('width'),'22')
-    assert(await icon.locator('.os-assist-glint').evaluate(el=>el.getAnimations().some(a=>a.playState==='running')))
-    await icon.hover();assert(await icon.locator('.os-assist-star').evaluate(el=>el.getAnimations().some(a=>a.playState==='running')))
+    assert.equal(await icon.locator('.os-assist-glint').evaluate(el=>el.getAnimations().some(a=>a.playState==='running')),await icon.getAttribute('data-prompt-composer')!=='true')
+    await icon.hover();assert.equal(await icon.locator('.os-assist-star').evaluate(el=>el.getAnimations().some(a=>a.playState==='running')),await icon.getAttribute('data-prompt-composer')!=='true')
     await input.hover();await page.waitForTimeout(550);assert.equal(await icon.locator('.os-assist-glint').evaluate(el=>el.getAnimations().length),0)
-    await input.fill(draft+'!');assert(await icon.locator('.os-assist-glint').evaluate(el=>el.getAnimations().some(a=>a.playState==='running')));await input.fill(draft)
+    await input.fill(draft+'!');assert.equal(await icon.locator('.os-assist-glint').evaluate(el=>el.getAnimations().some(a=>a.playState==='running')),await icon.getAttribute('data-prompt-composer')!=='true');await input.fill(draft)
     await icon.focus();await page.keyboard.press('Enter');assert.equal(await input.inputValue(),draft);assert.equal(posts.length,0)
     // Pointer activation is a no-op as well (native semantic disabled status).
     await icon.evaluate(el=>el.click());assert.equal(await input.inputValue(),draft);assert.equal(posts.length,0)

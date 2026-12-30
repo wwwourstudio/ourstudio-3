@@ -1,8 +1,9 @@
 .os-prompt-assist {display:grid;place-items:center;box-sizing:border-box;flex:0 0 40px;width:40px;height:40px;align-self:center;border:0;border-radius:12px;color:rgba(255,255,255,.65);background:transparent;cursor:not-allowed;transition:color 180ms ease,background-color 180ms ease}
-.os-prompt-assist:hover,.os-prompt-assist:focus-visible {color:rgba(255,255,255,.85);background-color:rgba(255,255,255,.055)}
+.os-prompt-assist[data-prompt-active="false"] {color:#b8b8b866;color:color-mix(in oklab,var(--color-muted) 40%,transparent);transition:none}
+.os-prompt-assist[data-prompt-active="true"]:not([data-prompt-composer="true"]):hover,.os-prompt-assist[data-prompt-active="true"]:not([data-prompt-composer="true"]):focus-visible {color:rgba(255,255,255,.85);background-color:rgba(255,255,255,.055)}
 .os-assist-star {transform-origin:12px 10.5px}
 .os-assist-glint {transform-origin:12px 12px;opacity:.72}
-.os-prompt-assist:hover .os-assist-star,.os-prompt-assist:focus-visible .os-assist-star {animation:os-assist-hover 540ms cubic-bezier(.2,.65,.3,1) both}
+.os-prompt-assist[data-prompt-active="true"]:not([data-prompt-composer="true"]):hover .os-assist-star,.os-prompt-assist[data-prompt-active="true"]:not([data-prompt-composer="true"]):focus-visible .os-assist-star {animation:os-assist-hover 540ms cubic-bezier(.2,.65,.3,1) both}
 @keyframes os-assist-hover {
   0%,100% {transform:rotate(0deg) scale(1);stroke-dasharray:none}
   35% {transform:rotate(-13deg) scale(.9);stroke-dasharray:3 1}
@@ -10,7 +11,7 @@
 }
 @media(prefers-reduced-motion:reduce) {
   .os-prompt-assist {transition:none}
-  .os-prompt-assist:hover .os-assist-star,.os-prompt-assist:focus-visible .os-assist-star {animation:none}
+  .os-prompt-assist[data-prompt-active="true"]:not([data-prompt-composer="true"]):hover .os-assist-star,.os-prompt-assist[data-prompt-active="true"]:not([data-prompt-composer="true"]):focus-visible .os-assist-star {animation:none}
 }
 
 .os-prompt-assist[data-prompt-enhance="local-ready"] {cursor:pointer;color:rgba(255,255,255,.86)}
