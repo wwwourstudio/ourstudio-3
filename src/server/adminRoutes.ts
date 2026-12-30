@@ -6,6 +6,9 @@ import type {SourceDeviceAuthority} from './nativeSourceDevice.ts'
 import type {SourcePromotionPort} from './sourcePromotion.ts'
 import type {AnyProtectedSourcePort} from './protectedGitSource.ts'
 import {planDojoSourceLeaf} from './dojoSourceRunner.ts'
+import {planUnresolvedImport} from './dojoImportRepair.ts'
+import {validImportRepairRequest,validImportRepairJobRequest} from '../dojoImportRepairContract.ts'
+import {runImportRepairJob} from './dojoImportRepairJob.ts'
 import {allowedSystemSource,gitHash,validSourceChange,readSystemProject} from '../protectedSystemProject.ts'
 /** Installed only by a separately qualified identity verifier. Never infer super-admin from email or browser state. */
 export type AdminAuthority={
@@ -16,7 +19,7 @@ export type AdminAuthority={
  engineeringSnapshot?:EngineeringReader
  /** A real provider validates an enrolled, unexpired device session bound to this exact user.
   * Never infer this from a browser flag, email, Firebase sign-in alone, or claimed device ID. */
- protectedSource?:{port:AnyProtectedSourcePort;device?:SourceDeviceAuthority;promotion?:SourcePromotionPort;verifyDeviceSession(token:string,uid:string):Promise<{uid:string;verified:true;enrolled:true;expiresAt:number}|null>}
+ protectedSource?:{port:AnyProtectedSourcePort;device?:SourceDeviceAuthority;promotion?:SourcePromotionPort;automaticImportRepair?:true;verifyDeviceSession(token:string,uid:string):Promise<{uid:string;verified:true;enrolled:true;expiresAt:number}|null>}
  workQueue?:AdminWorkQueue|{read():Promise<QueueView>;add(task:string):Promise<QueueView>}
 }
 export function createAdminRouter(authority?:AdminAuthority){
@@ -51,9 +54,21 @@ export function createAdminRouter(authority?:AdminAuthority){
   const revision=req.query.revision,path=req.query.path;if(!gitHash(revision)||!allowedSystemSource(path))return res.status(400).json({error:'Invalid source reference.'})
   try{const f=await authority!.protectedSource!.port.file(revision,path);return f?res.json(f):res.status(409).json({error:'Source revision or file unavailable.'})}catch{return res.status(503).json({error:'Protected source unavailable.'})}
  })
+ // Explicit one-request orchestration remains off unless the operator installs
+ // this capability with the existing exact repo-write and device authority.
+ router.get('/system-project/repair-job',async(req,res)=>{try{const source=authority!.protectedSource!,uid=res.locals.adminUid as string;if(source.automaticImportRepair!==true||!source.promotion||!('readStaged' in source.port)||typeof source.port.readStaged!=='function')return res.json({enabled:false});return res.json({enabled:await source.promotion.canPush(uid,(await source.port.project()).revision)})}catch{return res.json({enabled:false})}})
+ router.post('/system-project/repair-job',express.json({limit:'2kb'}),async(req,res)=>{const body=req.body;if(!validImportRepairJobRequest(body))return res.status(400).json({error:'Explicit approval for one scoped compiler repair and verified candidate branch is required.'})
+  const source=authority!.protectedSource!,uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7);if(source.automaticImportRepair!==true||!source.promotion||!('readStaged' in source.port)||typeof source.port.readStaged!=='function')return res.status(503).json({error:'Automatic scoped source promotion is not provisioned.'})
+  const current=async()=>{const identity=await authority!.authenticate(token);return Boolean(identity?.verified&&identity.uid===uid&&identity.platformAdmin&&deviceAllowed(await source.verifyDeviceSession(token,uid),uid))}
+  try{if(!await current())return res.status(403).json({error:'Access denied.'});const outcome=await runImportRepairJob(source.port,source.promotion,uid,body,current);if(!await current())return res.status(403).json({error:'Access denied.'});return outcome.ok?res.json(outcome.result):res.status(409).json({error:outcome.reason})}catch{return res.status(503).json({error:'Scoped repair job unavailable. Do not automatically retry; source branch write may require readback.'})}
+ })
  // Exact authenticated protected Dojo source chat. Never routes a normal site or guest into source execution.
  router.post('/system-project/dojo',express.json({limit:'32kb'}),async(req,res)=>{
-  const body=req.body;if(!body||!validSourceChange(body.change)||!['prepare','stage'].includes(body.action)||Object.keys(body).sort().join(',')!==(body.action==='prepare'?'action,change':'action,change,receiptId')||(body.action==='stage'&&!/^[0-9a-f]{64}$/.test(body.receiptId)))return res.status(400).json({error:'Supply one exact source leaf for Dojo.'})
+  const body=req.body;if(body?.action==='repair-import'){
+   if(!validImportRepairRequest(body))return res.status(400).json({error:'Select one tracked TypeScript file and ask Dojo to fix its unresolved import. Other repair types are not qualified.'})
+   try{const source=authority!.protectedSource!,uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7);const current=async()=>{const identity=await authority!.authenticate(token);return Boolean(identity?.verified&&identity.uid===uid&&identity.platformAdmin&&deviceAllowed(await source.verifyDeviceSession(token,uid),uid))};if(!await current())return res.status(403).json({error:'Access denied.'});const planned=await planUnresolvedImport(source.port,uid,body);if(!await current())return res.status(403).json({error:'Access denied.'});return planned.ok?res.json(planned.result):res.status(409).json({error:planned.reason})}catch{return res.status(503).json({error:'Protected compiler diagnostic unavailable.'})}
+  }
+  if(!body||!validSourceChange(body.change)||!['prepare','stage'].includes(body.action)||Object.keys(body).sort().join(',')!==(body.action==='prepare'?'action,change':'action,change,receiptId')||(body.action==='stage'&&!/^[0-9a-f]{64}$/.test(body.receiptId)))return res.status(400).json({error:'Supply one exact source leaf for Dojo.'})
   try{const source=authority!.protectedSource!,uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7)
    const current=async()=>{const identity=await authority!.authenticate(token);return Boolean(identity?.verified&&identity.uid===uid&&identity.platformAdmin&&deviceAllowed(await source.verifyDeviceSession(token,uid),uid))}
    if(!await current())return res.status(403).json({error:'Access denied.'})
