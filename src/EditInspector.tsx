@@ -1,3 +1,4 @@
+import {automaticPreviewHero} from './previewHeroRoles'
 import { useEffect, useRef, useState } from 'react'
 import { Bookmark, RefreshCw, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import {
@@ -654,6 +655,7 @@ export function EditInspector({
   const [linkMode, setLinkMode] = useState<'page' | 'section' | 'url'>(() => parseLinkMode(effectiveLink))
   const [draftUrl, setDraftUrl] = useState(() => (parseLinkMode(effectiveLink) === 'url' ? effectiveLink : ''))
   const styleState = site.styles[selected.id] ?? {}
+  const generatedHeroAuto=selected.id==='section-hero'&&automaticPreviewHero(site)
   const animState: ElementAnimation = styleState.animation ?? {}
   const mediaTargetId = selected.id === 'section-hero' ? 'hero-img' : selected.id
   const colorTimerRef = useRef<number | null>(null)
@@ -999,14 +1001,14 @@ export function EditInspector({
         {tab === 'style' && (isContainer || isButton) && (
           <>
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] text-muted/80"><span>Text contrast</span><span>{styleState.contrastMode ?? (styleState.color ? 'Custom' : 'Brand')}</span></div>
+              <div className="flex items-center justify-between text-[11px] text-muted/80"><span>Text contrast</span><span>{styleState.contrastMode ?? (generatedHeroAuto?'Auto':styleState.color ? 'Custom' : 'Brand')}</span></div>
               <div role="group" aria-label="Text contrast" className="flex gap-1 rounded-lg bg-white/[0.04] p-1">
                 {(['auto','light','dark'] as const).map(mode => <button key={mode} type="button"
-                  aria-pressed={styleState.contrastMode===mode}
+                  aria-pressed={styleState.contrastMode===mode||(generatedHeroAuto&&mode==='auto')}
                   onClick={() => onCommitStyle(selected.id, { contrastMode: mode, color: undefined }, selected.label)}
                   className={`min-h-8 flex-1 rounded-md text-[11px] capitalize ${styleState.contrastMode===mode?'bg-white/[0.12] text-white':'text-muted hover:text-white'}`}>{mode}</button>)}
               </div>
-              <p className="text-[10px] text-muted/70">Auto adapts to solid fills. Images, gradients and translucent overlays need a separate check. Pick a text color for a custom override.</p>
+              <p className="text-[10px] text-muted/70">Auto adapts to solid fills and known local preview motifs. Images and other gradients or overlays need a separate check. Pick a text color for a custom override.</p>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <label className="flex cursor-pointer items-center gap-2.5 rounded-xl bg-white/[0.04] px-2.5 py-2 transition-colors duration-150 hover:bg-white/[0.07]">
@@ -1037,7 +1039,7 @@ export function EditInspector({
                   value={draftBg}
                   onChange={e => {
                     const value = e.target.value
-                    const patch: Partial<ElementStyle> = styleState.color && !styleState.contrastMode
+                    const patch: Partial<ElementStyle> = styleState.color && !styleState.contrastMode && !generatedHeroAuto
                       ? { backgroundColor: value } : { backgroundColor: value, contrastMode: styleState.contrastMode ?? 'auto' }
                     setDraftBg(value)
                     onPreviewStyle(selected.id, patch)
@@ -1063,7 +1065,7 @@ export function EditInspector({
                   aria-label={`Set fill to ${hex}`}
                   onClick={() => {
                     setDraftBg(hex)
-                    onCommitStyle(selected.id, styleState.color && !styleState.contrastMode
+                    onCommitStyle(selected.id, styleState.color && !styleState.contrastMode && !generatedHeroAuto
                       ? { backgroundColor: hex } : { backgroundColor: hex, contrastMode: styleState.contrastMode ?? 'auto' }, selected.label)
                   }}
                   style={{ backgroundColor: hex }}

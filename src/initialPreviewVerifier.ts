@@ -1,4 +1,5 @@
 // Structural qualification only, independent of the local composer.
+import {previewCopyKind} from './previewStarterCopy'
 import {buildDependencyMap} from './dependencyMap'
 import {documentFor} from './builderData'
 import {paletteFromAccent} from './brandPalette'
@@ -21,6 +22,7 @@ export function verifyInitialPreview(prompt:string,candidate:InitialPreview,gene
   if(names.length>1||(names[0]?.[1].trim()??'')!==intent.name)return false
   if(intent.name&&!/^[\p{L}\p{N}][\p{L}\p{N} .&'’–-]*$/u.test(intent.name))return false
   const scope=general?signedIntentClauses(prompt).positive:prompt.replace(/"[^"]*"/g,'')
+  if(site.previewCopyKind!==previewCopyKind(scope))return false
   const gridRecs={Gallery:/\b(?:photography|photographer|gallery)\b/i,Portfolio:/\bportfolio\b/i,Rentals:/\brentals?\b/i,Products:/\b(?:products?|catalog|store|shop)\b/i,Listings:/\blistings?\b/i}
   const found=Object.entries(gridRecs).filter(([,r])=>r.test(scope)).map(([k])=>k)
   const expectedGrid=found.includes('Gallery')?'Gallery':found.includes('Portfolio')?'Portfolio':found.includes('Rentals')?'Rentals':found.includes('Products')?'Products':found.includes('Listings')?'Listings':null
@@ -43,7 +45,7 @@ export function verifyInitialPreview(prompt:string,candidate:InitialPreview,gene
   const fg=p?.bodyText??(intent.dark?'#f6f6f6':'#151515'),bg=p?.bodyBg??(intent.dark?'#151515':'#f6f6f6')
   const hb=p?.headerBg??'#151515',ht=p?.headerText??'#ffffff',gb=q?.heroBg??(intent.dark?'#222222':'#e6e6e6'),gt=q?.heroText??fg
   const cb=p?.accent??fg,ct=p?'#ffffff':bg
-  if(site.accent!==(p?.accent??'#ffffff')||!same(site.styles,{body:{backgroundColor:bg,color:fg,fontFamily:'Arial, sans-serif'},header:{backgroundColor:hb,color:ht},footer:{backgroundColor:hb,color:ht},'section-hero':{backgroundColor:gb,color:gt},'hero-kicker':{color:gt},'hero-subtitle':{color:gt},'hero-cta':{backgroundColor:cb,color:ct},'section-journeys':{backgroundColor:bg,color:fg},'section-about':{backgroundColor:bg,color:fg}}))return false
+  if(site.accent!==(p?.accent??'#ffffff')||!same(site.styles,{body:{backgroundColor:bg,color:fg,fontFamily:'Arial, sans-serif'},header:{backgroundColor:hb,color:ht},footer:{backgroundColor:hb,color:ht},'section-hero':{backgroundColor:gb,color:gt,colorSource:'preview-role'},'hero-cta':{backgroundColor:cb,color:ct},'section-journeys':{backgroundColor:bg,color:fg},'section-about':{backgroundColor:bg,color:fg}}))return false
   if([[fg,bg],[ht,hb],[gt,gb],[ct,cb]].some(([a,b])=>contrastRatio(a,b)<4.5))return false
   const expectedConnections=negated?[]:['booking','payments','checkout','subscriptions','sign-in','account','database'].filter(x=>new RegExp('\\b'+x+'\\b','i').test(scope))
   if(!same(intent.connections,expectedConnections)||!same(graph,site.previewGraph))return false

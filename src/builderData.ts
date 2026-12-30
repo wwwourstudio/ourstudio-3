@@ -2,7 +2,9 @@ import {OWNER_LOCAL_ONLY} from './localOnlyMode'
 import {LOCAL_PEEL_CSS,LOCAL_PEEL_SCRIPT} from './localPeelPreview'
 import {LOCAL_MOTION_CSS,LOCAL_MOTION_SCRIPT} from './localMotionPreview'
 import { CONTEXT_CONTRAST_CSS, CONTEXT_CONTRAST_SCRIPT, type ContextContrastMode } from './contextContrast'
-import {previewArtCss} from './initialPreviewArt'
+import {previewArtCss,validPreviewArt} from './initialPreviewArt'
+import {previewStarterCopy} from './previewStarterCopy'
+import {automaticPreviewHero,inheritedPreviewHeroText} from './previewHeroRoles'
 import {renderFooterSocialLinks,type FooterSocialLink,type FooterSocialRequest} from './footerSocial'
 import { hiddenElementCss } from './elementVisibility'
 import { RESPONSIVE_SITE_CSS } from './responsiveCss'
@@ -87,6 +89,8 @@ export type ElementAnimation = {
 }
 
 export type ElementStyle = {
+  /** Generated role versus explicit editor selection; no derived pixel values stored. */
+  colorSource?: 'preview-role' | 'owner'
   /** Explicit owner-selected context policy; absent means preserve existing styling. */
   contrastMode?: ContextContrastMode
   color?: string
@@ -149,6 +153,7 @@ export type Site = {
   buildPlan?: PendingBuildPlan
   sourceKind?: 'axiom.local-text-site.v1' | 'ourstudio.blog.v1' | 'axiom.local-preview.v2'
   previewArt?: import('./initialPreviewArt').PreviewArt
+  previewCopyKind?: import('./previewStarterCopy').PreviewCopyKind
   dojoIntent?: import('./generalDojoGraph').GoalScope
   previewGraph?: import('./initialPreviewGraph').PreviewGraphNode[]
   previewVisual?: import('./initialPreviewVisual').PreviewVisual
@@ -705,7 +710,7 @@ function renderStyleAttr(style?: ElementStyle, extra = '', contextual = false): 
     animParts.push(`data-anim-shader-speed="${escapeHtml(anim.shaderSpeed || 'medium')}"`)
   }
   const contrastAttr = contextual && style?.contrastMode && ['auto','light','dark'].includes(style.contrastMode)
-    ? ' data-os-contrast-mode="'+style.contrastMode+'"' : contextual && style?.color ? ' data-os-explicit-color=""' : ''
+    ? ' data-os-contrast-mode="'+style.contrastMode+'"' : contextual && style?.color && style.colorSource!=='preview-role' ? ' data-os-explicit-color=""' : ''
   return styleText + insetAttr + contrastAttr + (animParts.length ? ' ' + animParts.join(' ') : '')
 }
 
@@ -2221,7 +2226,9 @@ export function documentFor(
   },
 ) {
   const site = normalizeSite(rawSite)
-  const contextual = !options?.exportMultiPage || Object.values(site.styles).some(style => ['auto','light','dark'].includes(style?.contrastMode ?? ''))
+  const autoHero=automaticPreviewHero(site)
+  const heroMotif=site.sourceKind==='axiom.local-preview.v2'&&!site.mediaOverrides['hero-img']?(validPreviewArt(site.previewArt)?site.previewArt.motif:'plain'):null
+  const contextual = autoHero || !options?.exportMultiPage || Object.values(site.styles).some(style => ['auto','light','dark'].includes(style?.contrastMode ?? ''))
   const styleAttr = (style?: ElementStyle, extra = '') => renderStyleAttr(style, extra, contextual)
   const pages = site.pages ?? defaultPages
   const activePage = getActivePage(site)
@@ -2231,7 +2238,7 @@ export function documentFor(
   const previewPlaceholders:Record<string,string>={brand:'[Business name]','hero-title':'[Add your headline]','hero-subtitle':'[Describe what you offer]','about-body':'[Add your story]','footer-brand':'[Business name]','footer-tagline':'[Add your public contact]'}
   const txt = (id: string, fallback: string) => {
     const value=site.textOverrides[id] ?? (usesOwnerContent(site) ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
-    return localPreview && !value ? previewPlaceholders[id]??'' : value
+    return localPreview && !value ? previewStarterCopy(site,id)??previewPlaceholders[id]??'' : value
   }
   const media = (id: string, fallbackSrc: string, alt: string, className = '') => {
     const ov = site.mediaOverrides[id]
@@ -2281,16 +2288,16 @@ export function documentFor(
   }
 
   const heroRowHtml: Record<HeroBlockId, () => string> = {
-    kicker: () => `<p data-el="hero-kicker" data-hero-row="kicker" class="kicker"${styleAttr(site.styles['hero-kicker'])}>${escapeHtml(txt('hero-kicker', 'The outdoors is calling'))}</p>`,
+    kicker: () => `<p data-el="hero-kicker" data-hero-row="kicker" class="kicker"${styleAttr(inheritedPreviewHeroText(site,'hero-kicker'))}>${escapeHtml(txt('hero-kicker', 'The outdoors is calling'))}</p>`,
     title: () => `<h1 data-el="hero-title" data-hero-row="title"${styleAttr(site.styles['hero-title'])}>${escapeHtml(txt('hero-title', site.title))}</h1>`,
-    subtitle: () => `<p data-el="hero-subtitle" data-hero-row="subtitle" class="intro"${styleAttr(site.styles['hero-subtitle'])}>${escapeHtml(txt('hero-subtitle', site.subtitle))}</p>`,
+    subtitle: () => `<p data-el="hero-subtitle" data-hero-row="subtitle" class="intro"${styleAttr(inheritedPreviewHeroText(site,'hero-subtitle'))}>${escapeHtml(txt('hero-subtitle', site.subtitle))}</p>`,
     cta: () => `<a data-el="hero-cta" data-hero-row="cta" class="cta" ${linkAttrs('hero-cta', '#journeys')}${styleAttr(site.styles['hero-cta'])}>${escapeHtml(txt('hero-cta', 'Explore journeys'))} <span class="arrow" aria-hidden="true">↗</span></a>`,
   }
 
   const renderPageSections = (ordered: SectionId[]) => {
     let sectionIndex = 0
     const blocks: Record<SectionId, () => string> = {
-      hero: () => `<div data-el="section-hero" data-section-id="hero" class="hero" id="top"${styleAttr(site.styles['section-hero'])}>${media('hero-img', images[0], 'Mountain peaks reflected in a dark alpine lake', 'hero-media')}<div data-el="hero-copy" class="hero-copy"${styleAttr(site.styles['hero-copy'])}>${site.heroOrder.map(id => heroRowHtml[id]()).join('')}</div></div>`,
+      hero: () => `<div data-el="section-hero" data-section-id="hero" class="hero" id="top"${styleAttr(site.styles['section-hero'])}${autoHero?' data-os-contrast-mode="auto"':''}${heroMotif?' data-os-generated-hero="'+heroMotif+'"':''}>${media('hero-img', images[0], 'Mountain peaks reflected in a dark alpine lake', 'hero-media')}<div data-el="hero-copy" class="hero-copy"${styleAttr(site.styles['hero-copy'])}>${site.heroOrder.map(id => heroRowHtml[id]()).join('')}</div></div>`,
       journeys: () => {
         sectionIndex += 1
         const num = String(sectionIndex).padStart(2, '0')
@@ -2618,6 +2625,7 @@ export function documentFor(
   footer .footer-social-link{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border:0;border-radius:8px;text-decoration:none}
   footer .footer-social-link:hover,footer .footer-social-link:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
   ${cascadeRules}
+  ${localPreview?'.hero .kicker,.hero .intro{color:inherit}.hero .cta:hover{filter:none}':''}
   ${hasModules ? getModulesPreviewCss(site.accent, ctaTextColor) : ''}
   ${getBrandingPreviewCss(site, ctaTextColor)}
   ${contextual ? CONTEXT_CONTRAST_CSS : ''}

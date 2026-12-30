@@ -1,4 +1,5 @@
 import type { Site } from './builderData'
+import {automaticPreviewHero,legacyGeneratedHeroPair} from './previewHeroRoles'
 import { formatGoogleFontStack, getGoogleFontImportRule } from './googleFonts'
 
 export type BrandFontId =
@@ -270,9 +271,12 @@ export function applyPaletteToSite(site: Site, palette: BrandPalettePreset): Sit
     if(style.color!==undefined&&style.color===previousBody.color)next.color=palette.bodyText
     nextStyles[id]=next
   }
+  const localHero=automaticPreviewHero(site)
+  if(legacyGeneratedHeroPair(site)){delete nextStyles['hero-kicker'];delete nextStyles['hero-subtitle']}
   nextStyles['section-hero'] = {
     ...(nextStyles['section-hero'] ?? {}),
     backgroundColor: palette.heroBg,
+    ...(localHero ? {color:palette.headerText,colorSource:'preview-role' as const}:{}),
     ...(site.sourceKind==='axiom.local-text-site.v1'&&site.styles['section-hero']?.color===previousBody?.color ? {color:palette.headerText}:{}),
   }
   return {

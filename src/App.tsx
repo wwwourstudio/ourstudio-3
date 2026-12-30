@@ -78,6 +78,7 @@ import type {GraphNodeProgress} from './graphSiteCompiler'
 import {mapLeafAction} from './mapLeafAction'
 import { DependencyMapView } from './DependencyMapView'
 import { EditInspector, type SavedElementStyle } from './EditInspector'
+import {materializeLegacyHeroRoles} from './previewHeroRoles'
 import { openOwnerDrafts, recoverDrafts, draftContent } from './ownerDrafts'
 import { auth, firebaseTarget, signOutUser } from './firebase'
 import { clearOtherVerificationRequest } from './emailVerificationFlow'
@@ -1671,9 +1672,11 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
 
   function updateElementStyle(id: string, patch: Partial<ElementStyle>, label: string) {
     const currentSite = siteRef.current
-    const nextStyle = { ...(currentSite.styles[id] ?? {}), ...patch }
+    const heroRole=currentSite.sourceKind==='axiom.local-preview.v2'&&['section-hero','hero-kicker','hero-subtitle','hero-title'].includes(id)
+    const styles=heroRole?materializeLegacyHeroRoles(currentSite):currentSite.styles
+    const nextStyle: ElementStyle = { ...(styles[id] ?? {}), ...patch, ...(heroRole&&patch.color!==undefined?{colorSource:'owner' as const}:{}) }
     commitSite(
-      { ...currentSite, styles: { ...currentSite.styles, [id]: nextStyle } },
+      { ...currentSite, styles: { ...styles, [id]: nextStyle } },
       `Styled ${label}`,
       'Style',
       `Updated style on ${label}.`,

@@ -13,10 +13,10 @@ let browser
 try{
  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE||'/usr/bin/chromium',args:['--no-sandbox']})
  for(const [width,height,prompt,title,section] of [
-  [1440,900,'Build a photography website','[Add your headline]','Gallery'],
+  [1440,900,'Build a photography website','Photography','Gallery'],
   [390,844,'Build a rental website named "Studio One" with booking','Studio One','Rentals'],
-  [320,568,'Create a dark website for an architecture business','[Add your headline]',null],
-  [390,844,'Build a blue and green website for a doctor','[Add your headline]',null]
+  [320,568,'Create a dark website for an architecture business','Architecture',null],
+  [390,844,'Build a blue and green website for a doctor','Healthcare',null]
  ]){
   const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'})
   const page=await context.newPage(),posts=[],errors=[],outbound=[]
