@@ -437,6 +437,7 @@ export function DependencyMapView({
   }
 
 
+  const todoOpen=inspectorOpen&&inspectorMode==='todo'
   return (
     <div data-dependency-map="true" className="os-fade-in relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-shell shadow-[0_12px_45px_#0007] [container-type:inline-size]">
       {/* Top toolbar */}
@@ -469,7 +470,7 @@ export function DependencyMapView({
             <Play className="size-3" />
             <span>{trace.running ? 'Compiling…' : 'Compile'}</span>
           </button>
-          <button ref={mapTodoToggle} type="button" aria-controls={inspectorOpen?"dependency-map-inspector":undefined} aria-expanded={inspectorOpen&&inspectorMode==='todo'}
+          <button ref={mapTodoToggle} type="button" aria-controls={todoOpen?"dependency-map-todo":undefined} aria-expanded={todoOpen}
             onClick={()=>{if(inspectorOpen&&inspectorMode==='todo')closeInspector(false);else{inspectorReturnFocus.current=mapTodoToggle.current;setInspectorMode('todo');setInspectorOpen(true)}}}
             className={`inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-[11px] ${inspectorOpen&&inspectorMode==='todo'?'bg-white/10 text-white':'text-muted hover:bg-white/5 hover:text-white'}`}>
             To-do <span className="tabular-nums text-white/65">{todo.open.length}</span>
@@ -566,18 +567,18 @@ export function DependencyMapView({
       )}
 
       {/* Main nested mindmap canvas + right inspector */}
-      <div data-map-inspector-open={inspectorOpen?"true":"false"} className={`os-map-main grid min-h-0 min-w-0 flex-1 grid-cols-1 ${inspectorOpen ? 'grid-rows-[minmax(0,1fr)_minmax(0,auto)] @[760px]:grid-cols-[minmax(0,1fr)_224px] @[760px]:grid-rows-[minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'}`}>
+      <div data-map-inspector-open={inspectorOpen&&!todoOpen?"true":"false"} className={`os-map-main grid min-h-0 min-w-0 flex-1 grid-cols-1 ${inspectorOpen&&!todoOpen ? 'grid-rows-[minmax(0,1fr)_minmax(0,auto)] @[760px]:grid-cols-[minmax(0,1fr)_224px] @[760px]:grid-rows-[minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'}`}>
         {/* Mindmap hierarchy area */}
         <div key={focusId} className="os-fade-up relative min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-4 [container-type:inline-size]">
           {/* Root of current dependency map */}
-          <DependencyGraphCanvas focusNode={focusNode} selectedNodeId={selectedNodeId} inspectorOpen={inspectorOpen} inspectorMode={inspectorMode} traceIds={selectedNode.status!=='ok'?getNodeAncestors(tree.parentMap,selectedNode.id):trace.running?trace.activePath:[]} traceStatus={selectedNode.status==='ok'?undefined:selectedNode.status} inspectNode={inspectNode} drillInto={drillInto} actionFor={runtimeBlocked?()=>null:actionFor} handleFixLeaf={handleFixLeaf} shortAction={shortAction}/>
-          {focusId === 'site-root' && !runtimeBlocked && <div className="mx-auto mt-3 w-full max-w-4xl min-w-0">
+          {todoOpen?<div id="dependency-map-todo" className="mx-auto w-full max-w-4xl"><MapTodoTimeline root={focusNode} lookupRoot={tree.root} todo={todo} onSelect={selectTodoNode}/></div>:<DependencyGraphCanvas focusNode={focusNode} selectedNodeId={selectedNodeId} inspectorOpen={inspectorOpen} inspectorMode={inspectorMode} traceIds={selectedNode.status!=='ok'?getNodeAncestors(tree.parentMap,selectedNode.id):trace.running?trace.activePath:[]} traceStatus={selectedNode.status==='ok'?undefined:selectedNode.status} inspectNode={inspectNode} drillInto={drillInto} actionFor={runtimeBlocked?()=>null:actionFor} handleFixLeaf={handleFixLeaf} shortAction={shortAction}/>}
+          {!todoOpen&&focusId === 'site-root' && !runtimeBlocked && <div className="mx-auto mt-3 w-full max-w-4xl min-w-0">
             {elementGraph ? <GraphInventory graph={elementGraph} onStyleCommit={commitGraphStyle}/> : <p className="text-xs text-amber-300">Rendered parameter graph unavailable; no verification inferred.</p>}
           </div>}
         </div>
 
         {/* Selected node inspector panel */}
-        {inspectorOpen && <aside id="dependency-map-inspector" aria-label="Dependency details" onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();closeInspector()}}} className={`os-map-inspector flex min-h-0 min-w-0 ${inspectorMode==='todo'?'max-h-[48vh]':'max-h-[36vh]'} flex-col overflow-hidden border-t border-line bg-panel @[760px]:max-h-none @[760px]:border-t-0 @[760px]:border-l`}>
+        {inspectorOpen&&!todoOpen && <aside id="dependency-map-inspector" aria-label="Dependency details" onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();closeInspector()}}} className={`os-map-inspector flex min-h-0 min-w-0 ${inspectorMode==='todo'?'max-h-[48vh]':'max-h-[36vh]'} flex-col overflow-hidden border-t border-line bg-panel @[760px]:max-h-none @[760px]:border-t-0 @[760px]:border-l`}>
           <div className="shrink-0 border-b border-line px-2.5 py-1.5">
             <div className="flex items-center gap-1.5">
               {inspectorMode==='properties'&&<StatusIcon status={selectedNode.status} />}
@@ -596,7 +597,7 @@ export function DependencyMapView({
           </div>
 
           {inspectorMode==='todo'?<div key="todo-panel" className="min-h-0 min-w-0 flex-1 overflow-y-auto p-2.5 text-[11px] [overflow-wrap:anywhere]">
-            <MapTodoTimeline todo={todo} onSelect={selectTodoNode}/>
+            <MapTodoTimeline root={focusNode} lookupRoot={tree.root} todo={todo} onSelect={selectTodoNode}/>
           </div>:<div key="properties-panel" className="min-h-0 min-w-0 flex-1 space-y-2 overflow-y-auto p-2.5 text-[11px] [overflow-wrap:anywhere]">
             <p className="break-words leading-relaxed text-muted">{selectedNode.sublabel}</p>
             <details key={'summary-'+selectedNode.id} className="group min-w-0 rounded-md border border-line">
