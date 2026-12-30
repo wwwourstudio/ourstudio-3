@@ -14,22 +14,26 @@ import {
   updateProfile,
   type UserCredential,
   type User,
+  type Auth,
 } from 'firebase/auth'
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore'
+import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore'
+import {OWNER_LOCAL_ONLY} from './localOnlyMode'
 import firebaseConfig from '../firebase-applet-config.json'
 import { resolveFirebaseTarget } from './firebaseTarget'
 import { completeEmailSignup, requestOwnerVerification } from './emailVerificationFlow'
 
 export const firebaseTarget=resolveFirebaseTarget(import.meta.env,firebaseConfig,typeof window==='undefined'?undefined:window.location.origin)
-const app = initializeApp(firebaseTarget.config)
-export const db = firebaseTarget.mode==='staging'?getFirestore(app):getFirestore(app,firebaseTarget.config.firestoreDatabaseId)
-export const auth = getAuth(app)
-export const googleProvider = new GoogleAuthProvider()
-googleProvider.setCustomParameters({ prompt: 'select_account' })
-
-export const githubProvider = new GithubAuthProvider()
-githubProvider.addScope('read:user')
-githubProvider.addScope('user:email')
+// The owner-local bundle does not create any Firebase app/Auth/Firestore instance.
+const app = OWNER_LOCAL_ONLY?null:initializeApp(firebaseTarget.config)
+export const db = app?(firebaseTarget.mode==='staging'?getFirestore(app):getFirestore(app,firebaseTarget.config.firestoreDatabaseId)):null as unknown as Firestore
+// Local-only inert currentUser sentinel; never passed to a Firebase SDK method.
+export const auth = app?getAuth(app):Object.freeze({currentUser:null}) as unknown as Auth
+export const googleProvider = app?new GoogleAuthProvider():null as unknown as GoogleAuthProvider
+googleProvider?.setCustomParameters({ prompt: 'select_account' })
+export const githubProvider = app?new GithubAuthProvider():null as unknown as GithubAuthProvider
+githubProvider?.addScope('read:user')
+githubProvider?.addScope('user:email')
+const requireAccountMode=()=>{if(OWNER_LOCAL_ONLY)throw Error('Cloud accounts are unavailable in this owner-local build.')}
 
 export enum OperationType {
   CREATE = 'create',
@@ -74,7 +78,7 @@ async function testConnection() {
   }
 }
 // Staging deliberately starts deny-all; do not probe arbitrary documents or imply connectivity.
-if(firebaseTarget.mode==='legacy')void testConnection()
+if(!OWNER_LOCAL_ONLY&&firebaseTarget.mode==='legacy')void testConnection()
 
 export function formatAuthError(error: unknown): string {
   const code = (error as { code?: string } | null)?.code || ''
@@ -114,14 +118,17 @@ export function formatAuthError(error: unknown): string {
 }
 
 export async function signInWithGoogle(): Promise<UserCredential> {
+  requireAccountMode()
   return signInWithPopup(auth, googleProvider)
 }
 
 export async function signInWithGithub(): Promise<UserCredential> {
+  requireAccountMode()
   return signInWithPopup(auth, githubProvider)
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<UserCredential> {
+  requireAccountMode()
   return signInWithEmailAndPassword(auth, email.trim(), password)
 }
 
@@ -130,6 +137,7 @@ export async function signUpWithEmail(
   password: string,
   displayName?: string,
 ): Promise<UserCredential> {
+  requireAccountMode()
   const cleanName = displayName?.trim()
   return completeEmailSignup<User,UserCredential>(
     ()=>createUserWithEmailAndPassword(auth,email.trim(),password),
@@ -140,6 +148,7 @@ export async function signUpWithEmail(
 }
 
 export async function resetPassword(email: string): Promise<void> {
+  requireAccountMode()
   await sendPasswordResetEmail(auth, email.trim())
 }
 
@@ -177,6 +186,7 @@ export async function deleteCurrentAccount(): Promise<void> {
 }
 
 export async function signOutUser() {
+  requireAccountMode()
   return signOut(auth)
 }
 

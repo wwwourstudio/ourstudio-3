@@ -1,0 +1,116 @@
+{
+  "definitions": {
+    "source": {
+      "parents": [],
+      "version": 1
+    },
+    "license": {
+      "parents": [
+        "source"
+      ],
+      "version": 1
+    },
+    "scope": {
+      "parents": [
+        "license"
+      ],
+      "version": 1
+    },
+    "parse": {
+      "parents": [
+        "scope"
+      ],
+      "version": 1
+    },
+    "capability": {
+      "parents": [
+        "parse"
+      ],
+      "version": 1
+    },
+    "graph": {
+      "parents": [
+        "capability"
+      ],
+      "version": 1
+    },
+    "design": {
+      "parents": [
+        "graph"
+      ],
+      "version": 1
+    },
+    "build": {
+      "parents": [
+        "design"
+      ],
+      "version": 1
+    },
+    "verify": {
+      "parents": [
+        "build"
+      ],
+      "version": 1
+    },
+    "review": {
+      "parents": [
+        "verify"
+      ],
+      "version": 1
+    },
+    "rank": {
+      "parents": [
+        "review"
+      ],
+      "version": 1
+    },
+    "receipt": {
+      "parents": [
+        "rank"
+      ],
+      "version": 1
+    },
+    "promote": {
+      "parents": [
+        "receipt"
+      ],
+      "version": 1
+    }
+  },
+  "policy": {
+    "version": 1,
+    "copy_source": false,
+    "raw_tutorial_retention": false,
+    "network": false,
+    "requires_independent_behavior_evidence": true,
+    "max_attempts": 3
+  },
+  "topological_order": [
+    "source",
+    "license",
+    "scope",
+    "parse",
+    "capability",
+    "graph",
+    "design",
+    "build",
+    "verify",
+    "review",
+    "rank",
+    "receipt",
+    "promote"
+  ],
+  "execution": {
+    "reservation_attempts": 3,
+    "initially_authorized_attempts": 1,
+    "stage_failure_states": [
+      "abstained",
+      "blocked",
+      "cancelled",
+      "failed"
+    ],
+    "terminal_success": "verified",
+    "replay": "exact lease token plus submission digest",
+    "promotion_authority": "qualified external runner required"
+  }
+}

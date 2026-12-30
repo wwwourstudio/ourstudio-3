@@ -1,0 +1,63 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync,cpSync,writeFileSync,readFileSync} from 'node:fs';
+import {join,dirname} from 'node:path';
+import {tmpdir} from 'node:os';
+import {fileURLToPath} from 'node:url';
+import {DatabaseSync} from 'node:sqlite';
+import {OfflineRegistry,sampleManifests} from './registry.mjs';
+import {tutorialManifest,inspectTutorial,tutorialResultsOK,TUTORIAL_GRAPH,TUTORIAL_OWNER,TUTORIAL_SITE,TUTORIAL_NODE,TUTORIAL_ID} from './tutorial-runner.mjs';
+const source=join(dirname(fileURLToPath(import.meta.url)),'tutorial-fixture');
+const m=tutorialManifest('axiom.site.v1');
+const request=(requestId='learning-fixture-1')=>({version:m.version,requestId,siteId:m.siteId,sourceRevision:m.sourceRevision,page:'learning',component:TUTORIAL_NODE,capability:TUTORIAL_ID,kind:'proposal',inputs:{graph:TUTORIAL_GRAPH},evidence:[]});
+const json=JSON.stringify;
+const local=(p)=>({statePath:join(p,'state.sqlite'),coreDir:join(p,'missing-core'),pythonPath:join(p,'missing-python')});
+test('canonical registry scoped tutorial learning, real module build/evaluation, exact durable receipts and replay',()=>{
+ const p=mkdtempSync(join(tmpdir(),'axiom-tutorial-learning-'));
+ try{
+  const dir=join(p,'fixture');cpSync(source,dir,{recursive:true});
+  const config={...local(p),tutorialDir:dir};
+  let r=new OfflineRegistry(config);
+  assert.equal(r.approveSite(TUTORIAL_OWNER,json(m)).status,'blocked');
+  assert.equal(r.approveTutorialGraph('foreign').status,'blocked');
+  assert.equal(r.openLocalSession(TUTORIAL_SITE,TUTORIAL_OWNER),null);
+  const enroll=r.approveTutorialGraph(TUTORIAL_OWNER);assert.equal(enroll.status,'approved');
+  assert.equal(r.approveTutorialGraph(TUTORIAL_OWNER).replayed,true);
+  let t=r.openLocalSession(TUTORIAL_SITE,TUTORIAL_OWNER);assert.ok(t);
+  assert.equal(r.openLocalSession(TUTORIAL_SITE,'foreign'),null);
+  assert.equal(r.dispatch({},json(request())).instance,null);
+  const bads=[{siteId:'foreign'},{sourceRevision:'0'.repeat(64)},{capability:'unknown'},{component:'unknown'},{inputs:{graph:'0'.repeat(64)}},{inputs:{graph:TUTORIAL_GRAPH,shell:'bad'}},{evidence:[{kind:'untrusted',receiptId:'0'.repeat(64)}]},{kind:'help'}];
+  for(const [i,b] of bads.entries())assert.equal(r.dispatch(t,json({...request('bad-'+i),...b})).instance,null);
+  const status=r.dispatch(t,json({...request('status'),kind:'status'}));assert.equal(status.status,'available');assert.equal(status.instance,null);assert.equal(status.contract.receipt.disposition,'not_executed');
+  assert.equal(r.snapshot(t).instances.length,0);
+  const out=r.dispatch(t,json(request()));
+  assert.equal(out.status,'proposal');assert.equal(out.reason,'tutorial_fixture_verified');assert.equal(out.instance.taskKind,'owned-tutorial-learning-recipe-v1');
+  assert.equal(out.instance.state,'completed');assert.equal(out.receipt.dojoId,enroll.dojoId);assert.equal(out.receipt.learnedModel,false);assert.equal(out.receipt.productionAuthorized,false);assert.equal(out.receipt.behaviorFixtureVerified,true);
+  assert.equal(out.result.jobs.length,2);assert.equal(out.result.executedStages,26);assert.equal(out.result.rounds.length,13);assert.equal(out.result.rounds.every(x=>x.length<=2),true);
+  assert.deepEqual(out.result.jobs[0].stages.verify.evidence.behavior,[0,12.5,50,87.5,100]);
+  assert.equal(r.validateReceipt(t,json(request()),json(out.receipt)),true);
+  assert.equal(r.validateReceipt(t,json(request()),json({...out.receipt,learnedModel:true})),false);
+  assert.equal(r.dispatch(t,json(request())).replayed,true);
+  assert.equal(r.dispatch(t,json({...request(),kind:'status'})).reason,'request_id_collision');
+  assert.equal(r.snapshot(t).instances.length,1);
+  r.close();r=new OfflineRegistry(config);
+  assert.equal(r.dispatch(t,json(request())).reason,'local_session_required');
+  t=r.openLocalSession(TUTORIAL_SITE,TUTORIAL_OWNER);const replay=r.dispatch(t,json(request()));
+  assert.equal(replay.replayed,true);assert.deepEqual(replay.result,out.result);assert.equal(replay.receipt.receiptHash,out.receipt.receiptHash);
+  r.close();
+  const sql=new DatabaseSync(config.statePath);
+  const row=sql.prepare('SELECT response_json FROM requests WHERE site_id=? AND request_id=?').get(TUTORIAL_SITE,request().requestId);
+  const tampered=JSON.parse(row.response_json);tampered.result.jobs[0].stages.verify.evidence.behavior[0]=1;
+  sql.prepare('UPDATE requests SET response_json=? WHERE site_id=? AND request_id=?').run(json(tampered),TUTORIAL_SITE,request().requestId);sql.close();
+  r=new OfflineRegistry(config);t=r.openLocalSession(TUTORIAL_SITE,TUTORIAL_OWNER);
+  assert.equal(r.validateReceipt(t,json(request()),json(out.receipt)),false);assert.equal(r.dispatch(t,json(request())).reason,'tutorial_receipt_unavailable');
+  const graph=join(dir,'procedure.json');const original=readFileSync(graph,'utf8'),cyclic=JSON.parse(original);cyclic.definitions.source.parents=['promote'];
+  writeFileSync(graph,json(cyclic));assert.equal(inspectTutorial(dir),null);assert.equal(r.dispatch(t,json(request('cycle'))).status,'unavailable');
+  writeFileSync(graph,original);const worker=join(dir,'worker.mjs');writeFileSync(worker,readFileSync(worker,'utf8')+'// altered');assert.equal(inspectTutorial(dir),null);assert.equal(r.dispatch(t,json(request('altered'))).instance,null);
+  assert.equal(r.snapshot(t).instances.length,1);r.close();
+ }finally{rmSync(p,{recursive:true,force:true})}
+});
+test('default deny tutorial, unaltered original legacy manifests',()=>{
+ const p=mkdtempSync(join(tmpdir(),'axiom-tutorial-default-'));
+ try{const r=new OfflineRegistry(local(p));assert.equal(r.approveTutorialGraph(TUTORIAL_OWNER).status,'blocked');assert.equal(r.approveSite(TUTORIAL_OWNER,json(m)).status,'blocked');for(const [name,manifest] of Object.entries(sampleManifests()))assert.equal(r.approveSite(name,json(manifest)).status,'approved');r.close()}finally{rmSync(p,{recursive:true,force:true})}
+});

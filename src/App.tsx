@@ -1,3 +1,8 @@
+import {planLocalCapabilityBrief} from './localCapabilityPlan'
+import {verifyOwnerLocalSession} from './localMotionClient'
+import {OWNER_LOCAL_ONLY} from './localOnlyMode'
+import {MOTION,PEEL} from '../kits/axiom-site-dojo-scoped-companion-v1/capability-catalog.mjs'
+import {LocalDojoMotion} from './components/LocalDojoMotion'
 import {generalNewSiteScope,scopeForSite,followUpForScope} from './generalDojoIntent'
 import {GENERAL_CAPABILITIES,planCapabilityRemoval} from './generalDojoGraph'
 import {originalLocalPrompt,advisoryPromptFor} from './promptBrief'
@@ -16,15 +21,15 @@ import {draftRepairQuestion,resolveRepairQuestion,applyRepairAnswer,validRepairA
 import {canRequestOwnerAnswer} from './dependencyMap'
 import {deriveProjectChecklist} from './projectChecklist'
 import {ProjectChecklistCard} from './components/ProjectChecklistCard'
-import {BuilderNextActions} from './components/BuilderNextActions'
-import {builderNextActions,builderDraftSuggestions,isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
+import {StudioSidebarDivider} from './components/StudioSidebarDivider'
+import {isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
+import {builderComposerDrafts} from './builderComposerDrafts'
 import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './components/DomainChoicePanel'
 import {detectReleaseChatAction,validReleaseChatAction} from './releaseChatAction'
 import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
 import {AdminDojoChat} from './components/AdminDojoChat'
-import {QueuedPromptPanel} from './components/QueuedPromptPanel'
 import {PromptAssistActions} from './components/PromptAssistActions'
-import {makeQueuedPrompt,moveQueuedPrompt,editQueuedPrompt,queueQuestionBlock,queueStoppedByError,queueDispatchBlock,MAX_QUEUED_PROMPTS,type PromptQueueEntry} from './promptQueue'
+import {queueQuestionBlock as composerQuestionBlock} from './promptQueue'
 import {PrivateChatMemoryCard,usePrivateChatMemory} from './components/PrivateChatMemoryCard'
 import {BrandKitSummary} from './components/BrandKitSummary'
 import { buildElementGraph,elementGraphReference } from './elementGraph'
@@ -81,7 +86,6 @@ import {
   getFollowUpsForLogoChoice,
   getFollowUpsForLogoTest,
   getFollowUpsForLogoUpload,
-  UPGRADE_SUGGESTIONS,
   type FollowUpOption,
 } from './followUps'
 import { ImageABCard, type AiImageOption } from './ImageABCard'
@@ -218,9 +222,9 @@ function Assistant({ children, working = false, showLabel = false }: { children:
 
 /** The owner is the lifecycle boundary for every editor state, ref, async callback and cache. */
 export default function App() {
-  const [identity, setIdentity] = useState<User | null | undefined>(undefined)
+  const [identity, setIdentity] = useState<User | null | undefined>(OWNER_LOCAL_ONLY?null:undefined)
   const [authError, setAuthError] = useState(false)
-  useEffect(() => onAuthStateChanged(auth, user => { clearOtherVerificationRequest(user?.uid); setAuthError(false); setIdentity(user) }, () => setAuthError(true)), [])
+  useEffect(() => OWNER_LOCAL_ONLY?undefined:onAuthStateChanged(auth, user => { clearOtherVerificationRequest(user?.uid); setAuthError(false); setIdentity(user) }, () => setAuthError(true)), [])
   if (authError) return <main className="grid min-h-dvh place-items-center bg-shell text-sm text-ink" role="alert">Account identity could not be confirmed. Reload to retry.</main>
   if (identity === undefined) return <StudioLoader />
   return <WorkspaceApp key={identity ? 'owner:'+identity.uid : 'guest'} authUser={identity} />
@@ -414,19 +418,11 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   useEffect(()=>setRewindConfirm(null),[activeProjectId,current])
   const [pendingAttachment, setPendingAttachment] = useState<{ name: string; kind: 'image' | 'video'; file: File } | null>(null)
   const [activeRun, setActiveRun] = useState<{ prompt: string; target?: string; run: TodoRunState; dependencyTimeline?: GraphTimelineSnapshot } | null>(null)
-  const queueSession=useRef('queue-'+Math.random().toString(36).slice(2))
-  const [queuesByProject,setQueuesByProject]=useState<Record<string,PromptQueueEntry[]>>({})
-  const [pausedByProject,setPausedByProject]=useState<Record<string,boolean>>({})
-  const queueScope={ownerScope:authUser?.uid??'local-editor',projectId:activeProjectId,sessionId:queueSession.current}
-  const promptQueue=queuesByProject[activeProjectId]??[]
-  const queuePaused=pausedByProject[activeProjectId]??false
-  const setPromptQueue=(updater:PromptQueueEntry[]|((items:PromptQueueEntry[])=>PromptQueueEntry[]))=>setQueuesByProject(prev=>({...prev,[activeProjectId]:typeof updater==='function'?updater(prev[activeProjectId]??[]):updater}))
-  const pausePromptQueue=(paused:boolean)=>setPausedByProject(prev=>({...prev,[activeProjectId]:paused}))
-  const queueDispatchLock=useRef(false)
-  useEffect(()=>{queueDispatchLock.current=false},[promptQueue,activeProjectId])
-
-  const nextQueueIdRef = useRef(1)
-  const [showUpgradePills, setShowUpgradePills] = useState(false)
+  const [builderComposerFocused,setBuilderComposerFocused]=useState(false)
+  const [builderAttachmentOpen,setBuilderAttachmentOpen]=useState(false)
+  const mediaTurnRef=useRef<{projectId:string;owner:string|null;revision:number}|null>(null)
+  const [mediaTurn,setMediaTurn]=useState<{projectId:string;owner:string|null;revision:number}|null>(null)
+  useEffect(()=>{setBuilderComposerFocused(false);setBuilderAttachmentOpen(false)},[activeProjectId])
   const [authTick, setAuthTick] = useState(0)
   const [cloudStatus, setCloudStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>(guest ? 'idle' : 'syncing')
   const [cloudFailures,setCloudFailures]=useState<CloudFailures>({})
@@ -464,6 +460,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }
   }, [authUser, authTick, cloudStatus,cloudFailures,activeProjectId])
   const openAuthModal = (view: AccountViewId = 'signin') => {
+    if(OWNER_LOCAL_ONLY){setNotice('Cloud accounts are disabled in the owner-local build.');return}
     setAuthModalView(view)
     setAuthModalOpen(true)
   }
@@ -922,7 +919,6 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     runIntervalRef.current = null
     clearAiSkeleton()
     setActiveRun(null)
-    pausePromptQueue(true) // Preserve unsent drafts in their original project; never replay on a switch.
   }
 
   useEffect(() => {
@@ -1561,7 +1557,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       if(existing>=0){revealMapQuestion(existing);return}
       const last=currentMessages.at(-1),lastIndex=currentMessages.length-1
       const replacingLegacy=legacyIndex===lastIndex&&last?.repairQuestion?.nodeId===BRAND_KIT_LEAF
-      if(queueQuestionBlock(currentMessages)&&!replacingLegacy){revealMapQuestion(lastIndex);setNotice('Finish or cancel the current required questions before opening another repair.');return}
+      if(composerQuestionBlock(currentMessages)&&!replacingLegacy){revealMapQuestion(lastIndex);setNotice('Finish or cancel the current required questions before opening another repair.');return}
       const repair=draftRepairQuestion(base,projectId,index,BRAND_KIT_LEAF)
       if(repairDraftRef.current){const former=repairDraftRef.current.prompt;setPrompt(value=>value===former?'':value)}
       repairDraftRef.current=null;setHoverPreviewSite(null);setLogoStudioOpen(false);setSelectedItems([]);setDrawerView('logs');setDrawerOpen(false);setMobilePanel('chat');setMemoryExpanded(true)
@@ -1661,11 +1657,11 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     if(existing>=0){revealMapQuestion(existing);return}
     const last=currentMessages.at(-1),lastIndex=currentMessages.length-1
     const staleRepair=Boolean(last?.repairQuestion&&!last.clarifySubmitted&&last.clarifyingQuestions?.length&&!resolveRepairQuestion(base,project,revision,last.repairQuestion))
-    if(!staleRepair&&queueQuestionBlock(currentMessages)){revealMapQuestion(lastIndex);setNotice('Finish or cancel the current required questions before opening another repair.');return}
+    if(!staleRepair&&composerQuestionBlock(currentMessages)){revealMapQuestion(lastIndex);setNotice('Finish or cancel the current required questions before opening another repair.');return}
     const question:Message={prompt:'',reply:'To resolve '+node.label+', Dojo needs the exact required value. No assumption has been applied.',repairQuestion:binding,clarifyingQuestions:[{question:resolved.question.question,options:[],depNodeId:nodeId,detail:resolved.question.detail}]}
     setMessages(prev=>{
       if(prev.some(same))return prev
-      if(!staleRepair&&queueQuestionBlock(prev))return prev
+      if(!staleRepair&&composerQuestionBlock(prev))return prev
       const next=staleRepair?prev.map((m,i)=>i===lastIndex?{...m,clarifyingQuestions:undefined,reply:'This repair question belongs to an older revision. No answer was applied.'}:m):prev
       return [...next,question]
     })
@@ -2276,7 +2272,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const graph=buildDependencyMap(base,accountDepContext,responsiveEvidenceRef.current),node=graph.nodeMap[nodeId]
     if(!node||!node.issues.length){setNotice('That dependency changed. Current suggestions will refresh.');return}
     const currentMessages=localMessagesRef.current
-    if(queueQuestionBlock(currentMessages)){revealMapQuestion(currentMessages.length-1);setNotice('Complete or cancel the required chat decision first.');return}
+    if(composerQuestionBlock(currentMessages)){revealMapQuestion(currentMessages.length-1);setNotice('Complete or cancel the required chat decision first.');return}
     const route=nextLeafAction(base,node,{local:guest&&!auth.currentUser,approved:base.sourceKind===GRAPH_RECIPE_VERSION&&currentMessages.some(m=>m.localBuildPlan&&m.localBuildReceipt)})
     {
       if(route.kind==='brand'){void openGuidedBrandKit();return}
@@ -2320,6 +2316,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       return [...added,...rest].slice(0,100)
     })
   },[activeProjectId,current,hasDraft])
+  const [localMotionPreview,setLocalMotionPreview]=useState<{projectId:string;version:number;site:string;capabilities:string[]}|null>(null)
+  const motionActive=Boolean(localMotionPreview&&localMotionPreview.projectId===activeProjectId&&localMotionPreview.version===current&&localMotionPreview.site===JSON.stringify(site)&&!hoverPreviewSite&&!editMode)
+  useEffect(()=>{if(!motionActive||!localMotionPreview)return;let active=true;const check=()=>void verifyOwnerLocalSession({projectId:localMotionPreview.projectId,version:localMotionPreview.version,serializedSite:localMotionPreview.site}).then(ok=>{if(active&&!ok)setLocalMotionPreview(null)});const timer=window.setInterval(check,5000);window.addEventListener('focus',check);return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',check)}},[motionActive,localMotionPreview])
   const previewSite = hoverPreviewSite ?? site
   const previewSrcDoc = useMemo(
     () =>
@@ -2328,8 +2327,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         selectedIds: selectedItemsRef.current.map(item => item.id),
         abSpotlightIds: [],
         initialScrollY: lastScrollYRef.current,
+        localMotionPreview:motionActive&&localMotionPreview?.capabilities.includes(MOTION),
+        localPeelPreview:motionActive&&localMotionPreview?.capabilities.includes(PEEL),
       }) : '',
-    [hasDraft, previewSite, imageUrls],
+    [hasDraft, previewSite, imageUrls,motionActive,localMotionPreview?.capabilities],
   )
 
   function toggleEditMode() {
@@ -2690,12 +2691,16 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const promptText = option.prompt?.trim() || option.label?.trim()
     if (!promptText) return
     setLogoStudioOpen(false)
-    setShowUpgradePills(false)
+
     setMobilePanel('chat')
     runPrompt(promptText, [])
   }
 
   function startAiImageTurn(imagePrompt: string, targetId: string, targetLabel: string, batch = 0, existingIndex?: number) {
+    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the current request to finish.');return}
+    const turn={projectId:activeProjectIdRef.current,owner:auth.currentUser?.uid??null,revision:currentRef.current}
+    mediaTurnRef.current=turn;setMediaTurn(turn)
+    const currentTurn=()=>mediaTurnRef.current===turn&&activeProjectIdRef.current===turn.projectId&&currentRef.current===turn.revision&&(auth.currentUser?.uid??null)===turn.owner
     const aspectRatio: '16:9' | '4:3' | '1:1' = targetId === 'hero-img' ? '16:9' : '4:3'
     const baseSnapshot = siteRef.current
     const baseVersionIdx = current
@@ -2707,7 +2712,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         ...prev,
         {
           prompt: imagePrompt,
-          reply: `Generating A/B image options for ${targetLabel}. Hover to preview, pick Use A or Use B, or click Show more for 2 new concepts.`,
+          reply: `Checking whether image generation is available for ${targetLabel}. No image has been generated yet.`,
           target: targetLabel,
           siteSnapshot: baseSnapshot,
           versionIndex: baseVersionIdx,
@@ -2737,6 +2742,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const msgIdx = targetIndex
     void requestAiImages({ prompt: imagePrompt, aspectRatio, batch })
       .then(result => {
+        if(!currentTurn())return
         setMessages(prev =>
           prev.map((m, idx) =>
             idx === msgIdx && m.imageTest
@@ -2756,6 +2762,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         addLog('info', 'AI Images', `Generated A/B images for ${targetLabel} (batch ${batch + 1}).`)
       })
       .catch(err => {
+        if(!currentTurn())return
         const message = err instanceof Error ? err.message : 'Unable to generate AI images.'
         setMessages(prev =>
           prev.map((m, idx) =>
@@ -2765,7 +2772,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           ),
         )
         addLog('warning', 'AI Images', message)
-      })
+      }).finally(()=>{if(mediaTurnRef.current===turn){mediaTurnRef.current=null;setMediaTurn(null)}})
   }
 
   function handleChooseAiImage(msgIndex: number, choice: 'A' | 'B', option: AiImageOption) {
@@ -3205,7 +3212,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const retryBaseVersion=currentRef.current
     setPrompt('')
     setLogoStudioOpen(false)
-    setShowUpgradePills(false)
+
     setWavePulse(p => p + 1)
 
     const steps: TodoStepItem[] =
@@ -3731,7 +3738,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       commitSite(result.site, result.label, 'Capability Registry', 'Local preview graph created with explicit owner inputs. External services are not connected.', 'site-root', result.bindings)
       setMessages(prev => prev.map((m,i)=>i===index ? {...m,capabilityInstall:{...request,status:'complete'},dependencyTimeline:{context:'capability-preview',state:'plan-ready',steps:['complete','complete','complete','unavailable']},reply:result.label+' added. This is a local preview; production service connections still require qualification.'} : m))
       setSelectedItems([])
-      setShowUpgradePills(false)
+
       return null
     } catch(err) { return err instanceof Error ? err.message : 'Capability did not compile.' }
   }
@@ -3762,19 +3769,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }catch(err){setNotice(err instanceof Error?err.message:'Removal could not be verified.')}
   }
 
-  function enqueuePrompt(rawText:string,items=selectedItems){
-    if(!rawText.trim())return
-    if(repairDraftRef.current){setNotice('Finish scoped repair prompt first.');return}
-    if(pendingAttachment){setNotice('Place or remove the attachment before queuing a text draft.');return}
-    if(promptQueue.length>=MAX_QUEUED_PROMPTS){setNotice('Queue full. Send or remove a draft first.');return}
-    try {
-      const entry=makeQueuedPrompt(queueScope,nextQueueIdRef.current++,rawText,currentRef.current,items)
-      setPromptQueue(prev=>[...prev,entry]);setPrompt('');setNotice('Draft queued. Review it and select Send next when ready.')
-      input.current?.focus()
-    }catch(error){setNotice(error instanceof Error?error.message:'Could not queue this draft.')}
-  }
-
   function openCurrentReleaseReview(){
+    if(OWNER_LOCAL_ONLY){setNotice('Publishing is disabled in this owner-local build. Export a private backup from the project menu.');return}
     setPublishConnectionsOpen(false)
     if(siteRef.current.buildPhase==='awaiting-clarification'){setNotice('Complete planning and build a draft before publishing.');return}
     const blockers=capabilityReleaseBlockers(versionsRef.current[currentRef.current]?.capabilityBindings,siteRef.current)
@@ -3786,6 +3782,17 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   function runPrompt(rawText: string, overrideItems?: SelectedElement[], options?: { autoApply?: boolean }) {
     const text = rawText.trim()
     if (!text) return
+    if(activeRun||localBuildBusy||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the current request to finish. Your draft is unchanged.');return}
+
+    if(OWNER_LOCAL_ONLY&&guest&&!auth.currentUser&&siteRef.current.sourceKind==='axiom.local-preview.v2'&&!pendingAttachment&&!(overrideItems??selectedItems).length){
+      const plan=planLocalCapabilityBrief(text)
+      if(plan.requested.length||plan.excluded.length||plan.uncertain.length||plan.blocked.length){
+        const unresolved=plan.uncertain.length||plan.blocked.length
+        const reply=unresolved?'Some requested effects need clarification or are not qualified yet. Nothing was applied.':plan.requested.length?'Dojo can build the explicitly requested local capability graph. Review and verify it for this exact draft.':'Those effects remain excluded. Nothing was applied.'
+        setMessages(prev=>[...prev,{prompt:text,reply,localCapabilityPlan:true}])
+        setPrompt('');setMobilePanel('chat');return
+      }
+    }
 
     const repairDraft=repairDraftRef.current
     if(!repairDraft&&!activeRun&&!localBuildBusy&&!pendingAttachment&&!(overrideItems??selectedItems).length&&isTodoListRequest(text)&&(auth.currentUser?.uid??null)===(authUser?.uid??null)){
@@ -3809,12 +3816,6 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }
     const snapshotItems = overrideItems ? [...overrideItems] : [...selectedItems]
     const snapshotSite = siteRef.current
-
-    if ((activeRun || localBuildBusy) && !overrideItems) {
-      enqueuePrompt(text,snapshotItems)
-      return
-    }
-    if (activeRun || localBuildBusy) return
 
     const releaseAction=detectReleaseChatAction(text,snapshotItems.length>0)
     if(releaseAction){
@@ -3887,7 +3888,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }
     const installKind=detectInstallRequest(text,snapshotItems.length>0)
     if(installKind){
-      setPrompt('');setShowUpgradePills(false);setMobilePanel('chat')
+      setPrompt('');setMobilePanel('chat')
       setMessages(prev=>[...prev,{prompt:text,reply:'Dojo can assemble the verified local capability recipe after you answer the required questions. No production adapter is connected.',dependencyTimeline:{context:'capability-preview',state:'waiting',steps:['complete','waiting','pending','unavailable']},capabilityInstall:{kind:installKind,projectId:activeProjectIdRef.current,versionIndex:currentRef.current,status:'pending'}}]);return
     }
 
@@ -3898,7 +3899,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       const { site: prunedSite, removedModule, removedDependencyCount } = cascadeDeleteModule(snapshotSite, intent.module.id)
       if (removedModule) {
         setPrompt('')
-        setShowUpgradePills(false)
+
         setSelectedItems([])
         commitSite(
           {...prunedSite,...(nextIntent?{dojoIntent:nextIntent}:{})},
@@ -4153,7 +4154,6 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           setEditDirty(false)
           setSelectedItems([])
         }
-        setShowUpgradePills(false)
 
         const compileThoughts =
           compileA.fixesApplied.length > 0
@@ -4363,31 +4363,25 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     runPrompt(handoff.text,[])
   },[workspaceView,activeProjectId,routeScene,activeRun])
 
-  // No reliable generic completion receipt is exposed by runPrompt. Keep dispatch explicit,
-  // rather than replaying a queued operation after a questionnaire, failure, approval or switch.
-  const latestQueueMessage=messages.at(-1)
-  useEffect(()=>{
-    if(queueStoppedByError(messages))pausePromptQueue(true)
-  },[latestQueueMessage,activeProjectId])
-  const queueQuestion=repairDraftRef.current?'Finish scoped repair prompt first.':queueQuestionBlock(messages)
-  const queueHidden=Boolean(selected && toolsOpen)||logoStudioOpen
-  const queueBlock=promptQueue.length?queueDispatchBlock(promptQueue[0],queueScope,current,Boolean(activeRun||localBuildBusy),queuePaused,queueQuestion):null
-  function sendQueuedPrompt(){
-    const next=promptQueue[0]
-    if(!next||queueDispatchLock.current||queueHidden||activeProjectIdRef.current!==next.projectId||(auth.currentUser?.uid??'local-editor')!==next.ownerScope)return
-    const blocked=queueDispatchBlock(next,queueScope,currentRef.current,Boolean(activeRun||localBuildBusy),queuePaused,repairDraftRef.current?'Finish scoped repair prompt first.':queueQuestionBlock(messages))
-    if(blocked){setNotice(blocked);return}
-    queueDispatchLock.current=true
-    setPromptQueue(prev=>prev.filter(item=>item.id!==next.id))
-    runPrompt(next.text,next.selectedItems)
+  const builderComposerLocked=Boolean(activeRun||localBuildBusy||mediaTurn)
+  const builderComposerDialog=Boolean(authModalOpen||accountOpen||publishModalOpen||publishConnectionsOpen||contextMenu||logoStudioOpen||(selected&&toolsOpen)||builderAttachmentOpen||requestedTodo||composerQuestionBlock(messages))
+  const builderComposerExpanded=Boolean(builderComposerFocused||prompt.trim()||pendingAttachment||builderComposerLocked)
+  const builderComposerSuggestionsVisible=Boolean(hasDraft&&builderComposerFocused&&!builderComposerLocked&&!builderComposerDialog&&!prompt.trim()&&!repairDraftRef.current&&!pendingAttachment)
+  const builderDrafts=builderComposerSuggestionsVisible?builderComposerDrafts(site,checklist,selectedItems,selectedRole):[]
+  function prefillBuilderDraft(text:string){
+    if(!builderComposerSuggestionsVisible||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||input.current?.value.trim()||
+      activeProjectIdRef.current!==activeProjectId||currentRef.current!==current||(auth.currentUser?.uid??null)!==(authUser?.uid??null)||
+      getActivePage(siteRef.current).id!==activePage.id||JSON.stringify(selectedItemsRef.current.map(item=>item.id))!==JSON.stringify(selectedItems.map(item=>item.id)))return
+    setPrompt(text);setMobilePanel('chat');setBuilderComposerFocused(true);requestAnimationFrame(()=>input.current?.focus())
   }
-
   function submit(event: FormEvent) {
     event.preventDefault()
+    if(builderComposerLocked||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current)return
     runPrompt(prompt)
   }
 
   function routeMediaFile(file: File) {
+    if(builderComposerLocked||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current)return
     const isVideo = file.type.startsWith('video/')
     const isImage = file.type.startsWith('image/')
     if (!isVideo && !isImage) {
@@ -4411,7 +4405,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   function handleAttachFile(event: ChangeEvent<HTMLInputElement>): boolean {
     const file = event.target.files?.[0]
     event.target.value = ''
-    if (!file || (authUser ? auth.currentUser?.uid!==authUser.uid : !!auth.currentUser)) return false
+    if (builderComposerLocked||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||!file || (authUser ? auth.currentUser?.uid!==authUser.uid : !!auth.currentUser)) return false
     const problem=validateHomeAttachment(file)
     if(problem){setNotice(problem);addLog('warning','Media',problem);return false}
     // The plus control confirms only local staging; placement remains an explicit editor action.
@@ -4494,16 +4488,6 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const hasSelectedOverrides = selected
     ? Boolean(site.styles[selected.id] || site.textOverrides[selected.id] || site.mediaOverrides[selected.id])
     : false
-  function getFollowUpIcon(option: FollowUpOption): keyof typeof icons {
-    if (option.action === 'open-logo' || option.action === 'upload-logo') return 'sparkle'
-    const text = `${option.label} ${option.prompt}`.toLowerCase()
-    if (/\b(remove|delete|trim)\b/.test(text)) return 'trash'
-    if (/\b(color|accent|lime|lavender|blue|pink|peach|gold|palette)\b/.test(text)) return 'palette'
-    if (/\b(add|section|about|story)\b/.test(text)) return 'plus'
-    if (/\b(copy|headline|subtitle|text|rewrite|short|tighten|expand|tone|answer)\b/.test(text)) return 'text'
-    if (/\b(compact|taller|column|row|layout|round|corner|highlight|tier)\b/.test(text)) return 'layers'
-    return 'sparkle'
-  }
 
   if(authUser&&!verifiedAccountReady)return <main className="grid min-h-dvh place-items-center bg-shell px-4 text-sm text-ink"><div className="max-w-sm space-y-3 text-center"><h1 className="text-xl font-semibold">Verify your email</h1><p className="text-muted">Your account is signed in. Verify your email before using your private cloud workspace. Guest drafts remain on this device.</p><button type="button" onClick={()=>openAuthModal('verify')} className="rounded-lg bg-white px-4 py-2 font-medium text-black">Verify email</button><button type="button" onClick={()=>void signOutUser()} className="block w-full rounded-lg px-3 py-2 text-muted hover:text-white">Sign out to use local drafts</button></div><AuthModal open={authModalOpen} initialView="verify" authUser={authUser} cloudStatus="idle" onClose={()=>setAuthModalOpen(false)} onVerificationConfirmed={()=>{setVerifiedAccountReady(true);setAuthModalOpen(false);setAuthTick(t=>t+1)}} onProfileUpdated={()=>setAuthTick(t=>t+1)}/></main>
   if (authUser && !cloudHydratedRef.current) {
@@ -4580,7 +4564,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       publishProgress={publishProgress}
       publishCompletion={publishCompletion}
       onOpenPublish={openCurrentReleaseReview}
-      onOpenSiteConnections={()=>{setPublishProgress('idle');setPublishCompletion(0);setPublishTarget({site:siteRef.current,versionIndex:currentRef.current});setPublishConnectionsOpen(true);setPublishModalOpen(true)}}
+      onOpenSiteConnections={()=>{if(OWNER_LOCAL_ONLY){setNotice('Cloud connections are disabled in this owner-local build.');return}setPublishProgress('idle');setPublishCompletion(0);setPublishTarget({site:siteRef.current,versionIndex:currentRef.current});setPublishConnectionsOpen(true);setPublishModalOpen(true)}}
       getAdminToken={authUser?privateAdminToken:undefined}
       onOpenPrivateAdmin={openPrivateAdmin}
       onOpenAccount={view => openAuthModal(view)}
@@ -4611,7 +4595,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             )}
             {hasDraft&&!logoStudioOpen&&<BlogEditor key={activeProjectId+':'+current} site={site} save={next=>commitSite(next,'Article added to draft')}/>}
             {hasDraft&&!logoStudioOpen&&<BrandKitSummary site={site} scopeKey={activeProjectId+':'+current} onApplyParameters={guest&&!authUser?(base,draft)=>approveBrandParameters(base,draft,activeProjectId,current):undefined} onOpen={()=>{if(checklistGraph?.nodeMap[BRAND_KIT_LEAF]?.issues.some(issue=>issue.severity==='error')){void openGuidedBrandKit();return}setBrandingTab('colors');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
-            {guest&&hasDraft&&!isEmptyPlanningProject(activeProject)&&<div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] px-2.5 py-2 text-[11px] text-muted" role="note"><span className="min-w-0 flex-1">Guest draft stays on this device.</span><button type="button" className="rounded-md px-1.5 py-1 font-medium text-white/80 hover:bg-white/5 hover:text-white " onClick={()=>openAuthModal('signin')}>Sign in to save your work</button></div>}
+            {guest&&hasDraft&&!isEmptyPlanningProject(activeProject)&&<div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] px-2.5 py-2 text-[11px] text-muted" role="note"><span className="min-w-0 flex-1">{OWNER_LOCAL_ONLY?'Local draft stays on this device.':'Guest draft stays on this device.'}</span>{!OWNER_LOCAL_ONLY&&<button type="button" className="rounded-md px-1.5 py-1 font-medium text-white/80 hover:bg-white/5 hover:text-white " onClick={()=>openAuthModal('signin')}>Sign in to save your work</button>}</div>}
             {conversationMemory && <PrivateChatMemoryCard memory={conversationMemory} open={memoryExpanded} onToggle={()=>setMemoryExpanded(v=>!v)}/> }
             {messages.map((message, i) => conversationMemory&&!memoryExpanded&&i<conversationMemory.artifact.recent.start?null:<div key={i} id={'studio-chat-message-'+i} className="space-y-4">
               {message.prompt.trim()&&<div className="ml-7 space-y-1">
@@ -4744,6 +4728,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 )}
                 {message.releaseChatAction&&<ReleaseChatActionCard action={message.releaseChatAction} available={validReleaseChatAction(message.releaseChatAction,activeProjectId,current)&&hasDraft} onOpen={()=>{if(validReleaseChatAction(message.releaseChatAction,activeProjectIdRef.current,currentRef.current))openCurrentReleaseReview()}}>{message.releaseChatAction.kind==='domain'&&validReleaseChatAction(message.releaseChatAction,activeProjectId,current)&&!messages.slice(i+1).some(m=>m.releaseChatAction?.kind==='domain'&&validReleaseChatAction(m.releaseChatAction,activeProjectId,current))&&<DomainChoicePanel draft={domainDraftAt(current)} onDraftChange={draft=>updateDomainDraft(current,draft)}/>}</ReleaseChatActionCard>}
                 {message.implementationPlan && <ImplementationPlanCard artifact={message.implementationPlan} messageState={readSavedTimeline(message.dependencyTimeline)?.state ?? 'unverified'} localBuildReady={Boolean(message.localBuildPlan&&!message.localBuildReceipt&&i===messages.length-1&&(!hasDraft||site.sourceKind==='axiom.local-preview.v2'))} />}
+                {(message.localPreviewExecution||message.localCapabilityPlan)&&guest&&!authUser&&hasDraft&&site.sourceKind==='axiom.local-preview.v2'&&i===messages.length-1&&<LocalDojoMotion key={activeProjectId+':'+current} projectId={activeProjectId} version={current} serializedSite={JSON.stringify(site)} brief={message.prompt} onVerified={capabilities=>{setLocalMotionPreview({projectId:activeProjectId,version:current,site:JSON.stringify(site),capabilities});setMobilePanel('preview')}}/>}
                 {message.localBuildPlan && !message.localBuildReceipt && i===messages.length-1 && (!hasDraft||site.sourceKind==='axiom.local-preview.v2') && (
                   <button type="button" disabled={Boolean(activeRun)||localBuildBusy} onClick={()=>void approveLocalGraphPlan(i)} className="mt-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black disabled:opacity-50">Approve &amp; Build</button>
                 )}
@@ -4999,272 +4984,24 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               </div>
             )
           })()}
-          {hasDraft && !prompt.trim() && !activeRun && (() => {
-            type SuggestionChip = {
-              icon: keyof typeof icons
-              label: string
-              prompt: string
-              followUp?: FollowUpOption
-              onRun?: () => void
-              nextActionKey?: string
-              detail?: string
-            }
-            const focusTab = (tab: ContextMenuTab, mediaTab?: ContextMenuMediaTab) => {
-              setToolsOpen(true)
-              setInspectorFocus(prev => ({ tab, mediaTab, token: prev.token + 1 }))
-              setMobilePanel('chat')
-            }
-            const bumpFontSize = (el: SelectedElement, delta: number, min = 11, max = 96) => {
-              const raw = site.styles[el.id]?.fontSize
-              const base = raw
-                ? parseFloat(raw) || (el.tag === 'h1' ? 56 : el.tag === 'h2' ? 32 : 16)
-                : el.tag === 'h1' ? 56 : el.tag === 'h2' ? 32 : 16
-              const next = Math.max(min, Math.min(max, Math.round(base + delta)))
-              updateElementStyle(el.id, { fontSize: `${next}px` }, el.label)
-            }
-            const applyStyleAll = (patch: Partial<ElementStyle>) => {
-              selectedItems.forEach(item => updateElementStyle(item.id, patch, item.label))
-            }
-            const selectedDraft=(label:string,idea:string):SuggestionChip=>({
-              icon:'sparkle',label:'Draft: '+label,prompt:'',detail:'Draft idea only. Review and send separately.',
-              onRun:()=>{
-                if(!selected||selectedItemsRef.current.length!==1||selectedRef.current?.id!==selected.id||selectedRef.current?.tag!==selected.tag||getActivePage(siteRef.current).id!==activePage.id||activeProjectIdRef.current!==activeProjectId||currentRef.current!==current||(auth.currentUser?.uid??null)!==(authUser?.uid??null)||activeRun||localBuildBusy||prompt.trim()||input.current?.value.trim())return
-                setPrompt('For the selected '+selected.label+' ['+selected.id+'] on '+activePage.name+', '+idea+' Preserve required content and functionality; propose for review only.');setMobilePanel('chat');requestAnimationFrame(()=>input.current?.focus())
-              }
-            })
-            let activeSuggestions: SuggestionChip[]
-
-            if (!selected) {
-              const sourceList = (showUpgradePills ? UPGRADE_SUGGESTIONS : []).filter(
-                opt => opt.action !== 'open-logo' && opt.action !== 'upload-logo',
-              )
-              const requiredSuggestions=builderNextActions(checklist,checklistGraph,activePage.id,localBuildBusy)
-              activeSuggestions = showUpgradePills ? sourceList.map(opt => ({
-                icon: getFollowUpIcon(opt),
-                label: opt.label,
-                prompt: opt.prompt,
-                followUp: opt,
-              })) : [...requiredSuggestions.map(action=>({
-                icon: 'chevron' as const,
-                label: action.label,
-                prompt: '',
-                nextActionKey: action.key,
-                detail: action.detail,
-                onRun: ()=>openNextAction(action),
-              })),...builderDraftSuggestions(site,4-requiredSuggestions.length).map(draft=>({
-                icon:'sparkle' as const,label:draft.label,prompt:'',nextActionKey:draft.key,detail:'Draft only. Review and send separately.',
-                onRun:()=>{
-                  if(activeProjectIdRef.current!==checklist.projectId||currentRef.current!==checklist.revision||(auth.currentUser?.uid??null)!==(authUser?.uid??null)||activeRun||localBuildBusy||prompt.trim())return
-                  setMobilePanel('chat');setPrompt(draft.prompt);requestAnimationFrame(()=>input.current?.focus())
-                },
-              }))]
-            } else if (selectedItems.length > 1) {
-              activeSuggestions = [
-                { icon: 'expand', label: 'Larger', prompt: '', onRun: () => selectedItems.forEach(i => bumpFontSize(i, 4)) },
-                { icon: 'collapse', label: 'Smaller', prompt: '', onRun: () => selectedItems.forEach(i => bumpFontSize(i, -4)) },
-                { icon: 'text', label: 'Center all', prompt: '', onRun: () => applyStyleAll({ textAlign: 'center' }) },
-                { icon: 'palette', label: 'Lime text', prompt: '', onRun: () => applyStyleAll({ color: '#e6f66a' }) },
-                { icon: 'palette', label: 'Dark bg', prompt: '', onRun: () => applyStyleAll({ backgroundColor: '#141414', color: '#f5f5f5' }) },
-                { icon: 'layers', label: 'Roomier', prompt: '', onRun: () => applyStyleAll({ padding: '24px 32px' }) },
-                { icon: 'expand', label: 'Rounded', prompt: '', onRun: () => applyStyleAll({ borderRadius: '14px' }) },
-              ]
-            } else if (selectedRole==='container'&&selected.id === 'journeys-grid') {
-              const currentCols = site.styles['journeys-grid']?.gridColumns || '3'
-              activeSuggestions = [
-                ...(currentCols !== '2' ? [{ icon: 'layers' as const, label: '2 columns', prompt: '', onRun: () => updateElementStyle('journeys-grid', { gridColumns: '2' }, selected.label) }] : []),
-                ...(currentCols !== '3' ? [{ icon: 'layers' as const, label: '3 columns', prompt: '', onRun: () => updateElementStyle('journeys-grid', { gridColumns: '3' }, selected.label) }] : []),
-                ...(currentCols !== '1' ? [{ icon: 'layers' as const, label: 'Stacked rows', prompt: '', onRun: () => updateElementStyle('journeys-grid', { gridColumns: '1' }, selected.label) }] : []),
-                { icon: 'expand', label: 'Roomier', prompt: '', onRun: () => updateElementStyle('journeys-grid', { padding: '32px' }, selected.label) },
-                { icon: 'collapse', label: 'Tighter', prompt: '', onRun: () => updateElementStyle('journeys-grid', { padding: '8px' }, selected.label) },
-                { icon: 'layers', label: '+ Add card', prompt: '', onRun: addJourneyCard },
-              ]
-            } else if (selectedRole==='image'||selectedRole==='video') {
-              const curFilter = site.styles[selected.id]?.filter
-              const curRatio = site.styles[selected.id]?.aspectRatio
-              const curFit=site.styles[selected.id]?.objectFit
-              activeSuggestions = [
-                { icon: 'sparkle', label: 'AI generate', prompt: '', onRun: () => focusTab('content', 'generate') },
-                { icon: 'sparkle', label: 'AI edit', prompt: '', onRun: () => focusTab('content', 'edit') },
-                { icon: 'layers', label: curRatio === '16 / 9' ? '4:3 ratio' : '16:9 ratio', prompt: '', onRun: () => updateElementStyle(selected.id, { aspectRatio: curRatio === '16 / 9' ? '4 / 3' : '16 / 9' }, selected.label) },
-                { icon:'image',label:curFit==='contain'?'Cover crop':'Fit whole',prompt:'',onRun:()=>updateElementStyle(selected.id,{objectFit:curFit==='contain'?'cover':'contain'},selected.label)},
-                { icon: 'palette', label: curFilter === 'brightness(0.84) contrast(1.18)' ? 'Clear filter' : 'Moody', prompt: '', onRun: () => updateElementStyle(selected.id, { filter: curFilter === 'brightness(0.84) contrast(1.18)' ? 'none' : 'brightness(0.84) contrast(1.18)' }, selected.label) },
-                { icon: 'expand', label: 'Rounded', prompt: '', onRun: () => updateElementStyle(selected.id, { borderRadius: '16px' }, selected.label) },
-                { icon: 'palette', label: 'Vivid', prompt: '', onRun: () => updateElementStyle(selected.id, { filter: 'contrast(1.12) saturate(1.25)' }, selected.label) },
-                { icon: 'layers', label: 'Motion', prompt: '', onRun: () => focusTab('content', 'video') },
-              ]
-            } else if (selectedRole==='button') {
-              const curRadius = site.styles[selected.id]?.borderRadius
-              activeSuggestions = [
-                { icon: 'expand', label: curRadius === '999px' ? 'Rounded' : 'Pill shape', prompt: '', onRun: () => updateElementStyle(selected.id, { borderRadius: curRadius === '999px' ? '8px' : '999px' }, selected.label) },
-                { icon: 'palette', label: 'Lime fill', prompt: '', onRun: () => updateElementStyle(selected.id, { backgroundColor: '#e6f66a', color: '#09090b' }, selected.label) },
-                { icon: 'palette', label: 'Lavender fill', prompt: '', onRun: () => updateElementStyle(selected.id, { backgroundColor: '#dbc5ff', color: '#09090b' }, selected.label) },
-                { icon: 'palette', label: 'Dark fill', prompt: '', onRun: () => updateElementStyle(selected.id, { backgroundColor: '#141414', color: '#f5f5f5' }, selected.label) },
-                { icon: 'layers', label: 'Roomier', prompt: '', onRun: () => updateElementStyle(selected.id, { padding: '14px 28px' }, selected.label) },
-                { icon:'expand',label:'Larger text',prompt:'',onRun:()=>bumpFontSize(selected,2)},
-                { icon:'collapse',label:'Smaller text',prompt:'',onRun:()=>bumpFontSize(selected,-2)},
-                { icon:'text',label:'Change font',prompt:'',onRun:()=>focusTab('style')},
-                { icon: 'text', label: 'Edit label', prompt: '', onRun: () => focusTab('content') },
-                selectedDraft('Button icon','suggest a meaningful accessible icon without changing the destination or inventing functionality.'),
-              ]
-            } else if (selectedRole==='text'||selectedRole==='link') {
-              const curStyle = site.styles[selected.id] ?? {}
-              const currentAlign = curStyle.textAlign
-              const isItalic = curStyle.fontStyle === 'italic'
-              activeSuggestions = [
-                { icon: 'expand', label: 'Larger', prompt: '', onRun: () => bumpFontSize(selected, 4) },
-                { icon: 'collapse', label: 'Smaller', prompt: '', onRun: () => bumpFontSize(selected, -4) },
-                { icon: 'text', label: currentAlign === 'center' ? 'Align left' : 'Center', prompt: '', onRun: () => updateElementStyle(selected.id, { textAlign: currentAlign === 'center' ? 'left' : 'center' }, selected.label) },
-                { icon: 'text', label: isItalic ? 'Normal' : 'Italic', prompt: '', onRun: () => updateElementStyle(selected.id, { fontStyle: isItalic ? 'normal' : 'italic' }, selected.label) },
-                { icon: 'text', label: 'Change font', prompt: '', onRun: () => focusTab('style') },
-                { icon: 'palette', label: 'Lime text', prompt: '', onRun: () => updateElementStyle(selected.id, { color: '#e6f66a' }, selected.label) },
-                { icon: 'palette', label: 'White text', prompt: '', onRun: () => updateElementStyle(selected.id, { color: '#f5f5f5' }, selected.label) },
-                { icon: 'text', label: 'Edit text', prompt: '', onRun: () => focusTab('content') },
-              ]
-            } else if(selectedRole==='section'||selectedRole==='container') {
-              const currentAlign = site.styles[selected.id]?.textAlign
-              const cardMatch = site.journeys.find(t => `card-${t.id}` === selected.id)
-              activeSuggestions = [
-                { icon: 'expand', label: 'Spacious', prompt: '', onRun: () => updateElementStyle(selected.id, { padding: '64px 48px' }, selected.label) },
-                { icon: 'collapse', label: 'Tighter', prompt: '', onRun: () => updateElementStyle(selected.id, { padding: '24px 20px' }, selected.label) },
-                { icon: 'layers', label: 'Inset rounded', prompt: '', onRun: () => updateElementStyle(selected.id, { margin: '20px', borderRadius: '20px' }, selected.label) },
-                { icon: 'text', label: currentAlign === 'center' ? 'Align left' : 'Center text', prompt: '', onRun: () => updateElementStyle(selected.id, { textAlign: currentAlign === 'center' ? 'left' : 'center' }, selected.label) },
-                ...(selectedRole==='section'?[selectedDraft('Centered composition','propose a balanced centered composition for this section.'),selectedDraft('Card split','suggest a split layout using the existing content and responsive stacking.')]:[]),
-                { icon: 'palette', label: 'Dark bg', prompt: '', onRun: () => updateElementStyle(selected.id, { backgroundColor: '#141414', color: '#f5f5f5' }, selected.label) },
-                { icon: 'palette', label: 'Forest bg', prompt: '', onRun: () => updateElementStyle(selected.id, { backgroundColor: '#151a16', color: '#f5f5f5' }, selected.label) },
-                ...(cardMatch ? [{ icon: 'layers' as const, label: 'Duplicate', prompt: '', onRun: () => duplicateJourneyCard(cardMatch.id) }] : []),
-                ...(moveMeta.canMoveUp ? [{ icon: 'up' as const, label: 'Move up', prompt: '', onRun: () => moveSelectedElement(-1) }] : []),
-              ]
-            } else {
-              activeSuggestions=[{icon:'layers',label:'Review element',prompt:'',onRun:()=>focusTab('content')}]
-            }
-
-            return (
-              <div className="mb-2 flex min-w-0 items-center gap-1.5">
-                <div className="relative min-w-0 flex-1">
-                <div
-                  key={selected?.id ?? `page-steps-${activeProjectId}-${current}-${activePage.id}-${activePage.sections.join(',')}-${showUpgradePills ? 'capabilities' : 'suggestions'}`}
-                  role="group"
-                  aria-label={selected ? `Suggestions for ${selected.label}` : showUpgradePills ? `Suggested actions for ${activePage.name}` : "Suggested next actions"}
-                  ref={row => {
-                    if (!row) return
-                    const sync = () => { row.dataset.overflow = String(row.scrollWidth - row.clientWidth - row.scrollLeft > 1) }
-                    const observer = new ResizeObserver(sync)
-                    observer.observe(row)
-                    if (row.firstElementChild) observer.observe(row.firstElementChild)
-                    row.addEventListener('scroll', sync, { passive: true })
-                    sync()
-                    return () => {
-                      observer.disconnect()
-                      row.removeEventListener('scroll', sync)
-                    }
-                  }}
-                  className="peer overflow-x-auto overscroll-x-contain scroll-pr-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                >
-                  <div
-                    ref={strip => {
-                      const scroller = strip?.parentElement
-                      if (!strip || !scroller) return
-                      const sync = () => { strip.dataset.overflowLeft = String(scroller.scrollLeft > 1) }
-                      scroller.addEventListener('scroll', sync, { passive: true })
-                      sync()
-                      return () => scroller.removeEventListener('scroll', sync)
-                    }}
-                    className="group/pills flex w-max flex-nowrap items-center gap-1.5"
-                  >
-                    <span aria-hidden="true" className="pointer-events-none sticky left-0 z-10 -mr-1.5 w-0 shrink-0 self-stretch opacity-0 transition-opacity duration-150 before:absolute before:inset-y-0 before:left-0 before:w-7 before:bg-linear-to-r before:from-panel before:to-transparent group-data-[overflow-left=true]/pills:opacity-100" />
-                    {activeSuggestions.map(suggestion => {
-                      const isLogoActive =
-                        Boolean(suggestion.followUp) &&
-                        logoStudioOpen &&
-                        (suggestion.followUp?.action === 'open-logo' || suggestion.followUp?.action === 'upload-logo')
-                      return (
-                        <button
-                          type="button"
-                          key={suggestion.nextActionKey??`${selected?.id ?? (showUpgradePills ? 'upgrades' : `next-steps-${messages.length}`)}-${suggestion.label}`}
-                          data-next-action-key={suggestion.nextActionKey}
-                          title={suggestion.detail}
-                          aria-label={suggestion.nextActionKey?'Next: '+suggestion.label:undefined}
-                          aria-pressed={isLogoActive || undefined}
-                          onClick={() => {
-                            if (suggestion.onRun) {
-                              suggestion.onRun()
-                              return
-                            }
-                            if (suggestion.followUp) {
-                              handleFollowUp(suggestion.followUp)
-                              return
-                            }
-                            runPrompt(suggestion.prompt)
-                          }}
-                          className={`os-fade-in inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[11px] font-medium transition-colors duration-150 active:scale-[0.98] disabled:opacity-50 ${
-                            isLogoActive
-                              ? 'bg-white text-black'
-                              : 'bg-white/[0.05] text-muted hover:bg-white/[0.1] hover:text-white'
-                          }`}
-                        >
-                          <Icon name={suggestion.icon} size={13} />
-                          {suggestion.label}
-                        </button>
-                      )
-                    })}
-                    {!selected && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (logoStudioOpen) {
-                              setHoverPreviewSite(null)
-                              setLogoStudioOpen(false)
-                            } else {
-                              setLogoStudioOpen(true)
-                            }
-                          }}
-                          aria-pressed={logoStudioOpen}
-                          className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[11px] font-medium transition-colors duration-150 active:scale-[0.98] ${
-                            logoStudioOpen
-                              ? 'bg-white/[0.14] text-white ring-1 ring-white/25 hover:bg-white/[0.18]'
-                              : 'bg-white/[0.05] text-muted hover:bg-white/[0.1] hover:text-white'
-                          }`}
-                        >
-                          <Icon name="palette" size={13} />
-                          <span>Brand Kit</span>
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-linear-to-l from-panel to-transparent opacity-0 transition-opacity duration-150 peer-data-[overflow=true]:opacity-100" />
-                </div>
-                {!selected && (
-                  <button
-                    type="button"
-                    aria-label="Capabilities"
-                    aria-pressed={showUpgradePills}
-                    onClick={() => setShowUpgradePills(v => !v)}
-                    className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[11px] font-medium transition-colors ${showUpgradePills ? 'bg-white text-black hover:bg-white/90' : 'border border-white/15 text-white/85 hover:border-white/35 hover:bg-white/[0.06]'}`}
-                  >
-                    <span>{showUpgradePills ? 'Back' : 'Add features'}</span>
-                    <Icon name={showUpgradePills ? 'close' : 'plus'} size={12} />
-                  </button>
-                )}
-              </div>
-            )
-          })()}
-          {!hasDraft && !selected && !prompt.trim() && !activeRun && !localBuildBusy && !showUpgradePills && <BuilderNextActions checklist={checklist} onAction={item=>openNextAction({key:item.key,label:item.label,detail:item.detail,kind:'required',item})}/>}
-          {!queueHidden&&promptQueue.length>0&&<QueuedPromptPanel key={activeProjectId} items={promptQueue} busy={Boolean(activeRun||localBuildBusy)} paused={queuePaused} blocked={queueBlock}
-            onPause={pausePromptQueue} onMove={(id,target)=>setPromptQueue(prev=>moveQueuedPrompt(prev,id,target))} onEdit={(id,text)=>setPromptQueue(prev=>editQueuedPrompt(prev,id,text))}
-            onRemove={id=>setPromptQueue(prev=>prev.filter(item=>item.id!==id))} onClearTarget={id=>setPromptQueue(prev=>prev.map(item=>item.id===id?{...item,selectedItems:[],targetLabel:undefined,versionIndex:current}:item))} onSendNext={sendQueuedPrompt}/>}
           </div>
           <form
             onSubmit={submit}
+            data-builder-composer="true"
+            data-composer-expanded={builderComposerExpanded?'true':'false'}
+            data-composer-locked={builderComposerLocked?'true':'false'}
+            data-composer-focused={builderComposerFocused?'true':'false'}
+            aria-busy={builderComposerLocked||undefined}
+            onFocusCapture={()=>setBuilderComposerFocused(true)}
+            onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setBuilderComposerFocused(false)}}
             onDragEnter={event => {
-              if (!event.dataTransfer.types.includes('Files')) return
+              if (!event.dataTransfer.types.includes('Files')||builderComposerLocked||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current) return
               event.preventDefault()
               dragDepthRef.current += 1
               setComposerDragActive(true)
             }}
             onDragOver={event => {
-              if (!event.dataTransfer.types.includes('Files')) return
+              if (!event.dataTransfer.types.includes('Files')||builderComposerLocked||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current) return
               event.preventDefault()
               event.dataTransfer.dropEffect = 'copy'
             }}
@@ -5275,21 +5012,25 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             onDrop={event => {
               dragDepthRef.current = 0
               setComposerDragActive(false)
-              if (!event.dataTransfer.files.length) return
+              if (!event.dataTransfer.files.length||builderComposerLocked||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current) return
               event.preventDefault()
               routeMediaFile(event.dataTransfer.files[0])
             }}
-            className={`relative flex min-w-0 flex-col overflow-hidden rounded-2xl transition-colors duration-150 ${activeRun ? "os-thinking-composer" : ""} ${
-              composerDragActive
-                ? 'bg-white/[0.09] ring-1 ring-white/35'
-                : 'bg-white/[0.04] focus-within:bg-white/[0.06] focus-within:ring-1 focus-within:ring-white/25'
-            }`}
+            className={`os-builder-composer relative isolate flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.06] transition-colors ${builderComposerLocked?'os-thinking-composer':''} ${composerDragActive?'ring-1 ring-white/35':''}`}
           >
+            <div className="os-builder-pill-fold" data-pills-visible={builderDrafts.length?'true':'false'} inert={!builderDrafts.length} aria-hidden={!builderDrafts.length}>
+              <div className="min-h-0 overflow-hidden">
+                {builderDrafts.length>0&&<div role="group" aria-label={selected?'Suggestions for '+selected.label:'Suggested next actions'} className="flex min-w-0 flex-wrap gap-1.5 px-2.5 pt-2.5 pb-1.5">
+                  {builderDrafts.map(suggestion=><button key={suggestion.key} type="button" data-next-action-key={suggestion.key} title="Draft only. Review and send separately." onClick={()=>prefillBuilderDraft(suggestion.prompt)} className="min-h-8 max-w-full rounded-full border border-white/10 bg-white/[0.025] px-2.5 text-left text-[11px] text-white/75 transition-colors hover:bg-white/[0.08] hover:text-white">{suggestion.label}</button>)}
+                </div>}
+              </div>
+            </div>
             {composerDragActive && (
               <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-panel/85 text-[12px] font-medium text-white backdrop-blur-[2px]">
                 Drop image or video to {selected?.kind === 'media' ? `replace ${selected.label}` : editMode ? 'update hero cover' : 'attach'}
               </div>
             )}
+            <fieldset disabled={builderComposerLocked} className="contents">
             {(selectedItems.length > 0 || pendingAttachment) && (
               <div className="flex flex-wrap items-center gap-1.5 border-b border-white/[0.06] px-2.5 py-2">
                 {selectedItems.map(item => {
@@ -5415,8 +5156,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 )}
               </div>
             )}
+            </fieldset>
             <div className="flex min-w-0 items-end gap-1 p-1.5">
-              <ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={handleAttachFile} label={selected?.kind === 'media' ? `Replace ${selected.label}` : 'Attach image or video'} signedIn={Boolean(authUser)} onSignIn={()=>openAuthModal('signin')} />
+              <fieldset disabled={builderComposerLocked} className="contents">
+              <ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={handleAttachFile} label={selected?.kind === 'media' ? `Replace ${selected.label}` : 'Attach image or video'} signedIn={Boolean(authUser)} onSignIn={OWNER_LOCAL_ONLY?undefined:()=>openAuthModal('signin')} disabled={builderComposerLocked} onMenuOpenChange={setBuilderAttachmentOpen} />
               <textarea
                 ref={input}
                 aria-label={
@@ -5426,7 +5169,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                       ? `Describe a change to ${selected.label}`
                       : 'Describe a website change'
                 }
-                placeholder={
+                placeholder={builderComposerFocused||builderComposerLocked?'':
                   selectedItems.length > 1
                     ? `Change ${selectedItems.length} selected items…`
                     : selected
@@ -5438,9 +5181,11 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                       : 'Describe a change to your page…'
                 }
                 value={prompt}
+                disabled={builderComposerLocked}
                 maxLength={1000}
-                onChange={event => setPrompt(event.target.value)}
+                onChange={event => {if(!builderComposerLocked&&!activeRunMetaRef.current&&!localBuildLock.current&&!mediaTurnRef.current)setPrompt(event.target.value)}}
                 onKeyDown={event => {
+                  if(builderComposerLocked||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){event.preventDefault();return}
                   if (event.key === 'Escape' && selected) {
                     event.preventDefault()
                     clearSelection()
@@ -5454,18 +5199,20 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 rows={1}
                 className="field-sizing-content max-h-32 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-[13px] leading-5 text-white placeholder:text-muted/50 "
               />
-              <PromptAssistActions draft={prompt} scope={JSON.stringify([authUser?.uid??null,activeProjectId,current])} onApply={site.buildPhase==='awaiting-clarification'&&!messages.length&&!selectedItems.length&&!repairDraftRef.current&&!activeRun&&!localBuildBusy?text=>{if(activeProjectIdRef.current===activeProjectId&&currentRef.current===current&&(auth.currentUser?.uid??null)===(authUser?.uid??null))setPrompt(text)}:undefined}/>
+              <PromptAssistActions draft={prompt} alwaysVisible scope={JSON.stringify([authUser?.uid??null,activeProjectId,current])} onApply={site.buildPhase==='awaiting-clarification'&&!messages.length&&!selectedItems.length&&!repairDraftRef.current&&!activeRun&&!localBuildBusy?text=>{if(activeProjectIdRef.current===activeProjectId&&currentRef.current===current&&(auth.currentUser?.uid??null)===(authUser?.uid??null))setPrompt(text)}:undefined}/>
+              </fieldset>
               <SendStopButton
                 running={Boolean(activeRun)}
-                queueMode={Boolean((activeRun||localBuildBusy)&&prompt.trim()&&!repairDraftRef.current)}
-                canSend={Boolean(prompt.trim())}
+                canSend={!builderComposerLocked&&Boolean(prompt.trim())}
                 onStop={stopActiveRun}
               />
             </div>
-            {repairDraftRef.current?<div className="px-2 pb-1"><button type="button" onClick={()=>{repairDraftRef.current=null;setPrompt('');setNotice('Scoped repair canceled. No dependency changed.')}} className="min-h-8 rounded-md px-2 text-xs text-muted hover:text-white ">Cancel scoped repair</button></div>:null}
+            {repairDraftRef.current&&!builderComposerLocked?<div className="px-2 pb-1"><button type="button" onClick={()=>{repairDraftRef.current=null;setPrompt('');setNotice('Scoped repair canceled. No dependency changed.')}} className="min-h-8 rounded-md px-2 text-xs text-muted hover:text-white ">Cancel scoped repair</button></div>:null}
           </form>
         </div>
       </aside>
+
+      <StudioSidebarDivider expanded={expanded}/>
 
       <section aria-label={drawerView === 'map' ? 'Compiler dependency map' : 'Live website preview'} className="os-studio-preview relative flex min-h-0 min-w-0 flex-col bg-shell">
         <div className="relative min-h-0 flex-1 overflow-clip">
@@ -5526,7 +5273,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                   key={revision}
                   onLoad={handleIframeLoad}
                   title={`${activeProject.name} website preview`}
-                  sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+                  sandbox={OWNER_LOCAL_ONLY?"allow-scripts":"allow-scripts allow-popups allow-popups-to-escape-sandbox"}
                   srcDoc={previewSrcDoc}
                   className="min-h-0 w-full flex-1 bg-shell transition-opacity duration-200"
                 />

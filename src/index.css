@@ -386,11 +386,27 @@
 .os-studio-chat-open .os-chat-toggle-caret{transform:none}
 .os-studio-expanded{grid-template-rows:minmax(0,1fr)!important}
 @media(min-width:1024px){
-  .os-studio-workspace:not(.os-studio-expanded){grid-template-columns:minmax(300px,28fr) minmax(0,72fr);grid-template-rows:minmax(0,1fr)}
+  .os-studio-workspace:not(.os-studio-expanded){grid-template-columns:minmax(300px,var(--os-studio-chat-width,28fr)) minmax(0,72fr);grid-template-rows:minmax(0,1fr)}
   .os-studio-chat{grid-row:1;grid-column:1;border-top:0}
   .os-studio-preview{grid-row:1;grid-column:2}
   .os-studio-expanded .os-studio-preview{grid-column:1}
   .os-studio-chat-toggle{display:none}
+}
+/* The desktop resize target overlaps the existing border, consuming no grid space.
+   Mobile and full-preview retain their original layout. */
+.os-studio-sidebar-divider{display:none}
+@media(min-width:1024px){
+  .os-studio-workspace:not(.os-studio-expanded) .os-studio-sidebar-divider{
+    display:block;position:relative;grid-row:1;grid-column:1;justify-self:end;align-self:stretch;
+    z-index:12;width:12px;transform:translateX(50%);cursor:col-resize;touch-action:none;user-select:none;
+  }
+  .os-studio-sidebar-divider::before{content:"";position:absolute;inset:0 auto 0 50%;width:2px;transform:translateX(-50%);background:rgba(255,255,255,.22);opacity:0;pointer-events:none}
+  .os-studio-sidebar-divider::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:28px;transform:translate(-50%,-50%);border-radius:8px;background:rgba(255,255,255,.65);opacity:0;pointer-events:none}
+  .os-studio-sidebar-divider:is(:hover,:focus-visible)::before,.os-studio-sidebar-divider:is(:hover,:focus-visible)::after,
+  [data-studio-sidebar-dragging] .os-studio-sidebar-divider::before,[data-studio-sidebar-dragging] .os-studio-sidebar-divider::after{opacity:1}
+  .os-studio-sidebar-divider:focus-visible{outline:none}
+  [data-studio-sidebar-dragging]{cursor:col-resize;user-select:none}
+  [data-studio-sidebar-dragging] .os-studio-preview iframe{pointer-events:none}
 }
 /* Keep toolbar controls touchable without forcing a horizontal scrollbar. */
 @media(max-width:1023px){
@@ -845,3 +861,17 @@ body:has(#root > .os-builder-viewport) #root {
   inset-block-start:22px; inset-block-end:-22px; background:rgba(255,255,255,.16);
   pointer-events:none;
 }
+
+/* Homepage-matched builder composer; focus/hover and actual work are distinct.
+   Suggestions fold out as text drafts only. No white inner well. */
+.os-builder-composer{background:var(--os-studio-surface);interpolate-size:allow-keywords}
+.os-builder-composer textarea:focus-visible{background:transparent}
+.os-builder-composer textarea:disabled{opacity:.55}
+.os-builder-composer:not(.os-thinking-composer)::after{content:"";position:absolute;inset:0;z-index:30;border-radius:inherit;pointer-events:none;padding:1px;opacity:0;background:conic-gradient(from var(--os-thinking-angle),#707070,#d7d7d7 35%,#656565 60%,#707070);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.os-builder-composer:not(.os-thinking-composer):hover::after,.os-builder-composer[data-composer-focused="true"]:not(.os-thinking-composer)::after{animation:os-home-metallic-open .78s ease-out both}
+.os-builder-pill-fold{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .18s ease,opacity .14s ease;pointer-events:none}
+.os-builder-pill-fold[data-pills-visible="true"]{grid-template-rows:1fr;opacity:1;pointer-events:auto}
+.os-builder-composer[data-composer-expanded="true"] textarea{min-height:64px}
+.os-builder-composer[data-composer-expanded="false"] textarea{min-height:40px}
+.os-builder-composer textarea{transition:min-height .22s cubic-bezier(.22,1,.36,1)}
+@media(prefers-reduced-motion:reduce){.os-builder-composer::after{animation:none!important}.os-builder-composer[data-composer-focused="true"]::after{opacity:.45}.os-builder-pill-fold,.os-builder-composer textarea{transition:none}}
