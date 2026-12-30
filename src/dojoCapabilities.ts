@@ -1,3 +1,4 @@
+import {DOJO_ENDPOINT_LEAVES,endpointCapabilityGraph} from './dojoCapabilityGraph.ts'
 import { ADVISORY_STATUS } from './plannerContract.ts'
 // OurStudio's source-side Dojo discovery contract. No model or live runtime is installed here.
 export const DOJO_PROTOCOL = 'ourstudio.dojo.compatibility.v1' as const
@@ -35,6 +36,7 @@ export function dojoStatus(planAdvisory = false) {
     runtime: 'unavailable' as const,
     execution: 'none' as const,
     productionAuthorized: false as const,
+    capabilityGraph:endpointCapabilityGraph(),
     ...(planAdvisory ? { planAdvisory: ADVISORY_STATUS } : {}),
     capabilities: FAMILIES.map(id => ({
       id,
@@ -61,6 +63,7 @@ export function readDojoStatus(value: unknown): DojoStatus | null {
         matching[0].operations.length !== cap.operations.length ||
         cap.operations.some(op => !matching[0].operations.includes(op))) return null
   }
+  if (JSON.stringify(x.capabilityGraph)!==JSON.stringify(expected.capabilityGraph)) return null
   if (x.planAdvisory === undefined) return expected
   const a = x.planAdvisory
   if (!a || typeof a !== 'object' || Object.keys(a).length !== Object.keys(ADVISORY_STATUS).length ||
@@ -69,7 +72,10 @@ export function readDojoStatus(value: unknown): DojoStatus | null {
 }
 
 export function unavailableOperation(op: DojoOperation) {
-  return { error: DOJO_UNAVAILABLE, provider: 'axiom-dojo' as const, status: 'unavailable' as const,
+  const leaf=DOJO_ENDPOINT_LEAVES[op]
+  return { error: 'Dojo dependency '+leaf.missing+' unavailable. '+leaf.local+' No alternate model was invoked.', dependencyId:leaf.missing, localMode:leaf.mode, localScope:leaf.local, provider: 'axiom-dojo' as const, status: 'unavailable' as const,
     capability: DOJO_OPERATIONS[op], operation: op, execution: 'none' as const,
     productionAuthorized: false as const }
 }
+
+export function isDojoUnavailableMessage(message:string){return message===DOJO_UNAVAILABLE||Object.keys(DOJO_OPERATIONS).some(op=>unavailableOperation(op as DojoOperation).error===message)}
