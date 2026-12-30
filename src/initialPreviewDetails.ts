@@ -26,12 +26,12 @@ export function renderLocalPreviewMark(site:Site):string{
  return `<svg data-preview-generated-logo="${motif}" width="30" height="30" viewBox="0 0 28 28" fill="none" aria-hidden="true" focusable="false">${renderLogoShapesInner(mark.shapes,'currentColor','currentColor')}</svg>`
 }
 
-export function renderDraftCollection(site:Site,compact:boolean):string{
- const visual=site.previewLayout?.horizontal?'horizontal':site.previewArt?.composition==='stacked'?'sequence':'mosaic'
+export function renderDraftCollection(site:Site,compact:boolean,pageId?:string):string{
+ const visual=pageId==='portfolio'?'mosaic':site.previewLayout?.horizontal?'horizontal':site.previewArt?.composition==='stacked'?'sequence':'mosaic'
  const photographic=['photography','gallery','portfolio','architecture'].includes(site.previewCopyKind??'')
  const count=compact?3:6
  return `<div class="os-draft-collection" data-preview-collection="illustrated-layout" data-preview-grid-mode="${visual}"${visual==='horizontal'?' tabindex="0" aria-label="Horizontal portfolio, scroll to explore"':''}>
-  ${scenes.slice(0,count).map((scene,i)=>`<figure class="os-draft-frame" data-preview-frame="${i+1}">${shapes(i)}<figcaption><span>${String(i+1).padStart(2,'0')}</span><span>${photographic?scene.name:'Layout study '+(i+1)}</span></figcaption></figure>`).join('')}
+  ${(pageId==='portfolio'?[...scenes].reverse():scenes).slice(0,count).map((scene,i)=>`<figure class="os-draft-frame" data-preview-frame="${i+1}">${shapes(pageId==='portfolio'?scenes.length-1-i:i)}<figcaption><span>${String(i+1).padStart(2,'0')}</span><span>${photographic?scene.name:'Layout study '+(i+1)}</span></figcaption></figure>`).join('')}
  </div><p class="os-draft-disclosure">${photographic?'Original illustrations of the portfolio layout — replace with your own photographs.':'Original illustrations of the collection layout — replace with your own images and details.'}</p>`
 }
 

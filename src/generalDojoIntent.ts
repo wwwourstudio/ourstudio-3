@@ -76,6 +76,5 @@ export function followUpForScope(scope:GoalScope){
  return ''
 }
 export function generalPlanForSite(site:Site){
- const scope=scopeForSite(site)
- return scope?compileGeneralDojo(scope):null
+ const scope=scopeForSite(site);return scope?compileGeneralDojo(scope):null
 }

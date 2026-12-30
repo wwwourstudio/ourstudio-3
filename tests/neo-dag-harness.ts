@@ -17,3 +17,14 @@ const fixture=async()=>{
  return {firstRun,blocked,retried,selectedRun,selectedPlan,isolated,originalSite:site,ids:{first,second,healthy,missing,parent}}
 }
 ;(window as unknown as {runNeoDagFixture:typeof fixture}).runNeoDagFixture=fixture
+
+import {composeInitialPreviewPair} from '../src/initialPreviewGraph'
+const requestedPageFixture=async()=>{
+ const site=composeInitialPreviewPair('Build a photography studio called Lumen & Form with Gallery, Services, Portfolio, About page and Contact.',false,false)!.a.site
+ const options={projectId:'proj-requested-page-fixture',revision:0,owner:null,isCurrent:()=>true,concurrency:3}
+ const scope=await bindSiteNeoDagScope(site,options.projectId,options.revision,options.owner)
+ const nodeIds=['leaf-dojo-feature--portfolio--page--portfolio','leaf-dojo-feature--services--page--services']
+ const plan=planSiteNeoDag(site,scope,{mode:'repair',nodeIds})
+ return {nodeIds,plan,result:await runSiteNeoDependencyDag(site,plan,options)}
+}
+;(window as unknown as {runRequestedPageFixture:typeof requestedPageFixture}).runRequestedPageFixture=requestedPageFixture

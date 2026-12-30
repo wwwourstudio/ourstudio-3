@@ -3,7 +3,10 @@
  * The caller supplies requested and installed capability IDs. Installed does not
  * imply verified; each leaf needs its own real receipt before it can execute. */
 export const GENERAL_DOJO_VERSION = 'axiom.general-dojo.v1' as const
-export type Requirement = { id: string; label: string; dependsOn: readonly string[]; state: 'declared'|'owner-input'|'unqualified'; kind: 'decision'|'design'|'page'|'data'|'endpoint'|'control'|'release' }
+export type Requirement = { id: string; label: string; dependsOn: readonly string[]; state: 'declared'|'owner-input'|'unqualified'|'verified'; kind: 'decision'|'design'|'page'|'data'|'endpoint'|'control'|'release' }
+/** Evidence is supplied only by the independent verifier, never by brief text or
+ * a browser flag. Pure graph state does not grant publication authority. */
+export type GeneralDojoEvidence={verifiedRequirements:readonly string[];release?:{authority:'server';phase:'compiled';ownerApproved:true;revisionDigest:string;expectedRevisionDigest:string;artifactDigest:string;provenanceDigest:string}}
 export type Capability = { id: string; label: string; dependsOn: readonly string[]; pages: readonly string[]; records: readonly string[]; endpoints: readonly string[]; controls: readonly string[] }
 export type GoalScope = { kind: 'website'|'app'; requested: string[]; installed: string[]; reviewIntent: boolean; excluded?: string[]; uncertain?: string[]; answers?: {id:string;decision:'include'|'exclude'}[] }
 const c=(id:string,label:string,pages:string[],records:string[],endpoints:string[],controls:string[],dependsOn:string[]=[]):Capability=>({id,label,pages,records,endpoints,controls,dependsOn})
@@ -48,7 +51,7 @@ function catalogFor(catalog:readonly Capability[]){
  for(const id of map.keys())visit(id)
  return map
 }
-export function compileGeneralDojo(scope:GoalScope,catalog:readonly Capability[]=GENERAL_CAPABILITIES):{version:typeof GENERAL_DOJO_VERSION; nodes:Requirement[]; capabilities:string[]; dashboardControls:string[]; releaseReady:false}{
+export function compileGeneralDojo(scope:GoalScope,catalog:readonly Capability[]=GENERAL_CAPABILITIES,evidence?:GeneralDojoEvidence):{version:typeof GENERAL_DOJO_VERSION; nodes:Requirement[]; capabilities:string[]; dashboardControls:string[]; releaseReady:boolean}{
  const map=catalogFor(catalog)
  if(!scope||!['website','app'].includes(scope.kind)||typeof scope.reviewIntent!=='boolean'||!Array.isArray(scope.requested)||!Array.isArray(scope.installed))throw Error('Invalid Dojo scope')
  for(const a of [scope.requested,scope.installed,scope.excluded??[],scope.uncertain??[]])if(a.length>64||!a.every(id=>safeId(id)&&map.has(id))||!unique(a))throw Error('Unknown or duplicate capability')
@@ -61,10 +64,11 @@ export function compileGeneralDojo(scope:GoalScope,catalog:readonly Capability[]
  const active=new Set<string>(),installed=new Set(scope.installed)
  const visit=(id:string)=>{if(active.has(id))return;map.get(id)!.dependsOn.forEach(visit);active.add(id)}
  ;[...scope.requested,...scope.installed].sort().forEach(visit)
- const nodes:Requirement[]=[],seen=new Set<string>()
+ const nodes:Requirement[]=[],seen=new Set<string>(),verified=new Set(evidence?.verifiedRequirements??[])
+ if(verified.size>2048||[...verified].some(id=>typeof id!=='string'||id.length>160||id==='release'))throw Error('Invalid requirement evidence identity')
  function n(id:string,label:string,kind:Requirement['kind'],state:Requirement['state'],dependsOn:string[]=[]){
   if(seen.has(id)||dependsOn.some(d=>!seen.has(d))||!unique(dependsOn)||nodes.length>=2048)throw Error('Invalid requirement order or size')
-  seen.add(id);nodes.push({id,label,kind,state,dependsOn})
+  seen.add(id);const canVerify=verified.has(id)&&!(id==='brief'&&scope.reviewIntent)&&!id.startsWith('intent:ask:')&&!id.startsWith('pending:')&&!(id.startsWith('intent:exclude:')&&state==='owner-input');nodes.push({id,label,kind,state:canVerify?'verified':state,dependsOn})
  }
  n('brief','Project brief','decision',scope.reviewIntent?'owner-input':'declared')
  const decisionFor=new Map<string,string>()
@@ -98,9 +102,12 @@ export function compileGeneralDojo(scope:GoalScope,catalog:readonly Capability[]
   for(const label of r.controls){const key='dashboard:'+id+':'+slug(label);n(key,label+(installed.has(id)?' · installed capability':' · planned capability'),'control','unqualified',['owner-auth','owner-data',base]);controlIds.push(key)}
  }
  n('dashboard','Owner dashboard','page','unqualified',['owner-auth','owner-data',...controlIds])
- n('responsive','Responsive geometry','design','unqualified',['home',...branches,'dashboard'])
- n('release','Owner-approved independent publication','release','unqualified',['contact','responsive'])
- return {version:GENERAL_DOJO_VERSION,nodes,capabilities:[...active],dashboardControls:controlIds,releaseReady:false}
+ n('responsive','Responsive geometry of rendered pages','design','unqualified',['home',...nodes.filter(node=>node.id.includes(':page:')).map(node=>node.id)])
+ const proof=evidence?.release,hex=(x:unknown)=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
+ const releaseReady=Boolean(proof?.authority==='server'&&proof.phase==='compiled'&&proof.ownerApproved===true&&hex(proof.revisionDigest)&&proof.revisionDigest===proof.expectedRevisionDigest&&hex(proof.artifactDigest)&&hex(proof.provenanceDigest)&&!scope.reviewIntent&&nodes.every(node=>node.state==='verified'))
+ n('release','Owner-approved independent publication','release',releaseReady?'verified':'unqualified',['contact','responsive','dashboard',...branches])
+ if([...verified].some(id=>!seen.has(id)))throw Error('Unknown requirement receipt identity')
+ return {version:GENERAL_DOJO_VERSION,nodes,capabilities:[...active],dashboardControls:controlIds,releaseReady}
 }
 /** A direct prerequisite removal is refused, not silently cascaded.
  * Actual deletion of installed content is NOT performed by this pure graph. */
