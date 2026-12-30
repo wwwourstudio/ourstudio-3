@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { original, normalizeSite } from '../src/builderData'
+import { attachModuleToSite, createDefaultModule } from '../src/modules'
+import { original, normalizeSite, documentFor, assets } from '../src/builderData'
 import { buildDependencyMap, fixDependencyNode, autoCompileSite, requiresOwnerInput } from '../src/dependencyMap'
 import { RESPONSIVE_LEAF_ID, RESPONSIVE_WIDTHS, responsiveKey, validResponsiveEvidence, type ResponsiveEvidence } from '../src/responsiveVerification'
 
@@ -51,4 +52,16 @@ test('factual missing leaves stay blocked and cannot receive sample prices, copy
     assert.equal(result.site,site)
     assert.match(result.summary,/Owner input required/)
   }
+})
+
+test('geometry renderer includes no interactive scripts; preview and publish preserve them',()=>{
+  const site=attachModuleToSite({...fixture,styles:{...fixture.styles,body:{contrastMode:'auto'}}},createDefaultModule('store'))
+  const published=documentFor(site,assets,{exportMultiPage:true})
+  const geometry=documentFor(site,assets,{exportMultiPage:true,scriptlessGeometry:true})
+  const scripts=/<script\b[^>]*>[\s\S]*?<\/script>/gi
+  assert((published.match(scripts)??[]).length>=4,'navigation, module and contrast scripts remain in publication')
+  assert.match(geometry,/data-export-page=/)
+  assert.equal(geometry,published.replace(scripts,''))
+  assert.doesNotMatch(geometry,/<script\b/i)
+  assert.match(documentFor(site,assets),/os-navigate-page/)
 })
