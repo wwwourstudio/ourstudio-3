@@ -26,5 +26,8 @@ export function previewStarterCopy(site:Site,id:string):string|undefined{
  if(site.sourceKind!=='axiom.local-preview.v2')return undefined
  const key=site.previewCopyKind
  const values=key&&Object.hasOwn(copy,key)?copy[key]:undefined
- return id==='hero-title'?values?.[0]:id==='hero-subtitle'?values?.[1]:id==='about-body'?'Add your approved story here.':id==='contact-body'?'Add your approved contact details here.':undefined
+ if(id==='brand'||id==='footer-brand')return values?.[0]
+ if(id==='about-body')return key==='photography'?'Meet the person behind the lens. This is a place to introduce your photographic approach, subjects and creative story before publication.':'Introduce the people, purpose and approach behind this website. The owner’s own story and details belong here before publication.'
+ if(id==='contact-body')return 'Contact details are pending. Add the preferred inquiry method and public contact information before publication.'
+ return id==='hero-title'?values?.[0]:id==='hero-subtitle'?values?.[1]:undefined
 }
