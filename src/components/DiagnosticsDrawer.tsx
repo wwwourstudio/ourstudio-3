@@ -1,3 +1,4 @@
+import {BrowserAxiomRuntime} from './BrowserAxiomRuntime'
 import type { LogEntry, LogFilter } from '../builderData'
 import { Icon } from './Icon'
 import { DOJO_RUNTIME_NODE_ID } from '../dojoCapabilities'
@@ -164,6 +165,7 @@ export function DiagnosticsDrawer({
               })
             )}
           </div>
+          {drawerOpen&&<BrowserAxiomRuntime/>}
           <AxiomFoundationDisclosure
             active={drawerOpen}
             instanceDescriptor={instanceDescriptor}
