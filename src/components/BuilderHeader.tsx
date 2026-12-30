@@ -30,6 +30,7 @@ export type BuilderHeaderProps = {
   onHome: () => void
   onOpenHistory: () => void
   onExportPrivateBackup: () => void
+  onRestorePriorBackup?:()=>void
   onImportPrivateBackup?: (file: File) => void
   authUser: User | null
   accountOpen: boolean
@@ -68,6 +69,7 @@ export function BuilderHeader({
   onHome,
   onOpenHistory,
   onExportPrivateBackup,
+  onRestorePriorBackup,
   onImportPrivateBackup,
   authUser,
   accountOpen,
@@ -220,6 +222,7 @@ export function BuilderHeader({
               <details className="mt-1.5">
                 <summary className="cursor-pointer rounded-lg px-2 py-1.5 text-[11px] text-muted hover:bg-raised hover:text-white">Project tools</summary>
                 <button type="button" onClick={onExportPrivateBackup} className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[11px] text-muted hover:bg-raised hover:text-white">Export backup</button>
+                {onRestorePriorBackup&&<button type="button" onClick={onRestorePriorBackup} title="Encrypted browser backup; backup.native-device-folder is not enrolled. Create a separate copy; never replace newer cloud history." className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[11px] text-muted hover:bg-raised hover:text-white">Recover prior backup as copy</button>}
                 {onImportPrivateBackup && <label className="flex min-h-9 cursor-pointer w-full items-center rounded-lg px-2 text-[11px] text-muted hover:bg-raised hover:text-white">Import backup<input aria-label="Import private project backup" type="file" accept=".json,application/json" className="sr-only" onChange={e=>{const f=e.target.files?.[0];if(f)onImportPrivateBackup(f);e.target.value=''}} /></label>}
                 <button type="button" onClick={()=>{setProjectsOpen(false);onOpenHistory()}} className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[11px] text-muted hover:bg-raised hover:text-white"><Icon name="history" size={13}/>History changelog</button>
               </details>

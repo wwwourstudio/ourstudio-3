@@ -1,3 +1,4 @@
+import {replayOwnerDraftOutbox} from './ownerDraftReplay'
 import {parseTutorialSkillCommand,techniqueScope,intakeTutorialReference,applyVerifiedHeroTrace,requestedHeroTraceInBrief} from './neoTechniqueClient'
 import {classifyEvidenceQuestion,snapshotSiteEvidence,resolveEvidenceRepair,compoundRepairIntent,normalizeDojoAddress,isNextPillQuestion} from './dojoEvidenceQuestion'
 import {runDojoSiteEvidence} from './dojoSiteEvidenceClient'
@@ -26,7 +27,7 @@ import {detectCategory} from './plannerContract'
 import {startBlog} from './localBlog'
 import {BlogEditor} from './components/BlogEditor'
 import {verifySavedPreviewPair} from './initialPreviewVerifier'
-import {canonicalJson} from './releaseProtocol'
+import {canonicalJson,sha256} from './releaseProtocol'
 import { runLocalGraph, runLocalRepair, runLocalInitialPreview, runLocalCopyEdit, runLocalStyleEdit, runLocalNameEdit } from './localCompute'
 import { assistantPlainText, exactRewindVersion, messageTiming, reuseMessagePrompt, timestampAppendedMessages } from './chatMessageActions'
 import {checkBrandParameters,type BrandParameterDraft} from './brandKitParameters'
@@ -733,6 +734,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     if (!authUser || !verifiedAccountReady) return
     let active = true
     const sameOwner = () => active && auth.currentUser?.uid === authUser.uid
+    confirmed.current.clear();acknowledgedCloud.current.clear();conflicts.current.clear()
     setCloudStatus('syncing')
     void (async () => {
       try {
@@ -744,7 +746,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           const store = await openOwnerDrafts(scope,sameOwner)
           if (!sameOwner()) { store.close(); return }
           drafts.current = store
-          local = await store.load()
+          local = await store.load(true)
         } catch {
           drafts.current?.close()
           drafts.current = null
@@ -769,6 +771,16 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           confirmed.current.set(p.id,draftContent(p))
           if (p.cloudRevision && !recovered.conflicts.has(p.id)) acknowledgedCloud.current.set(p.id,p.cloudRevision)
         }
+        // The private cloud is a cache. Mirror every confirmed remote project,
+        // not only the active editor. Never replace an unsent or recovered draft.
+        if(remote&&drafts.current){
+          for(const p of remote){
+            if(!sameOwner())return
+            const existing=local.find(d=>d.project.id===p.id)
+            if(existing?.recoveredFromPrior||existing?.pending&&draftContent(existing.project)!==draftContent(p))continue
+            try{await drafts.current.save(p,false)}catch{if(sameOwner())setNotice(localFailure)}
+          }
+        }
         if (!remote) for (const d of local) {
           if (!d.pending) confirmed.current.set(d.project.id,draftContent(d.project))
         }
@@ -785,6 +797,8 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
         if (route.view === 'builder') navigateWorkspace(chosen.id, true)
         setRevision(r => r + 1)
         cloudHydratedRef.current = true
+        if(local.some(d=>d.recoveredFromPrior))setNotice('A damaged latest checkpoint was isolated. Protected prior recovery is available; no remote overwrite will be attempted.')
+        reconnect(n=>n+1)
         if (!remote) return
         await syncUserProfile(authUser, chosen.id)
         if(sameOwner())settleCloudPhase('profile')
@@ -830,8 +844,11 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           if(!project)throw Error('Private project not found.')
           const snapshot={...project,versions:data.versions,current:data.current,messages:data.messages,cloudRevision:acknowledgedCloud.current.get(projectId)??project.cloudRevision}
           if(isEmptyPlanningProject(snapshot))throw Error('Private project not found.')
+          if(!drafts.current)throw Error('Local checkpoint unavailable.')
+          await drafts.current.save(snapshot,true)
           const result=await saveCloudProject(authUser,snapshot)
           if(!scopeCurrent())return
+          await drafts.current.acknowledge(projectId,await sha256(draftContent(snapshot)),result.revision)
           confirmed.current.set(projectId,draftContent(snapshot))
           acknowledgedCloud.current.set(projectId,result.revision)
           setProjects(prev=>prev.map(p=>p.id===projectId?{...p,cloudRevision:result.revision}:p))
@@ -864,12 +881,13 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     const sameOwner=()=>active && auth.currentUser?.uid===authUser.uid
     const proj=projects.find(p=>p.id===activeProjectId)
     if(!proj || !sameOwner() || deletingProjects.current.has(proj.id)||ownerNameSave.current?.owner.uid===authUser.uid&&ownerNameSave.current.project===proj.id) return
-    const snapshot={...proj,versions,current,messages}
+    const snapshot={...proj,versions,current,messages,cloudRevision:acknowledgedCloud.current.get(proj.id)??proj.cloudRevision}
     if(isEmptyPlanningProject(snapshot)) return
     const content=draftContent(snapshot)
     const pending=confirmed.current.get(snapshot.id)!==content
     const conflict=conflicts.current.has(snapshot.id)
-    void drafts.current?.save(snapshot,pending).catch(()=>{if(sameOwner())setNotice(localFailure)})
+    // A recovered-prior conflict must not overwrite either protected copy automatically.
+    const checkpoint=conflict?Promise.resolve(false):drafts.current?.save(snapshot,pending).then(()=>true).catch(()=>{if(sameOwner())setNotice(localFailure);return false})??Promise.resolve(false)
     if(conflict){
       recordCloudFailure('save',Error('changed on another session'),snapshot.id)
       setNotice('Recovered local edits. The cloud copy differs. Export a private backup before reviewing the other copy.')
@@ -884,12 +902,15 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     cloudSaveTimerRef.current=window.setTimeout(() => {
       if(!sameOwner()) return
       cloudWrites.current=cloudWrites.current.catch(()=>{}).then(async()=>{
-        if(!sameOwner()||deletingProjects.current.has(snapshot.id)||ownerNameSave.current?.owner.uid===authUser.uid&&ownerNameSave.current.project===snapshot.id) return
+        if(!sameOwner()||deletingProjects.current.has(snapshot.id)||ownerNameSave.current?.owner.uid===authUser.uid&&ownerNameSave.current.project===snapshot.id||confirmed.current.get(snapshot.id)===content||conflicts.current.has(snapshot.id))return
+        if(!await checkpoint){if(sameOwner())recordCloudFailure('save',Error('Local checkpoint unavailable'),snapshot.id);return}
+        if(!sameOwner())return
         try {
           const result=await saveCloudProject(authUser,{...snapshot,cloudRevision:acknowledgedCloud.current.get(snapshot.id)??snapshot.cloudRevision})
           if(auth.currentUser?.uid!==authUser.uid)return
           confirmed.current.set(snapshot.id,content)
           acknowledgedCloud.current.set(snapshot.id,result.revision)
+          try{await drafts.current?.acknowledge(snapshot.id,await sha256(content),result.revision)}catch{if(sameOwner())setNotice(localFailure)}
           setProjects(prev=>prev.map(p=>p.id===snapshot.id?{...p,cloudRevision:result.revision}:p))
           if(sameOwner()) settleCloudPhase('save',undefined,snapshot.id)
         }catch(error){
@@ -904,6 +925,49 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       if(cloudSaveTimerRef.current)window.clearTimeout(cloudSaveTimerRef.current)
     }
   }, [authUser, activeProjectId, versions, current, messages, activeProject.name, activeProject.initialPrompt, activeProject.homePlanning, activeProject.cloudRevision, connectionTick])
+  // Reconnect drains every owner-scoped durable retry pointer, not just the
+  // currently visible project. Fresh remote read + CAS prevent stale overwrite.
+  useEffect(()=>{
+    if(!authUser||!verifiedAccountReady||!cloudHydratedRef.current||!navigator.onLine||!drafts.current)return
+    const owner=authUser.uid,store=drafts.current
+    let active=true
+    const scopeCurrent=()=>active&&auth.currentUser?.uid===owner&&cloudHydratedRef.current&&drafts.current===store
+    const work=cloudWrites.current.catch(()=>{}).then(async()=>{
+      if(!scopeCurrent())return
+      let remote:ProjectRecord[]
+      try{remote=await loadCloudProjects(authUser)}catch(error){if(scopeCurrent())recordCloudFailure('hydrate',error);return}
+      if(!scopeCurrent())return
+      settleCloudPhase('hydrate')
+      const outcomes=await replayOwnerDraftOutbox(store,()=>Promise.resolve(remote),p=>saveCloudProject(authUser,p),scopeCurrent)
+      if(!scopeCurrent())return
+      for(const o of outcomes){
+       if(o.state==='confirmed'&&o.revision&&o.content!==undefined){confirmed.current.set(o.projectId,o.content);acknowledgedCloud.current.set(o.projectId,o.revision);setProjects(prev=>prev.map(p=>p.id===o.projectId?{...p,cloudRevision:o.revision}:p));settleCloudPhase('save',undefined,o.projectId)}
+       else if(o.state==='conflict'||o.state==='superseded'){conflicts.current.add(o.projectId);recordCloudFailure('save',Error('changed on another session'),o.projectId)}
+       else if(o.state==='overflow')recordCloudFailure('save',Error('Private history exceeds supported storage limits'),o.projectId)
+       else recordCloudFailure('save',Error('offline'),o.projectId)
+      }
+      const seen=new Set(outcomes.map(o=>o.projectId)),local=await store.load(true)
+      if(!scopeCurrent())return
+      for(const draft of local){
+       const p=draft.project;if(seen.has(p.id)||draft.pending||draft.recoveredFromPrior)continue
+       const newer=remote.find(x=>x.id===p.id)
+       if(newer&&draftContent(newer)!==draftContent(p)||!newer&&p.cloudRevision){
+        conflicts.current.add(p.id);recordCloudFailure('save',Error('changed on another session'),p.id)
+       }
+      }
+      // Newly discovered remote sites can be listed without replacing any local
+      // editor state. Different existing remote revisions are reviewed instead.
+      for(const p of remote)if(!local.some(d=>d.project.id===p.id)&&!scopeCurrent())return
+      for(const p of remote)if(!local.some(d=>d.project.id===p.id)){try{await store.save(p,false)}catch{if(scopeCurrent())setNotice(localFailure)}}
+      if(!scopeCurrent())return
+      setProjects(prev=>[...prev,...remote.filter(p=>!prev.some(x=>x.id===p.id))])
+      if(outcomes.length&&outcomes.every(o=>o.state==='confirmed')&&!conflicts.current.size)setNotice('Private local backups and cloud cache are synchronized.')
+      else if(outcomes.some(o=>o.state!=='confirmed'))setNotice('Encrypted local drafts retained; '+outcomes.filter(o=>o.state!=='confirmed').length+' cloud cache update(s) need review or retry.')
+    }).catch(()=>{if(scopeCurrent())setNotice(localFailure)})
+    cloudWrites.current=work
+    return()=>{active=false}
+  },[authUser,verifiedAccountReady,connectionTick])
+
 
   useEffect(() => {
     const onPointerDown = (event: MouseEvent) => {
@@ -1233,6 +1297,21 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     const link=document.createElement('a')
     link.href=url; link.download=slugifyPage(activeProject.name)+'-private-project.json'; link.click()
     window.setTimeout(()=>URL.revokeObjectURL(url),1000)
+  }
+
+  async function restoreProtectedPriorCopy(){
+    const user=auth.currentUser,store=drafts.current,id=activeProjectIdRef.current
+    if(!user||authUser?.uid!==user.uid||!verifiedAccountReady||!cloudHydratedRef.current||!store||localBuildLock.current||activeRunMetaRef.current){setNotice('Verify the current account and finish the current request first.');return}
+    try{
+      const prior=await store.restorePrior(id)
+      if(!prior){setNotice('No protected prior checkpoint exists for this site yet.');return}
+      if(auth.currentUser!==user||activeProjectIdRef.current!==id)return
+      const seed=createBlankProject(),original=prior.project
+      const copy:ProjectRecord={...original,id:seed.id,name:original.name.slice(0,80)+' (Recovered copy)',updatedAt:new Date().toISOString(),cloudRevision:undefined,homePlanning:false,versions:original.versions.map(({published,capabilityBindings,...v})=>({...v,...(capabilityBindings?{capabilityBindings:{...capabilityBindings,projectId:seed.id,ownerScope:user.uid}}:{})}))}
+      await store.save(copy,true)
+      if(auth.currentUser!==user||activeProjectIdRef.current!==id)return
+      cancelProjectRun();setProjects(prev=>[copy,...prev]);setActiveProjectId(copy.id);setVersions(copy.versions);setCurrent(copy.current);setMessages(copy.messages);setPrompt('');setSelectedItems([]);setEditMode(false);setEditDirty(false);setHoverPreviewSite(null);setRevision(r=>r+1);navigateWorkspace(copy.id);setNotice('Recovered a protected prior checkpoint as a separate private draft. The original and cloud revision were not overwritten.')
+    }catch{if(auth.currentUser===user)setNotice('Protected prior copy could not be verified. No project was replaced.')}
   }
 
   // Explicit Google sign-in from the current guest editor initiates transfer.
@@ -4949,6 +5028,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       onHome={() => navigateWorkspace()}
       onOpenHistory={() => setHistoryOpen(true)}
       onExportPrivateBackup={downloadPrivateBackup}
+      onRestorePriorBackup={authUser?()=>void restoreProtectedPriorCopy():undefined}
       onImportPrivateBackup={authUser ? file=>void importPrivateBackup(file) : undefined}
       authUser={authUser}
       accountOpen={accountOpen}
