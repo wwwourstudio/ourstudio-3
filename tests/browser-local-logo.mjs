@@ -14,11 +14,11 @@ const browser=await chromium.launch({headless:true,executablePath:process.env.CH
 try{
  for(const width of [1440,390]){
   const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce',acceptDownloads:true}),page=await ctx.newPage(),posts=[],errors=[]
-  await ctx.addInitScript(p=>{if(window===top&&!localStorage.getItem('ourstudio.guest.projects.v2')){localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([p]));localStorage.setItem('ourstudio.guest.activeProject.v2',p.id)}},first)
+  await ctx.addInitScript(p=>{if(window===top&&!localStorage.getItem('ourstudio.guest.projects.v2')){localStorage.setItem('ourstudio.onboarding-tour.v1',JSON.stringify({completed:true,dismissed:true,lastChapter:0}));localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([p]));localStorage.setItem('ourstudio.guest.activeProject.v2',p.id)}},first)
   page.on('pageerror',e=>errors.push(e.message));await ctx.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==base)return r.abort();if(r.request().method()==='POST')posts.push(u.pathname);return r.continue()})
   await page.goto(base+'/builder?project=logo-fixture');await page.locator('iframe[title$="website preview"]').waitFor();await page.locator('[data-portal-phase]').waitFor({state:'detached'})
   if(width<1024&&await page.getByRole('button',{name:'Open chat'}).isVisible())await page.getByRole('button',{name:'Open chat'}).click()
-  await page.getByRole('button',{name:'Brand Kit',exact:true}).click()
+  await page.getByRole('region',{name:'Site DNA',exact:true}).getByRole('button',{name:'Edit Site DNA'}).click()
   await page.getByRole('tab',{name:'Logo',exact:true}).click();await page.getByRole('textbox',{name:'Logo brand text'}).fill('Owner Studio')
   await page.getByLabel('Vector mark geometry').selectOption('diamond');await page.getByRole('button',{name:'Geometric',exact:true}).click()
   await page.getByRole('button',{name:'Generate SVG'}).click();await page.getByRole('button',{name:/Diamond Geometric 1/}).waitFor()
