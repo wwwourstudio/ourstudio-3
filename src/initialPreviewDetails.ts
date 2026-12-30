@@ -71,7 +71,7 @@ export const DRAFT_DETAIL_CSS=`
  .os-draft-collection[data-preview-grid-mode=horizontal] .os-draft-frame{flex:0 0 clamp(240px,44vw,550px);scroll-snap-align:start;margin:0}
  .os-draft-collection[data-preview-grid-mode=horizontal] .os-draft-frame svg{aspect-ratio:1.24}
  .hero[data-preview-cinematic=true]{position:relative;display:flex;min-height:clamp(500px,80vh,860px);isolation:isolate;color:#fff!important;background:#172b27!important}
- .hero[data-preview-cinematic=true] .os-purpose-art{position:absolute;inset:0;width:100%;height:100%;max-width:none;z-index:-2;object-fit:cover;opacity:.67}
+ .hero[data-preview-cinematic=true] .os-purpose-art{position:absolute;inset:0;width:100%;height:100%;max-width:none;z-index:-2;object-fit:cover;opacity:.35}
  .hero[data-preview-cinematic=true]::after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#111d1be8,#111d1b73 55%,#111d1b33);pointer-events:none}
  .hero[data-preview-cinematic=true] .hero-copy{position:relative;max-width:min(100%,850px);align-items:flex-start;text-align:left;color:#fff}
  .hero[data-preview-cinematic=true] .hero-copy h1,.hero[data-preview-cinematic=true] .hero-copy .intro,.hero[data-preview-cinematic=true] .hero-copy .kicker{color:#fff!important}
