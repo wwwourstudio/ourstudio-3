@@ -2,12 +2,12 @@ import {withLocalMatrixLease} from './localMatrixPolicy'
 import {runDisposableNeoWorker} from './neoWorkerPool'
 import {verifyTutorialReference,type TutorialReferenceReceipt} from './neoTutorialReference'
 import {sha256} from './releaseProtocol'
-import {demoSkillRequest} from './neoSkillRegistry'
-import {loadSkillStudyQueue,saveSkillStudyQueue,startSkillJob,completeSkillJob,addSkillReference,retainTutorialReference,tutorialStudyGraph} from './neoSkillStudyQueue'
-import {runDojoSkillGraph,discoverDojoSkill} from './neoSkillClient'
+import {loadSkillStudyQueue,saveSkillStudyQueue,addSkillReference,retainTutorialReference,tutorialStudyGraph} from './neoSkillStudyQueue'
+import {discoverDojoSkill} from './neoSkillClient'
 import {composeNeoTechnique,renderNeoTechnique,validNeoTechnique} from './neoTechnique'
 import {assets,documentFor,type Site} from './builderData'
 import {buildDependencyMap} from './dependencyMap'
+import {buildReusableRecipe,recipeApplicationRef} from './neoReusableRecipe'
 export const techniqueScope=(owner:string|null,project:string)=>sha256(JSON.stringify([owner?'private:'+owner:'guest',project]))
 export function parseTutorialSkillCommand(text:string){
  const m=/^(?:study|learn|add|research) (?:this )?(?:tutorial|skill|reference)(?: from)?\s+(https:\/\/\S+)$/i.exec(text.trim())
@@ -37,18 +37,10 @@ export async function intakeTutorialReference(scope:string,raw:string,signal?:Ab
  return {job,graph:tutorialStudyGraph(job),sourceRead:false,rightsVerified:false,fullTutorialVerified:false}
 }
 export async function applyVerifiedHeroTrace(site:Site,pageId:string,scope:string,signal?:AbortSignal){
- let q=await loadSkillStudyQueue(scope,localStorage)
- let job=q.jobs.find(j=>j.primitiveId==='ghost-trails')!
- if(job.state==='queued-numeric'){
-  q=startSkillJob(q,job.id);saveSkillStudyQueue(q,localStorage)
-  try{
-   const run=await runDojoSkillGraph([demoSkillRequest('ghost-trails')],scope,signal)
-   const outcome=run.outcomes[0];q=await completeSkillJob(q,job.id,outcome.status==='fulfilled'?outcome.value:null);saveSkillStudyQueue(q,localStorage)
-  }catch(e){q=await completeSkillJob(q,job.id,null);saveSkillStudyQueue(q,localStorage);throw e}
-  job=q.jobs.find(j=>j.id===job.id)!
- }
- if(signal?.aborted||job.state!=='numeric-verified'||!job.receipt||job.result===undefined)throw Error('Original ghost-trails numeric leaf unavailable; no unverified technique reused.')
- const candidate=await composeNeoTechnique(site,pageId,job.receipt,job.result)
+ const {recipe,reused}=await buildReusableRecipe('ghost-trails',localStorage,signal)
+ if(signal?.aborted)throw Error('Original recipe application stopped.')
+ const reference=recipeApplicationRef(recipe,scope,reused)
+ const candidate=await composeNeoTechnique(site,pageId,recipe.receipt,recipe.result,reference)
  if(!validNeoTechnique(candidate.neoTechnique))throw Error('Technique receipt failed.')
  const previous=buildDependencyMap(site),next=buildDependencyMap(candidate)
  if(next.errorCount>previous.errorCount||next.warningCount>previous.warningCount||next.nodeMap['leaf-neo-hero-trace']?.issues.length!==0)throw Error('Technique graph compile gate failed.')
@@ -60,7 +52,7 @@ export async function applyVerifiedHeroTrace(site:Site,pageId:string,scope:strin
  // declarations are static in both versions. Existing prior trace may be replaced.
  const old=renderNeoTechnique(site,pageId)
  if(locallyRendered.replace(expected,'')!==(old?beforeRendered.replace(old,''):beforeRendered))throw Error('Unrelated renderer changed.')
- return {site:candidate,jobId:job.logicalInstanceId,receipt:job.receipt,graph:candidate.neoTechnique.graph,rendererVerified:true as const}
+ return {site:candidate,jobId:await sha256(scope+':recipe:'+recipe.recipeDigest),receipt:recipe.receipt,graph:candidate.neoTechnique.graph,rendererVerified:true as const,reused,recipeDigest:recipe.recipeDigest}
 }
 
 export function requestedHeroTraceInBrief(text:string){return /\b(?:with|using|include|add)\s+(?:the\s+)?(?:verified\s+)?(?:ghost[ -]trails?|hero trace)\b/i.test(text)&&!/\b(?:no|without|exclude)\s+(?:ghost[ -]trails?|hero trace)\b/i.test(text)}
