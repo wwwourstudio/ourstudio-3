@@ -396,13 +396,14 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const [historyOpen, setHistoryOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [privateAdminOwner,setPrivateAdminOwner]=useState<string|null>(null)
+  const [privateAdminView,setPrivateAdminView]=useState<'chat'|'queue'>('chat')
   const privateAdminToken=useMemo(()=>async()=>{
     if(!authUser||auth.currentUser?.uid!==authUser.uid)throw Error('Account changed.')
     const token=await authUser.getIdToken()
     if(auth.currentUser?.uid!==authUser.uid)throw Error('Account changed.')
     return token
   },[authUser])
-  const openPrivateAdmin=useCallback(()=>{if(authUser&&auth.currentUser?.uid===authUser.uid){showRouteLoader({portal:false});setPrivateAdminOwner(authUser.uid)}},[authUser])
+  const openPrivateAdmin=useCallback((view:'chat'|'queue'='chat')=>{if(authUser&&auth.currentUser?.uid===authUser.uid){setPrivateAdminView(view);showRouteLoader({portal:false});setPrivateAdminOwner(authUser.uid)}},[authUser])
   const closePrivateAdmin=()=>{showRouteLoader({portal:false,waitForPreview:workspaceViewRef.current==='builder',restoreAccount:true});setPrivateAdminOwner(null)}
 
   const [projectsOpen, setProjectsOpen] = useState(false)
@@ -4805,7 +4806,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const guestHandoffStatus=authUser&&(guestHandoffError||guestHandoff&&recoveryMessage)?<div role="status" className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-muted"><span className="flex-1">{guestHandoffError||recoveryMessage}</span>{guestHandoff&&!guestHandoffError&&<button type="button" disabled={recoveryBusy} onClick={()=>void recoverDeviceDraft()} className="rounded-md bg-white/10 px-3 py-2">Retry save</button>}</div>:null
   const privateAdminActive=Boolean(authUser&&privateAdminOwner===authUser.uid)
   const routeOverlay=routeLoading ? <PortalTransition key={routeLoading.id} entrance={routeLoading} ready={!routeLoading.waitForPreview||privateAdminActive||workspaceView==='home'||!hasDraft||routePreviewReady===routeLoading.id} target={routeTargetRef} onDone={()=>finishRouteLoader(routeLoading)} /> : null
-  if(authUser&&privateAdminActive)return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="admin" className="os-route-target min-h-dvh"><AdminDojoChat key={authUser.uid} getToken={privateAdminToken} onClose={closePrivateAdmin}/></div>{routeOverlay}</>
+  if(authUser&&privateAdminActive)return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="admin" className="os-route-target min-h-dvh"><AdminDojoChat key={authUser.uid} getToken={privateAdminToken} initialView={privateAdminView} onClose={closePrivateAdmin}/></div>{routeOverlay}</>
 
   if (workspaceView === 'home') {
     const resume = projects.find(p => p.id === activeProjectId && !isEmptyPlanningProject(p))

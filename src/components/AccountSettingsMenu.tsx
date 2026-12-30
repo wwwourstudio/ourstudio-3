@@ -29,7 +29,7 @@ type Props = {
   onOpenHistory?:()=>void
   onOpenPublish?:()=>void
   getAdminToken?:()=>Promise<string>
-  onOpenPrivateAdmin?:()=>void
+  onOpenPrivateAdmin?:(view?:'chat'|'queue')=>void
   onReplayTour?:()=>void
   versionLabel?:string
 }
@@ -84,7 +84,7 @@ export function AccountSettingsMenu({accountRef,authUser,accountOpen,dialogOpen=
       <button type="button" role="menuitem" onClick={()=>action('my-sites')} className={item}><Icon name="layers" size={15}/>My sites</button>
       {!authUser.emailVerified&&<button type="button" role="menuitem" onClick={()=>action('verify')} className={item}><Icon name="check" size={15}/>Verify email</button>}
       <button type="button" role="menuitem" onClick={()=>action('security')} className={item}><Icon name="settings" size={15}/>Security &amp; password</button>
-      {verifiedAdminOwner===authUser.uid&&onOpenPrivateAdmin&&<button type="button" role="menuitem" onClick={()=>{close();onOpenPrivateAdmin()}} className={item}><Icon name="map" size={15}/>Private Dojo</button>}
+      {verifiedAdminOwner===authUser.uid&&onOpenPrivateAdmin&&<button type="button" role="menuitem" onClick={()=>{close();onOpenPrivateAdmin()}} className={item}><Icon name="map" size={15}/>Private Dojo</button>}{verifiedAdminOwner===authUser.uid&&onOpenPrivateAdmin&&<button type="button" role="menuitem" onClick={()=>{close();onOpenPrivateAdmin('queue')}} className={item}><Icon name="layers" size={15}/>Dependency queue</button>}
       {(onOpenHistory||onOpenPublish||onOpenDepMapAccount)&&<><div className="my-1 h-px bg-line"/>
       {onOpenHistory&&<button type="button" role="menuitem" onClick={()=>{close();onOpenHistory()}} className={item}><Icon name="history" size={15}/>History changelog</button>}
       {onOpenPublish&&<button type="button" role="menuitem" onClick={()=>{close();onOpenPublish()}} className={item}><Icon name="globe" size={15}/>Publish{versionLabel?` ${versionLabel}`:''}</button>}

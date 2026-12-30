@@ -1,5 +1,6 @@
 import express from 'express'
 import {adminQuestion,makeAdminManifest} from '../adminHealthContract.ts'
+import type {AdminWorkQueue} from './adminWorkQueue.ts'
 import type {EngineeringReader} from './engineeringInventory.ts'
 /** Installed only by a separately qualified identity verifier. Never infer super-admin from email or browser state. */
 export type AdminAuthority={
@@ -8,6 +9,7 @@ export type AdminAuthority={
  authenticate(token:string):Promise<{uid:string;verified:boolean;platformAdmin:boolean}|null>
  readPlatformEvidence():Promise<unknown>
  engineeringSnapshot?:EngineeringReader
+ workQueue?:AdminWorkQueue
 }
 export function createAdminRouter(authority?:AdminAuthority){
  const router=express.Router()
@@ -25,6 +27,8 @@ export function createAdminRouter(authority?:AdminAuthority){
   }catch{return res.status(503).json({error:'Private administration unavailable.'})}
  })
  router.get('/session',(_req,res)=>res.json({authorized:true}))
+ router.get('/work-queue',(_req,res)=>{if(!authority?.workQueue)return res.status(503).json({error:'Private work queue unavailable.'});try{return res.json(authority.workQueue.read())}catch{return res.status(503).json({error:'Private work queue unavailable.'})}})
+ router.post('/work-queue/tasks',express.json({limit:'3kb'}),async(req,res)=>{if(!authority?.workQueue)return res.status(503).json({error:'Private work queue unavailable.'});const b=req.body;if(!b||Object.keys(b).length!==1||typeof b.task!=='string'||!b.task.trim()||b.task.length>500||/[\x00-\x1f]/.test(b.task))return res.status(400).json({error:'Enter a task of 1–500 characters.'});try{return res.json(await authority.workQueue.add(b.task))}catch{return res.status(409).json({error:'Task could not be saved or verified.'})}})
  const getManifest=async()=>makeAdminManifest(await authority!.readPlatformEvidence(),authority!.mode)
  router.get('/graph',async(_req,res)=>{try{res.json(await getManifest())}catch{res.status(503).json({error:'Platform evidence unavailable.'})}})
  // Optional owner-provisioned snapshot. No default data, no file path from requests.
