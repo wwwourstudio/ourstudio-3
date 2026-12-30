@@ -35,7 +35,8 @@ The OurStudio design and dependency audit defines the priorities. Checked items 
 
 - [ ] Verify the four-part first-run tour, skip, replay and returning-user behavior.
 - [ ] Replace generic draft placeholders with relevant content, and implement functional custom app workflows beyond the layout preview.
-- [ ] Finish the Brand Kit dialog and reusable component editing with preview, contrast checks and undo.
+- [x] Brand Kit opens a centered dark dialog with a white Brand DNA preview using the actual site title/brand and declared design tokens. Local Chromium at 320, 390 and 1440 pixels verifies keyboard tabs, Escape, no overflow, real button/radius/wordmark commits, original content retained, reload, and no external POST.
+- [ ] Verify remaining reusable component editing, full-state contrast and undo on staging.
 - [ ] Connect customer-owned hosting, data and domain services. Verify live functionality, DNS, TLS and rollback before allowing publication.
 - [ ] Continue the motion and design studies in the master audit.
 
