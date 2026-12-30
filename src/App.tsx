@@ -4872,10 +4872,10 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   },[workspaceView,activeProjectId,routeScene,activeRun])
 
   const builderComposerLocked=Boolean(activeRun||localBuildBusy||mediaTurn)
-  const builderComposerDialog=Boolean(authModalOpen||accountOpen||publishModalOpen||publishConnectionsOpen||contextMenu||logoStudioOpen||(selected&&toolsOpen)||builderAttachmentOpen||requestedTodo||composerQuestionBlock(messages))
+  const builderComposerDialog=Boolean(authModalOpen||accountOpen||publishModalOpen||publishConnectionsOpen||contextMenu||logoStudioOpen||(selected&&toolsOpen)||builderAttachmentOpen||(requestedTodo?.projectId===activeProjectId&&requestedTodo.revision===current&&requestedTodo.owner===(authUser?.uid??null))||composerQuestionBlock(messages))
   const builderComposerExpanded=Boolean(builderComposerFocused||prompt.trim()||pendingAttachment||builderAttachmentOpen||builderComposerLocked)
   const builderDraftOptions=hasDraft?builderComposerDrafts(site,checklist,selectedItems,selectedRole):planningStarterSuggestions()
-  const builderComposerSuggestionsVisible=Boolean(!builderComposerLocked&&!builderComposerDialog&&!prompt.trim()&&!repairDraftRef.current&&!pendingAttachment&&(builderComposerFocused||!hasDraft))
+  const builderComposerSuggestionsVisible=Boolean(!builderComposerLocked&&!builderComposerDialog&&!prompt.trim()&&!repairDraftRef.current&&!pendingAttachment)
   const builderDrafts=builderComposerSuggestionsVisible?builderDraftOptions:[]
   const builderIdlePhrases=builderDraftOptions.map(suggestion=>suggestion.label)
   const builderShowTyping=!builderComposerExpanded&&!builderComposerDialog&&!prompt&&builderIdlePhrases.length>0

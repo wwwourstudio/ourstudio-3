@@ -12,7 +12,7 @@ import type {Site} from '../builderData.ts'
 import express from 'express'
 const PIN='6d0d91a65a46d683e92a42c25fee9ea9098364a9',AXIOM='c2cbb6109e4cbb66a634839ea9ac7df28638344c'
 const WORKER_SHA='78f818ff2207980df6042dedba33d86fe7bd5bc2e1b266a1c42a586ccd7004de',VERIFIER_SHA='281f35767386bca7cd9b9d1eb6476d9bccf875247671e98aa5927e0b20b7284f'
-const PINS={'../plannerContract.ts':'d939d90f31ef831d6a27a1f102b8ffee22c5f58c','./advisoryPlanner.ts':'2cae05e91608684f0216a4e1c4b1c4f674182a97','./axiom/plan.mjs':'8a8cc594812141a3898c90b6dbae5e2450cc3cf5','./axiom/saved-templates.json':'6940db66473403293446258354f2ae509c8acb8b','../graphSiteCompiler.ts':'f6d8d6f57da71fbb8a780fd4ee18c8947568f7b4'}
+const PINS={'../plannerContract.ts':'d939d90f31ef831d6a27a1f102b8ffee22c5f58c','./advisoryPlanner.ts':'2cae05e91608684f0216a4e1c4b1c4f674182a97','./axiom/plan.mjs':'8a8cc594812141a3898c90b6dbae5e2450cc3cf5','./axiom/saved-templates.json':'6940db66473403293446258354f2ae509c8acb8b','../graphSiteCompiler.ts':'4e00bf944de9683c1daef0db2262b6c15cabed81'}
 const eq=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
 const sha=(x:unknown)=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
 function need(value:unknown,msg='invalid scope or evidence'):asserts value{if(!value)throw Error(msg)}

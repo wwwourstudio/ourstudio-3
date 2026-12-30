@@ -896,8 +896,8 @@ body:has(#root > .os-builder-viewport) #root {
 .os-composer-suggestions[data-overflow-right="true"] { --right: var(--fade); }
 .os-composer-suggestions:is([data-overflow-left="true"], [data-overflow-right="true"]) {
   mask-image: linear-gradient(to right,
-    transparent max(0px, var(--left) - 18px), black var(--left),
-    black calc(100% - var(--right)), transparent min(100%, 100% - var(--right) + 18px));
+    transparent 0px, black var(--left),
+    black calc(100% - var(--right)), transparent 100%);
 }
 .os-composer-suggestion {
   position: relative;
@@ -916,9 +916,11 @@ body:has(#root > .os-builder-viewport) #root {
    target, and use a restrained keyboard-only outline. The occasional sheen
    belongs to the icon stroke, not the button or a processing state. */
 :is(.os-home-composer,.os-builder-composer) .os-prompt-assist[data-prompt-active="true"]:is(:hover,:focus-visible){background:transparent}
-:is(.os-home-composer,.os-builder-composer) .os-prompt-assist:focus-visible{outline:1px solid #ffffff55;outline-offset:-4px}
+:is(.os-home-composer,.os-builder-composer) .os-prompt-assist[data-prompt-active="true"]:focus-visible{outline:1px solid #ffffff55;outline-offset:-4px}
 .os-assist-sheen-stop{stop-color:#dce9ff;stop-opacity:0}
 :is(.os-home-composer,.os-builder-composer) .os-prompt-assist[data-prompt-active="true"] .os-assist-sheen-stop{animation:os-assist-sheen 900ms ease-in-out both}
+:is(.os-home-composer,.os-builder-composer) .os-prompt-assist[data-prompt-active="true"]:is(:hover,:focus-visible) .os-assist-sheen-stop{animation-name:os-assist-sheen-hover}
+@keyframes os-assist-sheen-hover{0%,100%{stop-opacity:0}45%{stop-opacity:.65}70%{stop-opacity:.18}}
 @keyframes os-assist-sheen{0%,100%{stop-opacity:0}45%{stop-opacity:.75}70%{stop-opacity:.18}}
 @media(prefers-reduced-motion:reduce){.os-assist-sheen-stop{animation:none!important;stop-opacity:0}}
 @media(prefers-reduced-motion:reduce){.os-composer-suggestion::after{animation:none!important}.os-composer-suggestion:hover::after,.os-composer-suggestion:focus-visible::after{opacity:.8}}
