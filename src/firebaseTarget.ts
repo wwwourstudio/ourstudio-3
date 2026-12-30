@@ -29,6 +29,9 @@ export function resolveStageFirebaseConfig(env:FirebaseTargetEnv,origin:string|u
  const stageHost=url.protocol==='https:'&&[`${STAGING_PROJECT}.web.app`,`${STAGING_PROJECT}.firebaseapp.com`].includes(url.hostname)&&!url.port
  const renderStage=url.protocol==='https:'&&/^[a-z0-9][a-z0-9-]*\.onrender\.com$/.test(url.hostname)&&!url.port&&env.VITE_OURSTUDIO_STAGING_RENDER_ORIGIN===declared
  const loopback=url.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(url.hostname)
- if(url.origin!==declared||origin!==declared||url.hostname===LEGACY_HOST||url.username||url.password||!(stageHost||loopback||renderStage))fail('staging origin mismatch or unsafe legacy origin')
+ // The only custom alias belongs to the same explicitly selected static Hosting site.
+ // Never widen review-only, Render, loopback, or legacy origin admission.
+ const exactCustomAlias=origin==='https://ourstudio.world'&&declared===`https://${STAGING_PROJECT}.web.app`&&stageHost&&resolveStageDraftStorage(env)==='firebase-owner-direct'
+ if(url.origin!==declared||(!exactCustomAlias&&origin!==declared)||url.hostname===LEGACY_HOST||url.username||url.password||!(stageHost||loopback||renderStage))fail('staging origin mismatch or unsafe legacy origin')
  return {projectId:STAGING_PROJECT,apiKey,authDomain,appId,messagingSenderId,firestoreDatabaseId:'(default)'}
 }
