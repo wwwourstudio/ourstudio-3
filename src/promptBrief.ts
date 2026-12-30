@@ -71,12 +71,13 @@ export function createInlinePromptBrief(original:string):LocalPromptBrief|null {
  const scope=brief.category==='general'?generalNewSiteScope(original):null
  const capabilities=scope?compileGeneralDojo(scope).capabilities:[]
  const requirements=scope
-   ? `Plan a bespoke ${scope.kind} with ${capabilities.length?`the requested ${capabilities.join(', ')} functional branches`:'no additional functional branches assumed'}. Include the owner dashboard and controls required by active capabilities, responsive checks, and an owner-approved release.`
+   ? `Plan a bespoke ${scope.kind}${capabilities.length?` with ${capabilities.join(', ')}`:''}, an owner dashboard for active capabilities, responsive design and owner-approved release`
    : brief.category==='blog'
-     ? 'Plan a custom blog with a draft, categories, article search and reader, and a local article editor.'
-     : 'Plan the custom site with brand and identity informing the header, brand and offering informing the content, and brand and contact informing the footer. Compose those three into the site.'
- const confirmed=[brief.requestedPalette?`Use the requested ${brief.requestedPalette} palette only after confirmation.`:'',brief.requestedStyle?`Retain the requested ${brief.requestedStyle} blog style.`:'',brief.declaredTitle?`Retain the declared title ${brief.declaredTitle}.`:''].filter(Boolean).join(' ')
- const paragraph=[requirements,confirmed,`Clarify only unresolved information: ${brief.unknown.join('; ')}.`, 'Use confirmed public details only; do not assume facts, services, permissions or publication.'].filter(Boolean).join(' ')
+     ? 'Plan a custom blog with categories, article search, a reader and local article editor'
+     : 'Plan a bespoke site with brand and identity guiding the header, offering guiding the content, and contact guiding the footer'
+ const preferences=[brief.requestedPalette?`confirm the requested ${brief.requestedPalette} palette`:null,brief.requestedStyle?`retain the ${brief.requestedStyle} style`:null,brief.declaredTitle?`retain the title ${brief.declaredTitle}`:null].filter(Boolean)
+ const unknown=brief.category==='general'?['public identity and content','contact','visual direction','authorized connections']:brief.unknown.filter(x=>x!=='Confirm requested palette').map(x=>x[0].toLowerCase()+x.slice(1))
+ const paragraph=[requirements,...preferences,`clarify ${unknown.join(', ')} without inventing facts or permissions`].join('; ')+'.'
  const text=original+inlineSeparator+paragraph
  return text.length<=1000?{...brief,text}:null
 }
