@@ -1,17 +1,15 @@
 import {mapLeafAction,type LeafAction} from './mapLeafAction'
 import type {ContextMenuTab,ContextMenuMediaTab} from './PreviewContextMenu'
 import {BrandKitSummary} from './components/BrandKitSummary'
-import { MindMapConnectors } from './components/MindMapConnectors'
+import { DependencyGraphCanvas, statusTone, StatusIcon } from './components/DependencyGraphCanvas'
 import { MapTodoTimeline } from './components/MapTodoTimeline'
 import { projectMapTodo } from './mapTodo'
 import type { HumanWorkOptions } from './humanDependencyWork'
 import { RESPONSIVE_LEAF_ID, type ResponsiveEvidence } from './responsiveVerification'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowUpRight,
-  CheckCircle2,
   ChevronRight,
   GitBranch,
   Layers,
@@ -42,42 +40,6 @@ import { GraphBinding, GraphInventory, GraphParameters, type GraphStyleCommit } 
 import { canEditDeclaredStyle, checkedCssValue, cssProperty } from './graphParameterStyles'
 import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE } from './dojoCapabilities'
 
-function statusTone(status: DepStatus) {
-  if (status === 'error') {
-    return {
-      border: 'border-red-500/40',
-      bg: 'bg-panel',
-      text: 'text-red-300',
-      dot: 'bg-red-400',
-      stroke: '#f87171',
-      label: 'Error',
-    }
-  }
-  if (status === 'warning') {
-    return {
-      border: 'border-amber-400/40',
-      bg: 'bg-panel',
-      text: 'text-amber-200',
-      dot: 'bg-amber-400',
-      stroke: '#fbbf24',
-      label: 'Warning',
-    }
-  }
-  return {
-    border: 'border-white/15',
-    bg: 'bg-panel',
-    text: 'text-white/80',
-    dot: 'bg-white/65',
-    stroke: '#aaaaaa',
-    label: 'Static checks clear',
-  }
-}
-
-function StatusIcon({ status, className = 'size-3.5' }: { status: DepStatus; className?: string }) {
-  if (status === 'error') return <XCircle className={`${className} text-red-400 shrink-0`} />
-  if (status === 'warning') return <AlertTriangle className={`${className} text-amber-400 shrink-0`} />
-  return <CheckCircle2 className={`${className} text-white/65 shrink-0`} />
-}
 
 type TraceState = {
   running: boolean
@@ -474,9 +436,6 @@ export function DependencyMapView({
     })
   }
 
-  const rootTone = statusTone(focusNode.status)
-  const visibleChildren = focusNode.children
-  const mapLayoutRef = useRef<HTMLDivElement>(null)
 
   return (
     <div data-dependency-map="true" className="os-fade-in relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-shell shadow-[0_12px_45px_#0007] [container-type:inline-size]">
@@ -611,85 +570,7 @@ export function DependencyMapView({
         {/* Mindmap hierarchy area */}
         <div key={focusId} className="os-fade-up relative min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-4 [container-type:inline-size]">
           {/* Root of current dependency map */}
-          <div ref={mapLayoutRef} className="relative isolate mx-auto flex w-full max-w-4xl flex-col items-center">
-            <MindMapConnectors container={mapLayoutRef} layoutId={focusId + ':' + visibleChildren.map(child=>child.id).join('|')} traceIds={selectedNode.status!=='ok'?getNodeAncestors(tree.parentMap,selectedNode.id):trace.running?trace.activePath:[]} traceStatus={selectedNode.status==='ok'?undefined:selectedNode.status}/>
-            <button
-              type="button"
-              data-map-root="true" aria-current={selectedNodeId===focusNode.id ? 'true' : undefined}
-              onClick={() => inspectNode(focusNode)}
-              className={`group relative z-10 flex w-full min-w-0 max-w-[280px] flex-col items-center rounded-xl border px-3 py-2 text-center transition-all ${rootTone.border} ${rootTone.bg} ${
-                selectedNodeId === focusNode.id ? 'brightness-125' : 'hover:border-white/50'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <StatusIcon status={focusNode.status} className="size-4" />
-                <span className="text-[10px] font-bold tracking-wider text-muted uppercase">
-                  {focusNode.kind} map
-                </span>
-              </div>
-              <div className="mt-1 text-sm font-bold text-white">{focusNode.label}</div>
-              <div className="mt-0.5 text-[11px] text-muted/80">{focusNode.sublabel}</div>
-              <div className="mt-2 flex items-center gap-2 text-[10px]">
-                <span className="rounded-full bg-black/35 px-2 py-0.5 text-white/75 tabular-nums">
-                  {focusNode.children.filter(c => c.status === 'ok').length} ok
-                </span>
-                {focusNode.errorCount > 0 && (
-                  <span className="rounded-full bg-white/5 px-2 py-0.5 text-red-300 tabular-nums">
-                    {focusNode.errorCount} err
-                  </span>
-                )}
-                {focusNode.warningCount > 0 && (
-                  <span className="rounded-full bg-white/5 px-2 py-0.5 text-amber-200 tabular-nums">
-                    {focusNode.warningCount} warn
-                  </span>
-                )}
-              </div>
-            </button>
-
-            {/* A measured trunk and branches join parent and cards behind the interactive content. */}
-            {visibleChildren.length > 0 && (
-              <>
-                <div className="relative z-10 mt-8 w-full max-w-4xl">
-                  <div data-map-children="true" className="grid items-start grid-cols-1 gap-y-5 pl-6 @[580px]:grid-cols-2 @[580px]:gap-x-5 @[580px]:gap-y-7 @[580px]:pl-0">
-                    {visibleChildren.map(child => {
-                      const tone = statusTone(child.status)
-                      const isSelected = selectedNodeId === child.id
-                      const cardAction=actionFor(child)
-                      const hasSubMap = child.children.length > 0
-                      return (
-                        <article key={child.id} data-dep-card={child.id} data-map-child={child.id}
-                          className={`os-map-card relative flex min-w-0 flex-col rounded-lg border ${tone.border} ${isSelected?'bg-white/[0.09] ring-1 ring-white/45':'bg-panel/90'} os-map-card-enter`}>
-                          <button type="button" data-map-inspect={child.id} aria-expanded={isSelected&&inspectorOpen&&inspectorMode==='properties'}
-                            onClick={() => inspectNode(child)} onDoubleClick={() => drillInto(child)}
-                            className="block min-w-0 rounded-t-lg px-2.5 pb-1 pt-2.5 text-left hover:bg-white/[0.035] ">
-                            <div className="flex items-start justify-between gap-1.5">
-                              <div className="flex min-w-0 items-center gap-1.5">
-                                <StatusIcon status={child.status} />
-                                <span className="min-w-0 break-words text-xs font-semibold text-white">{child.label}</span>
-                              </div>
-                              <span className="shrink-0 rounded bg-white/[0.05] px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide text-muted">{child.kind}</span>
-                            </div>
-                            {child.id.startsWith('leaf-dojo-')&&child.issues.length>0&&<span className="mt-1 inline-block rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-white/75">{child.issues[0].code==='DOJO_OWNER_INPUT'?'Owner input needed':child.issues[0].code==='DOJO_DECLARED'?'Declared · not built':child.issues[0].code==='DOJO_RELEASE_BLOCKED'?'Release blocked':'Not yet qualified'}</span>}
-                            {(child.id.startsWith('leaf-hook-') || child.id.startsWith('leaf-view-')) && <span className="mt-1 inline-block rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-200">Demo · not connected</span>}
-
-                          </button>
-                          <div className="px-2.5 pb-1.5 text-[10px]">
-                            {hasSubMap&&<p className="mb-1 text-muted">{child.children.length} dependencies</p>}
-                            {child.status!=='ok'?<p className={`font-medium ${tone.text}`}>{[child.errorCount?`${child.errorCount} ${child.errorCount===1?'error':'errors'}`:null,child.warningCount?`${child.warningCount} ${child.warningCount===1?'warning':'warnings'}`:null].filter(Boolean).join(' · ')||tone.label}</p>:!hasSubMap&&<p className={tone.text}>Static checks clear</p>}
-                          </div>
-                          <div data-map-card-actions="true" className="flex min-w-0 flex-wrap items-center justify-end gap-1 border-t border-white/[0.06] px-2 py-1">
-                            {hasSubMap && <button type="button" onClick={() => drillInto(child)} className="os-map-action inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[10px] font-medium text-white/75 hover:bg-white/10 hover:text-white">Open sub-map <ChevronRight className="size-3"/></button>}
-                            {!runtimeBlocked && cardAction && <button type="button" onClick={() => handleFixLeaf(child)} className="os-map-action inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md bg-white/[0.08] px-2 text-[10px] font-medium text-white hover:bg-white/[0.14]"><Wrench className="size-3"/>{shortAction(cardAction)}</button>}
-                            <button type="button" aria-expanded={isSelected&&inspectorOpen&&inspectorMode==='properties'} onClick={() => inspectNode(child)} className="os-map-action inline-flex min-h-8 items-center whitespace-nowrap rounded-md px-2 text-[10px] font-medium text-muted hover:bg-white/10 hover:text-white">View properties</button>
-                          </div>
-                        </article>
-                      )
-                    })}
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
+          <DependencyGraphCanvas focusNode={focusNode} selectedNodeId={selectedNodeId} inspectorOpen={inspectorOpen} inspectorMode={inspectorMode} traceIds={selectedNode.status!=='ok'?getNodeAncestors(tree.parentMap,selectedNode.id):trace.running?trace.activePath:[]} traceStatus={selectedNode.status==='ok'?undefined:selectedNode.status} inspectNode={inspectNode} drillInto={drillInto} actionFor={runtimeBlocked?()=>null:actionFor} handleFixLeaf={handleFixLeaf} shortAction={shortAction}/>
           {focusId === 'site-root' && !runtimeBlocked && <div className="mx-auto mt-3 w-full max-w-4xl min-w-0">
             {elementGraph ? <GraphInventory graph={elementGraph} onStyleCommit={commitGraphStyle}/> : <p className="text-xs text-amber-300">Rendered parameter graph unavailable; no verification inferred.</p>}
           </div>}

@@ -8,7 +8,7 @@ export function createRuntimeProtectedSourceAuthority(config:{
  firebaseProjectId:string;dedicatedAdminUid:string;auth:Pick<Auth,'verifyIdToken'>;
  verifyDeviceSession:NonNullable<AdminAuthority['protectedSource']>['verifyDeviceSession'];
  readPlatformEvidence:AdminAuthority['readPlatformEvidence'];promotion?:(port:ProtectedSourcePort)=>SourcePromotionPort;checkout:string;revision:string;proposalDirectory:string;
-}):AdminAuthority{
+}):Omit<AdminAuthority,'protectedSource'> & {protectedSource:{port:ProtectedSourcePort;promotion?:SourcePromotionPort;verifyDeviceSession:NonNullable<AdminAuthority['protectedSource']>['verifyDeviceSession']}}{
  if(!/^[a-z0-9][a-z0-9-]{4,62}$/.test(config.firebaseProjectId)||!config.dedicatedAdminUid||config.dedicatedAdminUid.length>128||process.env.FIREBASE_AUTH_EMULATOR_HOST||process.env.FIREBASE_EMULATOR_HUB)throw Error('A dedicated real Firebase authority is required.')
  const port=createProtectedGitSource({checkout:config.checkout,revision:config.revision,proposalDirectory:config.proposalDirectory,mode:'runtime'})
  // Fail startup if pinned source is not valid; never degrade to a fixture.
