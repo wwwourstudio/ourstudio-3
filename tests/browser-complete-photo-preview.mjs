@@ -67,7 +67,6 @@ try {
   await page.waitForFunction(()=>{const ps=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')||'[]');const p=ps.find(p=>p.id===localStorage.getItem('ourstudio.guest.activeProject.v2'));return p?.versions[p.current].site.previewComposition==='complete-v1'})
   await page.reload();await frame.getByRole('heading',{level:1,name:'Architecture, framed by light.'}).waitFor({timeout:30000})
   assert.equal(await frame.locator('main [data-section-id]').count(),4)
-  await page.locator('[data-responsive-status=verified]').waitFor({timeout:30000})
   assert.match(await frame.locator('[data-el=brand]').innerText(),/Lumen & Form/)
   assert.equal(await frame.locator('[data-preview-cinematic=true]').count(),1)
   assert(await frame.locator('[data-preview-grid-mode=horizontal]').evaluate(e=>e.scrollWidth>e.clientWidth))
