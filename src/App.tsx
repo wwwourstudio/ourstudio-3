@@ -441,6 +441,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const [drawerView, setDrawerView] = useState<'logs' | 'map'>('logs')
   const [isolatedDepNodeId, setIsolatedDepNodeId] = useState<string | null>(null)
   const [mapFocusKey, setMapFocusKey] = useState(0)
+  const [mapInitialTodo,setMapInitialTodo]=useState(false)
   const [renamingActiveProject, setRenamingActiveProject] = useState(false)
   const [editingProjectName, setEditingProjectName] = useState('')
   const [verifiedAccountReady,setVerifiedAccountReady]=useState(Boolean(authUser?.emailVerified))
@@ -3519,6 +3520,15 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     addLog('info', 'Rewind', `Reset site and chat to message #${msgIndex + 1}.`, 'site-root')
   }
 
+  function openCurrentSiteTodo(projectId=activeProjectIdRef.current){
+    if(!authUser||auth.currentUser?.uid!==authUser.uid||!verifiedAccountReady){setNotice('Verify your account before opening your site To-do list.');return}
+    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Finish the current draft task first.');return}
+    const target=projects.find(p=>p.id===projectId),targetSite=target?.versions[target.current]?.site
+    if(!target||!targetSite||targetSite.buildPhase==='awaiting-clarification'){openAuthModal('my-sites');setNotice('Choose a built site to open its dependency To-do list.');return}
+    if(workspaceView!=='builder'||projectId!==activeProjectIdRef.current)switchProject(projectId)
+    setMapInitialTodo(true);setIsolatedDepNodeId('site-root');setMapFocusKey(k=>k+1);setDrawerView('map');setDrawerOpen(false);setMobilePanel('preview')
+  }
+
   function openDepMapForNode(entry?: Pick<LogEntry, 'level' | 'depNodeId'>) {
     let targetNodeId = entry?.depNodeId
     if (!targetNodeId && (entry?.level === 'error' || entry?.level === 'warning')) {
@@ -3526,7 +3536,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       const failPath = findFailingLeafPath(compiled.root, entry.level === 'warning')
       targetNodeId = failPath ? failPath[failPath.length - 1] : 'site-root'
     }
-    setIsolatedDepNodeId(targetNodeId ?? 'site-root')
+    setMapInitialTodo(false);setIsolatedDepNodeId(targetNodeId ?? 'site-root')
     setMapFocusKey(k => k + 1)
     setMobilePanel('preview')
     setDrawerOpen(false)
@@ -4959,6 +4969,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       accountDialogOpen={authModalOpen}
       getAdminToken={authUser?privateAdminToken:undefined}
       onOpenPrivateAdmin={openPrivateAdmin}
+      onOpenSiteTodo={openCurrentSiteTodo}
       onOpenAccount={view=>openAuthModal(view??(authUser?'profile':'signin'))}
       cloudStatus={cloudStatus}
       onSignOut={()=>void signOutUser().then(()=>setNotice('Signed out. Local drafts remain saved.'))}
@@ -5009,12 +5020,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       getAdminToken={authUser?privateAdminToken:undefined}
       onOpenPrivateAdmin={openPrivateAdmin}
       onOpenAccount={view => openAuthModal(view)}
-      onOpenDepMapAccount={() => {
-        setIsolatedDepNodeId('group-account')
-        setMapFocusKey(k => k + 1)
-        setDrawerView('map')
-        setMobilePanel('preview')
-      }}
+      onOpenDepMapAccount={()=>openCurrentSiteTodo()}
       onReplayTour={() => setTourOpen(true)}
       onSignIn={() => openAuthModal('signin')}
       onSignOut={() => {
@@ -5825,6 +5831,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
               onApplyVerifiedRepair={(next,label,ids)=>commitVerifiedLocalRepair(site,next,label,ids)}
               onRestoreApprovedLeaf={site.sourceKind===GRAPH_RECIPE_VERSION && messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)? (nodeId)=>handleQuickFixFromLog({id:0,level:'error',source:'Dependency Map',message:'Restore exact approved value',time:formatTime(),depNodeId:nodeId}) : undefined}
               initialFocusNodeId={isolatedDepNodeId}
+              initialTodo={mapInitialTodo}
               onBackToSite={() => setDrawerView('logs')}
               onApplySite={(nextSite, label, source, depNodeId) => {
                 if (siteRef.current.buildPhase === 'awaiting-clarification') {
@@ -6048,6 +6055,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
         setNotice(message)
       }}
       onOpenDepMapAccount={() => {
+        setMapInitialTodo(false)
         setIsolatedDepNodeId('group-account')
         setMapFocusKey(k => k + 1)
         setDrawerView('map')

@@ -160,7 +160,7 @@ export function DependencyMapView({
   humanWork,
   onApplyVerifiedRepair,
   neoDagRun,onRunNeoDag,
-  initialFocusNodeId,
+  initialFocusNodeId,initialTodo=false,
   onBackToSite,
   onApplySite,
   onInspectElement,
@@ -184,6 +184,7 @@ export function DependencyMapView({
   neoDagRun?:NeoDagMapRun|null
   onRunNeoDag?:(mode:SiteNeoMode,nodeIds?:readonly string[])=>Promise<NeoDagExecution|null>
   initialFocusNodeId?: string | null
+  initialTodo?:boolean
   onBackToSite?: () => void
   onApplySite: (nextSite: Site, label: string, source?: string, depNodeId?: string) => void
   onInspectElement: (elementId: string, pageId?: string, tab?:ContextMenuTab,mediaTab?:ContextMenuMediaTab) => void
@@ -213,7 +214,7 @@ export function DependencyMapView({
   const [selectedNodeId, setSelectedNodeId] = useState<string>('site-root')
   const [inspectorOpen, setInspectorOpen] = useState(Boolean(initialFocusNodeId && initialFocusNodeId !== 'site-root'))
   const [inspectorMode, setInspectorMode] = useState<'todo'|'properties'>('properties')
-  const [todoRootId,setTodoRootId]=useState<string|null>(null)
+  const [todoRootId,setTodoRootId]=useState<string|null>(initialTodo?(initialFocusNodeId??'site-root'):null)
   const todo = useMemo(()=>projectMapTodo(tree, accountContext?.signedIn && accountContext.cloudStatus==='syncing'?'leaf-account-session':null,{...humanWork,site}),[tree,accountContext?.signedIn,accountContext?.cloudStatus,humanWork,site])
   const [trace, setTrace] = useState<TraceState>({
     running: false,

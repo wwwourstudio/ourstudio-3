@@ -88,7 +88,7 @@ export function AccountSettingsMenu({accountRef,authUser,accountOpen,dialogOpen=
       {(onOpenHistory||onOpenPublish||onOpenDepMapAccount)&&<><div className="my-1 h-px bg-line"/>
       {onOpenHistory&&<button type="button" role="menuitem" onClick={()=>{close();onOpenHistory()}} className={item}><Icon name="history" size={15}/>History changelog</button>}
       {onOpenPublish&&<button type="button" role="menuitem" onClick={()=>{close();onOpenPublish()}} className={item}><Icon name="globe" size={15}/>Publish{versionLabel?` ${versionLabel}`:''}</button>}
-      {onOpenDepMapAccount&&<button type="button" role="menuitem" onClick={()=>{close();onOpenDepMapAccount()}} className={item}><Icon name="map" size={15}/>Auth dependency graph</button>}
+      {onOpenDepMapAccount&&<button type="button" role="menuitem" onClick={()=>{close();onOpenDepMapAccount()}} className={item}><Icon name="map" size={15}/>To-do list</button>}
       {onReplayTour&&<button type="button" role="menuitem" onClick={()=>{close();onReplayTour()}} className={item}><Icon name="sparkle" size={15}/>Replay tour</button>}</>}
       {showMacInstall&&<><button type="button" role="menuitem" onClick={()=>void installApp()} disabled={installPending} className={item}><Icon name="download" size={15}/>Install OurStudio</button>{installHelp&&<p role="status" className="px-2.5 pb-2 text-[11px] leading-relaxed text-muted">{installHelp}</p>}</>}
       <div className="my-1 h-px bg-line"/><button type="button" role="menuitem" onClick={()=>{close();onSignOut()}} className={item}><Icon name="logout" size={15}/>Sign out</button>
