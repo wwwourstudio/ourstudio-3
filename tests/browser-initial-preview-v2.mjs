@@ -59,9 +59,14 @@ try{
    assert.deepEqual(posts,[])
    if(await open.isVisible())await open.click()
    await page.getByRole('button',{name:'Use B',exact:true}).click()
-   try{await page.getByText('What public name should appear in the header?',{exact:true}).last().waitFor({timeout:10000})}catch(e){console.log('MOBILE PAIR failure DOM',await page.locator('body').innerText());console.log('STATE',await page.evaluate(()=>{const ps=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2'));const p=ps.find(x=>x.id===localStorage.getItem('ourstudio.guest.activeProject.v2'));return {id:p.id,current:p.current,versions:p.versions.length,message:p.messages.map(m=>({reply:m.reply,versionIndex:m.versionIndex,locked:m.abChoices?.locked,selected:m.abChoices?.selected,receipt:m.localPreviewExecution})),art:p.versions[p.current]?.site.previewArt}}));throw e}
+   // This brief is untyped by the current advisory planner. Choosing the
+   // alternative locks the composition and exposes exact requirement pills;
+   // it must not invent or automatically submit an owner identity.
+   await page.getByText('Selected · Artwork-first stacked composition',{exact:true}).waitFor({timeout:10000})
+   await page.getByRole('button',{name:'Add Hero Subtitle',exact:true}).waitFor({timeout:10000})
+   assert.equal(await page.getByText('What public name should appear in the header?',{exact:true}).count(),0)
    assert.equal(posts.filter(x=>x==='/api/ai/plan').length,0)
-   console.log('PASS mobile explicit B choice comes before first question')
+   console.log('PASS mobile explicit B choice exposes the current exact requirement pills')
   }
   console.log('PASS exact local preview and reload',width,height,'external origins intercepted/blocked',new Set(outbound).size)
   await context.close()
