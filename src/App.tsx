@@ -50,7 +50,7 @@ import {builderComposerDrafts,matchRequirementReview} from './builderComposerDra
 import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './components/DomainChoicePanel'
 import {detectReleaseChatAction,validReleaseChatAction} from './releaseChatAction'
 import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
-import {checkAdminAccess} from './components/AdminDojoChat'
+import {checkOwnerAdminGraphAccess} from './firebaseOwnerAdminGraph'
 import {SuperAdminWorkspace} from './components/SuperAdminWorkspace'
 import {PromptAssistActions} from './components/PromptAssistActions'
 import {ComposerSuggestionRail} from './components/ComposerSuggestionRail'
@@ -414,8 +414,8 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     if(auth.currentUser?.uid!==authUser.uid)throw Error('Account changed.')
     return token
   },[authUser])
-  const openPrivateAdmin=useCallback(()=>{if(!authUser||auth.currentUser?.uid!==authUser.uid)return;void (async()=>{const claimed=authUser.emailVerified&&typeof authUser.getIdTokenResult==='function'&&(await authUser.getIdTokenResult()).claims.platformAdmin===true;const allowed=claimed||await checkAdminAccess(privateAdminToken);if(allowed&&auth.currentUser?.uid===authUser.uid){showRouteLoader({portal:false});setPrivateAdminOwner(authUser.uid)}})().catch(()=>{})},[authUser,privateAdminToken])
-  useEffect(()=>{setVerifiedPlatformAdmin(false);if(!authUser)return;let active=true;const check=()=>{void checkAdminAccess(privateAdminToken).then(ok=>{if(active){setVerifiedPlatformAdmin(ok)}})};check();window.addEventListener('ourstudio-local-admin-paired',check);window.addEventListener('focus',check);return()=>{active=false;window.removeEventListener('ourstudio-local-admin-paired',check);window.removeEventListener('focus',check)}},[authUser?.uid,privateAdminToken])
+  const openPrivateAdmin=useCallback(()=>{if(!authUser||auth.currentUser?.uid!==authUser.uid)return;void (async()=>{const claimed=authUser.emailVerified&&typeof authUser.getIdTokenResult==='function'&&(await authUser.getIdTokenResult()).claims.platformAdmin===true;const allowed=claimed||await checkOwnerAdminGraphAccess(authUser);if(allowed&&auth.currentUser?.uid===authUser.uid){showRouteLoader({portal:false});setPrivateAdminOwner(authUser.uid)}})().catch(()=>{})},[authUser,privateAdminToken])
+  useEffect(()=>{setVerifiedPlatformAdmin(false);if(!authUser)return;let active=true;const check=()=>{void checkOwnerAdminGraphAccess(authUser).then(ok=>{if(active){setVerifiedPlatformAdmin(ok)}})};check();window.addEventListener('ourstudio-local-admin-paired',check);window.addEventListener('focus',check);return()=>{active=false;window.removeEventListener('ourstudio-local-admin-paired',check);window.removeEventListener('focus',check)}},[authUser?.uid,privateAdminToken])
   const closePrivateAdmin=()=>{showRouteLoader({portal:false,waitForPreview:workspaceViewRef.current==='builder'});setPrivateAdminOwner(null);if(isSystemGraphLocation(window.location))window.history.replaceState(null,'',workspaceHref(workspaceViewRef.current==='builder'?activeProjectId:undefined))}
 
   const [projectsOpen, setProjectsOpen] = useState(false)
