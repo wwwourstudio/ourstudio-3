@@ -1,3 +1,4 @@
+import {OWNER_LOCAL_ONLY} from '../localOnlyMode'
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import type { User } from 'firebase/auth'
 import {installState,subscribeInstall,requestWebAppInstall} from '../webAppInstall'
@@ -69,6 +70,7 @@ export function AccountSettingsMenu({accountRef,authUser,accountOpen,dialogOpen=
   },[accountOpen,accountRef,setAccountOpen])
   const item='flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-white/75 hover:bg-white/[0.07] hover:text-white '
   function action(view:AccountViewId){close();onOpenAccount(view)}
+  if(OWNER_LOCAL_ONLY)return null
   return <div ref={accountRef} className="relative">
     <button ref={trigger} type="button" aria-label={authUser?'Account menu':'Sign in'} title={authUser?'Account settings':'Sign in'} aria-expanded={authUser?accountOpen:undefined} aria-controls={authUser&&accountOpen?'ourstudio-account-menu':undefined} aria-haspopup={authUser?'menu':undefined} onClick={()=>authUser?setAccountOpen(open=>!open):onSignIn()} onKeyDown={event=>{if(authUser&&(event.key==='ArrowDown'||event.key==='ArrowUp')){event.preventDefault();setAccountOpen(true);requestAnimationFrame(()=>{const items=menu.current?.querySelectorAll<HTMLElement>('[role=menuitem]');items?.[event.key==='ArrowDown'?0:items.length-1]?.focus()})}}} className={`${accountActionClass} ${accountOpen?'text-white':''}`}><AccountGlyph close={dialogOpen}/></button>
     {authUser&&accountOpen&&<div ref={menu} role="menu" id="ourstudio-account-menu" aria-label="Account settings" className="fixed inset-x-3 top-[68px] z-50 max-h-[calc(100dvh-80px)] overflow-y-auto rounded-xl border border-white/[0.08] bg-[#1a1a1c]/95 p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.68)] backdrop-blur-xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-64" onKeyDown={event=>{

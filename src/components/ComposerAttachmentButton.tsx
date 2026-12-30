@@ -1,3 +1,4 @@
+import {OWNER_LOCAL_ONLY} from '../localOnlyMode'
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -61,10 +62,10 @@ export function ComposerAttachmentButton({accept='image/*,video/*',onChange,labe
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 12v6M9 15h6"/></svg>
         Add files
       </button>
-      {signedIn?<button type="button" disabled className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-white/40" title="Repository connection unavailable">
+      {!OWNER_LOCAL_ONLY&&signedIn?<button type="button" disabled className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-white/40" title="Repository connection unavailable">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 17h16M8 3v14M11 8h5"/></svg>
         Connect GitHub
-      </button>:onSignIn?<button type="button" onClick={()=>{trigger.current?.focus();setOpen(false);onSignIn()}} className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-white/85 hover:bg-white/[0.08] ">
+      </button>:!OWNER_LOCAL_ONLY&&onSignIn?<button type="button" onClick={()=>{trigger.current?.focus();setOpen(false);onSignIn()}} className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-white/85 hover:bg-white/[0.08] ">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 17h16M8 3v14M11 8h5"/></svg>
         Sign in with GitHub
       </button>:null}

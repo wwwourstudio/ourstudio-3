@@ -1,3 +1,4 @@
+import {OWNER_LOCAL_ONLY} from '../localOnlyMode'
 import {PromptAssistActions} from './PromptAssistActions'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type DragEvent, type ReactNode } from 'react'
 import type { User } from 'firebase/auth'
@@ -217,7 +218,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
             {showPlaceholder&&<HomeTypingPlaceholder phrases={phrases}/>}
             </div>
             <div className={`flex min-w-0 items-center gap-1 ${expanded?'justify-between':'shrink-0 justify-end'}`}>
-              {expanded&&<ComposerAttachmentButton disabled={sending} accept={HOME_MEDIA_ACCEPT} onChange={e=>{const f=e.target.files?.[0];e.target.value='';return f?attach(f):false}} onMenuOpenChange={setAttachmentMenuOpen} signedIn={Boolean(authUser)} onSignIn={()=>onOpenAccount('signin')}/>}
+              {expanded&&<ComposerAttachmentButton disabled={sending} accept={HOME_MEDIA_ACCEPT} onChange={e=>{const f=e.target.files?.[0];e.target.value='';return f?attach(f):false}} onMenuOpenChange={setAttachmentMenuOpen} signedIn={Boolean(authUser)} onSignIn={OWNER_LOCAL_ONLY?undefined:()=>onOpenAccount('signin')}/>}
               <div className="flex shrink-0 items-center gap-1"><PromptAssistActions draft={value} alwaysVisible allowBlog scope={JSON.stringify([authUser?.uid??null,scope,routeScene])} onApply={!selected&&!sending&&!busy&&routeScene==='settled'&&!accountDialogOpen?text=>{if((auth.currentUser?.uid??null)===(authUser?.uid??null))setValue(text)}:undefined}/><SendStopButton running={false} canSend={!sending&&Boolean(value.trim()||selected&&staged)} onStop={()=>{}}/></div>
             </div>
             {attachmentError&&<p role="alert" className="px-2 pb-1 text-xs text-red-300">{attachmentError}</p>}
@@ -248,7 +249,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
               {projects.length>0&&<div className="my-1 border-t border-white/10"/>}
               <button type="button" onClick={createNew} disabled={busy||renaming} className={compactAction}><span aria-hidden="true">+</span> Create new</button>
               {selected&&<><button type="button" onClick={()=>contextRequest('Show recent changes')} className={compactAction}>Recent changes</button><button type="button" onClick={()=>contextRequest('What needs verification?')} className={compactAction}>Needs verification?</button></>}
-              {!authUser&&<button type="button" onClick={openGuestAccount} disabled={renaming} className={compactAction}>Sign up / Sign in</button>}
+              {!OWNER_LOCAL_ONLY&&!authUser&&<button type="button" onClick={openGuestAccount} disabled={renaming} className={compactAction}>Sign up / Sign in</button>}
             </AnimatedSiteMenu>
           </div>
 

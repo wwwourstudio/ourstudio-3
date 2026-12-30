@@ -10,10 +10,13 @@ export default defineConfig(({mode,command}) => {
   // Vite exposes these exact prefixed values to the compiled browser bundle.
   // Reject stage values in a normal build before hashing an artifact.
   if(command==='build'&&mode!=='staging'&&Object.entries(env).some(([key,value])=>value&&(key==='VITE_OURSTUDIO_FIREBASE_TARGET'||key.startsWith('VITE_OURSTUDIO_STAGING_'))))throw Error('Staging configuration requires the staging build mode');
+  const localOnly=mode==='owner-local';
+  const ownerLocalPlugins:Plugin[]=localOnly?[{name:'owner-local-no-external-fonts',enforce:'pre',transform(source,id){if(id.endsWith('/src/index.css'))return source.replace(/^@import[^\n]*fonts\.googleapis\.com[^\n]*\n/m,'')},generateBundle(){this.emitFile({type:'asset',fileName:'owner-local-build.json',source:JSON.stringify({schema:'owner-local-build-v1',firebase:false})})}}]:[];
   const marker=command==='build'&&mode==='staging'?stageBuildMarker(env,mode):null;
   const stagePlugins:Plugin[]=marker?[{name:'emit-ourstudio-staging-build-marker',generateBundle(){this.emitFile({type:'asset',fileName:STAGE_BUILD_MARKER,source:JSON.stringify(marker)})}}]:[];
   return {
     plugins: [
+      ...ownerLocalPlugins,
       react(),
       tailwindcss(),
       ...stagePlugins,
@@ -24,7 +27,7 @@ export default defineConfig(({mode,command}) => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const distDir = path.resolve(import.meta.dirname, localOnly?'dist-local':'dist');
           const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
@@ -33,6 +36,7 @@ export default defineConfig(({mode,command}) => {
         },
       },
     ],
+    build: {outDir:localOnly?'dist-local':'dist'},
     optimizeDeps: {
       include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
     },

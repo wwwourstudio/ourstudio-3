@@ -1,3 +1,7 @@
+import {planLocalCapabilityBrief} from './localCapabilityPlan'
+import {verifyOwnerLocalSession} from './localMotionClient'
+import {OWNER_LOCAL_ONLY} from './localOnlyMode'
+import {MOTION,PEEL} from '../kits/axiom-site-dojo-scoped-companion-v1/capability-catalog.mjs'
 import {LocalDojoMotion} from './components/LocalDojoMotion'
 import {generalNewSiteScope,scopeForSite,followUpForScope} from './generalDojoIntent'
 import {GENERAL_CAPABILITIES,planCapabilityRemoval} from './generalDojoGraph'
@@ -218,9 +222,9 @@ function Assistant({ children, working = false, showLabel = false }: { children:
 
 /** The owner is the lifecycle boundary for every editor state, ref, async callback and cache. */
 export default function App() {
-  const [identity, setIdentity] = useState<User | null | undefined>(undefined)
+  const [identity, setIdentity] = useState<User | null | undefined>(OWNER_LOCAL_ONLY?null:undefined)
   const [authError, setAuthError] = useState(false)
-  useEffect(() => onAuthStateChanged(auth, user => { clearOtherVerificationRequest(user?.uid); setAuthError(false); setIdentity(user) }, () => setAuthError(true)), [])
+  useEffect(() => OWNER_LOCAL_ONLY?undefined:onAuthStateChanged(auth, user => { clearOtherVerificationRequest(user?.uid); setAuthError(false); setIdentity(user) }, () => setAuthError(true)), [])
   if (authError) return <main className="grid min-h-dvh place-items-center bg-shell text-sm text-ink" role="alert">Account identity could not be confirmed. Reload to retry.</main>
   if (identity === undefined) return <StudioLoader />
   return <WorkspaceApp key={identity ? 'owner:'+identity.uid : 'guest'} authUser={identity} />
@@ -456,6 +460,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }
   }, [authUser, authTick, cloudStatus,cloudFailures,activeProjectId])
   const openAuthModal = (view: AccountViewId = 'signin') => {
+    if(OWNER_LOCAL_ONLY){setNotice('Cloud accounts are disabled in the owner-local build.');return}
     setAuthModalView(view)
     setAuthModalOpen(true)
   }
@@ -2311,8 +2316,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       return [...added,...rest].slice(0,100)
     })
   },[activeProjectId,current,hasDraft])
-  const [localMotionPreview,setLocalMotionPreview]=useState<{projectId:string;version:number;site:string}|null>(null)
+  const [localMotionPreview,setLocalMotionPreview]=useState<{projectId:string;version:number;site:string;capabilities:string[]}|null>(null)
   const motionActive=Boolean(localMotionPreview&&localMotionPreview.projectId===activeProjectId&&localMotionPreview.version===current&&localMotionPreview.site===JSON.stringify(site)&&!hoverPreviewSite&&!editMode)
+  useEffect(()=>{if(!motionActive||!localMotionPreview)return;let active=true;const check=()=>void verifyOwnerLocalSession({projectId:localMotionPreview.projectId,version:localMotionPreview.version,serializedSite:localMotionPreview.site}).then(ok=>{if(active&&!ok)setLocalMotionPreview(null)});const timer=window.setInterval(check,5000);window.addEventListener('focus',check);return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',check)}},[motionActive,localMotionPreview])
   const previewSite = hoverPreviewSite ?? site
   const previewSrcDoc = useMemo(
     () =>
@@ -2321,9 +2327,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         selectedIds: selectedItemsRef.current.map(item => item.id),
         abSpotlightIds: [],
         initialScrollY: lastScrollYRef.current,
-        localMotionPreview:motionActive,
+        localMotionPreview:motionActive&&localMotionPreview?.capabilities.includes(MOTION),
+        localPeelPreview:motionActive&&localMotionPreview?.capabilities.includes(PEEL),
       }) : '',
-    [hasDraft, previewSite, imageUrls,motionActive],
+    [hasDraft, previewSite, imageUrls,motionActive,localMotionPreview?.capabilities],
   )
 
   function toggleEditMode() {
@@ -3763,6 +3770,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
 
   function openCurrentReleaseReview(){
+    if(OWNER_LOCAL_ONLY){setNotice('Publishing is disabled in this owner-local build. Export a private backup from the project menu.');return}
     setPublishConnectionsOpen(false)
     if(siteRef.current.buildPhase==='awaiting-clarification'){setNotice('Complete planning and build a draft before publishing.');return}
     const blockers=capabilityReleaseBlockers(versionsRef.current[currentRef.current]?.capabilityBindings,siteRef.current)
@@ -3775,6 +3783,16 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const text = rawText.trim()
     if (!text) return
     if(activeRun||localBuildBusy||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the current request to finish. Your draft is unchanged.');return}
+
+    if(OWNER_LOCAL_ONLY&&guest&&!auth.currentUser&&siteRef.current.sourceKind==='axiom.local-preview.v2'&&!pendingAttachment&&!(overrideItems??selectedItems).length){
+      const plan=planLocalCapabilityBrief(text)
+      if(plan.requested.length||plan.excluded.length||plan.uncertain.length||plan.blocked.length){
+        const unresolved=plan.uncertain.length||plan.blocked.length
+        const reply=unresolved?'Some requested effects need clarification or are not qualified yet. Nothing was applied.':plan.requested.length?'Dojo can build the explicitly requested local capability graph. Review and verify it for this exact draft.':'Those effects remain excluded. Nothing was applied.'
+        setMessages(prev=>[...prev,{prompt:text,reply,localCapabilityPlan:true}])
+        setPrompt('');setMobilePanel('chat');return
+      }
+    }
 
     const repairDraft=repairDraftRef.current
     if(!repairDraft&&!activeRun&&!localBuildBusy&&!pendingAttachment&&!(overrideItems??selectedItems).length&&isTodoListRequest(text)&&(auth.currentUser?.uid??null)===(authUser?.uid??null)){
@@ -4546,7 +4564,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       publishProgress={publishProgress}
       publishCompletion={publishCompletion}
       onOpenPublish={openCurrentReleaseReview}
-      onOpenSiteConnections={()=>{setPublishProgress('idle');setPublishCompletion(0);setPublishTarget({site:siteRef.current,versionIndex:currentRef.current});setPublishConnectionsOpen(true);setPublishModalOpen(true)}}
+      onOpenSiteConnections={()=>{if(OWNER_LOCAL_ONLY){setNotice('Cloud connections are disabled in this owner-local build.');return}setPublishProgress('idle');setPublishCompletion(0);setPublishTarget({site:siteRef.current,versionIndex:currentRef.current});setPublishConnectionsOpen(true);setPublishModalOpen(true)}}
       getAdminToken={authUser?privateAdminToken:undefined}
       onOpenPrivateAdmin={openPrivateAdmin}
       onOpenAccount={view => openAuthModal(view)}
@@ -4577,7 +4595,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             )}
             {hasDraft&&!logoStudioOpen&&<BlogEditor key={activeProjectId+':'+current} site={site} save={next=>commitSite(next,'Article added to draft')}/>}
             {hasDraft&&!logoStudioOpen&&<BrandKitSummary site={site} scopeKey={activeProjectId+':'+current} onApplyParameters={guest&&!authUser?(base,draft)=>approveBrandParameters(base,draft,activeProjectId,current):undefined} onOpen={()=>{if(checklistGraph?.nodeMap[BRAND_KIT_LEAF]?.issues.some(issue=>issue.severity==='error')){void openGuidedBrandKit();return}setBrandingTab('colors');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
-            {guest&&hasDraft&&!isEmptyPlanningProject(activeProject)&&<div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] px-2.5 py-2 text-[11px] text-muted" role="note"><span className="min-w-0 flex-1">Guest draft stays on this device.</span><button type="button" className="rounded-md px-1.5 py-1 font-medium text-white/80 hover:bg-white/5 hover:text-white " onClick={()=>openAuthModal('signin')}>Sign in to save your work</button></div>}
+            {guest&&hasDraft&&!isEmptyPlanningProject(activeProject)&&<div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] px-2.5 py-2 text-[11px] text-muted" role="note"><span className="min-w-0 flex-1">{OWNER_LOCAL_ONLY?'Local draft stays on this device.':'Guest draft stays on this device.'}</span>{!OWNER_LOCAL_ONLY&&<button type="button" className="rounded-md px-1.5 py-1 font-medium text-white/80 hover:bg-white/5 hover:text-white " onClick={()=>openAuthModal('signin')}>Sign in to save your work</button>}</div>}
             {conversationMemory && <PrivateChatMemoryCard memory={conversationMemory} open={memoryExpanded} onToggle={()=>setMemoryExpanded(v=>!v)}/> }
             {messages.map((message, i) => conversationMemory&&!memoryExpanded&&i<conversationMemory.artifact.recent.start?null:<div key={i} id={'studio-chat-message-'+i} className="space-y-4">
               {message.prompt.trim()&&<div className="ml-7 space-y-1">
@@ -4710,7 +4728,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 )}
                 {message.releaseChatAction&&<ReleaseChatActionCard action={message.releaseChatAction} available={validReleaseChatAction(message.releaseChatAction,activeProjectId,current)&&hasDraft} onOpen={()=>{if(validReleaseChatAction(message.releaseChatAction,activeProjectIdRef.current,currentRef.current))openCurrentReleaseReview()}}>{message.releaseChatAction.kind==='domain'&&validReleaseChatAction(message.releaseChatAction,activeProjectId,current)&&!messages.slice(i+1).some(m=>m.releaseChatAction?.kind==='domain'&&validReleaseChatAction(m.releaseChatAction,activeProjectId,current))&&<DomainChoicePanel draft={domainDraftAt(current)} onDraftChange={draft=>updateDomainDraft(current,draft)}/>}</ReleaseChatActionCard>}
                 {message.implementationPlan && <ImplementationPlanCard artifact={message.implementationPlan} messageState={readSavedTimeline(message.dependencyTimeline)?.state ?? 'unverified'} localBuildReady={Boolean(message.localBuildPlan&&!message.localBuildReceipt&&i===messages.length-1&&(!hasDraft||site.sourceKind==='axiom.local-preview.v2'))} />}
-                {message.localPreviewExecution&&guest&&!authUser&&hasDraft&&site.sourceKind==='axiom.local-preview.v2'&&i===messages.length-1&&<LocalDojoMotion key={activeProjectId+':'+current} projectId={activeProjectId} version={current} serializedSite={JSON.stringify(site)} onVerified={()=>{setLocalMotionPreview({projectId:activeProjectId,version:current,site:JSON.stringify(site)});setMobilePanel('preview')}}/>}
+                {(message.localPreviewExecution||message.localCapabilityPlan)&&guest&&!authUser&&hasDraft&&site.sourceKind==='axiom.local-preview.v2'&&i===messages.length-1&&<LocalDojoMotion key={activeProjectId+':'+current} projectId={activeProjectId} version={current} serializedSite={JSON.stringify(site)} brief={message.prompt} onVerified={capabilities=>{setLocalMotionPreview({projectId:activeProjectId,version:current,site:JSON.stringify(site),capabilities});setMobilePanel('preview')}}/>}
                 {message.localBuildPlan && !message.localBuildReceipt && i===messages.length-1 && (!hasDraft||site.sourceKind==='axiom.local-preview.v2') && (
                   <button type="button" disabled={Boolean(activeRun)||localBuildBusy} onClick={()=>void approveLocalGraphPlan(i)} className="mt-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black disabled:opacity-50">Approve &amp; Build</button>
                 )}
@@ -5141,7 +5159,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             </fieldset>
             <div className="flex min-w-0 items-end gap-1 p-1.5">
               <fieldset disabled={builderComposerLocked} className="contents">
-              <ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={handleAttachFile} label={selected?.kind === 'media' ? `Replace ${selected.label}` : 'Attach image or video'} signedIn={Boolean(authUser)} onSignIn={()=>openAuthModal('signin')} disabled={builderComposerLocked} onMenuOpenChange={setBuilderAttachmentOpen} />
+              <ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={handleAttachFile} label={selected?.kind === 'media' ? `Replace ${selected.label}` : 'Attach image or video'} signedIn={Boolean(authUser)} onSignIn={OWNER_LOCAL_ONLY?undefined:()=>openAuthModal('signin')} disabled={builderComposerLocked} onMenuOpenChange={setBuilderAttachmentOpen} />
               <textarea
                 ref={input}
                 aria-label={
@@ -5255,7 +5273,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                   key={revision}
                   onLoad={handleIframeLoad}
                   title={`${activeProject.name} website preview`}
-                  sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+                  sandbox={OWNER_LOCAL_ONLY?"allow-scripts":"allow-scripts allow-popups allow-popups-to-escape-sandbox"}
                   srcDoc={previewSrcDoc}
                   className="min-h-0 w-full flex-1 bg-shell transition-opacity duration-200"
                 />

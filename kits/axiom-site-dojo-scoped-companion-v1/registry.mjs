@@ -4,9 +4,12 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import {PROJECT_MOTION,PROJECT_NODE,inspectProjectGraph,projectManifest,projectTarget,runProjectGraph,projectReceipt} from './project-motion-runner.mjs';
+import {projectCapability,projectResultsOK,projectQualifiedCapabilities,inspectProjectGraph,projectManifest,projectTarget,runProjectGraph,projectReceipt} from './project-motion-runner.mjs';
+import {capability} from './capability-catalog.mjs';
 import {METAL_OWNER,METAL_SITE,METAL_GRAPH,METAL_ID,METAL_NODE,metalManifest,metalTarget,inspectMetal,runMetal,metalResultsOK,makeMetalReceipt} from './metal-runner.mjs';
 import {RECIPE_OWNER,RECIPE_SITE,RECIPE_GRAPH,RECIPE_ID,RECIPE_NODE,recipeManifest,recipeTarget,inspectRecipe,runRecipe,recipeResultsOK,makeRecipeReceipt} from './recipe-runner.mjs';
+
+import {TUTORIAL_OWNER,TUTORIAL_SITE,TUTORIAL_GRAPH,TUTORIAL_ID,TUTORIAL_NODE,tutorialManifest,tutorialTarget,inspectTutorial,runTutorial,tutorialResultsOK,makeTutorialReceipt} from './tutorial-runner.mjs';
 
 const CONTRACT_URL = new URL('../axiom-site-v1/contract.mjs', import.meta.url);
 const contractBytes = readFileSync(CONTRACT_URL);
@@ -62,6 +65,7 @@ const samples = {
 export const sampleManifests = () => clone(samples);
 const AXIOM_MANIFEST_DIGEST=digest(samples.axiom);
 const RECIPE_MANIFEST_DIGEST=digest(recipeManifest(VERSION));
+const TUTORIAL_MANIFEST_DIGEST=digest(tutorialManifest(VERSION));
 const METAL_MANIFEST_DIGEST=digest(metalManifest(VERSION));
 const target = q=>q.page==='research'&&q.component==='native-math-smoke'&&q.capability==='fixed-nat-proposal';
 const resultOK = x=>exact(x,['status','tactic','verified'])&&x.status==='proposal'&&
@@ -98,10 +102,12 @@ function makeReceipt(row,q,reqDigest,instanceId,outcome,result) {
 }
 
 export class OfflineRegistry {
-  #db; #core; #python; #recipeDir; #metal; #projectGraph; #sessions=new WeakMap();
+  #db; #core; #python; #recipeDir; #metal; #projectGraph; #tutorialDir; #sessions=new WeakMap();
   // Trusted local host configuration only. State directory must be private. No site inputs set paths.
-  /** @param {{statePath:string,coreDir:string,pythonPath:string,recipeDir?:string|null,metalConfig?:object|null,projectGraph?:object|null}} config */
-  constructor({statePath,coreDir,pythonPath,recipeDir=null,metalConfig=null,projectGraph=null}) {
+  /** @param {{statePath:string,coreDir:string,pythonPath:string,recipeDir?:string|null,metalConfig?:object|null,projectGraph?:object|null,tutorialDir?:string|null}} config */
+  constructor({statePath,coreDir,pythonPath,recipeDir=null,metalConfig=null,projectGraph=null,tutorialDir=null}) {
+    if(tutorialDir!==null&&(typeof tutorialDir!=='string'||!isAbsolute(tutorialDir)))throw Error('Absolute trusted tutorial directory required');
+    this.#tutorialDir=tutorialDir;
     this.#projectGraph=projectGraph===null?null:clone(projectGraph);
     this.#metal=metalConfig===null?null:Object.freeze({...metalConfig});
     if(recipeDir!==null&&(typeof recipeDir!=='string'||!isAbsolute(recipeDir)))throw new Error('Absolute trusted recipe directory required');
@@ -136,7 +142,8 @@ export class OfflineRegistry {
   // Explicit local admin action only; never exposed through dispatch. Not authentication.
   approveSite(ownerId,serializedManifest) {
     const m=parse(serializedManifest);
-    if(m?.components?.some(c=>c.capabilities?.some(cap=>cap.id===PROJECT_MOTION)))return {status:'blocked',reason:'explicit_project_enrollment_required'};
+    if(m?.components?.some(c=>c.capabilities?.some(cap=>projectCapability(cap.id))))return {status:'blocked',reason:'explicit_project_enrollment_required'};
+    if(m?.siteId===TUTORIAL_SITE||m?.components?.some(c=>c.capabilities?.some(cap=>cap.id===TUTORIAL_ID)))return {status:'blocked',reason:'explicit_tutorial_enrollment_required'};
     if(m?.siteId===METAL_SITE)return {status:'blocked',reason:'explicit_metal_enrollment_required'};
     if(m?.siteId===RECIPE_SITE)return {status:'blocked',reason:'explicit_recipe_enrollment_required'};
     return this.#approveSite(ownerId,m);
@@ -155,6 +162,10 @@ export class OfflineRegistry {
     const graph=inspectProjectGraph(this.#projectGraph);
     if(!graph||graph.ownerId!==ownerId)return {status:'blocked',reason:'project_scope_unavailable'};
     return this.#approveSite(ownerId,projectManifest(VERSION,graph));
+  }
+  approveTutorialGraph(ownerId) {
+    if(ownerId!==TUTORIAL_OWNER||!inspectTutorial(this.#tutorialDir))return {status:'blocked',reason:'tutorial_scope_unavailable'};
+    return this.#approveSite(ownerId,tutorialManifest(VERSION));
   }
   #approveSite(ownerId,m) {
     if(!id(ownerId)||!validateManifest(m))return {status:'blocked',reason:'invalid_approval'};
@@ -184,12 +195,12 @@ export class OfflineRegistry {
     const row=this.#site(s.siteId);
     return row&&row.owner_id===s.ownerId&&row.dojo_id===s.dojoId?row:null;
   }
-  #host(row,m,eligible,recipeEligible=false,metalEligible=false,projectEligible=false) {
+  #host(row,m,eligible,recipeEligible=false,metalEligible=false,projectEligible=false,tutorialEligible=false) {
     const scopes=m.components.flatMap(c=>c.capabilities.flatMap(cap=>cap.kinds.map(kind=>({page:c.page,component:c.component,capability:cap.id,kind}))));
     return {siteId:row.site_id,principalId:row.owner_id,authenticated:true,authorized:true,now:0,
       credential:{keyId:'offline-local-session',siteId:row.site_id,principalId:row.owner_id,credentialVersion:1,expiresAt:1,revoked:false,scopes},
       currentCredentialVersion:1,verifiedEvidence:[],
-      qualifiedCapabilities:eligible?[{page:'research',component:'native-math-smoke',capability:'fixed-nat-proposal',sourceRevision:m.sourceRevision}]:recipeEligible?[{page:'home',component:RECIPE_NODE,capability:RECIPE_ID,sourceRevision:m.sourceRevision}]:metalEligible?[{page:'compute',component:METAL_NODE,capability:METAL_ID,sourceRevision:m.sourceRevision}]:projectEligible?[{page:'home',component:PROJECT_NODE,capability:PROJECT_MOTION,sourceRevision:m.sourceRevision}]:[]};
+      qualifiedCapabilities:eligible?[{page:'research',component:'native-math-smoke',capability:'fixed-nat-proposal',sourceRevision:m.sourceRevision}]:recipeEligible?[{page:'home',component:RECIPE_NODE,capability:RECIPE_ID,sourceRevision:m.sourceRevision}]:metalEligible?[{page:'compute',component:METAL_NODE,capability:METAL_ID,sourceRevision:m.sourceRevision}]:projectEligible?projectQualifiedCapabilities(m.sourceRevision):tutorialEligible?[{page:'learning',component:TUTORIAL_NODE,capability:TUTORIAL_ID,sourceRevision:m.sourceRevision}]:[]};
   }
   dispatch(token,serializedRequest) {
     const row=this.#scope(token);if(!row)return block('local_session_required');
@@ -203,13 +214,16 @@ export class OfflineRegistry {
     const metalScope=metalSite?inspectMetal(this.#metal):null;
     const graph=inspectProjectGraph(this.#projectGraph);
     const projectScope=graph&&row.owner_id===graph.ownerId&&row.manifest_digest===digest(projectManifest(VERSION,graph))?graph:null;
-    const h=this.#host(row,m,eligible,!!recipeScope,!!metalScope,!!projectScope);
+    const tutorialSite=row.manifest_digest===TUTORIAL_MANIFEST_DIGEST&&row.owner_id===TUTORIAL_OWNER;
+    const tutorialScope=tutorialSite?inspectTutorial(this.#tutorialDir):null;
+    const h=this.#host(row,m,eligible,!!recipeScope,!!metalScope,!!projectScope,!!tutorialScope);
     const c=statusResponse(m,q,h);
     if(!c.receipt)return block(c.reason);
     if(fixtureSite&&target(q)&&q.inputs.fixture!==FIXTURE_HASH)return block('fixture_not_approved');
     if(recipeSite&&recipeTarget(q)&&q.inputs.graph!==RECIPE_GRAPH)return block('recipe_graph_not_approved');
     if(metalSite&&metalTarget(q)&&q.inputs.graph!==METAL_GRAPH)return block('metal_graph_not_approved');
     if(projectScope&&projectTarget(q)&&q.inputs.graph!==projectScope.digest)return block('project_graph_not_approved');
+    if(tutorialSite&&tutorialTarget(q)&&q.inputs.graph!==TUTORIAL_GRAPH)return block('tutorial_graph_not_approved');
     const reqDigest=digest(q);
     return this.#tx(()=>{
       const prev=this.#db.prepare('SELECT request_digest,response_json FROM requests WHERE site_id=? AND request_id=?').get(row.site_id,q.requestId);
@@ -218,7 +232,8 @@ export class OfflineRegistry {
         const prior=JSON.parse(prev.response_json);
         if(recipeSite&&prior.instance&&(!recipeScope||!this.validateReceipt(token,serializedRequest,canonical(prior.receipt))))return block('recipe_receipt_unavailable');
         if(metalSite&&prior.instance&&(!metalScope||!this.validateReceipt(token,serializedRequest,canonical(prior.receipt))))return block('metal_receipt_unavailable');
-        if(prior.instance?.taskKind==='ourstudio-scoped-project-motion-v1'&&(!projectScope||!this.validateReceipt(token,serializedRequest,canonical(prior.receipt))))return block('project_receipt_unavailable');
+        if(prior.instance?.taskKind?.startsWith('ourstudio-scoped-project-')&&(!projectScope||!this.validateReceipt(token,serializedRequest,canonical(prior.receipt))))return block('project_receipt_unavailable');
+        if(tutorialSite&&prior.instance&&(!tutorialScope||!this.validateReceipt(token,serializedRequest,canonical(prior.receipt))))return block('tutorial_receipt_unavailable');
         return {...prior,replayed:true};
       }
       let response={version:SCHEMA,status:c.status,reason:c.reason,contract:c,instance:null,receipt:null,result:null,replayed:false};
@@ -253,18 +268,28 @@ export class OfflineRegistry {
       }
       if(c.status==='proposal'&&projectScope&&projectTarget(q)&&q.kind==='proposal'&&q.inputs.graph===projectScope.digest) {
         const instanceId=digest({version:SCHEMA,dojoId:row.dojo_id,requestId:q.requestId,requestDigest:reqDigest});
-        const generated=runProjectGraph(projectScope);
-        const outcome=generated.ok?'project_motion_verified':generated.reason;
+        const selected=capability(q.capability);
+        const generated=runProjectGraph(projectScope,q.capability);
+        const outcome=generated.ok?selected.outcome:generated.reason;
         const result=generated.ok?generated.result:null;
         const receipt=projectReceipt(row,q,reqDigest,instanceId,outcome,result,projectScope);
         response={version:SCHEMA,status:generated.ok?'proposal':'unavailable',reason:outcome,contract:c,
-          instance:{instanceId,taskKind:'ourstudio-scoped-project-motion-v1',state:generated.ok?'completed':'failed',ephemeral:true},receipt,result,replayed:false};
+          instance:{instanceId,taskKind:selected.taskKind,state:generated.ok?'completed':'failed',ephemeral:true},receipt,result,replayed:false};
+      }
+      if(c.status==='proposal'&&tutorialScope&&tutorialTarget(q)&&q.kind==='proposal'&&q.inputs.graph===TUTORIAL_GRAPH) {
+        const instanceId=digest({version:SCHEMA,dojoId:row.dojo_id,requestId:q.requestId,requestDigest:reqDigest});
+        const generated=runTutorial(this.#tutorialDir,tutorialScope);
+        const outcome=generated.ok?'tutorial_fixture_verified':generated.reason;
+        const result=generated.ok?generated.result:null;
+        const receipt=makeTutorialReceipt(row,q,reqDigest,instanceId,outcome,result,tutorialScope);
+        response={version:SCHEMA,status:generated.ok?'proposal':'unavailable',reason:outcome,contract:c,
+          instance:{instanceId,taskKind:'owned-tutorial-learning-recipe-v1',state:generated.ok?'completed':'failed',ephemeral:true},receipt,result,replayed:false};
       }
       this.#db.prepare('INSERT INTO requests(site_id,request_id,request_digest,response_json) VALUES(?,?,?,?)').run(row.site_id,q.requestId,reqDigest,canonical(response));
       if(response.instance)this.#db.prepare('INSERT INTO instances(instance_id,site_id,request_id,outcome,receipt_json) VALUES(?,?,?,?,?)')
         .run(response.instance.instanceId,row.site_id,q.requestId,response.reason,canonical(response.receipt));
       this.#db.prepare('UPDATE dojos SET request_count=request_count+1,proposal_count=proposal_count+? WHERE site_id=?')
-        .run(['proposal_generated','recipe_fixture_verified','metal_fixture_verified','project_motion_verified'].includes(response.reason)?1:0,row.site_id);
+        .run(['proposal_generated','recipe_fixture_verified','metal_fixture_verified','project_motion_verified','project_peel_verified','tutorial_fixture_verified'].includes(response.reason)?1:0,row.site_id);
       return response;
     });
   }
@@ -279,10 +304,17 @@ export class OfflineRegistry {
     const instance=this.#db.prepare('SELECT outcome,receipt_json FROM instances WHERE instance_id=? AND site_id=? AND request_id=?')
       .get(stored.instance.instanceId,row.site_id,q.requestId);
     if(!instance||instance.outcome!==stored.reason||instance.receipt_json!==canonical(stored.receipt))return false;
-    if(stored.instance.taskKind==='ourstudio-scoped-project-motion-v1'){
+    if(stored.instance.taskKind==='owned-tutorial-learning-recipe-v1'){
+      const scope=inspectTutorial(this.#tutorialDir);
+      if(!scope||row.manifest_digest!==TUTORIAL_MANIFEST_DIGEST||row.owner_id!==TUTORIAL_OWNER||!tutorialTarget(q)||q.inputs.graph!==TUTORIAL_GRAPH)return false;
+      if(stored.reason==='tutorial_fixture_verified'?!tutorialResultsOK(stored.result,scope):stored.result!==null)return false;
+      return canonical(receipt)===canonical(makeTutorialReceipt(row,q,prev.request_digest,stored.instance.instanceId,stored.reason,stored.result,scope));
+    }
+    if(stored.instance.taskKind?.startsWith('ourstudio-scoped-project-')){
+      const selected=capability(q.capability);if(!selected||stored.instance.taskKind!==selected.taskKind)return false;
       const graph=inspectProjectGraph(this.#projectGraph);
       if(!graph||row.owner_id!==graph.ownerId||row.manifest_digest!==digest(projectManifest(VERSION,graph))||!projectTarget(q)||q.inputs.graph!==graph.digest)return false;
-      if(stored.reason==='project_motion_verified'?!recipeResultsOK(stored.result):stored.result!==null)return false;
+      if(stored.reason===selected.outcome?!projectResultsOK(q.capability,stored.result):stored.result!==null)return false;
       return canonical(receipt)===canonical(projectReceipt(row,q,prev.request_digest,stored.instance.instanceId,stored.reason,stored.result,graph));
     }
     if(stored.instance.taskKind==='scoped-foreground-metal-u32-v1'){

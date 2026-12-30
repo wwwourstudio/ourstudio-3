@@ -1,3 +1,4 @@
+import {OWNER_LOCAL_ONLY} from './localOnlyMode'
 export type FontCategory = 'sans' | 'serif' | 'display' | 'mono' | 'script'
 
 export type GoogleFontEntry = {
@@ -328,7 +329,7 @@ const loadedFonts = new Set<string>()
 
 /** Deduplicated client-side loader for live font previews in the editor UI. */
 export function ensureGoogleFontLoaded(family: string, previewOnly = false): void {
-  if (typeof document === 'undefined') return
+  if (OWNER_LOCAL_ONLY || typeof document === 'undefined') return
   const clean = extractFontFamilyName(family)
   if (!clean) return
   const key = `${clean.toLowerCase()}:${previewOnly ? 'p' : 'f'}`

@@ -20,13 +20,19 @@ async function startServer() {
   const app = express();
   const localCompanion=process.argv.includes('--owner-local-companion');
   const bindHost=localCompanion?'127.0.0.1':'0.0.0.0';
-  if(localCompanion){const {createOwnerLocalMotion}=await import('./src/server/ownerLocalMotion.ts');app.use('/api/owner-local-dojo',createOwnerLocalMotion());}
+  if(localCompanion){
+    const marker=path.join(__dirname,'dist-local','owner-local-build.json');
+    if(!isProd||!fs.existsSync(marker)||fs.readFileSync(marker,'utf8')!==JSON.stringify({schema:'owner-local-build-v1',firebase:false}))throw Error('Build the isolated owner-local bundle first: npm run build -- --mode owner-local');
+    app.use((_req,res,next)=>{res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");next()});
+    const {createOwnerLocalMotion}=await import('./src/server/ownerLocalMotion.ts');app.use('/api/owner-local-dojo',createOwnerLocalMotion());}
   // Dojo's current status-only boundary declines generation before parsing private bodies.
   app.use('/api/ai', aiRouter);
+  if(!localCompanion){
   app.use('/api/private-dojo', createPrivateDojoStagingRouter().router); // no canonical staging authority installed
   app.use('/api/release', createReleaseRouter());
   app.use('/api/admin', createAdminRouter()); // deny-only until dedicated verified authority is installed
   app.use('/api/github-connection', createGithubRepositoryRouter());
+  }
   app.use('/api', express.json({ limit: '15mb' }));
   app.use('/api/*', (_req, res) => {
     res.status(404).json({ error: 'API route not found.' });
@@ -48,7 +54,7 @@ async function startServer() {
     });
     return;
   } else {
-    const distPath = path.resolve(__dirname, 'dist');
+    const distPath = path.resolve(__dirname, localCompanion?'dist-local':'dist');
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
       const indexFile = path.join(distPath, 'index.html');

@@ -1,3 +1,4 @@
+import {OWNER_LOCAL_ONLY} from '../localOnlyMode'
 import { AnimatedSiteMenu } from './AnimatedSiteMenu'
 import { useEffect, useState, type RefObject } from 'react'
 import type { User } from 'firebase/auth'
@@ -235,7 +236,7 @@ export function BuilderHeader({
                   <span className="text-[10px] text-muted/60">Live links</span>
                 </div>
                 {!authUser ? (
-                  <p className="px-2 py-1.5 text-[11px] text-muted/75">Sign in to view your live links.</p>
+                  OWNER_LOCAL_ONLY?null:<p className="px-2 py-1.5 text-[11px] text-muted/75">Sign in to view your live links.</p>
                 ) : liveOwner !== authUser.uid || liveStatus === 'loading' ? (
                   <p role="status" className="px-2 py-1.5 text-[11px] text-muted/75">Checking live links…</p>
                 ) : liveStatus === 'error' ? (
@@ -283,7 +284,7 @@ export function BuilderHeader({
       </div>
       <div className="flex shrink-0 items-center gap-2.5 rounded-lg">
         <AccountSettingsMenu accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} onOpenAccount={onOpenAccount} onSignIn={onSignIn} onSignOut={onSignOut} onOpenDepMapAccount={onOpenDepMapAccount} onOpenHistory={onOpenHistory} onOpenPublish={onOpenPublish} versionLabel={`V${currentVersionIndex+1}`} />
-        <button
+        {!OWNER_LOCAL_ONLY&&<button
           type="button"
           onClick={onOpenPublish}
           title="Publish live preview link or download HTML"
@@ -295,7 +296,7 @@ export function BuilderHeader({
           {publishProgress === 'publishing' && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 bg-white/[0.05] transition-[width] duration-300 motion-reduce:transition-none" style={{width:`${publishCompletion*100}%`}} />}
           <Icon name={publishProgress === 'confirmed' ? 'check' : 'globe'} size={16} />
           <span>{publishProgress === 'publishing' ? 'Publishing…' : publishProgress === 'confirmed' ? 'Published' : 'Publish'}</span>
-        </button>
+        </button>}
       </div>
     </header>
   )

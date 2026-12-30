@@ -1,0 +1,10 @@
+// Fixed, reviewable original local recipes. No arbitrary runtime/code registration.
+export const MOTION='ourstudio-original-hero-motion-v1',PEEL='ourstudio-original-hero-peel-v1';
+/** @template T @param {T} x @returns {Readonly<T>} */
+const freeze=x=>Object.freeze(x);
+export const CAPABILITIES=freeze([
+ freeze({id:MOTION,title:'Verify local hero motion',node:'motion:hero-decoration',prefix:'motion',taskKind:'ourstudio-scoped-project-motion-v1',outcome:'project_motion_verified',checker:'original-storyboard-exact-six-fixtures-v1',source:'storyboard.mjs',sourceSha:'1820ba6076fbced51219de429920b4bb03b48b8ed5743fc722d9669359b3d557',worker:'worker.mjs',workerSha:'16f460f65c8555595b7b4eaa87bfb8208d6e9a1dc0132df3746c0e2fe963e555',recipe:freeze({axis:'vertical',effect:'reveal',offset:12,stagger:.08,sticky:false}),scope:'Noninteractive hero decoration; CPU geometry and browser compositor only.',expected:freeze([{progress:1,phase:'after',gain:0,shift:-12,mask:0},{progress:1,phase:'after',gain:1,shift:0,mask:0},{progress:.5,phase:'center',gain:1,shift:0,mask:0},{progress:.5,phase:'center',gain:1,shift:0,mask:0},{progress:0,phase:'before',gain:0,shift:12,mask:0},{progress:0,phase:'before',gain:1,shift:0,mask:0}].map(freeze))}),
+ freeze({id:PEEL,title:'Verify local hero peel',node:'interaction:hero-peel',prefix:'peel',taskKind:'ourstudio-scoped-project-peel-v1',outcome:'project_peel_verified',checker:'original-peel-exact-five-transitions-v1',source:'peel-engine.mjs',sourceSha:'863a95a02b902f6590c29c2a5304de202d7bceba46d3b19f536b4064cbfe353d',worker:'peel-worker.mjs',workerSha:'7ac43cc651f6e52c75d7344a34fe7b68627133040f4f3423bca55d6374a8c487',recipe:freeze({mode:'paper',threshold:.62}),scope:'One original paper reveal; pointer, cancel, keyboard and reset; no physical curl claim.',expected:freeze([{removed:false,progress:0},{removed:true,progress:1},{removed:false,progress:0},{removed:true,progress:1},{removed:false,progress:0}].map(freeze))})
+]);
+/** @param {string} id */
+export const capability=id=>CAPABILITIES.find(c=>c.id===id)??null;
