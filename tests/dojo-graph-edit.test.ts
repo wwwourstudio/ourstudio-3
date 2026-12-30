@@ -25,3 +25,5 @@ test('contact page has exact owner text, no invented records and unchanged exist
  const site=normalizeSite(structuredClone(original)),r=applyDojoGraphEdit(site,{kind:'structure',section:'contact',placement:'page'})
  assert.equal(r.textOverrides['contact-body'],'');assert.equal(r.textOverrides['contact-title'],'Contact');assert.deepEqual(r.pages?.slice(0,-1),site.pages);assert.equal(r.activePageId,'contact');assert.deepEqual(r.journeys,site.journeys)
 })
+
+test('attach existing About content to Home without creating a second page',()=>{const site=normalizeSite(structuredClone(original));const r=applyDojoGraphEdit(site,{kind:'structure',section:'about',placement:'section'});assert.equal(r.pages?.length,site.pages?.length);assert.deepEqual(r.pages?.slice(1),site.pages?.slice(1));assert.deepEqual(r.pages?.[0].sections,[...site.pages![0].sections,'about']);assert.equal(r.activePageId,'home');assert.throws(()=>applyDojoGraphEdit(r,{kind:'structure',section:'about',placement:'section'}))})
