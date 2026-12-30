@@ -14,8 +14,5 @@
 @media(prefers-reduced-motion:reduce){.os-publish-mark .os-page-mark-stroke{animation:none;stroke-dashoffset:0}.os-publish-mark .os-page-mark-outline{opacity:0}}
 .os-publish-mark > svg{width:24px;height:24px}
 
-/* Short windows retain the primary action without pinning it to the bottom of
-   a tall, otherwise empty drawer. The same button stays in DOM order. */
-@media(max-height:720px){
- .os-publish-primary-dock{position:sticky;bottom:0;z-index:2;padding:4px 0;background:#111}
-}
+/* Keep the single publish action visible at every viewport height.
+   Only the central content scrolls; the action remains in normal focus order. */

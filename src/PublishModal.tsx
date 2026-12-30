@@ -14,6 +14,7 @@ import type { Site, Version } from './builderData'
 
 import {DomainChoicePanel,type DomainFormDraft,type DomainConnectionUI} from './components/DomainChoicePanel'
 import {ReleaseProgressPanel} from './components/ReleaseProgressPanel'
+import {PublishProviderConnections} from './components/PublishProviderConnections'
 import {checkReleaseAuthority} from './releaseClient'
 import {canonicalJson,releaseVersionSnapshot} from './releaseProtocol'
 import {BrandLogo} from './components/BrandLogo'
@@ -291,26 +292,30 @@ export function PublishModal({
         {workflow?<ReleaseProgressPanel state={workflow} onBack={()=>setWorkflow(null)} onPublish={()=>void publishExact(workflow,attempt.current)} onRetry={fix} failed={failedAttempt} fixDescription={fixDescription} projectName={displayName} versionLabel={versionLabel} publishedAt={publishedList.find(item=>item.slug===slug&&item.versionLabel===versionSnapshot?.label)?.updatedAtLabel} onRepublish={()=>void review(chosen.current,false)}/>:<>
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 py-3">
             <section aria-label="Publish setup" className="space-y-3">
-              <div><h3 className="break-words text-base font-semibold">{displayName}</h3><p className="mt-1 text-xs text-white/55">Release {versionLabel} to the web.</p></div>
-              {newerDraft&&prior&&<div className="space-y-1 rounded-lg bg-white/[.055] p-3 text-xs"><p className="font-semibold">Unpublished changes</p><p className="text-white/65">This newer revision has not been published. Review it before updating the previous release.</p><a href={prior.url} target="_blank" rel="noopener noreferrer" className="underline text-white/80">Visit previous release</a></div>}
-              <div className="space-y-2"><p className="flex items-center gap-2 text-xs font-semibold"><span className="grid size-5 place-items-center rounded-full bg-white/10 text-[10px]">1</span>Domain and URL</p><DomainChoicePanel key={projectId+':'+versionIndex+':'+(authUser?.uid??'guest')} draft={domainDraft} onDraftChange={onDomainDraftChange} integration={domainIntegration}/>
-              {(domainDraft?.mode??'platform')==='platform'&&<div className="space-y-1.5"><label htmlFor="publish-slug" className="text-xs text-white/65">Platform link name</label><input id="publish-slug" type="text" value={slug} aria-invalid={!slugValid} onChange={e=>{setSlug(e.target.value);setError('')}} className="min-h-9 w-full min-w-0 rounded-md bg-white/[.07] px-2 text-xs text-white outline-none"/><p className="break-all text-[10px] leading-relaxed text-white/50">{slugValid?'Proposed link name · '+slug+' · verified HTTPS address after release.':needsExistingLink?'Choose an existing published link below, or explicitly enter a new link name.':'Enter 1–64 lowercase letters, numbers, hyphens or underscores.'}</p></div>}</div>
-              <div className="space-y-2 border-t border-white/10 pt-3"><p className="flex items-center gap-2 text-xs font-semibold"><span className="grid size-5 place-items-center rounded-full bg-white/10 text-[10px]">2</span>Final touches</p><div className="flex min-w-0 items-start gap-3 rounded-lg bg-white/[.045] p-3">{localLogo?<img src={localLogo} alt="Saved site logo" className="size-10 shrink-0 rounded-md object-contain grayscale"/>:<span className="grid size-10 shrink-0 place-items-center rounded-md bg-white/10 text-white/65" aria-label="Site icon preview unavailable"><Globe size={18}/></span>}<div className="min-w-0"><p className="break-words text-xs font-semibold">{site.title||siteWordmark||displayName}</p>{site.subtitle&&<p className="mt-1 line-clamp-2 break-words text-[11px] text-white/60">{site.subtitle}</p>}<p className="mt-1 text-[10px] text-white/45">Saved site summary · {versionLabel}</p></div></div></div>
-              <p role="status" className="flex items-center gap-2 text-xs text-white/65">
-                {authorityStatus==='checking'?<Loader2 className="size-3.5 animate-spin"/>:authorityStatus==='available'?<Check className="size-3.5"/>:<span aria-hidden="true" className="size-2 rounded-full bg-white/50"/>}
+              <div className="flex min-w-0 items-center gap-3">{localLogo?<img src={localLogo} alt="Saved site logo" className="size-9 shrink-0 rounded-md object-contain grayscale"/>:<span className="grid size-9 shrink-0 place-items-center rounded-md bg-white/10 text-white/65" aria-label="Site icon preview unavailable"><Globe size={16}/></span>}<div className="min-w-0 flex-1"><h3 className="break-words text-sm font-semibold">{displayName}</h3><p className="mt-0.5 text-[11px] text-white/55">{newerDraft?'Unpublished changes':publishedUrl?'Published':versionLabel}</p></div></div>
+              {newerDraft&&prior&&<a href={prior.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-xs text-white/75 underline underline-offset-2"><ExternalLink size={12}/>Visit previous release</a>}
+              <div className="space-y-2">
+                <label htmlFor="publish-slug" className="block text-xs text-white/65">Platform link name</label>
+                <input id="publish-slug" type="text" value={slug} aria-invalid={!slugValid} onChange={e=>{setSlug(e.target.value);setError('')}} className="min-h-9 w-full min-w-0 rounded-md bg-white/[.07] px-2 text-xs text-white outline-none ring-1 ring-white/10"/>
+                {!slugValid&&<p className="text-[10px] text-white/55">{needsExistingLink?'Choose an existing published link below, or enter a new name.':'Use 1–64 lowercase letters, numbers, hyphens or underscores.'}</p>}
+                {prior?.url&&<a href={prior.url} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center gap-1.5 text-[11px] text-white/75"><ExternalLink size={12} className="shrink-0"/><span className="break-all">{prior.url}</span></a>}
+              </div>
+              <DomainChoicePanel key={projectId+':'+versionIndex+':'+(authUser?.uid??'guest')} draft={domainDraft} onDraftChange={onDomainDraftChange} integration={domainIntegration}/>
+              <div className="flex min-w-0 items-center gap-2 border-t border-white/10 pt-3 text-xs text-white/65" role="status">
+                {authorityStatus==='checking'?<Loader2 className="size-3.5 shrink-0 animate-spin"/>:authorityStatus==='available'?<Check className="size-3.5 shrink-0"/>:<span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-white/50"/>}
                 {authorityStatus==='checking'?'Checking release connection…':authorityStatus==='available'?'Release authority available':'Release connection unavailable'}
-              </p>
-              {releaseBlock&&<div className="space-y-2 rounded-lg bg-white/[.055] p-3"><p className="text-xs font-semibold">Blocked</p><p className="text-xs leading-relaxed text-white/75">{releaseBlock}</p>{onFixLocal&&<button type="button" onClick={fix} className="flex min-h-9 items-center gap-1.5 rounded-md px-2 text-xs text-white hover:bg-white/10"><Wrench size={13}/>Fix</button>}</div>}
-              <div className="os-publish-primary-dock">{authUser?<button type="button" onClick={()=>void handlePublish()} disabled={publishing||!slugValid} aria-busy={publishing} className="os-publish-primary flex min-h-11 w-full items-center justify-center rounded-lg bg-white text-sm font-semibold text-black disabled:opacity-40">{reviewOnly?'Review readiness':newerDraft?(slug===prior?.slug?'Review republish':'Review new release'):publishedUrl?'Update live link':'Publish'}</button>:<button type="button" onClick={()=>{onClose();void onSignIn()}} className="os-publish-primary flex min-h-11 w-full items-center justify-center rounded-lg bg-white text-sm font-semibold text-black">Sign in to publish link</button>}</div>
+              </div>
+              {releaseBlock&&<p className="rounded-lg bg-white/[.055] px-3 py-2 text-xs leading-relaxed text-white/75">{releaseBlock}</p>}
             </section>
+            <PublishProviderConnections key={scope} user={authUser} projectId={projectId} onSignIn={()=>{onClose();void onSignIn()}}/>
             <details ref={connectionsDetails} className="border-y border-white/10 py-2">
               <summary className="cursor-pointer py-2 text-xs text-white/75">Connections & checks</summary>
               <div className="space-y-3 pb-2 text-[11px] text-white/60">
-                <p>Connections apply only to this site. Sign-in alone does not verify a provider.</p>
-                <dl className="grid grid-cols-[1fr_auto] gap-y-2 border-b border-white/10 pb-3"><dt>Hosting</dt><dd>Unverified</dd><dt>Domain</dt><dd>Optional · unverified</dd><dt>GitHub</dt><dd>Unverified</dd><dt>Database</dt><dd>Unverified</dd><dt>Other connections</dt><dd>Unverified</dd></dl>
+                <div><p className="font-medium text-white/80">{site.title||siteWordmark||displayName}</p>{site.subtitle&&<p className="mt-1 break-words">{site.subtitle}</p>}</div>
+                <dl className="grid grid-cols-[1fr_auto] gap-y-2 border-b border-white/10 pb-3"><dt>Hosting</dt><dd>Unverified</dd><dt>Domain</dt><dd>Optional · unverified</dd><dt>Repository source</dt><dd>Unverified</dd><dt>Database</dt><dd>Unverified</dd><dt>Other connections</dt><dd>Unverified</dd></dl>
                 <dl className="grid grid-cols-[1fr_auto] gap-y-2"><dt>Dependencies</dt><dd>{releaseCompiled?'Checked':'Pending'}</dd><dt>Responsive evidence</dt><dd>{responsiveVerified?'Checked':'Pending'}</dd><dt>Owner</dt><dd>{authUser?'Signed in':'Sign in required'}</dd><dt>Release authority</dt><dd>{authorityStatus==='available'?'Available':authorityStatus==='checking'?'Checking':'Unavailable'}</dd></dl>
                 <button type="button" disabled={exporting} onClick={()=>void onDownloadHtml()} className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-xs text-white/70 hover:bg-white/[.08]"><Download className="size-3.5"/>{exporting?'Preparing…':'Download'}</button>
-                <p className="text-[10px] text-white/50">Download HTML locally, without publishing.</p>
+
               </div>
             </details>
             {authUser&&<details ref={publishedDetails} className="border-b border-white/10 pb-2" onToggle={e=>{if(e.currentTarget.open)void loadList()}}>
@@ -328,7 +333,10 @@ export function PublishModal({
             {notice&&!error&&<p className="text-xs text-white/65">{notice}</p>}
             {error&&<p role="alert" className="text-xs text-white/75">{error}</p>}
           </div>
-
+          <div className="os-publish-primary-dock flex shrink-0 items-center gap-2 border-t border-white/10 bg-[#111111] px-4 py-3">
+            {releaseBlock&&onFixLocal&&<button type="button" onClick={fix} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-white/[.07] px-3 text-xs text-white hover:bg-white/10"><Wrench size={14}/>Fix</button>}
+            {authUser?<button type="button" onClick={()=>void handlePublish()} disabled={publishing||!slugValid} aria-busy={publishing} className="os-publish-primary flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-lg bg-white px-2 text-sm font-semibold text-black disabled:opacity-40">{reviewOnly?'Review readiness':newerDraft?(slug===prior?.slug?'Review republish':'Review new release'):publishedUrl?'Update live link':'Publish'}</button>:<button type="button" onClick={()=>{onClose();void onSignIn()}} className="os-publish-primary flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-lg bg-white px-2 text-sm font-semibold text-black">Sign in to publish link</button>}
+          </div>
         </>}
       </div>
     </dialog>
