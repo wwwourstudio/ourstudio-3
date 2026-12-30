@@ -1,3 +1,4 @@
+import {pageTextOverride} from './pageTextOverrides'
 import {automaticPreviewHero,inheritedPreviewHeroText,previewHeroContrastFailures} from './previewHeroRoles'
 import {generalPlanForSite} from './generalDojoIntent'
 import {normalizeFooterSocialLinks,socialLeafId,socialPlatform,validSocialUrl} from './footerSocial'
@@ -276,7 +277,9 @@ export function buildDependencyMap(
   const localPreview=site.sourceKind==='axiom.local-preview.v2'
   const populatedDraftGrid=localPreview&&site.previewComposition==='complete-v1'&&site.previewGraph?.some(n=>n.id==='preview-grid-layout')
   const ownerText=site.sourceKind==='axiom.local-text-site.v1'||localPreview||site.buildPhase==='awaiting-homepage-ab'||Boolean(site.buildPlan)
-  const txt = (id: string, fallback: string) => site.textOverrides[id] ?? (ownerText ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
+  const textFor = (id: string, fallback: string,pageId?:string) => pageTextOverride(site.textOverrides,pageId,id)??site.textOverrides[id] ?? (ownerText ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
+
+  const txt=(id:string,fallback:string)=>textFor(id,fallback)
 
   // Track duplicate slugs across pages
   const slugCounts = new Map<string, number>()
@@ -444,6 +447,7 @@ export function buildDependencyMap(
 
   // Helper to build a section subtree for a page
   const buildSectionNode = (page: SitePage, sec: SectionId): DepNode => {
+    const txt=(id:string,fallback:string)=>textFor(id,fallback,page.id)
     const scope = `${page.id}-${sec}`
     if (sec === 'hero') {
       const contrastFailures=previewHeroContrastFailures(site)
