@@ -1,3 +1,5 @@
+import {pageTextOverride} from './pageTextOverrides'
+import { renderLocalPreviewMark, renderDraftCollection, renderDraftAboutArtwork, DRAFT_DETAIL_CSS } from './initialPreviewDetails'
 import {OWNER_LOCAL_ONLY} from './localOnlyMode'
 import {LOCAL_PEEL_CSS,LOCAL_PEEL_SCRIPT} from './localPeelPreview'
 import {LOCAL_MOTION_CSS,LOCAL_MOTION_SCRIPT} from './localMotionPreview'
@@ -154,6 +156,8 @@ export type Site = {
   sourceKind?: 'axiom.local-text-site.v1' | 'ourstudio.blog.v1' | 'axiom.local-preview.v2'
   previewArt?: import('./initialPreviewArt').PreviewArt
   previewCopyKind?: import('./previewStarterCopy').PreviewCopyKind
+  previewLayout?: {architectural:boolean;horizontal:boolean;cinematic:boolean}
+  previewComposition?: 'complete-v1'
   dojoIntent?: import('./generalDojoGraph').GoalScope
   previewGraph?: import('./initialPreviewGraph').PreviewGraphNode[]
   previewVisual?: import('./initialPreviewVisual').PreviewVisual
@@ -233,8 +237,11 @@ export type Message = {
   localCopyExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalCopyEdit>>['execution']
   localPreviewExecution?: import('./localCompute').LocalPreviewExecution
   localCapabilityPlan?: boolean
+  qualityAudit?: import('./dojoQuality').QualityAudit
+  featureSuggestions?: {name:string;prompt:string}[]
   goalPassReceipt?: import('./localGoalPass').GoalPassReceipt
   axiomChatReceipt?: import('./axiomBrowserRuntime/chat').AxiomChatReceipt
+  siteEvidenceReceipt?: import('./dojoEvidenceQuestion').SiteEvidenceResult
   researchReceipt?: import('./neoResearch').ResearchReceipt
   localExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalGraph>>['execution']
   localBuildReceipt?: import('./graphSiteCompiler').LocalBuildReceipt
@@ -2254,6 +2261,7 @@ export function documentFor(
   const pages = site.pages ?? defaultPages
   const activePage = getActivePage(site)
   const localPreview = site.sourceKind==='axiom.local-preview.v2'
+  const generatedPreviewMark=localPreview&&(site.previewComposition!=='complete-v1'||site.previewGraph?.some(node=>node.id==='preview-mark'))
   const typography=resolveBrandTokens(site,'#000000')
   const artTypography={family:site.branding?.displayFont||site.branding?.displayFontName?'var(--brand-display-font)':undefined,weight:validBrandWeight(site.branding?.displayWeight)||site.branding?.displayFont||site.branding?.displayFontName?typography.displayWeight:undefined,scale:site.branding?.displayScale}
   const renderedBody=site.sourceKind==='axiom.local-preview.v2'&&(site.branding?.displayFont||site.branding?.bodyFontName)&&site.styles.body?.fontFamily==='Arial, sans-serif'?{...site.styles.body,fontFamily:undefined}:site.styles.body
@@ -2264,11 +2272,12 @@ export function documentFor(
   // Only neutral, intent-derived navigation copy is shown while they are unanswered.
   const previewHeading=(site.textOverrides['journeys-title']|| (visualArt?.graphic==='health'?'Healthcare':site.dojoIntent?.kind==='app'?'Workspace':site.dojoIntent?.requested.includes('services')?'Services':'Welcome'))
   const previewPlaceholders:Record<string,string>={brand:'Website','hero-title':previewHeading,'footer-brand':'Website'}
-  const txt = (id: string, fallback: string) => {
-    const value=site.textOverrides[id] ?? (usesOwnerContent(site) ? id.startsWith('nav-page-')?fallback:id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
+  const textFor = (id: string, fallback: string,pageId?:string) => {
+    const value=pageTextOverride(site.textOverrides,pageId,id)??site.textOverrides[id] ?? (usesOwnerContent(site) ? id.startsWith('nav-page-')?fallback:id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
     if(localPreview&&id==='journeys-label'&&value==='Add approved content')return 'Overview'
     return localPreview && !value ? previewStarterCopy(site,id)??previewPlaceholders[id]??'' : value
   }
+  const txt=(id:string,fallback:string)=>textFor(id,fallback)
   const media = (id: string, fallbackSrc: string, alt: string, className = '') => {
     const ov = site.mediaOverrides[id]
     if (usesOwnerContent(site) && !ov?.src) return ''
@@ -2323,14 +2332,20 @@ export function documentFor(
     cta: () => `<a data-el="hero-cta" data-hero-row="cta" class="cta" ${linkAttrs('hero-cta', '#journeys')}${styleAttr(site.styles['hero-cta'])}>${escapeHtml(txt('hero-cta', 'Explore journeys'))} <span class="arrow" aria-hidden="true">↗</span></a>`,
   }
 
-  const renderPageSections = (ordered: SectionId[]) => {
+  const renderPageSections = (ordered: SectionId[],pageId:string) => {
+    const txt=(id:string,fallback:string)=>textFor(id,fallback,pageId)
     let sectionIndex = 0
     const blocks: Record<SectionId, () => string> = {
-      hero: () => `<div data-el="section-hero" data-section-id="hero" class="hero" id="top"${styleAttr(site.styles['section-hero'])}${autoHero?' data-os-contrast-mode="auto"':''}${heroMotif?' data-os-generated-hero="'+heroMotif+'"':''}>${media('hero-img', images[0], usesOwnerContent(site)?'Website cover image':'Mountain peaks reflected in a dark alpine lake', 'hero-media')}${usesOwnerContent(site)&&!site.mediaOverrides['hero-img']?.src?renderPreviewArtwork(visualArt):''}<div data-el="hero-copy" class="hero-copy"${styleAttr(site.styles['hero-copy'])}>${site.heroOrder.map(id => heroRowHtml[id]()).join('')}</div></div>`,
+      hero: () => `<div data-el="section-hero" data-section-id="hero" class="hero" id="top"${styleAttr(site.styles['section-hero'])}${autoHero?' data-os-contrast-mode="auto"':''}${heroMotif?' data-os-generated-hero="'+heroMotif+'"':''}${site.previewLayout?.cinematic?' data-preview-cinematic="true"':''}>${media('hero-img', images[0], usesOwnerContent(site)?'Website cover image':'Mountain peaks reflected in a dark alpine lake', 'hero-media')}${usesOwnerContent(site)&&!site.mediaOverrides['hero-img']?.src?(site.previewLayout?.cinematic?renderPreviewArtwork(visualArt).replace('viewBox=','preserveAspectRatio="xMidYMid slice" viewBox='):renderPreviewArtwork(visualArt)) :''}<div data-el="hero-copy" class="hero-copy"${styleAttr(site.styles['hero-copy'])}>${site.heroOrder.map(id => heroRowHtml[id]()).join('')}</div></div>`,
       journeys: () => {
         sectionIndex += 1
         const num = String(sectionIndex).padStart(2, '0')
         const gridStyle = site.styles['journeys-grid']
+        const draftGrid=localPreview&&!site.journeys.length
+        const compactDraft=pageId==='home'&&pages.length>1
+        const collectionPage=pages.find(p=>p.id!=='home'&&p.sections.includes('journeys'))
+        const draftGridLink=compactDraft&&collectionPage?`<a class="all" data-el="journeys-all" ${linkAttrs('journeys-all','#trip-list',collectionPage.id)}>View full collection <span aria-hidden="true">↗</span></a>`:''
+
         const cardsHtml = site.journeys
           .map((trip, i) => {
             const cardId = `card-${trip.id}`
@@ -2338,14 +2353,23 @@ export function documentFor(
             return `<details data-el="${cardId}" data-card-index="${i}"${styleAttr(site.styles[cardId])}${options?.editMode ? ' open' : ''}><summary>${media(`${cardId}-img`, imgSrc, trip.alt)}<span class="card-copy"><small data-el="${cardId}-place"${styleAttr(site.styles[`${cardId}-place`])}>${escapeHtml(txt(`${cardId}-place`, trip.place))}</small><strong data-el="${cardId}-name"${styleAttr(site.styles[`${cardId}-name`])}>${escapeHtml(txt(`${cardId}-name`, trip.name))}</strong><span data-el="${cardId}-details"${styleAttr(site.styles[`${cardId}-details`])}>${escapeHtml(txt(`${cardId}-details`, trip.details))}</span> <span aria-hidden="true">+</span></span></summary><p data-el="${cardId}-body" class="details"${styleAttr(site.styles[`${cardId}-body`])}>${escapeHtml(txt(`${cardId}-body`, trip.body))}</p></details>`
           })
           .join('')
-        return `<section data-el="section-journeys" data-section-id="journeys" id="journeys"${styleAttr(site.styles['section-journeys'])}><div data-el="journeys-head" class="section-head"${styleAttr(site.styles['journeys-head'])}><div><div data-el="journeys-label" class="section-label"${styleAttr(site.styles['journeys-label'])}>${escapeHtml(txt('journeys-label', `${num} / THE JOURNEYS`))}</div><h2 data-el="journeys-title"${styleAttr(site.styles['journeys-title'])}>${escapeHtml(txt('journeys-title', 'Out of the ordinary.'))}</h2></div>${localPreview&&!site.journeys.length?'':`<a data-el="journeys-all" class="all" ${linkAttrs('journeys-all', '#trip-list')}${styleAttr(site.styles['journeys-all'])}>${escapeHtml(txt('journeys-all', 'All trips'))} <span aria-hidden="true">↗</span></a>`}</div><div data-el="journeys-grid" class="cards" id="trip-list"${styleAttr(gridStyle)}>${cardsHtml}</div></section>`
+        return `<section data-el="section-journeys" data-section-id="journeys" id="journeys"${styleAttr(site.styles['section-journeys'])}><div data-el="journeys-head" class="section-head"${styleAttr(site.styles['journeys-head'])}><div><div data-el="journeys-label" class="section-label"${styleAttr(site.styles['journeys-label'])}>${escapeHtml(txt('journeys-label', `${num} / THE JOURNEYS`))}</div><h2 data-el="journeys-title"${styleAttr(site.styles['journeys-title'])}>${escapeHtml(txt('journeys-title', 'Out of the ordinary.'))}</h2></div>${draftGrid?draftGridLink:`<a data-el="journeys-all" class="all" ${linkAttrs('journeys-all', '#trip-list')}${styleAttr(site.styles['journeys-all'])}>${escapeHtml(txt('journeys-all', 'All trips'))} <span aria-hidden="true">↗</span></a>`}</div><div data-el="journeys-grid" class="${draftGrid?'os-draft-collection-wrapper':'cards'}" id="trip-list"${styleAttr(gridStyle)}>${draftGrid?renderDraftCollection(site,compactDraft):cardsHtml}</div></section>`
       },
       about: () => {
         sectionIndex += 1
         const num = String(sectionIndex).padStart(2, '0')
-        return `<section data-el="section-about" data-section-id="about" id="about"${styleAttr(site.styles['section-about'])}><div data-el="about-label" class="section-label"${styleAttr(site.styles['about-label'])}>${escapeHtml(txt('about-label', `${num} / OUR STORY`))}</div><h2 data-el="about-title"${styleAttr(site.styles['about-title'])}>${escapeHtml(txt('about-title', 'Made for the long way home.'))}</h2><p data-el="about-body"${styleAttr(site.styles['about-body'])}>${escapeHtml(txt('about-body', 'Northline brings curious people together for small-group journeys led by local guides. Expect good company, wild landscapes, and time to take it all in.'))}</p></section>`
+        const aboutCopy=`<div data-el="about-label" class="section-label"${styleAttr(site.styles['about-label'])}>${escapeHtml(txt('about-label', `${num} / OUR STORY`))}</div><h2 data-el="about-title"${styleAttr(site.styles['about-title'])}>${escapeHtml(txt('about-title', 'Made for the long way home.'))}</h2><p data-el="about-body"${styleAttr(site.styles['about-body'])}>${escapeHtml(txt('about-body', 'Northline brings curious people together for small-group journeys led by local guides. Expect good company, wild landscapes, and time to take it all in.'))}</p>`
+        const contactPage=pages.find(p=>p.id!=='home'&&p.sections.includes('contact'))
+        const contactLink=contactPage?`<a class="all" ${linkAttrs('about-cta','#contact-details',contactPage.id)}>Contact <span aria-hidden="true">↗</span></a>`:ordered.includes('contact')?`<a class="all" ${linkAttrs('about-cta','#contact-details')}>Contact <span aria-hidden="true">↗</span></a>`:''
+        return `<section data-el="section-about" data-section-id="about" id="about"${styleAttr(site.styles['section-about'])}>${localPreview?`<div class="os-draft-about-layout"><div>${aboutCopy}${contactLink}</div>${renderDraftAboutArtwork(site)}</div>`:aboutCopy}</section>`
       },
-      contact: () => `<section data-el="section-contact" data-section-id="contact" id="contact-details"${styleAttr(site.styles['section-contact'])}><h2 data-el="contact-title"${styleAttr(site.styles['contact-title'])}>${escapeHtml(txt('contact-title','Contact'))}</h2><p data-el="contact-body"${styleAttr(site.styles['contact-body'],'overflow-wrap:anywhere;')}>${escapeHtml(txt('contact-body',''))}</p></section>`,
+      contact: () => {
+        const contactTitle=`<h2 data-el="contact-title"${styleAttr(site.styles['contact-title'])}>${escapeHtml(txt('contact-title','Contact'))}</h2>`
+        const contactCopy=`<p data-el="contact-body"${styleAttr(site.styles['contact-body'],'overflow-wrap:anywhere;')}>${escapeHtml(txt('contact-body',''))}</p>`
+        const galleryPage=pages.find(p=>p.id!=='home'&&p.sections.includes('journeys'))
+        const backLink=`<a class="all" ${galleryPage?linkAttrs('contact-back','#journeys',galleryPage.id):linkAttrs('contact-back','#top',pages[0].id)}>${galleryPage?'Back to the collection':'Back to Home'} <span aria-hidden="true">↗</span></a>`
+        return `<section data-el="section-contact" data-section-id="contact" id="contact-details"${styleAttr(site.styles['section-contact'])}>${localPreview?`<div class="os-draft-inquiry"><div><div class="section-label">Inquiries</div>${contactTitle}</div><div class="os-draft-inquiry-card">${contactCopy}${backLink}</div></div>`:`${contactTitle}${contactCopy}`}</section>`
+      },
       pricing: () => {
         sectionIndex += 1
         const num = String(sectionIndex).padStart(2, '0')
@@ -2408,9 +2432,9 @@ export function documentFor(
 
   const cascadeRules = [
     headerColor ? `header nav a{color:${headerColor}}` : '',
-    journeysColor ? `#journeys .section-label,#journeys h2,#journeys .all{color:${journeysColor}}` : '',
-    aboutColor ? `#about .section-label,#about h2,#about p{color:${aboutColor}}` : '',
-    contactColor ? `#contact-details h2,#contact-details p{color:${contactColor}}` : '',
+    journeysColor ? `[data-section-id=journeys] .section-label,[data-section-id=journeys] h2,[data-section-id=journeys] .all{color:${journeysColor}}` : '',
+    aboutColor ? `[data-section-id=about] .section-label,[data-section-id=about] h2,[data-section-id=about] p{color:${aboutColor}}` : '',
+    contactColor ? `[data-section-id=contact] h2,[data-section-id=contact] p{color:${contactColor}}` : '',
     pricingColor ? `#pricing .section-label,#pricing h2,#pricing .sub{color:${pricingColor}}` : '',
     testimonialsColor ? `#testimonials .section-label,#testimonials h2{color:${testimonialsColor}}` : '',
     faqColor ? `#faq .section-label,#faq h2{color:${faqColor}}` : '',
@@ -2436,10 +2460,10 @@ export function documentFor(
   ).join('\n  ')
   const headerBrandInner = site.logo
     ? renderSiteLogoHtml(site.logo, 'header')
-    : usesOwnerContent(site) || site.branding?.wordmarkOnly ? escapeHtml(localPreview?txt('brand',''):(site.textOverrides.brand??'')) : `<svg width="25" height="21" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 21 10-16 6 9 4-6 8 13H1Zm6-9 4 2 3-3"/></svg>${escapeHtml(txt('brand', 'NORTHLINE'))}`
+    : usesOwnerContent(site) || site.branding?.wordmarkOnly ? localPreview?(generatedPreviewMark?renderLocalPreviewMark(site):'')+escapeHtml(txt('brand','')):escapeHtml(site.textOverrides.brand??'') : `<svg width="25" height="21" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 21 10-16 6 9 4-6 8 13H1Zm6-9 4 2 3-3"/></svg>${escapeHtml(txt('brand', 'NORTHLINE'))}`
   const footerBrandInner = site.logo
     ? renderSiteLogoHtml(site.logo, 'footer')
-    : escapeHtml(txt('footer-brand', 'NORTHLINE'))
+    : localPreview?(generatedPreviewMark?renderLocalPreviewMark(site):'')+escapeHtml(txt('footer-brand','')):escapeHtml(txt('footer-brand', 'NORTHLINE'))
 
   const navLinksHtml = pages
     .map(p => {
@@ -2454,7 +2478,10 @@ export function documentFor(
     if (p.moduleId && moduleById.has(p.moduleId)) {
       return renderModulePageHtml(moduleById.get(p.moduleId)!, site, images, styleAttr)
     }
-    return renderPageSections(p.sections)
+    const rendered=renderPageSections(p.sections,p.id)
+    return options?.exportMultiPage&&site.previewComposition==='complete-v1'&&p.id!=='home'
+      ?rendered.replace(/\sid="(top|journeys|trip-list|about|contact-details|pricing|testimonials|faq)"/g,(_full,id:string)=>` id="${id}--${escapeHtml(p.slug)}" data-export-anchor="${id}"`)
+      :rendered
   }
 
   const mainContentHtml = options?.exportMultiPage
@@ -2465,7 +2492,7 @@ export function documentFor(
   const hasModules = siteModules.length > 0
 
   const navScript = options?.exportMultiPage
-    ? `<script>(function(){const pages=Array.from(document.querySelectorAll('[data-export-page]'));const links=Array.from(document.querySelectorAll('[data-page-link]'));function show(id,hash){pages.forEach(p=>p.style.display=p.dataset.exportPage===id?'block':'none');links.forEach(a=>{const active=a.dataset.pageLink===id;a.classList.toggle('active-nav',active);if(a.closest('nav')){if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}});if(hash){const target=document.getElementById(hash);if(target){target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});return;}}window.scrollTo(0,0);}document.addEventListener('click',e=>{const pl=e.target&&e.target.closest?e.target.closest('[data-page-link]'):null;if(pl){e.preventDefault();show(pl.dataset.pageLink);history.replaceState(null,'',pl.getAttribute('href'));return;}const al=e.target&&e.target.closest?e.target.closest('[data-anchor-link],a[href^="#"]'):null;if(al){const href=al.getAttribute('href')||'';if(!href.startsWith('#')||href.startsWith('#page-'))return;const id=href.slice(1);if(id==='top'){e.preventDefault();window.scrollTo(0,0);return;}const el=document.getElementById(id);if(el){e.preventDefault();el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}}});const init=location.hash.replace(/^#page-/,'');const hit=pages.find(p=>p.dataset.exportSlug===init);if(hit)show(hit.dataset.exportPage);})();</script>`
+    ? `<script>(function(){const pages=Array.from(document.querySelectorAll('[data-export-page]'));const links=Array.from(document.querySelectorAll('[data-page-link]'));let active=pages.find(p=>p.style.display!=='none')||pages[0];function anchor(id){const scope=active||document;return Array.from(scope.querySelectorAll('[id],[data-export-anchor]')).find(el=>el.id===id||el.dataset.exportAnchor===id)||Array.from(document.querySelectorAll('header[id],footer[id]')).find(el=>el.id===id);}function scroll(id){if(id==='top'){window.scrollTo(0,0);return true;}const target=anchor(id);if(!target)return false;target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});return true;}function show(id,section){active=pages.find(p=>p.dataset.exportPage===id)||active;pages.forEach(p=>p.style.display=p===active?'block':'none');links.forEach(a=>{const selected=a.dataset.pageLink===active?.dataset.exportPage;a.classList.toggle('active-nav',selected);if(a.closest('nav')){if(selected)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}});if(!section||!scroll(section))window.scrollTo(0,0);}function readHash(){const hash=location.hash.slice(1);if(hash.startsWith('page-')){const slug=hash.slice(5);const hit=pages.find(p=>p.dataset.exportSlug===slug);if(hit){show(hit.dataset.exportPage);return;}}if(hash)scroll(hash);}document.addEventListener('click',e=>{const pl=e.target&&e.target.closest?e.target.closest('[data-page-link]'):null;if(pl){e.preventDefault();show(pl.dataset.pageLink);const href=pl.getAttribute('href');if(href&&location.hash!==href)history.pushState(null,'',href);return;}const al=e.target&&e.target.closest?e.target.closest('[data-anchor-link],a[href^="#"]'):null;if(al){const href=al.getAttribute('href')||'';if(!href.startsWith('#')||href.startsWith('#page-'))return;const id=href.slice(1);if(scroll(id))e.preventDefault();}});window.addEventListener('hashchange',readHash);window.addEventListener('popstate',function(){if(!location.hash){show(pages[0]?.dataset.exportPage);return;}readHash();});readHash();})();</script>`
     : `<script>(function(){document.addEventListener('click',function(e){if(document.body.dataset.osEditing==='true')return;var raw=e.target;var node=raw&&raw.nodeType===1?raw:(raw&&raw.parentElement?raw.parentElement:null);if(!node||!node.closest)return;var pl=node.closest('[data-page-link]');if(pl){e.preventDefault();var pid=pl.getAttribute('data-page-link');if(pid)parent.postMessage({type:'os-navigate-page',pageId:pid},'*');return;}var a=node.closest('a[href]');if(!a)return;var href=a.getAttribute('href')||'';var lower=href.toLowerCase();if(${OWNER_LOCAL_ONLY}&&!href.startsWith('#')){e.preventDefault();return;}if(a.hasAttribute('data-ext-link')||lower.indexOf('http://')===0||lower.indexOf('https://')===0||lower.indexOf('mailto:')===0||lower.indexOf('tel:')===0){return;}if(href.startsWith('#page-')){e.preventDefault();parent.postMessage({type:'os-navigate-page-slug',slug:href.slice(6)},'*');return;}if(href.startsWith('#')){var id=href.slice(1);if(id==='top'){e.preventDefault();window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});return;}var target=document.getElementById(id);if(target){e.preventDefault();target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});return;}e.preventDefault();parent.postMessage({type:'os-navigate-section',sectionId:id},'*');}},true);document.addEventListener('contextmenu',function(e){if(document.body.dataset.osEditing==='true')return;var raw=e.target;var node=raw&&raw.nodeType===1?raw:(raw&&raw.parentElement?raw.parentElement:null);var el=node&&node.closest?node.closest('[data-el]'):null;if(!el)return;var id=el.getAttribute('data-el');if(!id)return;e.preventDefault();parent.postMessage({type:'os-context-menu-browse',id:id,tag:(el.tagName||'div').toLowerCase(),label:el.getAttribute('data-label')||id,kind:(el.tagName==='IMG'||el.tagName==='VIDEO')?'media':(/^(H1|H2|H3|H4|P|A|BUTTON|SPAN|SMALL|STRONG|BLOCKQUOTE|SUMMARY)$/.test(el.tagName)?'text':'container'),text:(el.innerText||'').trim().slice(0,220),src:(el.getAttribute&&el.getAttribute('src'))||'',mediaKind:el.tagName==='VIDEO'?'video':(el.tagName==='IMG'?'image':undefined),clientX:e.clientX,clientY:e.clientY},'*');});})();</script>`
 
   // One canonical nav: the mobile control reveals the same links used on desktop.
@@ -2670,6 +2697,7 @@ export function documentFor(
   @media(max-width:920px){.header-inner{gap:8px;flex-wrap:wrap;padding:10px 0}.header-inner>.brand{margin-right:auto;min-width:0;max-width:100%;flex-shrink:1;white-space:normal;overflow-wrap:anywhere}.header-inner>.header-cta{order:1;padding:0 10px;font-size:12px;min-height:44px;white-space:normal;text-align:center}.mobile-nav-toggle{display:inline-flex;order:2}.header-inner>nav{display:none!important;order:3;flex-basis:100%;flex-direction:column;align-items:stretch;gap:4px;padding:8px 0 4px;border-top:1px solid color-mix(in srgb,currentColor 18%,transparent)}.header-inner>nav[data-mobile-open="true"]{display:flex!important}.header-inner>nav a{justify-content:flex-start;min-height:44px;padding:0 8px;white-space:normal}.header-inner{min-height:64px}header{min-height:64px}}
   @media(max-width:680px){.hero{min-height:390px}.section-head{align-items:flex-start}}
   ${usesOwnerContent(site)&&visualArt?previewArtCss(visualArt,Boolean(site.mediaOverrides['hero-img']),artTypography):''}
+  ${localPreview?DRAFT_DETAIL_CSS:''}
   ${localMotion?LOCAL_MOTION_CSS:''}
   ${localPeel?LOCAL_PEEL_CSS:''}
   ${RESPONSIVE_SITE_CSS}

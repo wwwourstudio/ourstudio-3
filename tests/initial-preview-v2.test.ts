@@ -62,7 +62,7 @@ test('both explicit blue and green seeds map to distinct contrast-checked roles;
 
 test('distinct page roles follow actual declared intent and one-page exclusions',()=>{
  const gallery=composeInitialPreview('Build a photography website',true)!
- assert.deepEqual(gallery.site.pages?.map(p=>[p.id,p.sections]),[['home',['hero']],['gallery',['journeys']],['about',['about']],['contact',['contact']]])
+ assert.deepEqual(gallery.site.pages?.map(p=>[p.id,p.sections]),[['home',['hero','journeys','about','contact']],['gallery',['journeys']],['about',['about']],['contact',['contact']]])
  assert(verifyInitialPreview('Build a photography website',gallery,true))
  const services=composeInitialPreview('Build a website with services',true)!
  assert.deepEqual(services.site.pages?.map(p=>p.id),['home','services','contact'])
@@ -119,4 +119,62 @@ test('Firebase canonical object-key order preserves exact verified first draft p
  assert(!verifySavedPreviewPair(prompt,altered.a.site,altered.b.site))
  const invented=structuredClone(restored);invented.a.site.textOverrides['contact-body']='Invented contact'
  assert(!verifySavedPreviewPair(prompt,invented.a.site,invented.b.site))
+})
+
+test('complete photography composition has actual provisional gallery and generated aperture mark without invented client records',()=>{
+ const prompt='Build an editorial photography website named "Studio One"'
+ const pair=composeInitialPreviewPair(prompt)!
+ for(const item of [pair.a,pair.b]){
+  assert.equal(item.site.previewComposition,'complete-v1')
+  assert.equal(item.site.journeys.length,0)
+  assert.equal(item.site.logo,undefined) // provisional mark is generated, never represented as owner approval
+  assert.equal(item.site.textOverrides['about-body'],'')
+  assert.equal(item.site.textOverrides['contact-body'],'')
+  const map=buildDependencyMap(item.site)
+  assert.equal(map.compiled,false)
+  const html=documentFor(item.site,[],{exportMultiPage:true})
+  assert(html.includes('data-preview-generated-logo="aperture"'))
+  assert(html.includes('Original illustrations of the portfolio layout'))
+  assert.equal((html.match(/data-preview-frame=/g)||[]).length,9)
+  assert(html.includes('data-export-anchor="journeys"'))
+  assert(html.includes('Contact details are pending.'))
+  const routeIds=[...html.matchAll(/\sid="([^"]+)"/g)].map(x=>x[1])
+  assert.equal(new Set(routeIds).size,routeIds.length)
+ }
+ assert(verifyInitialPreviewPair(prompt,pair))
+ const forged=structuredClone(pair)
+ delete forged.a.site.previewComposition
+ assert(!verifyInitialPreviewPair(prompt,forged))
+ const legacy=composeInitialPreviewPair(prompt,true)!
+ assert(verifySavedPreviewPair(prompt,legacy.a.site,legacy.b.site))
+ assert(!verifyInitialPreviewPair(prompt,legacy))
+ const single=composeInitialPreview('Build a single-page photography website without an about page or contact page',true)!
+ assert.deepEqual(single.site.pages?.map(p=>p.sections),[['hero','journeys']])
+ assert(!single.site.previewGraph?.some(n=>n.id==='about'||n.id==='contact'))
+})
+
+test('explicit negative or unresolved creative roles do not silently render a gallery or logo',()=>{
+ for(const prompt of ['Build a photography website without a gallery or logo','Build a photography website without a gallery but with a contact page','Build a photography website maybe a logo']){
+  const x=composeInitialPreviewPair(prompt)!
+  assert(verifyInitialPreviewPair(prompt,x))
+  const html=documentFor(x.a.site,[],{exportMultiPage:true})
+  if(prompt.includes('without a gallery')){assert(!x.a.site.pages?.some(p=>p.sections.includes('journeys')));assert(!html.includes('data-preview-collection="illustrated-layout"'))}
+  if(prompt.includes('logo')){assert(!x.a.site.previewGraph?.some(n=>n.id==='preview-mark'));assert(!html.includes('data-preview-generated-logo='))}
+ }
+})
+
+
+test('exact architectural photography brief retains natural explicit name and fully rendered composition',()=>{
+ const prompt='Build an award-worthy website for a contemporary architectural photography studio called Lumen & Form. Create an art-directed editorial experience with a full-bleed cinematic hero, striking oversized typography, a horizontal portfolio gallery, a thoughtful About page, a contact page, a distinct logo, and refined motion. Make it visually exceptional and responsive.'
+ const pair=composeInitialPreviewPair(prompt)!
+ assert(verifyInitialPreviewPair(prompt,pair))
+ const site=pair.a.site
+ assert.equal(site.title,'Lumen & Form')
+ assert.equal(site.textOverrides['hero-title'],'Architecture, framed by light.')
+ assert.deepEqual(site.previewLayout,{architectural:true,horizontal:true,cinematic:true})
+ const html=documentFor(site,[],{exportMultiPage:true})
+ assert(html.includes('Lumen &amp; Form'));assert(html.includes('data-preview-cinematic="true"'));assert(html.includes('data-preview-grid-mode="horizontal"'))
+ const map=buildDependencyMap(site)
+ assert(!Object.values(map.nodeMap).flatMap(n=>n.issues).some(i=>i.code==='EMPTY_CARDS'||i.code==='EMPTY_COPY'))
+ assert(!map.compiled)
 })

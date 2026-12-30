@@ -31,7 +31,7 @@ function urlFor(p:ResearchProvider,topic:string){
  const u=new URL(p==='github'?'https://api.github.com/search/repositories':p==='crossref'?'https://api.crossref.org/works':'https://en.wikipedia.org/w/api.php')
  if(p==='github'){u.searchParams.set('q',topic);u.searchParams.set('per_page','4')}
  else if(p==='crossref'){u.searchParams.set('query.bibliographic',topic);u.searchParams.set('rows','4');u.searchParams.set('select','DOI,title,container-title,published,author')}
- else{for(const [k,v] of Object.entries({action:'query',list:'search',srsearch:topic,srlimit:'4',format:'json',origin:'*'}))u.searchParams.set(k,v)}
+ else{for(const [k,v] of Object.entries({action:'query',generator:'search',gsrsearch:topic,gsrlimit:'4',prop:'extracts',exintro:'1',explaintext:'1',exchars:'250',exlimit:'max',format:'json',origin:'*'}))u.searchParams.set(k,v)}
  return u
 }
 function text(x:unknown,max:number){return typeof x==='string'?x.replace(/[\x00-\x1f\x7f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,max).trim():''}
@@ -46,7 +46,15 @@ export function normalizeResearchResponse(p:ResearchProvider,raw:unknown):Resear
  const push=(x:ResearchSource|null)=>{if(x&&!rows.some(r=>r.id===x.id)&&rows.length<4)rows.push(x)}
  if(p==='github')for(const item of list(data?.items).slice(0,4)){if(item?.private!==false)continue;const id=String(item.full_name??'');push(source(p,id,id,item.description))}
  else if(p==='crossref')for(const item of list(data?.message?.items).slice(0,4)){const id=String(item?.DOI??'');const venue=list(item?.['container-title'])[0];const year=list(item?.published?.['date-parts'])?.[0]?.[0];push(source(p,id,list(item?.title)[0],[text(venue,180),Number.isInteger(year)?String(year):''].filter(Boolean).join(' · ')))}
- else for(const item of list(data?.query?.search).slice(0,4)){const id=String(item?.pageid??'');push(source(p,id,item?.title,'Wikipedia search result'))}
+ else {
+  const pages=data?.query?.pages
+  if(pages&&typeof pages==='object'&&!Array.isArray(pages)){
+   for(const item of Object.values(pages as Record<string,any>).sort((a,b)=>(a.index??0)-(b.index??0)).slice(0,4)){
+    const intro=text(item?.extract,260).split(/\s+/).slice(0,25).join(' ')
+    push(source(p,String(item?.pageid??''),item?.title,intro?'Wikipedia excerpt: '+intro:'Wikipedia article'))
+   }
+  }else for(const item of list(data?.query?.search).slice(0,4)){const id=String(item?.pageid??'');push(source(p,id,item?.title,'Wikipedia search result'))}
+ }
  return rows
 }
 async function publicJson(url:URL,fetcher:typeof fetch){
@@ -71,4 +79,9 @@ export function verifyResearchReceipt(intent:ResearchIntent,raw:unknown):raw is 
   return Array.isArray(x.notes)&&JSON.stringify(x.notes)===JSON.stringify(x.outcomes.flatMap(o=>o.sources))
  }catch{return false}
 }
-export function researchReply(receipt:ResearchReceipt){const unavailable=receipt.outcomes.filter(o=>o.status==='unavailable').map(o=>labels[o.provider]);const done=receipt.outcomes.filter(o=>o.status==='complete').map(o=>labels[o.provider]);return (done.length?`I found ${receipt.notes.length} public source records for “${receipt.topic}” across ${done.join(', ')}. `:'I couldn’t reach the requested public sources. ')+(unavailable.length?`${unavailable.join(', ')} unavailable. `:'')+'These are source links and metadata, not an independently verified factual conclusion. Your site is unchanged.'}
+export function researchReply(receipt:ResearchReceipt){
+ const unavailable=receipt.outcomes.filter(o=>o.status==='unavailable').map(o=>'neo.public-source.'+o.provider)
+ const done=receipt.outcomes.filter(o=>o.status==='complete').map(o=>labels[o.provider])
+ const notes=receipt.notes.filter(n=>n.detail).slice(0,4).map(n=>n.title+': '+n.detail)
+ return (receipt.notes.length?`I found ${receipt.notes.length} public source records for “${receipt.topic}” across ${done.join(', ')}. `+(notes.length?notes.join('\n')+'\n':''):'Dependency neo.public-source.relevant-evidence returned no records. ')+(unavailable.length?unavailable.join(', ')+' unavailable. ':'')+'These are retrieved source records, not an independently verified factual conclusion. Your site is unchanged.'
+}

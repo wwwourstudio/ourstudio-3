@@ -1,8 +1,10 @@
+import {classifyEvidenceQuestion,snapshotSiteEvidence,resolveEvidenceRepair,compoundRepairIntent,normalizeDojoAddress,isNextPillQuestion} from './dojoEvidenceQuestion'
+import {runDojoSiteEvidence} from './dojoSiteEvidenceClient'
 import {planDojoGraphEdit,graphEditReply} from './dojoGraphEdit'
 import {runDojoGraphEdit} from './dojoGraphEditClient'
 import {DojoCapabilityDisclosure} from './components/DojoCapabilityDisclosure'
 import {isAxiomChatCommand,parseAxiomChatCommand,runAxiomChat,validAxiomChatReceipt,axiomChatReply,specialistHelp} from './axiomBrowserRuntime/chat'
-import {isResearchRequest,parseResearchIntent,researchReply,researchProviderLabel,validResearchSource,verifyResearchReceipt} from './neoResearch'
+import {researchReply,researchProviderLabel,validResearchSource,verifyResearchReceipt} from './neoResearch'
 import {runDojoResearch} from './neoResearchClient'
 import {appendGoalLedger} from './localGoalLedger'
 import {LiveDojoPass} from './components/LiveDojoPass'
@@ -36,6 +38,8 @@ import {deriveProjectChecklist} from './projectChecklist'
 import {ProjectChecklistCard} from './components/ProjectChecklistCard'
 import {StudioSidebarDivider} from './components/StudioSidebarDivider'
 import {builderNextActions,isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
+import {availableFeaturePrompts,inspectDojoQuality,isFeaturesRequest,isFixSelected,isQualityRequest,qualityReply,selectedRepairIds} from './dojoQuality'
+import {rankDojoSuggestions,type SuggestionRequest} from './neoComposerRank'
 import {builderComposerDrafts,matchRequirementReview} from './builderComposerDrafts'
 import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './components/DomainChoicePanel'
 import {detectReleaseChatAction,validReleaseChatAction} from './releaseChatAction'
@@ -4136,7 +4140,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   useEffect(()=>{const u=goalUndo.current;if(u&&(u.projectId!==activeProjectId||u.owner!==(authUser?.uid??null)||u.version!==current))goalUndo.current=null},[activeProjectId,authUser?.uid,current])
 
   function goalPassOwnerReady(owner:string|null){return owner===(authUser?.uid??null)&&(owner===null?guest:verifiedAccountReady&&cloudHydratedRef.current&&acknowledgedCloud.current.has(activeProjectIdRef.current)&&!conflicts.current.has(activeProjectIdRef.current))}
-  async function executeGoalPass(text:string,plan:GoalPass){
+  async function executeGoalPass(text:string,plan:GoalPass,scopeLabel?:string,unresolvedNote?:string){
     const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,basis=canonicalJson(base)
     if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||!goalPassOwnerReady(owner)){setNotice('Verify the current draft and owner before running Dojo. Your prompt is unchanged.');return}
     if(plan.kind==='goal'){
@@ -4148,13 +4152,13 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     try{
       const result=await runLocalGoalPass(base,plan,project,version,owner)
       if(!currentScope())return
-      const needs=result.receipt.pendingModules.length?' Needs exact owner records: '+result.receipt.pendingModules.join(', ')+'.'+(result.receipt.pendingModules.includes('faq')?' For FAQ, enter Add FAQ with question “Your question” and answer “Your answer”.':''):''
-      if(result.receipt.beforeDigest===result.receipt.afterDigest){appendGoalLedger(result.receipt,'pass');setMessages(prev=>[...prev,{prompt:text,reply:'No eligible changes were needed. Any remaining inputs or service connections require actual owner information.'+needs,goalPassReceipt:result.receipt}]);setPrompt('');return}
+      const needs=(unresolvedNote?' '+unresolvedNote:'')+(result.receipt.pendingModules.length?' Needs exact owner records: '+result.receipt.pendingModules.join(', ')+'.'+(result.receipt.pendingModules.includes('faq')?' For FAQ, enter Add FAQ with question “Your question” and answer “Your answer”.':''):'')
+      if(result.receipt.beforeDigest===result.receipt.afterDigest){appendGoalLedger(result.receipt,'pass');setMessages(prev=>[...prev,{prompt:text,reply:(scopeLabel?'I checked '+scopeLabel+'. ':'')+'No eligible changes were needed. Any remaining inputs or service connections require actual owner information.'+needs,goalPassReceipt:result.receipt}]);setPrompt('');return}
       commitSite(result.site,plan.kind==='goal'?'Updated signed dependency graph':'Verified eligible leaf repairs','Dojo / Neo','Local CPU Neo completed the scoped pass; independent static checks passed. No external service was authorized.')
       goalUndo.current={before:base,receipt:result.receipt,projectId:project,version:currentRef.current,owner}
       if(!appendGoalLedger(result.receipt,'pass'))addLog('warning','Dojo local history','The local digest ledger could not be retained; draft verification remains separate.')
       const installKind=owner===null&&plan.kind==='goal'?detectInstallRequest(text,false):null
-      setMessages(prev=>[...prev,{prompt:text,reply:(plan.kind==='goal'?'I prepared the requested site changes ('+result.receipt.graphNodeCount+' dependency checks). ':'I checked the current draft. ')+(result.receipt.attached.length?'Added draft features: '+result.receipt.attached.join(', ')+'. ':'')+'Repaired '+result.receipt.fixedNodeIds.length+' eligible issues and verified '+result.receipt.unchangedSiblingDigests.length+' unchanged parts of your draft. Remaining owner inputs and service connections are not qualified. No publish action occurred.'+needs,versionIndex:currentRef.current,goalPassReceipt:result.receipt,...(installKind?{capabilityInstall:{kind:installKind,projectId:project,versionIndex:currentRef.current,status:'pending' as const}}:{})}]);setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('chat')
+      setMessages(prev=>[...prev,{prompt:text,reply:(plan.kind==='goal'?'I prepared the requested site changes ('+result.receipt.graphNodeCount+' dependency checks). ':scopeLabel?'I checked '+scopeLabel+'. ':'I checked the current draft. ')+(result.receipt.attached.length?'Added draft features: '+result.receipt.attached.join(', ')+'. ':'')+'Repaired '+result.receipt.fixedNodeIds.length+' eligible issues and verified '+result.receipt.unchangedSiblingDigests.length+' unchanged parts of your draft. Remaining owner inputs and service connections are not qualified. No publish action occurred.'+needs,versionIndex:currentRef.current,goalPassReceipt:result.receipt,...(installKind?{capabilityInstall:{kind:installKind,projectId:project,versionIndex:currentRef.current,status:'pending' as const}}:{})}]);setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('chat')
     }catch(e){if(currentScope())setNotice(e instanceof Error?e.message:'Verified Dojo pass unavailable. Your draft is unchanged.')}
     finally{localBuildLock.current=false;setLocalBuildBusy(false)}
   }
@@ -4167,7 +4171,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     }catch(e){setNotice(e instanceof Error?e.message:'Undo could not be verified. Nothing changed.')}finally{localBuildLock.current=false;setLocalBuildBusy(false)}
   }
   function runPrompt(rawText: string, overrideItems?: SelectedElement[], options?: { autoApply?: boolean }) {
-    const text = rawText.trim()
+    const text = normalizeDojoAddress(rawText)
     if (!text) return
     if(activeRun||localBuildBusy||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the current request to finish. Your draft is unchanged.');return}
 
@@ -4184,17 +4188,68 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       void (async()=>{try{const receipt=await runAxiomChat(request,currentScope);if(currentScope())setMessages(prev=>[...prev,{prompt:text,reply:axiomChatReply(receipt),axiomChatReceipt:receipt}])}catch(e){if(currentScope())setMessages(prev=>[...prev,{prompt:text,reply:e instanceof Error?e.message:'Local model execution did not finish. Your draft is unchanged.'}])}finally{document.removeEventListener('visibilitychange',cancelIfHidden);localBuildLock.current=false;setLocalBuildBusy(false)}})();return
     }
 
-    if(isResearchRequest(text)&&!pendingAttachment&&!(overrideItems??selectedItems).length&&!repairDraftRef.current){
-      const intent=parseResearchIntent(text);
-      if(!intent){setMessages(prev=>[...prev,{prompt:text,reply:'Enter a short public search topic without personal or confidential information, for example “Research WebGPU tutorials”.'}]);setPrompt('');return}
-      const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current;
+    const compound=compoundRepairIntent(text)
+    if(compound&&!pendingAttachment&&!repairDraftRef.current&&!(overrideItems??selectedItems).length&&hasDraft){
+      const notes=[...(compound.brand?[compound.brand===siteRef.current.title||compound.brand===activeProject.name?'The requested brand name is already present.':'Brand name requested: '+compound.brand+'. The exact rename is a separate verified leaf; no name was assumed or overwritten.']:[]),...compound.needs.map(goal=>goal.goal+' remains blocked at '+goal.leaf+'. No alternate model was used.')]
+      void executeGoalPass(text,{kind:'repair',repair:'all'},undefined,notes.join(' '));setMobilePanel('chat');return
+    }
+    if(isNextPillQuestion(text)&&hasDraft&&!pendingAttachment&&!repairDraftRef.current){
+      const base=siteRef.current,page=getActivePage(base),graph=checklistGraph??buildDependencyMap(base),suggestions=builderComposerDrafts(base,checklist,overrideItems??selectedItems,'unknown',graph)
+      const labels=suggestions.filter(s=>s.key!=='features:catalog').slice(0,4).map(s=>s.label)
+      setMessages(prev=>[...prev,{prompt:text,reply:'For '+page.name+', I recommend '+(labels.length?labels.join('; '):'Add New Features')+'. These suggestions reflect the current graph and can prefill one exact next task. Add New Features stays last. Nothing is sent or changed until you choose and send a request.'}]);setPrompt('');setMobilePanel('chat');return
+    }
+    const evidenceQuestion=classifyEvidenceQuestion(text,siteRef.current,(overrideItems??selectedItems).length>0)
+    if(evidenceQuestion.kind==='greeting'&&!pendingAttachment&&!repairDraftRef.current){
+      const graph=buildDependencyMap(siteRef.current,undefined,responsiveEvidenceRef.current)
+      setMessages(prev=>[...prev,{prompt:text,reply:'Hi, I’m Dojo. '+(hasDraft?'I’m looking at your '+getActivePage(siteRef.current).name+' page. The current draft has '+graph.errorCount+' errors and '+graph.warningCount+' warnings.':'Tell me what you want to build.')+' Ask me about this draft or a public topic.'}]);setPrompt('');setMobilePanel('chat');return
+    }
+    if(evidenceQuestion.kind!=='none'&&evidenceQuestion.kind!=='greeting'&&!pendingAttachment&&!repairDraftRef.current&&!isTodoListRequest(text)&&!isQualityRequest(text)){
+      if(evidenceQuestion.kind==='blocked'){setMessages(prev=>[...prev,{prompt:text,reply:evidenceQuestion.reason}]);setPrompt('');return}
+      const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current
       if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('Verify your current workspace first. Your prompt is unchanged.');return}
-      const currentScope=()=>auth.currentUser===user&&activeProjectIdRef.current===project&&currentRef.current===version;
-      const controller=new AbortController();const cancelIfHidden=()=>{if(document.visibilityState!=='visible')controller.abort()};document.addEventListener('visibilitychange',cancelIfHidden);
-      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Dojo is researching public sources…');setMobilePanel('chat');setPrompt('');
-      void (async()=>{try{const receipt=await runDojoResearch(intent,controller.signal);if(currentScope()&&!controller.signal.aborted)setMessages(prev=>[...prev,{prompt:text,reply:researchReply(receipt),researchReceipt:receipt}]);}catch(e){if(currentScope())setMessages(prev=>[...prev,{prompt:text,reply:e instanceof Error?e.message:'Online research unavailable. Your draft is unchanged.'}])}finally{document.removeEventListener('visibilitychange',cancelIfHidden);localBuildLock.current=false;setLocalBuildBusy(false)}})();return
+      const currentScope=()=>auth.currentUser===user&&activeProjectIdRef.current===project&&currentRef.current===version
+      const controller=new AbortController();const cancelIfHidden=()=>{if(document.visibilityState!=='visible')controller.abort()};document.addEventListener('visibilitychange',cancelIfHidden)
+      const basis=siteRef.current
+      const selection=(overrideItems??selectedItems).map(x=>x.id)
+      const localGraph=evidenceQuestion.kind==='site'?buildDependencyMap(basis,undefined,responsiveEvidenceRef.current):null
+      const requestedRepair=evidenceQuestion.kind==='site'&&evidenceQuestion.repair&&localGraph?resolveEvidenceRepair(text,evidenceQuestion.repair,basis,localGraph,selection):null
+      if(requestedRepair?.ambiguous){setMessages(prev=>[...prev,{prompt:text,reply:'I could not find one matching page in this draft. Available pages: '+(basis.pages??[]).map(p=>p.name).join(', ')+'. Which one needs repair? No change made.'}]);setPrompt('');return}
+      if(requestedRepair&&localGraph){
+        const nodeIds=requestedRepair.nodeIds.filter(id=>{
+          const node=localGraph.nodeMap[id]
+          return /^leaf-[a-z0-9-]{1,150}$/.test(id)&&!!node?.elementId&&node.issues.length>0&&node.issues.every(i=>['FONT_SIZE_BOUNDS','CONTRAST_FAIL','CONTRAST_LOW'].includes(i.code))
+        }).slice(0,16)
+        if(nodeIds.length){void executeGoalPass(text,{kind:'repair',repair:'all',nodeIds},requestedRepair.pageName??'selected elements');setMobilePanel('chat');return}
+      }
+      if(requestedRepair&&!requestedRepair.nodeIds.length){setMessages(prev=>[...prev,{prompt:text,reply:'I inspected '+(requestedRepair.pageName??'the selected elements')+'. The current dependency graph shows no failing leaf in that scope. Tell me what looks wrong and I can check that exact behavior; no change was made.'}]);setPrompt('');return}
+      localBuildLock.current=true;setLocalBuildBusy(true);setNotice(evidenceQuestion.kind==='site'?'Dojo is checking the current site graph…':'Dojo is researching public sources…');setMobilePanel('chat');setPrompt('')
+      void (async()=>{try{
+        if(evidenceQuestion.kind==='site'){
+          const snapshot=snapshotSiteEvidence(basis.title,localGraph!)
+          const scopedSnapshot=requestedRepair?{...snapshot,nodes:snapshot.nodes.filter(n=>requestedRepair.nodeIds.includes(n.id))}:snapshot
+          const receipt=await runDojoSiteEvidence(evidenceQuestion.question,scopedSnapshot,requestedRepair?.nodeIds??selection,controller.signal)
+          if(currentScope()&&!controller.signal.aborted)setMessages(prev=>[...prev,{prompt:text,reply:(requestedRepair?'I inspected '+(requestedRepair.pageName??'the selected elements')+'; '+requestedRepair.nodeIds.length+' failing dependencies are in this scope. ':'')+receipt.summary,siteEvidenceReceipt:receipt}])
+        }else{
+          const receipt=await runDojoResearch(evidenceQuestion.intent,controller.signal)
+          if(currentScope()&&!controller.signal.aborted)setMessages(prev=>[...prev,{prompt:text,reply:researchReply(receipt),researchReceipt:receipt}])
+        }
+      }catch(e){if(currentScope()&&!controller.signal.aborted)setMessages(prev=>[...prev,{prompt:text,reply:e instanceof Error?e.message:'Dependency Neo evidence retrieval did not finish. Your draft is unchanged.'}])}finally{document.removeEventListener('visibilitychange',cancelIfHidden);localBuildLock.current=false;setLocalBuildBusy(false)}})();return
     }
 
+    if(!pendingAttachment&&!repairDraftRef.current&&hasDraft&&(isQualityRequest(text)||isFeaturesRequest(text)||isFixSelected(text))){
+      const pageSelection=overrideItems??selectedItems,base=siteRef.current,graph=checklistGraph??buildDependencyMap(base),owner=auth.currentUser?.uid??null;
+      if(activeProjectIdRef.current!==checklist.projectId||currentRef.current!==checklist.revision||owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('The draft changed. Reopen the current page.');return}
+      if(isFixSelected(text)){
+        const nodeIds=selectedRepairIds(base,graph,pageSelection);
+        if(nodeIds.length){void executeGoalPass(text,{kind:'repair',repair:'all',nodeIds});return}
+        setMessages(prev=>[...prev,{prompt:text,reply:'No eligible deterministic repair is recorded on the selected element. Select a measured invalid leaf or request a site quality review.'}]);
+      }else if(isQualityRequest(text)){
+        const audit=inspectDojoQuality(base,graph);setMessages(prev=>[...prev,{prompt:text,reply:qualityReply(audit),qualityAudit:audit,versionIndex:currentRef.current}]);
+      }else{
+        const available=availableFeaturePrompts(base);setMessages(prev=>[...prev,{prompt:text,reply:available.length?'Available new draft features: '+available.map(x=>x.name).join(', ')+'. Choose one by typing its exact Add command. Owner records and any live service connections still require verification.':'All currently qualified draft feature recipes are installed, excluded or awaiting an owner decision. No feature was added.',featureSuggestions:available,versionIndex:currentRef.current}]);
+      }
+      setPrompt('');setMobilePanel('chat');return
+    }
     const requirementReview=matchRequirementReview(text,siteRef.current,checklist,checklistGraph)
     if(!requirementReview&&!/^(?:add|create|make) (?:an? |the )?(?:about(?: us)?|contact) (?:section|page)\b/i.test(text)&&OWNER_LOCAL_ONLY&&guest&&!auth.currentUser&&siteRef.current.sourceKind==='axiom.local-preview.v2'&&!pendingAttachment&&!(overrideItems??selectedItems).length){
       const plan=planLocalCapabilityBrief(text)
@@ -4240,7 +4295,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     // missing dependency, not an instruction to invent copy or call a remote model.
     if(requirementReview){
       const node=requirementReview.node,owner=auth.currentUser?.uid??null
-      if(snapshotItems.length||pendingAttachment||!hasDraft||!node||activeProjectIdRef.current!==checklist.projectId||currentRef.current!==checklist.revision||owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){
+      if((snapshotItems.length&&!(snapshotItems.length===1&&snapshotItems[0].id===node?.elementId))||pendingAttachment||!hasDraft||!node||activeProjectIdRef.current!==checklist.projectId||currentRef.current!==checklist.revision||owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){
         setNotice('The exact current requirement could not be confirmed. Reopen its current suggestion; your draft is unchanged.');return
       }
       if(node.id===BRAND_KIT_LEAF||node.id==='leaf-brand-logo'){setPrompt('');void openGuidedBrandKit();return}
@@ -4328,7 +4383,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
             const nextSite=saved.versions[saved.current].site
             queuePixelWave(siteRef.current,nextSite);versionsRef.current=saved.versions;currentRef.current=saved.current;siteRef.current=nextSite
             setProjects(prev=>prev.map(p=>p.id===project?saved:p));setHoverPreviewSite(null);setVersions(saved.versions);setCurrent(saved.current);setMessages(saved.messages);setWavePulse(p=>p+1)
-            setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand · private save confirmed');settleCloudPhase('save',undefined,project);addLog('info','Dojo local name','Exact private site name and visible text brand saved; no release changed.','site-root')
+            setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand · private save confirmed');settleCloudPhase('save',undefined,project);addLog('info','Dojo local name','Exact private site name and visible text brand saved; no release changed.','site-root')
           }catch(error){if(auth.currentUser===user){if(attempted){conflicts.current.add(project);recordCloudFailure('save',error,project)}if(activeProjectIdRef.current===project)setNotice(error instanceof Error?error.message:'Private rename save could not be confirmed. Review the saved project before retrying.')}}
           finally{if(ownerNameSave.current===lock)ownerNameSave.current=null;localBuildLock.current=false;setLocalBuildBusy(false);if(auth.currentUser===user)reconnect(n=>n+1)}
         })();return
@@ -4352,7 +4407,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           if(readback.activeId!==project||JSON.stringify(saved)!==JSON.stringify(nextRecord))throw Error('Exact private rename save could not be confirmed. Review the saved project before retrying.')
           queuePixelWave(siteRef.current,nextSite);versionsRef.current=nextVersions;currentRef.current=nextVersions.length-1;siteRef.current=nextSite
           setProjects(readback.projects);setHoverPreviewSite(null);setVersions(nextVersions);setCurrent(nextVersions.length-1);setMessages(nextMessages);setWavePulse(p=>p+1)
-          setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand');addLog('info','Dojo local name','Exact site name and visible text brand saved; no release changed.','site-root')
+          setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand');addLog('info','Dojo local name','Exact site name and visible text brand saved; no release changed.','site-root')
         }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local name verification unavailable. Your prompt is unchanged.')}
         finally{localBuildLock.current=false;setLocalBuildBusy(false)}
       })();return
@@ -4369,7 +4424,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           const run=await runLocalStyleEdit(snapshotSite,snapshotItems,text,styleEdit,project,version,owner)
           if(!currentScope())return
           updateElementStyle(run.edit.id,{color:run.edit.value},getElementLabel(run.edit.id))
-          setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('preview')
+          setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('preview')
           setMessages(prev=>[...prev,{prompt:text,reply:`Updated the ${getElementLabel(run.edit.id).toLowerCase()} color in your draft. Local CPU Neo checked the exact color and Dojo verified its renderer. You can undo this change.`,versionIndex:currentRef.current,localStyleExecution:run.execution}])
         }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local color verification unavailable. Your prompt is unchanged.')}
         finally{localBuildLock.current=false;setLocalBuildBusy(false)}
@@ -4388,7 +4443,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           const run=await runLocalCopyEdit(snapshotSite,snapshotItems,text,copyEdit,project,version,owner)
           if(!currentScope())return
           updateElementText(run.edit.id,run.edit.text)
-          setPrompt(previous=>previous.trim()===text?'':previous)
+          setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous)
           setMobilePanel('preview')
           setMessages(prev=>[...prev,{prompt:text,reply:`Updated the ${getElementLabel(run.edit.id).toLowerCase()} in your draft. Local CPU Neo checked this exact text replacement; Dojo verified it. You can undo this change.`,versionIndex:currentRef.current,localCopyExecution:run.execution}])
         }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local text verification unavailable. Your prompt is unchanged.')}
@@ -4410,7 +4465,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       setActiveRun({prompt:text,run:{phaseLabel:'Checking the scoped graph…',elapsedMs:0,startedAt,running:true,steps:editSteps,thoughts:[]}})
       void(async()=>{try{const run=await runDojoGraphEdit(snapshotSite,plan,project,version,owner,abort.signal);if(!currentScope()||abort.signal.aborted)return
       if(JSON.stringify(run.site)!==basis){commitSite(run.site,'Dojo graph edit','Dojo / Neo','Exact typed leaf and renderer checked. No external service or release changed.');setNoticeUndoIndex(version);setEditMode(false);setEditDirty(false);setSelectedItems([]);setMobilePanel('preview')}
-      setPrompt(previous=>previous.trim()===text?'':previous);setMessages(prev=>[...prev,{prompt:text,reply:graphEditReply(plan)+' Local Neo executed the typed edit; Dojo checked the rendered graph. Nothing was published.',versionIndex:currentRef.current,graphEditExecution:run.execution}])
+      setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous);setMessages(prev=>[...prev,{prompt:text,reply:graphEditReply(plan)+' Local Neo executed the typed edit; Dojo checked the rendered graph. Nothing was published.',versionIndex:currentRef.current,graphEditExecution:run.execution}])
       }catch(e){if(currentScope()&&!abort.signal.aborted)setNotice(e instanceof Error?e.message:'The local graph edit could not be verified. Your prompt and draft are unchanged.')}finally{if(activeAbortRef.current===abort){activeAbortRef.current=null;activeRunMetaRef.current=null;setActiveRun(null)}document.removeEventListener('visibilitychange',onHide);localBuildLock.current=false;setLocalBuildBusy(false)}})();return
     }
     if(graphEdit?.question){setPrompt('');setMobilePanel('chat');setMessages(prev=>[...prev,{prompt:text,reply:graphEdit.question+' Your draft is unchanged.'}]);return}
@@ -4597,9 +4652,21 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   },[workspaceView,activeProjectId,routeScene,activeRun])
 
   const builderComposerLocked=Boolean(activeRun||localBuildBusy||mediaTurn)
-  const builderComposerDialog=Boolean(authModalOpen||accountOpen||publishModalOpen||publishConnectionsOpen||contextMenu||logoStudioOpen||(selected&&toolsOpen)||builderAttachmentOpen||(requestedTodo?.projectId===activeProjectId&&requestedTodo.revision===current&&requestedTodo.owner===(authUser?.uid??null))||composerQuestionBlock(messages))
+  const builderComposerDialog=Boolean(authModalOpen||accountOpen||projectsOpen||pagesOpen||deviceOpen||tourOpen||historyOpen||publishModalOpen||publishConnectionsOpen||contextMenu||logoStudioOpen||(selected&&toolsOpen)||builderAttachmentOpen||(requestedTodo?.projectId===activeProjectId&&requestedTodo.revision===current&&requestedTodo.owner===(authUser?.uid??null))||composerQuestionBlock(messages))
   const builderComposerExpanded=Boolean(builderComposerFocused||prompt.trim()||pendingAttachment||builderAttachmentOpen||builderComposerLocked)
-  const builderDraftOptions=hasDraft?builderComposerDrafts(site,checklist,selectedItems,selectedRole):planningStarterSuggestions()
+  const candidateDrafts=useMemo(()=>hasDraft?builderComposerDrafts(site,checklist,selectedItems,selectedRole,checklistGraph):planningStarterSuggestions(),[hasDraft,site,checklist,selectedItems,selectedRole,checklistGraph])
+  const suggestionKey=JSON.stringify([activeProjectId,current,activePage.id,selectedItems.map(i=>i.id),authUser?.uid??null,candidateDrafts]);
+  const suggestionRequest:SuggestionRequest=useMemo(()=>({scope:suggestionKey,drafts:candidateDrafts}),[suggestionKey])
+  const expectedRank=useMemo(()=>rankDojoSuggestions(suggestionRequest),[suggestionRequest]);
+  const [neoRank,setNeoRank]=useState<ReturnType<typeof rankDojoSuggestions>|null>(null)
+  useEffect(()=>{
+    if(!hasDraft||builderComposerLocked||builderComposerDialog||!candidateDrafts.length||typeof Worker==='undefined'||document.visibilityState!=='visible')return
+    let live=true,worker:Worker|undefined;let timer:number|undefined;
+    try{worker=new Worker(new URL('./neoComposerRank.worker.ts',import.meta.url),{type:'module',name:'Neo current suggestion ranking'});worker.onmessage=event=>{if(live&&JSON.stringify(event.data)===JSON.stringify(expectedRank))setNeoRank(event.data);worker?.terminate();if(timer!==undefined)window.clearTimeout(timer)};worker.onerror=()=>worker?.terminate();timer=window.setTimeout(()=>worker?.terminate(),3000);worker.postMessage(suggestionRequest)}catch{}
+    return()=>{live=false;worker?.terminate();if(timer!==undefined)window.clearTimeout(timer)}
+  },[suggestionRequest,hasDraft,builderComposerLocked,builderComposerDialog])
+  const rank=neoRank?.scope===suggestionKey?neoRank:expectedRank
+  const builderDraftOptions=rank.keys.flatMap(key=>candidateDrafts.filter(d=>d.key===key))
   const builderComposerSuggestionsVisible=Boolean(!builderComposerLocked&&!builderComposerDialog&&!prompt.trim()&&!repairDraftRef.current&&!pendingAttachment)
   const builderDrafts=builderComposerSuggestionsVisible?builderDraftOptions:[]
   const builderIdlePhrases=builderDraftOptions.map(suggestion=>suggestion.label)
@@ -4863,7 +4930,10 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
                 })()}
                 {message.footerSocialRequest?.status==='pending'&&<FooterSocialCard key={i+'-'+message.footerSocialRequest.versionIndex} initial={message.footerSocialRequest.links} disabled={Boolean(activeRun||localBuildBusy)||message.footerSocialRequest.projectId!==activeProjectId||message.footerSocialRequest.versionIndex!==current} onSave={links=>saveFooterSocialRequest(i,links)} onCancel={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.footerSocialRequest?{...m,footerSocialRequest:{...m.footerSocialRequest,status:'cancelled'},reply:'Questionnaire closed. Any saved requested links remain; reopen social links to complete or remove them.'}:m))}/>}
                 {validAxiomChatReceipt(message.axiomChatReceipt)&&<details aria-label="Canonical Axiom inference receipt" className="mt-2 rounded-lg border border-line p-2 text-xs text-muted"><summary className="cursor-pointer text-white">Canonical Axiom · {message.axiomChatReceipt.backend}</summary><p>Source {message.axiomChatReceipt.sourceCommit}</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap wrap-break-word">{JSON.stringify(message.axiomChatReceipt.result,null,2)}</pre></details>}
+                {message.siteEvidenceReceipt&&<div aria-label="Current site evidence" className="mt-2 space-y-2 text-xs text-muted">{message.siteEvidenceReceipt.missingLeaf&&<p>{message.siteEvidenceReceipt.missingLeaf} unavailable</p>}{message.siteEvidenceReceipt.nodes.map(node=><div key={node.id} className="rounded border border-line p-2"><strong className="text-white">{node.label}</strong> · {node.status}<p>{node.id}</p>{node.issues.map((issue,i)=><p key={i}>{issue.code}: {issue.message}</p>)}<button type="button" className="text-white underline" onClick={()=>openDepMapForNode({level:'info',depNodeId:node.id})}>Inspect dependency</button></div>)}</div>}
                 {message.researchReceipt&&verifyResearchReceipt({topic:message.researchReceipt.topic,providers:message.researchReceipt.providers},message.researchReceipt)&&<div className="mt-2 space-y-2 text-xs" aria-label="Public research sources">{message.researchReceipt.notes.filter(validResearchSource).map(source=><a key={source.provider+':'+source.id} href={source.url} target="_blank" rel="noopener noreferrer" className="block rounded-lg border border-line p-3 hover:bg-white/5"><span className="block text-muted">{researchProviderLabel(source.provider)}</span><strong className="block text-white wrap-break-word">{source.title}</strong>{source.detail&&<span className="block text-muted wrap-break-word">{source.detail}</span>}</a>)}<details className="text-muted"><summary>Research dependencies</summary><p>Dojo request → Neo public source retrieval → source metadata check → Dojo response</p>{message.researchReceipt.outcomes.map(outcome=><p key={outcome.provider}>{researchProviderLabel(outcome.provider)}: {outcome.status==='complete'?outcome.sources.length+' results':'unavailable'}</p>)}</details></div>}
+                {message.qualityAudit&&<details className="mt-2 text-xs text-muted"><summary className="cursor-pointer">Current dependency findings</summary>{message.qualityAudit.leaves.map(leaf=><div key={leaf.id} className="mt-2 border-l border-line pl-2"><strong className="text-white">{leaf.label} · {leaf.kind==='repair'?'Eligible repair':leaf.kind==='owner'?'Owner input':'Unqualified'}</strong><p className="break-all">{leaf.id}</p>{leaf.details.map((detail,index)=><p key={index}>{leaf.codes[index]}: {detail}</p>)}</div>)}</details>}
+                {message.featureSuggestions&&message.versionIndex===current&&i===messages.length-1&&<div className="mt-2 flex flex-wrap gap-1">{message.featureSuggestions.map(feature=><button key={feature.prompt} type="button" disabled={Boolean(activeRun||localBuildBusy)} onClick={()=>prefillBuilderDraft(feature.prompt)} className="rounded-lg border border-line px-2 py-1 text-xs">{feature.name}</button>)}</div>}
                 {message.graphEditExecution?.graphVerified===true&&message.graphEditExecution.rendererChecked===true&&message.graphEditExecution.scope.projectId===activeProjectId&&<details className="mt-2 text-xs text-muted"><summary className="cursor-pointer">Verified dependency graph</summary><p className="mt-2">Dojo scoped the original draft (revision {message.graphEditExecution.scope.baseVersion+1}).</p><p>Neo executed: {message.graphEditExecution.plan.kind==='structure'?message.graphEditExecution.plan.section+' '+message.graphEditExecution.plan.placement:message.graphEditExecution.plan.kind==='accent'?'Site accent':getElementLabel(message.graphEditExecution.plan.id)}.</p><p>Dojo independently checked the result and rendered graph.</p><p className="mt-1 break-all">Receipt: {message.graphEditExecution.resultDigest}</p></details>}
                 {message.goalPassReceipt&&<div className="mt-2 space-y-2 rounded-xl bg-white/[0.04] p-3 text-xs text-muted"><p>Verified draft pass · {message.goalPassReceipt.fixedNodeIds.length} repairs · {message.goalPassReceipt.attached.length} draft modules</p><p>Remaining checks: {message.goalPassReceipt.remainingBuckets?.static??0} static · {message.goalPassReceipt.remainingBuckets?.rendered??0} rendered · {message.goalPassReceipt.remainingBuckets?.media??0} media · {message.goalPassReceipt.remainingBuckets?.endpoint??0} endpoint.</p><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>openDepMapForNode({level:'info',depNodeId:message.goalPassReceipt!.ownerInputNodeIds?.[0]??'site-root'})} className="rounded-md bg-white/10 px-3 py-2 text-white">Review map</button>{goalUndo.current?.receipt.afterDigest===message.goalPassReceipt.afterDigest&&goalUndo.current?.version===current&&goalUndo.current?.projectId===activeProjectId&&<button type="button" disabled={localBuildBusy} onClick={()=>void undoGoalPass(message.goalPassReceipt!)} className="rounded-md bg-white px-3 py-2 font-semibold text-black">Undo last change</button>}</div></div>}
                 {message.capabilityInstall?.status==='pending' && <CapabilityInstallCard key={i+'-'+message.capabilityInstall.kind} initialKind={message.capabilityInstall.kind} disabled={Boolean(activeRun)} onInstall={answers=>finishCapabilityQuestionnaire(i,answers)} onCancel={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.capabilityInstall?{...m,capabilityInstall:{...m.capabilityInstall,status:'cancelled'},dependencyTimeline:undefined,reply:'Capability request cancelled. No site changes made.'}:m))}/>}
@@ -5245,7 +5315,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
             onSubmit={submit}
             data-builder-composer="true"
             data-composer-expanded={builderComposerExpanded?'true':'false'}
-            data-pills-visible={builderDrafts.length?'true':'false'}
+            data-pills-visible={builderDrafts.length?'true':'false'} data-neo-ranked={neoRank?.scope===suggestionKey?'true':'false'}
             data-composer-locked={builderComposerLocked?'true':'false'}
             data-composer-focused={builderComposerFocused?'true':'false'}
             aria-busy={builderComposerLocked||undefined}
@@ -5275,7 +5345,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
             }}
             className={`os-builder-composer relative isolate flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.06] transition-colors ${builderComposerLocked?'os-thinking-composer':''} ${composerDragActive?'ring-1 ring-white/35':''}`}
           >
-            <div className="os-builder-pill-fold" data-pills-visible={builderDrafts.length?'true':'false'} inert={!builderDrafts.length} aria-hidden={!builderDrafts.length}>
+            <div className="os-builder-pill-fold" data-pills-visible={builderDrafts.length?'true':'false'} data-neo-ranked={neoRank?.scope===suggestionKey?'true':'false'} inert={!builderDrafts.length} aria-hidden={!builderDrafts.length}>
               <div className="min-h-0 overflow-hidden">
                 {builderDrafts.length>0&&<ComposerSuggestionRail label={selected?'Suggestions for '+selected.label:'Suggested next actions'} className="px-2.5 pt-2.5 pb-1.5">
                   {builderDrafts.map(suggestion=><button key={suggestion.key} type="button" data-next-action-key={suggestion.key} title="Draft only. Review and send separately." onMouseDown={e=>e.preventDefault()} onClick={()=>prefillBuilderDraft(suggestion.prompt)} className="os-composer-suggestion min-h-8 max-w-full rounded-full border border-white/10 bg-white/[0.025] px-2.5 text-left text-[11px] text-white/75 transition-colors hover:bg-white/[0.08] hover:text-white">{suggestion.label}</button>)}

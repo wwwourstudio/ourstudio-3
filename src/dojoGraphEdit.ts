@@ -1,3 +1,4 @@
+import {canPageScopeText,pageTextOverrideKey} from './pageTextOverrides'
 import {getActivePage,getElementLabel,type Site,type SitePage,type SelectedElement,type ElementStyle} from './builderData'
 import {buildElementGraph,findGraphInstances,verifyElementGraph,type ElementGraph,type ParameterInstance} from './elementGraph'
 import {graphSelectionShape} from './selectedElementRole'
@@ -10,7 +11,7 @@ import {copyDigest,type CopyScope} from './localCopyEdit'
  * arbitrary CSS or DOM scripts run through this recipe. */
 export type GraphEditPlan=
  | {kind:'style';id:string;key:WritableCssKey;value:string;shared:boolean}
- | {kind:'text';id:string;value:string;shared:boolean}
+ | {kind:'text';id:string;value:string;shared:boolean;pageId?:string}
  | {kind:'accent';value:string}
  | {kind:'structure';section:'about'|'contact';placement:'section'|'page';body?:string}
 export type GraphEditAction={scope:CopyScope;site:Site;plan:GraphEditPlan}
@@ -47,7 +48,7 @@ const sharedName=(id:string)=>globalChrome.has(id)||id.startsWith('nav-page-')
 const propertyNames:Record<string,WritableCssKey>={'color':'color','colour':'color','text color':'color','text colour':'color','font color':'color','background':'backgroundColor','background color':'backgroundColor','background colour':'backgroundColor','font size':'fontSize','text size':'fontSize','size':'fontSize','font weight':'fontWeight','weight':'fontWeight','font style':'fontStyle','text transform':'textTransform','alignment':'textAlign','text alignment':'textAlign','text align':'textAlign','padding':'padding','margin':'margin','border radius':'borderRadius','corner radius':'borderRadius','line height':'lineHeight','letter spacing':'letterSpacing','opacity':'opacity'}
 const propertyPattern=Object.keys(propertyNames).sort((a,b)=>b.length-a.length).join('|')
 const quoted=(raw:string)=>{const m=/^(?:"([^"\n]+)"|“([^”\n]+)”)[.!]?$/.exec(raw.trim());return m?.[1]?.trim()??m?.[2]?.trim()??null}
-function resolveTarget(graph:ElementGraph,site:Site,selection:SelectedElement[],raw:string):{id:string;shared:boolean;instance:ParameterInstance}|string{
+function resolveTarget(graph:ElementGraph,site:Site,selection:SelectedElement[],raw:string,allowPageText=false):{id:string;shared:boolean;instance:ParameterInstance;pageId?:string}|string{
  const pageId=getActivePage(site).id,target=simple(raw),instances=Object.values(graph.instances).filter(n=>n.pageId===pageId&&n.elementId&&safeId(n.elementId))
  const selected=selection.length===1?selection[0]:null
  if(selection.length>1)return 'Select exactly one element, or name one element in the current page.'
@@ -61,6 +62,7 @@ function resolveTarget(graph:ElementGraph,site:Site,selection:SelectedElement[],
  const here=findGraphInstances(graph,id,pageId),all=findGraphInstances(graph,id)
  if(here.length!==1)return 'That element is ambiguous in the current renderer. Select an exact unique element.'
  const shared=all.length!==1
+ if(shared&&allowPageText&&canPageScopeText(id)&&pageTextOverrideKey(pageId,id))return {id,shared:false,instance:here[0],pageId}
  if(shared&&(!sharedName(id)||anaphora||all.some(n=>findGraphInstances(graph,id,n.pageId).length!==1)))return 'That element is shared across pages. Name the shared header, footer, or site explicitly, or choose a unique page element.'
  return {id,shared,instance:here[0]}
 }
@@ -115,10 +117,10 @@ export function planDojoGraphEdit(site:Site,selection:SelectedElement[],prompt:s
  const copy=/^(?:set|change|update|rewrite|replace) (.+?) (?:to|with) (.+)$/i.exec(p)??/^make (.+?) (?:say|read) (.+)$/i.exec(p)
  if(copy){
  const targetName=copy[1].replace(/\s+(?:text|copy|label)$/i,'')
- const target=resolveTarget(graph,site,selection,/^selected$/i.test(targetName)?'selected text':targetName);if(typeof target==='string')return clarify(target)
+ const target=resolveTarget(graph,site,selection,/^selected$/i.test(targetName)?'selected text':targetName,true);if(typeof target==='string')return clarify(target)
  const value=quoted(copy[2]);if(!value||!safeText(value))return clarify('Give the exact replacement text in quotation marks, for example “Welcome to our studio”. I won’t invent business facts.')
  if(graphSelectionShape(graph,target.id,page.id)?.kind!=='text'||(['brand','footer-brand'].includes(target.id)&&site.logo)||target.id.startsWith('nav-page-'))return clarify('This is not a standalone text leaf. Select its text child or use the page and brand controls.')
- return {plan:{kind:'text',id:target.id,shared:target.shared,value}}
+ return {plan:{kind:'text',id:target.id,shared:target.shared,value,...(target.pageId?{pageId:target.pageId}:{})}}
  }
 
  return null
@@ -127,7 +129,7 @@ function validPlan(plan:GraphEditPlan){
  if(!plan||typeof plan!=='object')return false
  if(plan.kind==='accent')return Object.keys(plan).sort().join(',')==='kind,value'&&typeof plan.value==='string'&&hex.test(plan.value)
  if(plan.kind==='style')return Object.keys(plan).sort().join(',')==='id,key,kind,shared,value'&&safeId(plan.id)&&typeof plan.shared==='boolean'&&isWritableCssKey(plan.key)&&typeof plan.value==='string'&&checkedCssValue(plan.key,plan.value)===plan.value&&(!plan.shared||sharedName(plan.id))
- if(plan.kind==='text')return Object.keys(plan).sort().join(',')==='id,kind,shared,value'&&safeId(plan.id)&&typeof plan.shared==='boolean'&&safeText(plan.value)&&(!plan.shared||sharedName(plan.id))
+ if(plan.kind==='text')return ['id,kind,shared,value','id,kind,pageId,shared,value'].includes(Object.keys(plan).sort().join(','))&&safeId(plan.id)&&typeof plan.shared==='boolean'&&safeText(plan.value)&&(!plan.shared||sharedName(plan.id))&&(plan.pageId===undefined||!plan.shared&&safeId(plan.pageId)&&!!pageTextOverrideKey(plan.pageId,plan.id))
  if(plan.kind==='structure')return ['kind,placement,section','body,kind,placement,section'].includes(Object.keys(plan).sort().join(','))&&['about','contact'].includes(plan.section)&&['section','page'].includes(plan.placement)&&(plan.body===undefined||safeText(plan.body))
  return false
 }
@@ -150,6 +152,12 @@ export function applyDojoGraphEdit(site:Site,plan:GraphEditPlan):Site{
  if(plan.kind==='text'){
  if((['brand','footer-brand'].includes(plan.id)&&site.logo)||plan.id.startsWith('nav-page-'))throw Error('Text leaf requires separate identity controls.')
  const textOverrides={...site.textOverrides}
+ if(plan.pageId){
+  const key=pageTextOverrideKey(plan.pageId,plan.id)
+  const section=plan.id.startsWith('about-')?'about':plan.id.startsWith('contact-')?'contact':'journeys'
+  if(!key||plan.pageId!==page.id||!page.sections.includes(section))throw Error('Page text dependency changed.')
+  return {...site,textOverrides:{...textOverrides,[key]:plan.value}}
+ }
  if(plan.id==='hero-title'||plan.id==='hero-subtitle'){delete textOverrides[plan.id];return {...site,...(plan.id==='hero-title'?{title:plan.value}:{subtitle:plan.value}),textOverrides}}
  return {...site,textOverrides:{...textOverrides,[plan.id]:plan.value}}
  }
@@ -193,7 +201,8 @@ export function verifyDojoGraphRenderer(before:Site,after:Site,plan:GraphEditPla
  const existing=before.pages??[getActivePage(before)];if(existing.some(p=>!after.pages?.some(q=>q.id===p.id&&(p.id===targetPage&&plan.placement==='section'?same({...p,sections:[...p.sections,plan.section]},q):same(p,q)))))return false
  const newContent=findGraphInstances(b,plan.section+'-body',targetPage);return newContent.length===1&&(!plan.body||newContent[0].directText.trim()===plan.body)
  }
- const x=findGraphInstances(a,plan.id),y=findGraphInstances(b,plan.id)
+ const scopedPage=plan.kind==='text'?plan.pageId:undefined
+ const x=findGraphInstances(a,plan.id,scopedPage),y=findGraphInstances(b,plan.id,scopedPage)
  if(!x.length||x.length!==y.length||(!plan.shared&&x.length!==1))return false
  if(x.some(n=>!y.some(m=>m.id===n.id&&m.definitionId===n.definitionId&&m.pageId===n.pageId)))return false
  if(plan.kind==='style'){
@@ -208,5 +217,5 @@ export function verifyDojoGraphRenderer(before:Site,after:Site,plan:GraphEditPla
 export function graphEditReply(plan:GraphEditPlan){
  if(plan.kind==='accent')return 'Updated the site-wide accent to '+plan.value+'.'
  if(plan.kind==='structure')return 'Added the '+plan.section+' '+plan.placement+'. '+(plan.body?'Your supplied copy is included.':'Add your approved public information; I left unknown facts unresolved.')
- return 'Updated '+getElementLabel(plan.id)+(plan.kind==='style'?' · '+plan.key+' '+plan.value:' text')+(plan.shared?' across its shared site occurrences.':'.')
+ return 'Updated '+getElementLabel(plan.id)+(plan.kind==='style'?' · '+plan.key+' '+plan.value:' text')+(plan.shared?' across its shared site occurrences.':plan.kind==='text'&&plan.pageId?' on this page only.':'.')
 }

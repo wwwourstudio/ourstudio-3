@@ -1,3 +1,4 @@
+import {pageTextOverrideKey} from './pageTextOverrides'
 import { assets, documentFor, normalizeSite, type Site } from './builderData'
 import { verifyDag } from './dagKernel'
 
@@ -86,6 +87,8 @@ function sourceParameters(site: Site, id: string | undefined, pageIndex: number)
   }
   if (id) {
     const pageId = site.pages?.[pageIndex]?.id
+    const pageTextKey=pageId?pageTextOverrideKey(pageId,id):null
+    if(pageTextKey&&Object.hasOwn(site.textOverrides,pageTextKey)) add('textOverrides['+JSON.stringify(pageTextKey)+']',site.textOverrides[pageTextKey])
     const hidden = pageId ? site.hiddenElements?.[pageId] : undefined
     const hiddenIndex = Array.isArray(hidden) ? hidden.indexOf(id) : -1
     if (pageId && hiddenIndex >= 0) add('hiddenElements[' + JSON.stringify(pageId) + '][' + hiddenIndex + ']', id)
