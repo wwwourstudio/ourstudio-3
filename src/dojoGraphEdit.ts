@@ -83,7 +83,9 @@ export function planDojoGraphEdit(site:Site,selection:SelectedElement[],prompt:s
  const section: 'about'|'contact'=structural[1].toLowerCase().startsWith('about')?'about':'contact',placement=structural[2].toLowerCase() as 'page'|'section',body=(structural[3]??structural[4])?.trim()
  if(selection.length||page.moduleId)return clarify('Clear the selection and open a normal website page before adding a section or page.')
  const exists=(site.pages??[page]).find(v=>v.sections.includes(section))
- if(exists)return clarify('There is already a '+section+' section on '+exists.name+'. Open that page to edit it; I won’t duplicate its shared content.')
+ if(page.sections.includes(section))return clarify('The '+section+' section is already on '+page.name+'. Tell me the text or styling to change; I won’t add a duplicate.')
+ if(exists&&placement==='page')return clarify('There is already a '+section+' section on '+exists.name+'. I won’t create a duplicate page.')
+ if(exists&&body!==undefined)return clarify('The '+section+' content is shared with '+exists.name+'. Add the section first, then edit that shared copy explicitly.')
  if(placement==='page'&&(site.pages??[]).some(v=>v.id===section||v.slug===section))return clarify('That page name already exists. Open it first and choose the section to edit.')
  if(body!==undefined&&!safeText(body))return clarify('Give the exact public text in quotation marks, without markup.')
  return {plan:{kind:'structure',section,placement,...(body?{body}:{})}}
@@ -152,7 +154,7 @@ export function applyDojoGraphEdit(site:Site,plan:GraphEditPlan):Site{
  return {...site,textOverrides:{...textOverrides,[plan.id]:plan.value}}
  }
  const pages=site.pages??[page]
- if(page.moduleId||pages.some(p=>p.sections.includes(plan.section)))throw Error('The named section already exists or has a module dependency.')
+ if(page.moduleId||page.sections.includes(plan.section)||(plan.placement==='page'||plan.body!==undefined)&&pages.some(p=>p.sections.includes(plan.section)))throw Error('The named section already exists or has a module dependency.')
  const title=plan.section==='about'?'About':'Contact'
  const overrides={...site.textOverrides,[plan.section+'-title']:site.textOverrides[plan.section+'-title']||title,[plan.section+'-body']:plan.body??site.textOverrides[plan.section+'-body']??''}
  if(plan.section==='about'&&!overrides['about-label'])overrides['about-label']='About'

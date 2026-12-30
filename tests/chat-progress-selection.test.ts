@@ -48,3 +48,5 @@ test('actual graph tag/class/page determines role; misleading CTA IDs or duplica
  assert.equal(selectedElementRole(graph,selection,'home'),'unknown')
  assert.equal(graphSelectionShape(graph,'actual','home'),null)
 })
+
+test('legacy offline reply is accurately relabeled without mutating history',()=>{const m={prompt:'make about section',reply:'AI editing is offline. Select text in the preview to edit it, or type Set the headline to “Your new headline”.'};const before=structuredClone(m);const p=historicalProgress(m,true,1);assert.match(p.reply,/Previous edit failed/);assert.equal(p.retryDraft,m.prompt);assert.equal(historicalProgress(m,false,1).retryDraft,undefined);assert.deepEqual(m,before)})
