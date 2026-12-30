@@ -509,7 +509,8 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; elementId: string } | null>(null)
   const [inspectorFocus, setInspectorFocus] = useState<{ tab?: ContextMenuTab; mediaTab?: ContextMenuMediaTab; token: number }>({ token: 0 })
-  const site = normalizeSite(versions[Math.min(current, versions.length - 1)]?.site ?? original)
+  const rawSite=versions[Math.min(current,versions.length-1)]?.site??original
+  const site=useMemo(()=>normalizeSite(rawSite),[rawSite])
   const hasDraft = site.buildPhase !== 'awaiting-clarification'
   const activePage = getActivePage(site)
   const selectionGraph=useMemo(()=>{if(!selected||selectedItems.length!==1)return null;try{return buildElementGraph(site)}catch{return null}},[versions,current,Boolean(selected),selectedItems.length===1,activePage.id])
@@ -532,6 +533,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const pendingWaveRef = useRef<{ ids: string[]; accent: string; key: number; at: number } | null>(null)
   const aiSkeletonRef = useRef<{ ids: string[]; accent: string } | null>(null)
   const lastScrollYRef = useRef(0)
+  const liveManualPreviewSite=useRef<Site|null>(null)
 
   function setAiSkeleton(ids: string[], accent?: string) {
     const clean = Array.from(new Set(ids.filter(id => /^[a-z0-9_-]+$/i.test(id))))
@@ -1644,7 +1646,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
 
   const [editDirty, setEditDirty] = useState(false)
 
-  function commitSite(nextSite: Site, label: string, source = 'Editor', logMessage?: string, depNodeId?: string, capabilityBindings?: CapabilityBindings) {
+  function commitSite(nextSite: Site, label: string, source = 'Editor', logMessage?: string, depNodeId?: string, capabilityBindings?: CapabilityBindings, keepLivePreview=false) {
     const previousBindings = versionsRef.current[currentRef.current]?.capabilityBindings
     const nextVersions = [...versionsRef.current, { site: nextSite, label, time: formatTime(), elementGraph: elementGraphReference(), ...((capabilityBindings ?? previousBindings) ? { capabilityBindings: capabilityBindings ?? previousBindings } : {}) }]
     if(capabilityBindings){
@@ -1653,14 +1655,15 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       const persisted=saveProjectsState(projects.map(p=>p.id===activeProjectIdRef.current?{...p,versions:nextVersions,current:nextVersions.length-1,messages,updatedAt:new Date().toISOString()}:p),activeProjectIdRef.current)
       if(!persisted)throw new Error('Local storage is full or unavailable. The capability has not changed; preserve the existing configuration before retrying.')
     }
-    queuePixelWave(siteRef.current,nextSite)
+    liveManualPreviewSite.current=keepLivePreview?nextSite:null
+    if(keepLivePreview){pendingWaveRef.current=null;clearAiSkeleton()}else queuePixelWave(siteRef.current,nextSite)
     versionsRef.current = nextVersions
     currentRef.current = nextVersions.length - 1
     siteRef.current = nextSite
     setHoverPreviewSite(null)
     setVersions(nextVersions)
     setCurrent(nextVersions.length - 1)
-    setWavePulse(p => p + 1)
+    if(!keepLivePreview)setWavePulse(p => p + 1)
     setNotice(label)
     if (editModeRef.current) setEditDirty(true)
     addLog('info', source, logMessage || `${label} (V${nextVersions.length}).`, depNodeId)
@@ -1812,11 +1815,14 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   function updateElementStyle(id: string, patch: Partial<ElementStyle>, label: string) {
     const currentSite = siteRef.current
     const nextStyle = { ...(currentSite.styles[id] ?? {}), ...patch }
+    const geometryOnly=Object.keys(patch).length>0&&Object.keys(patch).every(key=>['width','height','transform'].includes(key))
+    const keepLive=geometryOnly&&editModeRef.current&&!hoverPreviewSite&&Boolean(iframeRef.current?.contentWindow)
+    if(keepLive)previewElementStyle(id,patch)
     commitSite(
       { ...currentSite, styles: { ...currentSite.styles, [id]: nextStyle } },
       `Styled ${label}`,
       'Style',
-      `Updated style on ${label}.`,
+      `Updated style on ${label}.`, undefined, undefined, keepLive,
     )
     if (selectedItemsRef.current.some(item => item.id === id)) {
       patchSelectedItem(id, prev => ({
@@ -1842,11 +1848,18 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       nextOverrides[id] = text
     }
     const label = getElementLabel(id)
+    const nextSite={ ...currentSite, title: nextTitle, subtitle: nextSubtitle, textOverrides: nextOverrides }
+    if(JSON.stringify(nextSite)===JSON.stringify(currentSite))return
+    // The text preview already updates the exact live node. Keep its document
+    // intact through intermediate commits; full renderer still runs on exit,
+    // structural edits, project changes and other normal render boundaries.
+    const keepLive=editModeRef.current&&!hoverPreviewSite&&Boolean(iframeRef.current?.contentWindow)&&text.trim().length>0&&!['brand','footer-brand'].includes(id)
+    if(keepLive)previewElementText(id,text)
     commitSite(
-      { ...currentSite, title: nextTitle, subtitle: nextSubtitle, textOverrides: nextOverrides },
+      nextSite,
       `Edited ${label}`,
       'Editor',
-      `Updated text for ${label}.`,
+      `Updated text for ${label}.`, undefined, undefined, keepLive,
     )
     if (selectedItemsRef.current.some(item => item.id === id)) {
       patchSelectedItem(id, prev => ({ ...prev, text }))
@@ -2461,22 +2474,27 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const motionActive=Boolean(localMotionPreview&&localMotionPreview.projectId===activeProjectId&&localMotionPreview.version===current&&localMotionPreview.site===JSON.stringify(site)&&!hoverPreviewSite&&!editMode)
   useEffect(()=>{if(!motionActive||!localMotionPreview)return;let active=true;const check=()=>void verifyOwnerLocalSession({projectId:localMotionPreview.projectId,version:localMotionPreview.version,serializedSite:localMotionPreview.site}).then(ok=>{if(active&&!ok)setLocalMotionPreview(null)});const timer=window.setInterval(check,5000);window.addEventListener('focus',check);return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',check)}},[motionActive,localMotionPreview])
   const previewSite = hoverPreviewSite ?? site
-  const previewSrcDoc = useMemo(
-    () =>
-      hasDraft ? documentFor(previewSite, imageUrls, {
-        editMode: editModeRef.current,
-        selectedIds: selectedItemsRef.current.map(item => item.id),
-        abSpotlightIds: [],
-        initialScrollY: lastScrollYRef.current,
-        localMotionPreview:motionActive&&localMotionPreview?.capabilities.includes(MOTION),
-        localPeelPreview:motionActive&&localMotionPreview?.capabilities.includes(PEEL),
-      }) : '',
-    [hasDraft, previewSite, imageUrls,motionActive,localMotionPreview?.capabilities],
-  )
+  const renderedPreview=useRef<{html:string;project:string;revision:number;images:typeof imageUrls}|null>(null)
+  const previewSrcDoc = useMemo(()=>{
+    const prior=renderedPreview.current
+    if(hasDraft&&editMode&&!hoverPreviewSite&&liveManualPreviewSite.current===rawSite&&prior?.project===activeProjectId&&prior.revision===revision&&prior.images===imageUrls)return prior.html
+    const html=hasDraft?documentFor(previewSite,imageUrls,{
+      editMode:editModeRef.current,
+      selectedIds:selectedItemsRef.current.map(item=>item.id),
+      abSpotlightIds:[],
+      initialScrollY:lastScrollYRef.current,
+      localMotionPreview:motionActive&&localMotionPreview?.capabilities.includes(MOTION),
+      localPeelPreview:motionActive&&localMotionPreview?.capabilities.includes(PEEL),
+    }):''
+    renderedPreview.current={html,project:activeProjectId,revision,images:imageUrls}
+    return html
+  },[hasDraft,previewSite,imageUrls,motionActive,localMotionPreview?.capabilities,editMode,hoverPreviewSite,activeProjectId,revision,rawSite])
+
 
   function toggleEditMode() {
     if (siteRef.current.buildPhase === 'awaiting-clarification') return
     if (editMode) {
+      liveManualPreviewSite.current=null
       setEditMode(false)
       setSelectedItems([])
       if (editDirty) {

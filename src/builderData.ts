@@ -686,11 +686,11 @@ function renderStyleAttr(style?: ElementStyle, extra = '', contextual = false): 
   if (style?.gridColumns) {
     parts.push(`--os-grid-cols:${style.gridColumns}`)
   }
-  if (style?.width) parts.push(`width:${style.width}`)
+  if (style?.width) parts.push(`width:${style.width};max-width:100%;flex-shrink:0`)
   if (style?.height) parts.push(`height:${style.height}`)
   if (style?.transform) parts.push(`transform:${style.transform}`)
   const styleText = parts.length ? ` style="${escapeHtml(parts.join(';'))}"` : ''
-  const insetAttr = hasNonZeroSpacing(style?.margin) ? ' data-inset="1"' : ''
+  const insetAttr = (hasNonZeroSpacing(style?.margin) ? ' data-inset="1"' : '') + ((style?.width||style?.height)?' data-os-sized="1"':'')
   const anim = style?.animation
   const animParts: string[] = []
   if (anim?.scroll && anim.scroll !== 'none') {
@@ -735,13 +735,13 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
   body.os-edit .os-hover-overlay.is-visible{opacity:1}
   body.os-edit .os-corner-layer{position:fixed;inset:0;z-index:9997;pointer-events:none;display:none}
   body.os-edit .os-corner-layer.is-visible{display:block}
-  body.os-edit .os-corner{position:fixed;width:16px;height:16px;margin:-8px 0 0 -8px;padding:0;border:none;background:transparent;pointer-events:auto;display:flex;align-items:center;justify-content:center;touch-action:none}
-  body.os-edit .os-corner::after{content:'';width:6px;height:6px;border-radius:999px;background:rgba(255,255,255,.55);transition:transform .12s ease,background-color .12s ease,opacity .12s ease;opacity:.75}
-  body.os-edit .os-corner.is-dark-tint::after{background:rgba(15,17,20,.48)}
+  body.os-edit .os-corner{position:fixed;width:28px;height:28px;margin:-14px 0 0 -14px;padding:0;border:none;background:transparent;pointer-events:auto;display:flex;align-items:center;justify-content:center;touch-action:none}
+  body.os-edit .os-corner::after{content:'';width:10px;height:10px;border-radius:2px;border:1px solid #252525;background:#fff;transition:transform .12s ease,background-color .12s ease,opacity .12s ease;opacity:.75}
+  body.os-edit .os-corner.is-dark-tint::after{background:#252525;border-color:#fff}
   body.os-edit .os-corner:hover::after,body.os-edit .os-corner.is-active::after{transform:scale(1.45);opacity:1;background:rgba(255,255,255,.95)}
   body.os-edit .os-corner.is-dark-tint:hover::after,body.os-edit .os-corner.is-dark-tint.is-active::after{background:rgba(15,17,20,.88)}
   body.os-edit .os-corner[data-corner="move"]{cursor:move}
-  body.os-edit .os-corner[data-corner="move"]::after{width:7px;height:7px}
+  body.os-edit .os-corner[data-corner="move"]::after{content:"✥";display:grid;place-items:center;width:20px;height:20px;font:700 15px/1 system-ui;color:#111;background:#fff;border-radius:5px;opacity:1} body.os-edit .os-corner[data-corner="move"].is-dark-tint::after{color:#fff;background:#252525}
   body.os-edit .os-corner[data-corner="ne"]{cursor:nesw-resize}
   body.os-edit .os-corner[data-corner="sw"]{cursor:nesw-resize}
   body.os-edit .os-corner[data-corner="se"]{cursor:nwse-resize}
@@ -780,11 +780,11 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
   body.os-edit .hero-media-wrap{pointer-events:auto}
 </style>
 <div id="os-hover-overlay" class="os-hover-overlay"></div>
-<div id="os-corner-layer" class="os-corner-layer" aria-hidden="true">
-  <button type="button" class="os-corner" data-corner="move" draggable="false" title="Drag to move"></button>
-  <button type="button" class="os-corner" data-corner="ne" draggable="false" title="Drag to resize"></button>
-  <button type="button" class="os-corner" data-corner="sw" draggable="false" title="Drag to resize"></button>
-  <button type="button" class="os-corner" data-corner="se" draggable="false" title="Drag to resize"></button>
+<div id="os-corner-layer" class="os-corner-layer" aria-label="Element geometry controls">
+  <button type="button" class="os-corner" data-corner="move" draggable="false" title="Drag to move element" aria-label="Drag to move element" tabindex="-1"></button>
+  <button type="button" class="os-corner" data-corner="ne" draggable="false" title="Drag to resize element" aria-label="Drag to resize element" tabindex="-1"></button>
+  <button type="button" class="os-corner" data-corner="sw" draggable="false" title="Drag to resize element" aria-label="Drag to resize element" tabindex="-1"></button>
+  <button type="button" class="os-corner" data-corner="se" draggable="false" title="Drag to resize element" aria-label="Drag to resize element" tabindex="-1"></button>
 </div>
 <div id="os-snap-v" class="os-snap-guide os-snap-v" aria-hidden="true"></div>
 <div id="os-snap-h" class="os-snap-guide os-snap-h" aria-hidden="true"></div>
@@ -1164,7 +1164,8 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
   }
 
   function positionOverlay(){
-    const target = cornerDrag ? cornerDrag.el : hoveredEl;
+    const selectedId=selectedIds[selectedIds.length-1];
+    const target = cornerDrag ? cornerDrag.el : hoveredEl || (selectedId?document.querySelector('[data-el="'+CSS.escape(selectedId)+'"]'):null);
     if (!overlayEl || !target || !target.isConnected) {
       if (overlayEl) overlayEl.classList.remove('is-visible');
       hideCorners();
@@ -1177,7 +1178,7 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
       return;
     }
     const r = target.getBoundingClientRect();
-    if (r.width < 2 || r.height < 2) {
+    if (r.width < 2 || r.height < 2 || r.bottom<=0 || r.right<=0 || r.top>=innerHeight || r.left>=innerWidth) {
       overlayEl.classList.remove('is-visible');
       hideCorners();
       return;
@@ -1213,8 +1214,8 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
         [x + w, y + h],
       ];
       cornerBtns.forEach((btn, idx) => {
-        btn.style.left = coords[idx][0] + 'px';
-        btn.style.top = coords[idx][1] + 'px';
+        btn.style.left = Math.min(innerWidth-14,Math.max(14,coords[idx][0])) + 'px';
+        btn.style.top = Math.min(innerHeight-14,Math.max(14,coords[idx][1])) + 'px';
         btn.classList.toggle('is-dark-tint', light);
       });
       cornerLayer.classList.add('is-visible');
@@ -1263,6 +1264,7 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
     if (cornerDrag) return;
     hoveredEl = null;
     if (tagEl) tagEl.style.display = 'none';
+    if(editEnabled&&selectedIds.length){positionOverlay();return;}
     if (overlayEl) overlayEl.classList.remove('is-visible');
     hideCorners();
   }
@@ -1361,7 +1363,9 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
           const ratio = cornerDrag.startW / cornerDrag.startH;
           nextH = Math.max(20, Math.round(nextW / ratio));
         }
+        el.setAttribute('data-os-sized','1');
         el.style.width = nextW + 'px';
+        el.style.maxWidth='100%';el.style.flexShrink='0';
         el.style.height = nextH + 'px';
         cornerDrag.lastW = nextW;
         cornerDrag.lastH = nextH;
@@ -1849,6 +1853,9 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
         if (msg.patch.borderRadius !== undefined) target.style.borderRadius = msg.patch.borderRadius;
         if (msg.patch.textAlign !== undefined) target.style.textAlign = msg.patch.textAlign;
         if (msg.patch.gridColumns !== undefined) target.style.setProperty('--os-grid-cols', msg.patch.gridColumns);
+        if (msg.patch.width !== undefined){target.style.width=msg.patch.width;target.style.maxWidth='100%';target.style.flexShrink='0';target.setAttribute('data-os-sized','1');}
+        if (msg.patch.height !== undefined){target.style.height=msg.patch.height;target.setAttribute('data-os-sized','1');}
+        if (msg.patch.transform !== undefined)target.style.transform=msg.patch.transform;
         window.osRefreshContextContrast?.();
         schedulePos();
       }
@@ -2461,6 +2468,7 @@ export function documentFor(
   a:focus-visible,summary:focus-visible,button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
   h1,h2,h3,p,blockquote{margin:0}
   svg{vertical-align:middle;flex-shrink:0}
+  span[data-os-sized],strong[data-os-sized],em[data-os-sized]{display:inline-block}
   header{position:relative;z-index:50;min-height:${BRAND_LAYOUT.headerHeight};background:#111512;color:#f6f7f2;padding:0 ${BRAND_LAYOUT.pageGutter};border-bottom:1px solid rgba(255,255,255,.08)}
   .header-inner{max-width:${BRAND_LAYOUT.contentMax};margin:0 auto;min-height:${BRAND_LAYOUT.headerHeight};display:flex;align-items:center;justify-content:space-between;gap:24px}
   header a,nav a{min-height:40px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}

@@ -10,6 +10,7 @@ The OurStudio design and dependency audit defines the priorities. Checked items 
 - [x] Check the four custom app suggestions. Sending Add Hero Subtitle or Add Footer Brand opens the matching editor. Sending Add Brand Mark or Complete Brand Kit opens the Brand Kit workflow.
 - [x] Show the current draft’s publishing requirements with links to the corresponding checks.
 - [ ] Deploy the reviewed build to Firebase Hosting and verify the served files, homepage, builder and loader on desktop and mobile.
+- [x] Local editor fixture verifies three slow footer text edits with zero iframe navigation and unchanged scroll/element position; real drag and resizing persist exact transform/width through reload. Full renderer still runs on structural/project/exit boundaries.
 - [ ] Recheck media drag and drop, hover, focus, account transitions, project switching and long chat scrolling on staging. The legacy local media Generate test still times out locating its AI image prompt; composer-focused regression tests passed.
 
 ## P0 · Account and storage
