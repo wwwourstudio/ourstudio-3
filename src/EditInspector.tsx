@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bookmark, RefreshCw, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import {
-  getReadableTextColor,
   type ElementAnimation,
   type ElementStyle,
   type HoverEffectType,
@@ -967,7 +966,7 @@ export function EditInspector({
                     onPreviewStyle(selected.id, { color: value })
                     if (colorTimerRef.current) window.clearTimeout(colorTimerRef.current)
                     colorTimerRef.current = window.setTimeout(() => {
-                      onCommitStyle(selected.id, { color: value }, selected.label)
+                      onCommitStyle(selected.id, { color: value, contrastMode: undefined }, selected.label)
                     }, 350)
                   }}
                   className="size-4 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
@@ -986,7 +985,7 @@ export function EditInspector({
                     aria-label={`Set text color to ${hex}`}
                     onClick={() => {
                       setDraftColor(hex)
-                      onCommitStyle(selected.id, { color: hex }, selected.label)
+                      onCommitStyle(selected.id, { color: hex, contrastMode: undefined }, selected.label)
                     }}
                     style={{ backgroundColor: hex }}
                     className="h-5 flex-1 rounded-md ring-1 ring-white/10 transition-transform duration-150 hover:scale-110 hover:ring-white/60"
@@ -999,6 +998,16 @@ export function EditInspector({
 
         {tab === 'style' && (isContainer || isButton) && (
           <>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-muted/80"><span>Text contrast</span><span>{styleState.contrastMode ?? (styleState.color ? 'Custom' : 'Brand')}</span></div>
+              <div role="group" aria-label="Text contrast" className="flex gap-1 rounded-lg bg-white/[0.04] p-1">
+                {(['auto','light','dark'] as const).map(mode => <button key={mode} type="button"
+                  aria-pressed={styleState.contrastMode===mode}
+                  onClick={() => onCommitStyle(selected.id, { contrastMode: mode, color: undefined }, selected.label)}
+                  className={`min-h-8 flex-1 rounded-md text-[11px] capitalize ${styleState.contrastMode===mode?'bg-white/[0.12] text-white':'text-muted hover:text-white'}`}>{mode}</button>)}
+              </div>
+              <p className="text-[10px] text-muted/70">Auto adapts to solid fills. Images, gradients and translucent overlays need a separate check. Pick a text color for a custom override.</p>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <label className="flex cursor-pointer items-center gap-2.5 rounded-xl bg-white/[0.04] px-2.5 py-2 transition-colors duration-150 hover:bg-white/[0.07]">
                 <input
@@ -1011,7 +1020,7 @@ export function EditInspector({
                     onPreviewStyle(selected.id, { color: value })
                     if (colorTimerRef.current) window.clearTimeout(colorTimerRef.current)
                     colorTimerRef.current = window.setTimeout(() => {
-                      onCommitStyle(selected.id, { color: value }, selected.label)
+                      onCommitStyle(selected.id, { color: value, contrastMode: undefined }, selected.label)
                     }, 350)
                   }}
                   className="size-4 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
@@ -1028,13 +1037,13 @@ export function EditInspector({
                   value={draftBg}
                   onChange={e => {
                     const value = e.target.value
-                    const autoColor = getReadableTextColor(value)
+                    const patch: Partial<ElementStyle> = styleState.color && !styleState.contrastMode
+                      ? { backgroundColor: value } : { backgroundColor: value, contrastMode: styleState.contrastMode ?? 'auto' }
                     setDraftBg(value)
-                    setDraftColor(autoColor)
-                    onPreviewStyle(selected.id, { backgroundColor: value, color: autoColor })
+                    onPreviewStyle(selected.id, patch)
                     if (bgTimerRef.current) window.clearTimeout(bgTimerRef.current)
                     bgTimerRef.current = window.setTimeout(() => {
-                      onCommitStyle(selected.id, { backgroundColor: value, color: autoColor }, selected.label)
+                      onCommitStyle(selected.id, patch, selected.label)
                     }, 350)
                   }}
                   className="size-4 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
@@ -1053,10 +1062,9 @@ export function EditInspector({
                   title={`Apply ${hex} fill (auto contrast)`}
                   aria-label={`Set fill to ${hex}`}
                   onClick={() => {
-                    const autoColor = getReadableTextColor(hex)
                     setDraftBg(hex)
-                    setDraftColor(autoColor)
-                    onCommitStyle(selected.id, { backgroundColor: hex, color: autoColor }, selected.label)
+                    onCommitStyle(selected.id, styleState.color && !styleState.contrastMode
+                      ? { backgroundColor: hex } : { backgroundColor: hex, contrastMode: styleState.contrastMode ?? 'auto' }, selected.label)
                   }}
                   style={{ backgroundColor: hex }}
                   className="h-5 flex-1 rounded-md ring-1 ring-white/10 transition-transform duration-150 hover:scale-110 hover:ring-white/60"
