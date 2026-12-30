@@ -13,7 +13,7 @@ type WorkerResult={ok:true;jobId:string;candidate:string;beforeSha256:string;aft
 const active=new WeakSet<ProtectedSourcePort>()
 function executeNeo(jobId:string,path:string,source:string,before:string,after:string):Promise<WorkerResult>{
  return new Promise(resolve=>{
-  const worker=new Worker(workerUrl,{workerData:{jobId,path,source,before,after},resourceLimits:{maxOldGenerationSizeMb:64,maxYoungGenerationSizeMb:16,stackSizeMb:4}})
+  const worker=new Worker(workerUrl,{execArgv:[],env:{PATH:process.platform==='win32'?'':'/usr/bin:/bin'},workerData:{jobId,path,source,before,after},resourceLimits:{maxOldGenerationSizeMb:64,maxYoungGenerationSizeMb:16,stackSizeMb:4}})
   let done=false;const finish=(r:WorkerResult)=>{if(done)return;done=true;clearTimeout(timer);void worker.terminate();resolve(r)}
   const timer=setTimeout(()=>finish({ok:false}),10_000)
   worker.once('message',(r:WorkerResult)=>finish(r));worker.once('error',()=>finish({ok:false}));worker.once('exit',()=>finish({ok:false}))
