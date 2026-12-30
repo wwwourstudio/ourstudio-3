@@ -19,7 +19,7 @@ import { HomeTypingPlaceholder } from './HomeTypingPlaceholder'
 import { HOME_MEDIA_ACCEPT, homeSuggestions, validateHomeAttachment, homePlaceholderPhrases } from '../homeComposerContext'
 import type { ProjectRecord } from '../projectStorage'
 
-export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0, planning, onImport, importError, projects, onOpenProject, onRenameProject, onCreateNew, authUser, accountDialogOpen=false, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin, cloudStatus='idle' }: {
+export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0, planning, onImport, importError, projects, onOpenProject, onRenameProject, onCreateNew, authUser, accountDialogOpen=false, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin,onOpenSiteTodo, cloudStatus='idle' }: {
   routeScene?:'loading'|'entering'|'settled'
   routeParticlePulse?:number
   onStart: (prompt: string, attachment?: File) => void
@@ -36,6 +36,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   onOpenAccount:(view?:AccountViewId)=>void
   getAdminToken?:()=>Promise<string>
   onOpenPrivateAdmin?:()=>void
+  onOpenSiteTodo?:(projectId?:string)=>void
   onSignOut:()=>void
   cloudStatus?:'idle'|'syncing'|'synced'|'error'
   busy?:boolean
@@ -219,7 +220,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   return (
     <main data-home-file-dragging={fileDragging?"true":"false"} onDragEnter={overFiles} onDragOver={overFiles} onDragLeave={leaveFiles} onDrop={dropFiles} className="relative isolate flex min-h-dvh items-center justify-center overflow-x-clip bg-shell px-4 py-6 sm:px-5 sm:py-12 text-ink">
       <WaveguideBackground pulseKey={routeParticlePulse} mode="ambient" active={routeScene!=='loading'} background="#101012" interactive={routeScene==='settled'} />
-      <div data-studio-route-group="account" className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6"><AccountSettingsMenu accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} dialogOpen={accountDialogOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} onOpenAccount={onOpenAccount} onSignIn={()=>onOpenAccount('signin')} onSignOut={onSignOut}/></div>
+      <div data-studio-route-group="account" className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6"><AccountSettingsMenu accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} dialogOpen={accountDialogOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} onOpenDepMapAccount={onOpenSiteTodo?()=>{if(Object.values(values).some(v=>v.trim())||attachment){setAttachmentError('Keep or clear your unsent home prompt before opening a site To-do list.');return}onOpenSiteTodo(selectedId||undefined)}:undefined} onOpenAccount={onOpenAccount} onSignIn={()=>onOpenAccount('signin')} onSignOut={onSignOut}/></div>
       <div data-studio-route-group="home-vignette" className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(20,20,20,0.18)_0%,rgba(10,10,12,0.74)_100%)]" aria-hidden="true" />
       <div data-studio-route-group="home" className={`os-home-layout relative z-10 flex w-full max-w-[700px] flex-col items-center gap-4 sm:gap-7 ${expanded?staged?"-mt-12":"-mt-4":""}`}>
         <BrandLogo size="lg" className="os-home-brandmark" />
