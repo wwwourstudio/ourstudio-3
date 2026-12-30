@@ -8,6 +8,7 @@ import { aiRouter } from './src/server/aiRoutes.ts';
 import { createPrivateDojoStagingRouter } from './src/server/privateDojoStaging.ts';
 import { createGithubRepositoryRouter } from './src/server/githubRepositoryRoutes.ts';
 import { createReleaseRouter } from './src/server/releaseRoutes.ts';
+import {createAccountSecurityRouter} from './src/server/accountSecurityRoutes.ts';
 import { createAdminRouter } from './src/server/adminRoutes.ts';
 import { createAxiomFoundationRouter } from './src/server/axiomFoundationRoutes.ts';
 
@@ -32,6 +33,7 @@ async function startServer() {
   app.use('/api/axiom', createAxiomFoundationRouter()); // additive read-only pins, frontier planner & descriptor
   app.use('/api/private-dojo', createPrivateDojoStagingRouter().router); // no canonical staging authority installed
   app.use('/api/release', createReleaseRouter());
+  app.use('/api/account-security',createAccountSecurityRouter());
   app.use('/api/admin', createAdminRouter()); // deny-only until dedicated verified authority is installed
   app.use('/api/github-connection', createGithubRepositoryRouter());
   }
