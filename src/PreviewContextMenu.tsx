@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowDown, ArrowUp, ArrowUpRight, Copy, Eye, EyeOff, HelpCircle, ImagePlus, LayoutGrid, Move, Palette, RotateCcw, Sparkles, Trash2, Type } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpRight, Copy, GitBranch, Eye, EyeOff, HelpCircle, ImagePlus, LayoutGrid, Move, Palette, RotateCcw, Sparkles, Trash2, Type } from 'lucide-react'
 import type { SelectedElement } from './builderData'
 
 export type ContextMenuTab = 'content' | 'style' | 'layout' | 'motion'
@@ -14,6 +14,7 @@ type Props = {
   parentDelete?: { label: string; detail: string; onDelete: () => void } | null
   aiPairAvailable?: boolean
   aiPairReason?:string
+  onViewDependency?:()=>void
   onClose: () => void
   onOpenTab: (tab: ContextMenuTab, mediaTab?: ContextMenuMediaTab) => void
   onAskAiPair: () => void; onDuplicate?: () => void; onMove: (delta: -1 | 1) => void
@@ -101,6 +102,7 @@ export function PreviewContextMenu(p: Props) {
       {item(<Palette className={ico}/>,'Style & font',()=>p.onOpenTab('style'))}
       {item(<LayoutGrid className={ico}/>,'Layout & spacing',()=>p.onOpenTab('layout'))}
       {item(<Move className={ico}/>,'Motion & shader',()=>p.onOpenTab('motion'))}
+      {p.onViewDependency&&item(<GitBranch className={ico}/>,'View dependency',p.onViewDependency)}
       <div className="my-1 border-t border-white/[0.06]"/>
       {item(p.hidden?<Eye className={ico}/>:<EyeOff className={ico}/>,p.hidden?'Show':'Hide',()=>p.onVisibility?.(),!p.canHide,!p.canHide?(p.hideReason??'Visibility is available for supported page-owned elements only.'):'Hidden content stays in the draft and can be restored anytime.')}
       {p.canDelete

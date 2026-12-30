@@ -1790,6 +1790,9 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
       setEditEnabled(Boolean(msg.enabled), Array.isArray(msg.selectedIds) ? msg.selectedIds : undefined);
     } else if (msg.type === 'os-set-selected') {
       if (editEnabled) markSelected(Array.isArray(msg.ids) ? msg.ids : msg.id);
+    } else if (msg.type === 'os-focus-element' && e.source===parent && typeof msg.id==='string') {
+      const matches=document.querySelectorAll('[data-el="' + CSS.escape(msg.id) + '"]');
+      if(matches.length===1&&matches[0].getClientRects().length){if(editEnabled)markSelected(msg.id);matches[0].scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});}
     } else if (msg.type === 'os-preview-style' && msg.id && msg.patch) {
       const target = document.querySelector('[data-el="' + CSS.escape(msg.id) + '"]');
       if (target) {
