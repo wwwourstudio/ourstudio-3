@@ -1,0 +1,22 @@
+/* Protected workspace uses the same builder grid, tokens and mobile chat hinge. */
+.os-super-admin-toolbar nav,.os-admin-pills{scrollbar-width:none}
+.os-super-admin-toolbar nav::-webkit-scrollbar,.os-admin-pills::-webkit-scrollbar{display:none}
+.os-super-admin .os-admin-queue{border:0;border-radius:0;background:transparent;padding:0;gap:16px}
+.os-super-admin .os-admin-queue>div:first-child{gap:10px}
+.os-super-admin .os-admin-queue [data-map-todo=true]{width:100%;min-width:0}
+.os-super-admin .os-admin-queue [data-map-todo=true] details[data-map-todo-leaf],.os-super-admin .os-admin-queue [data-map-todo=true] details[data-map-todo-branch]{width:100%;min-width:0}
+.os-admin-chat{min-width:0}
+.os-admin-chat .os-admin-conversation{overflow-wrap:anywhere}
+.os-admin-note{border:1px solid var(--color-line);border-radius:8px;background:var(--color-shell);padding:8px 10px;font-size:12px;color:var(--color-muted)}
+.os-admin-note summary{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;color:var(--color-ink)}
+.os-admin-note summary::-webkit-details-marker{display:none}
+.os-admin-note summary::after{content:'+';margin-left:auto;color:var(--color-muted)}
+.os-admin-note[open]>summary{margin-bottom:8px}
+.os-admin-note[open]>summary::after{content:'−'}
+.os-super-admin-content{scrollbar-width:thin}
+@media(max-width:479px){
+ .os-super-admin .os-super-admin-content{padding:10px}
+ .os-super-admin .os-admin-queue [data-map-todo=true] ol{padding-left:4px;margin-left:0}
+ .os-super-admin .os-admin-queue [data-map-todo=true] summary{gap:6px;padding:10px}
+ .os-super-admin .os-admin-chat header{padding:6px 10px}
+}
