@@ -30,7 +30,7 @@ export const CODROPS_V2_CATALOG_SUMMARY = Object.freeze({
   cpuKernelNames: Object.freeze(['Ghost Trails', 'Architecture Pixel', 'cursor field', 'Square Lens'] as const),
   referenceOnlyRecords: 13,
   shapeAwareAsciiSeparate: true as const,
-  catalogInstalled: false,
+  catalogInstalled: true,
 })
 
 export type CodropsCodeHostClass =

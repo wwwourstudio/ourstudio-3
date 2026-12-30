@@ -240,7 +240,7 @@ export function AxiomFoundationDisclosure({
         <div className="sm:col-span-2">
           <details className="rounded border border-line/50 bg-black/20 px-2 py-1">
             <summary className="cursor-pointer select-none text-ink/90 hover:text-white">
-              Codrops curriculum &amp; parallel Neo harness · {codrops.activePinnedLeaves.length} MIT-pinned previews · Rights-gated
+              Codrops curriculum &amp; metadata graph harness · {codrops.activePinnedLeaves.length} MIT-pinned previews · Rights-gated
             </summary>
             <div className="mt-1.5 grid gap-1.5 text-[10.5px] leading-relaxed sm:grid-cols-2">
               <div>
@@ -267,7 +267,7 @@ export function AxiomFoundationDisclosure({
               </div>
               <div className="sm:col-span-2">
                 <span className="text-muted">Execution rule: </span>
-                <span className="text-ink/90">1 unique instance per card attempt · unverified licenses reference-only · no live scraping</span>
+                <span className="text-ink/90">Metadata graph checks only, not tutorial execution. Reviewed kernels run separately through explicitly paired local Dojo. Unverified licenses remain reference-only.</span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 rounded border border-line/40 bg-black/30 p-2 sm:col-span-2">
                 <label className="cursor-pointer rounded border border-line/70 px-2 py-1 text-[10.5px] text-white/85 hover:bg-white/10">
@@ -293,7 +293,7 @@ export function AxiomFoundationDisclosure({
                   onClick={() => void runBatch()}
                   className="rounded bg-white px-2.5 py-1 text-[10.5px] font-semibold text-black hover:bg-white/90 disabled:opacity-45"
                 >
-                  {running ? 'Running…' : 'Run parallel batch'}
+                  {running ? 'Checking…' : 'Check manifest graphs'}
                 </button>
                 {running && (
                   <button
