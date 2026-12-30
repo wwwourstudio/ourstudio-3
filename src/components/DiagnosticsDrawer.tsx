@@ -3,6 +3,7 @@ import type { LogEntry, LogFilter } from '../builderData'
 import { Icon } from './Icon'
 import { DOJO_RUNTIME_NODE_ID } from '../dojoCapabilities'
 import { AxiomFoundationDisclosure } from './AxiomFoundationDisclosure'
+import { NeoSkillLibraryPanel } from './NeoSkillLibraryPanel'
 import type { SiteDojoInstanceDescriptor } from '../siteDojoInstance'
 import type { AxiomInstancePair } from '../axiomSiteInstance'
 
@@ -166,6 +167,7 @@ export function DiagnosticsDrawer({
             )}
           </div>
           {drawerOpen&&<BrowserAxiomRuntime/>}
+          {drawerOpen&&siteInstancePair&&<NeoSkillLibraryPanel pair={siteInstancePair}/>}
           <AxiomFoundationDisclosure
             active={drawerOpen}
             instanceDescriptor={instanceDescriptor}
