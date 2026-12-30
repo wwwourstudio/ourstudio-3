@@ -86,7 +86,74 @@ service cloud.firestore {
         && profile(request.resource.data) && request.resource.data.createdAt == resource.data.createdAt;
       allow list, delete: if false;
     }
-    // Authoritative projects, runtime claims, releases, admin evidence and all other namespaces are inaccessible.
+    // Owner-primary private graph. Parent snapshot and immutable chunks are
+    // operator-provisioned only. Browser can append planned text via one exact
+    // monotonic state transaction, never create verified worker receipts.
+    function graphAdmin(uid) {
+      return verifiedOwner() && request.auth.uid == uid
+        && request.auth.token.platformAdmin == true;
+    }
+    function graphManifest(uid) {
+      return get(/databases/$(database)/documents/ownerAdminGraphs/$(uid)).data;
+    }
+    function graphExists(uid) {
+      return exists(/databases/$(database)/documents/ownerAdminGraphs/$(uid))
+        && graphManifest(uid).schema == 'ourstudio.owner-admin-graph.v1'
+        && graphManifest(uid).ownerUid == uid && graphManifest(uid).enabled == true;
+    }
+    function taskId(id) { return id is string && id.matches('^task-[a-f0-9-]{36}$'); }
+    function taskState(data, uid) {
+      return data.keys().hasAll(['schema','ownerUid','revision','lastTaskId','updatedAt'])
+        && data.keys().hasOnly(['schema','ownerUid','revision','lastTaskId','updatedAt'])
+        && data.schema == 'ourstudio.owner-admin-tasks.v1' && data.ownerUid == uid
+        && data.revision is int && data.revision >= 1 && data.revision <= 200
+        && taskId(data.lastTaskId) && data.updatedAt == request.time;
+    }
+    function plannedTask(data, uid, id) {
+      return data.keys().hasAll(['ownerUid','id','index','label','status','createdAt'])
+        && data.keys().hasOnly(['ownerUid','id','index','label','status','createdAt'])
+        && data.ownerUid == uid && data.id == id && taskId(id)
+        && data.index is int && data.index >= 1 && data.index <= 200
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 500
+        && data.status == 'planned' && data.createdAt == request.time;
+    }
+    match /ownerAdminGraphs/{uid} {
+      allow get: if graphAdmin(uid);
+      allow list, create, update, delete: if false;
+      match /snapshots/{revision}/chunks/{index} {
+        allow get: if graphAdmin(uid) && graphExists(uid)
+          && digest(revision) && revision == graphManifest(uid).revision
+          && index.matches('^[0-9]{1,2}$') && resource.data.ownerUid == uid
+          && resource.data.revision == revision;
+        allow list, create, update, delete: if false;
+      }
+      match /taskState/current {
+        allow get: if graphAdmin(uid) && graphExists(uid);
+        allow list, create, delete: if false;
+        allow update: if graphAdmin(uid) && graphExists(uid)
+          && taskState(request.resource.data, uid)
+          && resource.data.schema == 'ourstudio.owner-admin-tasks.v1'
+          && resource.data.ownerUid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revision','lastTaskId','updatedAt'])
+          && request.resource.data.revision == resource.data.revision + 1
+          && !exists(/databases/$(database)/documents/ownerAdminGraphs/$(uid)/tasks/$(request.resource.data.lastTaskId))
+          && plannedTask(getAfter(/databases/$(database)/documents/ownerAdminGraphs/$(uid)/tasks/$(request.resource.data.lastTaskId)).data, uid, request.resource.data.lastTaskId)
+          && getAfter(/databases/$(database)/documents/ownerAdminGraphs/$(uid)/tasks/$(request.resource.data.lastTaskId)).data.index == request.resource.data.revision;
+      }
+      match /tasks/{id} {
+        allow get: if graphAdmin(uid) && graphExists(uid) && taskId(id)
+          && (resource == null || resource.data.ownerUid == uid);
+        allow list: if graphAdmin(uid) && graphExists(uid) && request.query.limit <= 200 && resource.data.ownerUid == uid;
+        allow create: if graphAdmin(uid) && graphExists(uid) && plannedTask(request.resource.data, uid, id)
+          && get(/databases/$(database)/documents/ownerAdminGraphs/$(uid)/taskState/current).data.ownerUid == uid
+          && getAfter(/databases/$(database)/documents/ownerAdminGraphs/$(uid)/taskState/current).data.ownerUid == uid
+          && getAfter(/databases/$(database)/documents/ownerAdminGraphs/$(uid)/taskState/current).data.revision == get(/databases/$(database)/documents/ownerAdminGraphs/$(uid)/taskState/current).data.revision + 1
+          && getAfter(/databases/$(database)/documents/ownerAdminGraphs/$(uid)/taskState/current).data.lastTaskId == id
+          && request.resource.data.index == getAfter(/databases/$(database)/documents/ownerAdminGraphs/$(uid)/taskState/current).data.revision;
+        allow update, delete: if false;
+      }
+    }
+    // Authoritative projects, runtime claims, releases, other admin evidence and all other namespaces are inaccessible.
     match /{document=**} { allow read, write: if false; }
   }
 }
