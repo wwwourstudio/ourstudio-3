@@ -26,5 +26,5 @@ export function previewStarterCopy(site:Site,id:string):string|undefined{
  if(site.sourceKind!=='axiom.local-preview.v2')return undefined
  const key=site.previewCopyKind
  const values=key&&Object.hasOwn(copy,key)?copy[key]:undefined
- return id==='hero-title'?values?.[0]:id==='hero-subtitle'?values?.[1]:undefined
+ return id==='hero-title'?values?.[0]:id==='hero-subtitle'?values?.[1]:id==='about-body'&&site.textOverrides['about-title']==='About'?'Add your approved story here.':id==='contact-body'&&site.textOverrides['contact-title']==='Contact'?'Add your approved contact details here.':undefined
 }
