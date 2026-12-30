@@ -82,3 +82,29 @@ test('official local Firestore emulator + actual web SDK: exact owner draft pers
   console.log('PASS actual loopback Firebase Firestore emulator and web SDK; dedicated Google verified synthetic owner only, first create/readback/update, stale and tampered refusal, all authority namespaces denied. No real auth or provider.')
  }finally{await close(em)}
 })
+
+test('official local emulator: guest recovery copy keeps source, fresh destination, idempotent readback, no overwrite',async()=>{
+ const {prepareGuestRecovery,currentDeviceDraft,recoveryDisposition,assertGuestRecoveryCapacity}=await import('../src/guestDraftRecovery.ts')
+ const {GUEST_ACTIVE_KEY,GUEST_STORAGE_KEY}=await import('../src/projectStorage.ts')
+ const em=await start(renderStageDraftRules(template,uid));let current=user
+ try{
+  const direct=createDirectStageDraftClient(dbFor(em.port,'recovery-owner',claims(uid)),()=>current)
+  const denied=createDirectStageDraftClient(dbFor(em.port,'recovery-foreign',claims(foreign)),()=>({...user,uid:foreign}))
+  const source={...createBlankProject('Synthetic device photo draft'),messages:[{prompt:'synthetic user prompt',reply:'synthetic reply'}]}
+  source.versions.push({...source.versions[0],site:{...source.versions[0].site,title:'synthetic updated title'},label:'Second version'});source.current=1
+  const guestBytes=JSON.stringify([source]),storage={getItem:key=>key===GUEST_ACTIVE_KEY?source.id:key===GUEST_STORAGE_KEY?guestBytes:null}
+  const prepared=await prepareGuestRecovery(currentDeviceDraft(storage),uid)
+  assert.notEqual(prepared.project.id,source.id);assert.equal(recoveryDisposition(undefined,prepared.revision),'create')
+  await assertGuestRecoveryCapacity(await direct.list(user),prepared.project)
+  await blocked(()=>denied.save({...user,uid:foreign},prepared.project))
+  assert.deepEqual(await direct.list(user),[])
+  const save=await direct.save(user,prepared.project);assert.equal(save.revision,prepared.revision)
+  let projects=await direct.list(user);assert.equal(projects.length,1);assert.equal(projects[0].id,prepared.project.id);assert.equal(projects[0].current,source.current)
+  assert.equal(canonicalJson(projects[0].versions.map(v=>v.site)),canonicalJson(source.versions.map(v=>v.site)));assert.equal(canonicalJson(projects[0].messages),canonicalJson(source.messages))
+  assert.equal(recoveryDisposition(projects[0],prepared.revision),'open')
+  await assert.rejects(direct.save(user,prepared.project),/revision changed/)
+  await direct.save(user,{...projects[0],name:'Edited recovered draft'});projects=await direct.list(user)
+  assert.equal(projects.length,1);assert.equal(recoveryDisposition(projects[0],prepared.revision),'conflict');assert.equal(storage.getItem(GUEST_STORAGE_KEY),guestBytes)
+  console.log('PASS actual official emulator and SDK guest recovery: exact fresh owner scope, full version/chat readback, retry idempotent, changed copy protected, original intact.')
+ }finally{await close(em)}
+})
