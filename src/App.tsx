@@ -1,3 +1,7 @@
+import {appendGoalLedger} from './localGoalLedger'
+import {LiveDojoPass} from './components/LiveDojoPass'
+import {parseGoalPass,verifyGoalUndo,type GoalPass,type GoalPassReceipt} from './localGoalPass'
+import {runLocalGoalPass} from './localGoalPassClient'
 import {responsiveGeometryCandidates,verifyGeometryRepair} from './responsiveGeometryRepair'
 import {planLocalCapabilityBrief} from './localCapabilityPlan'
 import {verifyOwnerLocalSession} from './localMotionClient'
@@ -5,7 +9,7 @@ import {OWNER_LOCAL_ONLY} from './localOnlyMode'
 import {MOTION,PEEL} from '../kits/axiom-site-dojo-scoped-companion-v1/capability-catalog.mjs'
 import {LocalDojoMotion} from './components/LocalDojoMotion'
 import {generalNewSiteScope,scopeForSite,followUpForScope} from './generalDojoIntent'
-import {GENERAL_CAPABILITIES,planCapabilityRemoval} from './generalDojoGraph'
+import {GENERAL_CAPABILITIES,planCapabilityRemoval,compileGeneralDojo} from './generalDojoGraph'
 import {originalLocalPrompt,advisoryPromptFor} from './promptBrief'
 import {detectCategory} from './plannerContract'
 import {startBlog} from './localBlog'
@@ -353,6 +357,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   localMessagesRef.current = messages
   const localBuildLock = useRef(false)
   const [localBuildBusy,setLocalBuildBusy] = useState(false)
+  const goalUndo=useRef<{before:Site;receipt:GoalPassReceipt;projectId:string;version:number;owner:string|null}|null>(null)
   const [localBuildError,setLocalBuildError] = useState('')
   const [planningProgress,setPlanningProgress]=useState<{projectId:string;revision:number;seal:string;nodes:GraphNodeProgress[]}|null>(null)
   const [prompt, setPrompt] = useState(() => activeProject.messages.length === 0 ? activeProject.initialPrompt ?? '' : '')
@@ -4164,6 +4169,39 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
         })()
   }
 
+  useEffect(()=>{const u=goalUndo.current;if(u&&(u.projectId!==activeProjectId||u.owner!==(authUser?.uid??null)||u.version!==current))goalUndo.current=null},[activeProjectId,authUser?.uid,current])
+
+  function goalPassOwnerReady(owner:string|null){return owner===(authUser?.uid??null)&&(owner===null?guest:verifiedAccountReady&&cloudHydratedRef.current&&acknowledgedCloud.current.has(activeProjectIdRef.current)&&!conflicts.current.has(activeProjectIdRef.current))}
+  async function executeGoalPass(text:string,plan:GoalPass){
+    const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,basis=canonicalJson(base)
+    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||!goalPassOwnerReady(owner)){setNotice('Verify the current draft and owner before running Dojo. Your prompt is unchanged.');return}
+    if(plan.kind==='goal'){
+      const graph=compileGeneralDojo(plan.goal),conflicts=plan.goal.excluded?.filter(id=>graph.capabilities.includes(id))??[]
+      if(conflicts.length||plan.goal.uncertain?.length){setMessages(prev=>[...prev,{prompt:text,reply:'This request needs a decision first: '+[...conflicts,...(plan.goal.uncertain??[])].join(', ')+'. A conflicting or uncertain dependency cannot be silently activated. No draft change.'}]);setPrompt('');return}
+    }
+    localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Dojo is checking the dependency graph on this device…')
+    const currentScope=()=>auth.currentUser===user&&activeProjectIdRef.current===project&&currentRef.current===version&&canonicalJson(siteRef.current)===basis&&goalPassOwnerReady(owner)
+    try{
+      const result=await runLocalGoalPass(base,plan,project,version,owner)
+      if(!currentScope())return
+      const needs=result.receipt.pendingModules.length?' Needs exact owner records: '+result.receipt.pendingModules.join(', ')+'.'+(result.receipt.pendingModules.includes('faq')?' For FAQ, enter Add FAQ with question “Your question” and answer “Your answer”.':''):''
+      if(result.receipt.beforeDigest===result.receipt.afterDigest){appendGoalLedger(result.receipt,'pass');setMessages(prev=>[...prev,{prompt:text,reply:'No eligible changes were needed. Any remaining inputs or service connections require actual owner information.'+needs,goalPassReceipt:result.receipt}]);setPrompt('');return}
+      commitSite(result.site,plan.kind==='goal'?'Updated signed dependency graph':'Verified eligible leaf repairs','Dojo / Neo','Local CPU Neo completed the scoped pass; independent static checks passed. No external service was authorized.')
+      goalUndo.current={before:base,receipt:result.receipt,projectId:project,version:currentRef.current,owner}
+      if(!appendGoalLedger(result.receipt,'pass'))addLog('warning','Dojo local history','The local digest ledger could not be retained; draft verification remains separate.')
+      const installKind=owner===null&&plan.kind==='goal'?detectInstallRequest(text,false):null
+      setMessages(prev=>[...prev,{prompt:text,reply:(plan.kind==='goal'?'I prepared the requested site changes ('+result.receipt.graphNodeCount+' dependency checks). ':'I checked the current draft. ')+(result.receipt.attached.length?'Added draft features: '+result.receipt.attached.join(', ')+'. ':'')+'Repaired '+result.receipt.fixedNodeIds.length+' eligible issues and verified '+result.receipt.unchangedSiblingDigests.length+' unchanged parts of your draft. Remaining owner inputs and service connections are not qualified. No publish action occurred.'+needs,versionIndex:currentRef.current,goalPassReceipt:result.receipt,...(installKind?{capabilityInstall:{kind:installKind,projectId:project,versionIndex:currentRef.current,status:'pending' as const}}:{})}]);setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('chat')
+    }catch(e){if(currentScope())setNotice(e instanceof Error?e.message:'Verified Dojo pass unavailable. Your draft is unchanged.')}
+    finally{localBuildLock.current=false;setLocalBuildBusy(false)}
+  }
+  async function undoGoalPass(receipt:GoalPassReceipt){
+    const u=goalUndo.current,owner=auth.currentUser?.uid??null
+    if(!u||canonicalJson(u.receipt)!==canonicalJson(receipt)||u.owner!==owner||u.projectId!==activeProjectIdRef.current||u.version!==currentRef.current||!goalPassOwnerReady(owner)||localBuildLock.current||activeRunMetaRef.current){setNotice('This undo is no longer the current verified revision. Nothing changed.');return}
+    const current=siteRef.current,user=auth.currentUser;localBuildLock.current=true;setLocalBuildBusy(true)
+    try{if(!await verifyGoalUndo(u.before,current,receipt)||auth.currentUser!==user||activeProjectIdRef.current!==u.projectId||currentRef.current!==u.version||siteRef.current!==current)throw Error('Undo digest or revision changed.')
+      commitSite(u.before,'Undid last verified Neo pass','Dojo / Neo','Restored exact prior canonical site digest.');if(!await verifyGoalUndo(siteRef.current,current,receipt))throw Error('Restored digest could not be confirmed.');goalUndo.current=null;if(!appendGoalLedger(receipt,'undo'))addLog('warning','Dojo local history','The verified undo ledger could not be retained.');setMessages(prev=>[...prev,{prompt:'Undo last change',reply:'Restored the exact verified prior draft. No other project or external service changed.'}]);setMobilePanel('preview')
+    }catch(e){setNotice(e instanceof Error?e.message:'Undo could not be verified. Nothing changed.')}finally{localBuildLock.current=false;setLocalBuildBusy(false)}
+  }
   function runPrompt(rawText: string, overrideItems?: SelectedElement[], options?: { autoApply?: boolean }) {
     const text = rawText.trim()
     if (!text) return
@@ -4370,6 +4408,9 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       })()
       return
     }
+
+    const goalPass=!pendingAttachment&&!snapshotItems.length&&hasDraft?parseGoalPass(text,snapshotSite):null
+    if(goalPass){void executeGoalPass(text,goalPass);return}
 
     const socialNetworks=detectFooterSocialRequest(text,snapshotItems.length>0)
     if(socialNetworks!==null){
@@ -5112,6 +5153,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       }} className={`os-studio-chat ${expanded ? 'hidden' : mobilePanel === 'chat' ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-col bg-panel lg:border-r lg:border-line`}>
         <div ref={chat} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-[15px] text-[12px]">
           <div role="log" aria-label="Conversation" className="space-y-5">
+            {hasDraft&&!logoStudioOpen&&<LiveDojoPass busy={localBuildBusy||Boolean(activeRun)} disabled={!goalPassOwnerReady(auth.currentUser?.uid??null)} onRun={text=>{if(prompt.trim()||repairDraftRef.current||localMessagesRef.current.some(m=>m.repairQuestion&&!m.clarifySubmitted&&m.clarifyingQuestions?.length&&resolveRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,m.repairQuestion))){setNotice('Finish or cancel the current chat input first. Your unsent prompt is preserved.');return false}const plan=parseGoalPass(text,siteRef.current);if(!plan){setNotice('This goal is outside the qualified local graph recipes. No changes made.');return false}void executeGoalPass(text,plan);return true}}/>}
             {messages.length === 0 && !activeRun && (
               <Assistant showLabel>
                 <p className="leading-relaxed text-muted">{hasDraft ? 'Your saved website draft is ready to preview. Use Edit to select or rearrange its elements.' : activeProject.initialPrompt ? 'Planning has not finished. Your original prompt is saved below; send it when you are ready to resume.' : 'Describe what you would like to build. We will clarify the missing details before building.'}</p>
@@ -5146,6 +5188,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
                   </>
                 })()}
                 {message.footerSocialRequest?.status==='pending'&&<FooterSocialCard key={i+'-'+message.footerSocialRequest.versionIndex} initial={message.footerSocialRequest.links} disabled={Boolean(activeRun||localBuildBusy)||message.footerSocialRequest.projectId!==activeProjectId||message.footerSocialRequest.versionIndex!==current} onSave={links=>saveFooterSocialRequest(i,links)} onCancel={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.footerSocialRequest?{...m,footerSocialRequest:{...m.footerSocialRequest,status:'cancelled'},reply:'Questionnaire closed. Any saved requested links remain; reopen social links to complete or remove them.'}:m))}/>}
+                {message.goalPassReceipt&&<div className="mt-2 space-y-2 rounded-xl bg-white/[0.04] p-3 text-xs text-muted"><p>Verified draft pass · {message.goalPassReceipt.fixedNodeIds.length} repairs · {message.goalPassReceipt.attached.length} draft modules</p><p>Remaining checks: {message.goalPassReceipt.remainingBuckets?.static??0} static · {message.goalPassReceipt.remainingBuckets?.rendered??0} rendered · {message.goalPassReceipt.remainingBuckets?.media??0} media · {message.goalPassReceipt.remainingBuckets?.endpoint??0} endpoint.</p><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>openDepMapForNode({level:'info',depNodeId:message.goalPassReceipt!.ownerInputNodeIds?.[0]??'site-root'})} className="rounded-md bg-white/10 px-3 py-2 text-white">Review map</button>{goalUndo.current?.receipt.afterDigest===message.goalPassReceipt.afterDigest&&goalUndo.current?.version===current&&goalUndo.current?.projectId===activeProjectId&&<button type="button" disabled={localBuildBusy} onClick={()=>void undoGoalPass(message.goalPassReceipt!)} className="rounded-md bg-white px-3 py-2 font-semibold text-black">Undo last change</button>}</div></div>}
                 {message.capabilityInstall?.status==='pending' && <CapabilityInstallCard key={i+'-'+message.capabilityInstall.kind} initialKind={message.capabilityInstall.kind} disabled={Boolean(activeRun)} onInstall={answers=>finishCapabilityQuestionnaire(i,answers)} onCancel={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.capabilityInstall?{...m,capabilityInstall:{...m.capabilityInstall,status:'cancelled'},dependencyTimeline:undefined,reply:'Capability request cancelled. No site changes made.'}:m))}/>}
                 {message.capabilityRemove?.status==='pending' && <div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={()=>confirmCapabilityRemoval(i)} className="rounded bg-white px-3 py-2 text-xs font-semibold text-black">Confirm remove preview</button><button type="button" className="rounded border border-line px-3 py-2 text-xs" onClick={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.capabilityRemove?{...m,capabilityRemove:{...m.capabilityRemove,status:'cancelled'},reply:'Removal cancelled. No site changes made.'}:m))}>Cancel</button></div>}
 
