@@ -301,9 +301,11 @@ export type Message = {
     prompt: string
     action?: 'open-logo' | 'upload-logo'
   }>
+  localGraphPair?: import('./dojoGraphPair').GraphPairReceipt
   abChoices?: {
     selected: 'A' | 'B'
-    kind?: 'edit' | 'homepage' | 'local-preview'
+    kind?: 'edit' | 'homepage' | 'local-preview' | 'local-edit'
+    cancelled?: boolean
     locked?: boolean
     scope?: AbTargetScope
     plan?: PendingBuildPlan

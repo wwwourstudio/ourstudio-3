@@ -27,7 +27,7 @@ try{
  const menu=page.getByRole('menu',{name:/Actions for Hero subtitle/})
  await menu.waitFor()
  const ai=menu.getByRole('menuitem',{name:/A\/B AI Builder/})
- assert(await ai.isDisabled())
+ assert(await ai.isEnabled())
  assert.equal(await menu.getByRole('menuitem',{name:/AI generate|AI edit|AI remix|AI style pair/}).count(),0)
  assert(await menu.getByRole('menuitem',{name:'Delete',exact:true}).isDisabled())
  await page.waitForFunction(()=>document.querySelector('[role=menu]')?.contains(document.activeElement))
@@ -79,6 +79,6 @@ try{
  await undo.waitFor();await undo.click();await card.waitFor()
  assert(calls.every(call=>call[0]==='/api/ai/status'&&call[1]==='GET'))
  assert.equal(errors.length,0,JSON.stringify(errors))
- console.log('PASS actual context menu: only unavailable A/B AI Builder; hide retains DOM, reload, mobile show, 320/390 bounds, touch/keyboard menu and focus, confirmed exact card deletion/undo; no AI payload.')
+ console.log('PASS actual context menu: qualified A/B AI Builder; hide retains DOM, reload, mobile show, 320/390 bounds, touch/keyboard menu and focus, confirmed exact card deletion/undo; no AI payload.')
  await ctx.close()
 }finally{await browser.close();server.close()}
