@@ -1,3 +1,4 @@
+import {isSystemTodoLocation} from '../workspaceRoute'
 import {adminFetch} from '../adminLocalBridge'
 import './AdminWorkQueue.css'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
@@ -10,7 +11,7 @@ const label:Record<QueueNode['status'],string>={planned:'Incomplete',blocked:'In
 const historical={L:'Previously reported live',C:'Candidate',W:'Active',O:'Open'}
 function checked(raw:any):QueueView{if(raw?.schema!=='ourstudio.admin-work-queue.v1'||raw.sourceRunner!=='not-configured'||raw.planner!=='deterministic-scaffold'||!Array.isArray(raw.nodes)||raw.nodes.length>7200||!raw.nodes.every((n:any)=>typeof n.id==='string'&&typeof n.label==='string'&&Array.isArray(n.children)&&Array.isArray(n.dependsOn)&&['planned','blocked','verified'].includes(n.status))||!raw.nodes.some((n:any)=>n.id===raw.root))throw Error('Invalid response');return raw}
 export function AdminWorkQueue({getToken,onUnavailable}:{getToken:Token;onUnavailable:()=>void}){
- const [graph,setGraph]=useState<QueueView|null>(null),[path,setPath]=useState<string[]>([]),[task,setTask]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[history,setHistory]=useState(false),[todo,setTodo]=useState(false)
+ const [graph,setGraph]=useState<QueueView|null>(null),[path,setPath]=useState<string[]>([]),[task,setTask]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[history,setHistory]=useState(false),[todo,setTodo]=useState(()=>isSystemTodoLocation(window.location))
  const active=useRef<AbortController|null>(null),mounted=useRef(false)
  async function request(signal:AbortSignal,text?:string){const token=await getToken();const response=await adminFetch('/api/admin/work-queue'+(text===undefined?'':'/tasks'),{method:text===undefined?'GET':'POST',signal,cache:'no-store',headers:{Authorization:'Bearer '+token,...(text===undefined?{}:{'Content-Type':'application/json'})},...(text===undefined?{}:{body:JSON.stringify({task:text})})});if(response.status===401||response.status===403){setGraph(null);onUnavailable();throw Error('Access denied.')}if(!response.ok)throw Error(text===undefined?'Private queue is not provisioned.':'Task could not be saved or checked.');return checked(await response.json())}
  useEffect(()=>{mounted.current=true;const c=new AbortController();active.current=c;setGraph(null);setError('');void request(c.signal).then(g=>{if(!c.signal.aborted){setGraph(g);setPath([g.root])}}).catch(e=>{if(!c.signal.aborted)setError(e.message)});return()=>{mounted.current=false;active.current?.abort()}},[getToken,onUnavailable])
