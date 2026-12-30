@@ -37,14 +37,14 @@ export async function verifySiteNeoLeaf(site:Site,graph:DependencyCompileResult,
   return true
  }catch{return false}
 }
-function assembleSiteNeoCandidate(site:Site,report:SiteNeoReport){
- if(!report.complete)return {site,verified:false,reason:'A requested dependency failed or is blocked; no candidate assembled.'}
+function assembleSiteNeoCandidate(site:Site,report:SiteNeoReport,allowPartial=false){
+ if(!report.complete&&!allowPartial)return {site,verified:false,fixedNodeIds:[] as string[],reason:'A requested dependency failed or is blocked; no candidate assembled.'}
  const receipts=report.outcomes.flatMap(o=>o.status==='verified'||o.status==='reused'?[o.receipt]:[]),referenced=new Set(receipts.flatMap(r=>r.childReceipts.map(c=>c.nodeId))),roots=receipts.filter(r=>!referenced.has(r.nodeId));let note:SiteNeoNote
- try{note=collapseSiteNeoNotes(roots)}catch{return {site,verified:false,reason:'Verified roots have conflicting patches.'}}
+ try{note=collapseSiteNeoNotes(roots)}catch{return {site,verified:false,fixedNodeIds:[] as string[],reason:'Verified roots have conflicting patches.'}}
  const styles={...site.styles};for(const p of note.patches)styles[p.elementId]={...styles[p.elementId],...p.changes}
  const candidate=note.patches.length?{...site,styles}:site,before=issueKeys(buildDependencyMap(site)),after=buildDependencyMap(candidate)
- if([...issueKeys(after)].some(i=>!before.has(i))||note.patches.some(p=>after.nodeMap[p.sourceDependencyId]?.issues.length!==0))return {site,verified:false,reason:'Merged static candidate regressed or retained a repaired dependency.'}
- return {site:candidate,verified:true,reason:'Static dependency candidate independently checked. Rendered geometry and publication remain separate.'}
+ if([...issueKeys(after)].some(i=>!before.has(i))||note.patches.some(p=>after.nodeMap[p.sourceDependencyId]?.issues.length!==0))return {site,verified:false,fixedNodeIds:[] as string[],reason:'Merged static candidate regressed or retained a repaired dependency.'}
+ return {site:candidate,verified:true,fixedNodeIds:note.patches.map(p=>p.sourceDependencyId),reason:'Static dependency candidate independently checked. Rendered geometry and publication remain separate.'}
 }
 function escalationsFor(plan:SiteNeoPlan,report:SiteNeoReport,graph:DependencyCompileResult):SiteNeoEscalation[]{
  const verified=report.outcomes.filter(o=>o.status==='verified'||o.status==='reused'),rows=new Map<string,SiteNeoEscalation>()
@@ -74,7 +74,7 @@ export async function runSiteNeoDependencyDag(site:Site,plan:SiteNeoPlan,options
     return runDisposableNeoWorker<NeoDagVerification<SiteNeoNote>>({createWorker:()=>new Worker(new URL('./siteNeoDependencyDag.worker.ts',import.meta.url),{type:'module',name:action.neoId}),requestId:context.executionId,payload:{requestId:context.executionId,leaf,action},signal:context.signal,deadlineMs:context.deadlineMs,errorMessage:'Neo dependency unavailable: '+action.node.id,validateProgress:progress=>same(progress,{phase:'started',nodeId:action.node.id,neoId:action.neoId,executionId:context.executionId}),onProgress:()=>context.observeWorkerStart(),extractResult:data=>data.result as NeoDagVerification<SiteNeoNote>|undefined})
    },verify:(action,result)=>verifySiteNeoLeaf(snapshot,graph,action,result)
   },options)
-  const candidate=options.isCurrent()?assembleSiteNeoCandidate(snapshot,report):{site:snapshot,verified:false,reason:'The site scope changed; no candidate assembled.'},escalations=escalationsFor(plan,report,graph)
-  return {report,candidate,escalations,decisionProvenance:{verifiedDeterministicEvidence:true,learnedInferencePerformed:false,creativeChoicePerformed:false,ownerFactsInferred:false},requirementsComplete:report.complete&&escalations.length===0&&candidate.verified}
+  const denied={site:snapshot,verified:false,fixedNodeIds:[] as string[],reason:'The site scope changed; no candidate assembled.'};const candidate=options.isCurrent()?assembleSiteNeoCandidate(snapshot,report):denied;const partialCandidate=options.isCurrent()&&!report.outcomes.some(o=>o.status==='cancelled')?assembleSiteNeoCandidate(snapshot,report,true):denied;const escalations=escalationsFor(plan,report,graph)
+  return {report,candidate,partialCandidate,escalations,decisionProvenance:{verifiedDeterministicEvidence:true,learnedInferencePerformed:false,creativeChoicePerformed:false,ownerFactsInferred:false},requirementsComplete:report.complete&&escalations.length===0&&candidate.verified}
  })
 }

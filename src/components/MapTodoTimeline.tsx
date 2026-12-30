@@ -1,72 +1,27 @@
-import {Check, ChevronRight} from 'lucide-react'
-import {useState} from 'react'
-import type {MapTodoItem, projectMapTodo} from '../mapTodo'
-
-const tone = {
-  error: {dot: 'border-red-400 text-red-300', label: 'text-red-300'},
-  assumption: {dot:'border-sky-400 text-sky-300',label:'text-sky-200'},
-  approval: {dot:'border-violet-400 text-violet-300',label:'text-violet-200'},
-  warning: {dot: 'border-amber-400 text-amber-200', label: 'text-amber-200'},
-  checking: {dot: 'border-white/60 text-white', label: 'text-muted'},
-  clear: {dot: 'border-white/35 text-white/80', label: 'text-muted'},
+import {Check,Plus,Minus} from 'lucide-react'
+import type {DepNode} from '../dependencyMap'
+import type {MapTodoItem,projectMapTodo} from '../mapTodo'
+export type TodoCustomStatus={status:string;label?:string;checked?:boolean;neoId?:string}
+const tone={error:'text-red-300',assumption:'text-sky-200',approval:'text-violet-200',warning:'text-amber-200',checking:'text-muted',clear:'text-muted'}
+function labelFor(row:MapTodoItem){return row.state==='clear'?'Static checks clear':[row.assumptions?'Owner input needed':null,row.approvals?'Approval needed':null,row.errors?`${row.errors} ${row.errors===1?'error':'errors'}`:null,row.warnings?`${row.warnings} ${row.warnings===1?'warning':'warnings'}`:null,row.checking?'Checking…':null].filter(Boolean).join(' · ')}
+function fallback(node:DepNode,path:string[]):MapTodoItem|undefined{const errors=node.issues.filter(i=>i.severity==='error').length,warnings=node.issues.length-errors;return errors||warnings||!node.children.length?{nodeId:node.id,label:node.label,path,state:errors?'error':warnings?'warning':'clear',errors,warnings,assumptions:0,approvals:0,checking:false}:undefined}
+export type TodoBranch={id:string;label:string;row?:MapTodoItem;children:TodoBranch[];total:number;done:number;status?:TodoCustomStatus;requirements:{id:string;label:string;status:string}[]}
+/** One hierarchical projection of the actual graph, preserving its identity
+ * and direct issue rows. A checkbox is evidence, not a manual completion toggle. */
+export function buildTodoHierarchy(root:DepNode,todo?:ReturnType<typeof projectMapTodo>,customStatus:Record<string,TodoCustomStatus>={},lookupRoot:DepNode=root):TodoBranch{
+ const lookup=new Map<string,DepNode>();const index=(n:DepNode)=>{lookup.set(n.id,n);n.children.forEach(index)};index(lookupRoot)
+ const rows=todo?new Map([...todo.open,...todo.automatic,...todo.clear].map(r=>[r.nodeId,r])):null
+ const visit=(node:DepNode,path:string[]):TodoBranch=>{const own=rows?rows.get(node.id):fallback(node,path),status=customStatus[node.id],row=own??(status&&!node.children.length?fallback(node,path):undefined),children=node.children.map(child=>visit(child,[...path,node.label])).filter(b=>b.total||b.children.length||b.status),resolved=Boolean(row&&(status?.checked??(row.state==='clear'&&!['failed','blocked','cancelled','pending','running'].includes(status?.status??''))))
+  return {id:node.id,label:node.label,row,children,status,requirements:(node.requirementIds??[]).flatMap(id=>{const n=lookup.get(id);return n?[{id,label:n.label,status:customStatus[id]?.status??n.status}]:[]}),total:(row?1:0)+children.reduce((n,b)=>n+b.total,0),done:(resolved?1:0)+children.reduce((n,b)=>n+b.done,0)}
+ };return visit(root,[])
 }
-
-function Row({row, onSelect}: {row: MapTodoItem; onSelect: (id: string) => void}) {
-  const colors = tone[row.state]
-  const status = row.state === 'clear' ? 'Static checks clear' : [
-    row.assumptions ? `${row.assumptions} ${row.assumptions===1?'assumption':'assumptions'} · owner input needed` : null,
-    row.approvals ? 'Approval needed' : null,
-    row.errors ? `${row.errors} ${row.errors === 1 ? 'error' : 'errors'}` : null,
-    row.warnings ? `${row.warnings} ${row.warnings === 1 ? 'warning' : 'warnings'}` : null,
-    row.checking ? 'Checking sync…' : null,
-  ].filter(Boolean).join(' · ')
-  return <li className="os-map-todo-row relative min-w-0 pl-5">
-    <span aria-hidden="true" className={`absolute left-[2px] top-[15px] z-10 grid size-3.5 place-items-center rounded-full border bg-panel ${colors.dot}`}>
-      {row.state === 'clear' ? <Check className="size-2.5"/> : <span className={`size-1 rounded-full bg-current ${row.checking ? 'motion-safe:animate-pulse' : ''}`}/>}
-    </span>
-    <button type="button" data-map-todo-node={row.nodeId} data-map-todo-state={row.state}
-      onClick={()=>onSelect(row.nodeId)} aria-label={`${row.label}: ${status}. View properties`}
-      className="group flex min-h-11 w-full min-w-0 items-start gap-1 rounded-md px-1.5 py-2 text-left hover:bg-white/[0.06]">
-      <span className="min-w-0 flex-1">
-        <span className="block break-words text-[11px] font-medium leading-snug text-white">{row.label}</span>
-        <span className={`mt-0.5 block text-[10px] leading-snug ${colors.label}`}>{status}</span>
-        {row.path.length > 0 && <span className="mt-0.5 block break-words text-[9px] leading-snug text-muted/80">{row.path.join(' / ')}</span>}
-      </span>
-      <ChevronRight aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-muted/60"/>
-    </button>
-  </li>
-}
-
-/** The sidebar is a navigator, never a repair authority. Selecting a row opens the actual
- * properties/action panel, where the existing guarded fix/review/retry behavior still lives. */
-export function MapTodoTimeline({todo, onSelect}: {todo: ReturnType<typeof projectMapTodo>; onSelect: (id: string) => void}) {
-  const [showOpen, setShowOpen] = useState(30)
-  const [showClear, setShowClear] = useState(30)
-  const list = (rows: MapTodoItem[], limit: number, label: string) =>
-    <ol aria-label={label} className="os-map-todo-timeline min-w-0">
-      {rows.slice(0, limit).map(row=><Row key={row.nodeId} row={row} onSelect={onSelect}/>)}
-    </ol>
-  return <section aria-label="Dependency to-do" data-map-todo="true" className="min-w-0">
-    <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted tabular-nums">
-      <span className="text-white/80">{todo.open.length} {todo.open.length === 1 ? 'dependency' : 'dependencies'} to review</span>
-      {todo.assumptions>0&&<span className="text-sky-200">{todo.assumptions} {todo.assumptions===1?'assumption':'assumptions'}</span>}
-      {todo.approvals>0&&<span className="text-violet-200">{todo.approvals} {todo.approvals===1?'approval':'approvals'}</span>}
-      {todo.errors > 0 && <span className="text-red-300">{todo.errors} {todo.errors === 1 ? 'error' : 'errors'}</span>}
-      {todo.warnings > 0 && <span className="text-amber-200">{todo.warnings} {todo.warnings === 1 ? 'warning' : 'warnings'}</span>}
-    </div>
-    {todo.open.length ? <>
-      {list(todo.open, showOpen, 'Unresolved dependencies')}
-      {todo.open.length > showOpen && <button type="button" className="mt-1 rounded-md px-2 py-1.5 text-muted hover:bg-white/10" onClick={()=>setShowOpen(n=>n+30)}>Show {Math.min(30,todo.open.length-showOpen)} more · {todo.open.length-showOpen} remaining</button>}
-    </> : <p className="py-2 text-muted">No owner decisions or unresolved blockers in this list.</p>}
-    {todo.automatic.length>0&&<details className="group mt-3 border-t border-line pt-1"><summary className="cursor-pointer text-muted">Automatic checks / repairs · {todo.automatic.length}</summary><p className="my-1 text-[10px] text-muted">Internal diagnostics, not owner tasks. No passing receipt is implied.</p>{list(todo.automatic,showOpen,'Automatic dependency checks')}</details>}
-    <details className="group mt-3 border-t border-line pt-1">
-      <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between gap-1 rounded-md px-1.5 py-1.5 text-white/75 [&::-webkit-details-marker]:hidden">
-        <span>Static checks clear · {todo.clear.length}</span>
-        <ChevronRight aria-hidden="true" className="size-3 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"/>
-      </summary>
-      <p className="my-1 px-1.5 text-[10px] text-muted">No direct issue in these leaves. Live behavior and release evidence are separate.</p>
-      {list(todo.clear,showClear,'Leaves with static checks clear')}
-      {todo.clear.length>showClear&&<button type="button" className="mt-1 rounded-md px-2 py-1.5 text-muted hover:bg-white/10" onClick={()=>setShowClear(n=>n+30)}>Show {Math.min(30,todo.clear.length-showClear)} more · {todo.clear.length-showClear} remaining</button>}
-    </details>
-  </section>
+function Checkbox({checked,mixed=false}:{checked:boolean;mixed?:boolean}){return <span aria-hidden="true" className={`grid size-3.5 shrink-0 place-items-center rounded-[3px] border ${checked?'border-white/70 bg-white/80 text-black':'border-white/30 text-white/70'}`}>{checked?<Check className="size-3"/>:mixed?<Minus className="size-3"/>:null}</span>}
+function Row({branch,onSelect,onAction,actionLabel}:{branch:TodoBranch;onSelect?:(id:string)=>void;onAction?:(id:string)=>void;actionLabel?:(id:string)=>string|undefined}){const row=branch.row!;const checked=branch.status?.checked??(row.state==='clear'&&!['failed','blocked','cancelled','pending','running'].includes(branch.status?.status??'')),status=labelFor(row),action=actionLabel?.(row.nodeId);return <li className="min-w-0 rounded-md px-1 py-0.5" data-map-todo-node={row.nodeId} data-map-todo-state={row.state}>
+ <div className="flex min-w-0 items-start gap-1.5"><button type="button" disabled={!onSelect} onClick={()=>onSelect?.(row.nodeId)} aria-label={`${row.label}: ${status}. View properties`} className="flex min-h-8 min-w-0 flex-1 items-start gap-1.5 rounded px-1 py-1 text-left hover:bg-white/5"><span role="checkbox" aria-checked={checked} aria-disabled="true" aria-label={checked?'Static check clear':'Unresolved dependency'} className="mt-0.5"><Checkbox checked={checked}/></span><span className="min-w-0 flex-1"><span className="block break-words text-[11px] text-white">{row.label}</span><span className={`block text-[9px] ${tone[row.state]}`}>{status}</span><span className="mt-0.5 flex flex-wrap items-center gap-1 text-[9px] text-muted">{branch.status?.neoId?<span title={branch.status.neoId} className="font-mono">{branch.status.neoId.slice(0,12)}…</span>:<span>Neo not admitted</span>}{branch.status&&<span className="rounded border border-white/10 px-1 py-0.5">{branch.status.label??branch.status.status}</span>}</span></span></button>{action&&onAction&&<button type="button" onClick={()=>onAction(row.nodeId)} className="shrink-0 rounded border border-line px-1.5 py-1 text-[9px] text-white hover:bg-white/10">{action}</button>}</div>{branch.requirements.length>0&&<details className="ml-5 text-[9px] text-muted"><summary className="cursor-pointer">Requires {branch.requirements.length} dependencies</summary><ul className="pl-2">{branch.requirements.map(req=><li key={req.id}><button type="button" disabled={!onSelect} onClick={()=>onSelect?.(req.id)} className="min-h-7 break-words px-1 text-left text-white/75 hover:text-white">↳ {req.label} · {req.status}</button></li>)}</ul></details>}</li>}
+function Branch({branch,depth,onSelect,onAction,actionLabel}:{branch:TodoBranch;depth:number;onSelect?:(id:string)=>void;onAction?:(id:string)=>void;actionLabel?:(id:string)=>string|undefined}){if(!branch.children.length&&branch.row)return <Row {...{branch,onSelect,onAction,actionLabel}}/>;if(!branch.total&&!branch.status)return null;const done=branch.total>0&&branch.done===branch.total&&!['failed','blocked','cancelled','pending','running'].includes(branch.status?.status??'');return <li className="min-w-0"><details data-map-todo-branch={branch.id} open={depth===0?true:undefined} className="group min-w-0 [&[open]>summary_.os-todo-plus]:hidden [&[open]>summary_.os-todo-minus]:block"><summary aria-label={`${branch.label}, ${branch.done} of ${branch.total} static checks clear`} className="flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-md px-1 py-1.5 hover:bg-white/5 [&::-webkit-details-marker]:hidden"><span className="relative grid size-3.5 shrink-0 place-items-center rounded border border-white/15 text-muted"><Plus className="os-todo-plus size-2.5"/><Minus className="os-todo-minus hidden size-2.5"/></span><Checkbox checked={done} mixed={!done&&branch.done>0}/><span className="min-w-0 flex-1 break-words text-[11px] font-medium text-white">{branch.label}{branch.status&&<span title={branch.status.neoId} className="ml-1 rounded border border-white/10 px-1 text-[9px] font-normal text-muted">{branch.status.label??'Neo '+branch.status.status}</span>}</span><span className="shrink-0 text-[9px] text-muted tabular-nums">{branch.done}/{branch.total}</span></summary><ul className="ml-2 border-l border-white/10 pl-2">{branch.row&&<Row branch={{...branch,children:[]}} {...{onSelect,onAction,actionLabel}}/>}{branch.children.map(child=><Branch key={child.id} branch={child} depth={depth+1} {...{onSelect,onAction,actionLabel}}/>)}</ul></details></li>}
+/** Shared existing map To-do tab: expandable branch hierarchy and exact leaf
+ * routing. No separate modal, copied graph, or fabricated checked state. */
+export function MapTodoTimeline({root,lookupRoot,todo,customStatus,onSelect,onAction,actionLabel}:{root:DepNode;lookupRoot?:DepNode;todo?:ReturnType<typeof projectMapTodo>;customStatus?:Record<string,TodoCustomStatus>;onSelect?:(id:string)=>void;onAction?:(id:string)=>void;actionLabel?:(id:string)=>string|undefined}){
+ const hierarchy=buildTodoHierarchy(root,todo,customStatus,lookupRoot);const ids=new Set<string>();const gather=(n:TodoBranch)=>{ids.add(n.id);n.children.forEach(gather)};gather(hierarchy);const scopedOpen=todo?.open.filter(r=>ids.has(r.nodeId))??[];const assumptions=scopedOpen.reduce((n,r)=>n+r.assumptions,0),errors=scopedOpen.reduce((n,r)=>n+r.errors,0)
+ return <section aria-label="Dependency to-do" data-map-todo="true" className="min-w-0"><div className="mb-2 flex flex-wrap gap-x-2 text-[10px] text-muted tabular-nums"><span className="text-white/80">{hierarchy.done}/{hierarchy.total} static checks clear</span>{todo&&<><span>{scopedOpen.length} to review</span>{assumptions>0&&<span className="text-sky-200">{assumptions} owner inputs</span>}{errors>0&&<span className="text-red-300">{errors} errors</span>}</>}</div><ul aria-label="Expandable dependency checklist" className="min-w-0"><Branch branch={hierarchy} depth={0} {...{onSelect,onAction,actionLabel}}/></ul><p className="mt-2 text-[9px] text-muted">Checks reflect the actual static graph. Select a leaf to inspect or run its qualified action. Rendered and service checks are separate.</p></section>
 }
