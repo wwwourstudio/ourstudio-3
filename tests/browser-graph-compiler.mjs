@@ -35,11 +35,18 @@ try{
  await approve.click();try{await page.waitForURL('**/builder?project=*',{timeout:10000})}catch(e){console.log('approval page',await page.locator('body').innerText());const p=await project();console.log('project',p?.current,p?.versions?.length,p?.messages?.at(-1)?.reply,'errors',errors);throw e}
  const frame=page.frameLocator('iframe[title$="website preview"]')
  await frame.getByRole('heading',{level:1,name:'Example Clinic Synthetic'}).waitFor({timeout:15000});assert.equal(await preview.getByText('Local preview · not published',{exact:true}).count(),0)
+ // Real internal CTA navigation enters the independently registered offer page.
+ await frame.locator('[data-el="hero-cta"]').click()
+ await frame.locator('[data-el="about-body"]').waitFor()
  assert.equal(await frame.locator('[data-el="about-body"]').innerText(),'Synthetic public wellness services')
+ const navigate=async id=>{const menu=frame.getByRole('button',{name:'Website menu'});if(await menu.isVisible())await menu.click();await frame.locator('nav [data-page-link="'+id+'"]').click()}
+ await navigate('contact');await frame.locator('[data-el="contact-body"]').waitFor()
+ assert.equal(await frame.locator('[data-el="contact-body"]').innerText(),'Contact clinic@example.invalid')
+ await navigate('services');await frame.locator('[data-el="about-body"]').waitFor()
  assert.equal(await frame.locator('[data-el="footer-tagline"]').innerText(),'Contact clinic@example.invalid')
  assert.equal(await frame.locator('img').count(),0);assert.equal(await frame.locator('form').count(),0)
  assert.equal(await frame.locator('body').innerText().then(s=>s.includes('Northline')),false)
- let built=await project();assert.equal(built.versions.length,3);assert.equal(built.versions[built.current].site.sourceKind,'axiom.local-text-site.v1')
+ let built=await project();assert.equal(built.versions.length,3);assert.equal(built.versions[built.current].site.sourceKind,'axiom.local-text-site.v1');assert.deepEqual(built.versions[built.current].site.pages.map(p=>p.id),['home','services','contact'])
  assert.equal(built.messages.at(-1).localBuildReceipt.rows.length,8);assert.equal(built.messages.at(-1).dependencyTimeline.state,'draft-ready')
  const execution=built.messages.at(-1).localExecution;assert.equal(execution.policy,'matrix.local-admission.v1');assert.equal(execution.concurrency,1);assert.equal(execution.leaseScope,'same-origin');assert.equal(execution.workUnitsUpperBound,8);assert.equal(execution.criticalPathUnits,3);assert(execution.inputBytes>0&&execution.inputBytes<=execution.maxInputBytes);assert(execution.elapsedMs>=0);assert.equal(execution.siteDigest,built.messages.at(-1).localBuildReceipt.siteDigest)
  assert.equal(await page.getByRole('button',{name:'Approve & Build',exact:true}).count(),0)
@@ -67,6 +74,20 @@ try{
  await showMap.waitFor();await showMap.click()
  const restore=page.getByRole('button',{name:'Restore approved value',exact:true});await restore.waitFor();await restore.click()
  await page.waitForFunction(()=>{const p=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')).find(x=>x.id===localStorage.getItem('ourstudio.guest.activeProject.v2'));return p.versions[p.current].site.textOverrides['about-body']==='Synthetic public wellness services'})
+ assert.equal((await project()).versions.at(-1).site.textOverrides['footer-top'],'Owner up link')
+ // Edit the new Contact section through the real page-selector and inspector,
+ // then reload the selected page. Other approved fields and earlier history stay intact.
+ await page.getByRole('button',{name:'Back to site',exact:true}).click()
+ const choosePage=async(from,to)=>{await page.locator('.os-preview-toolbar').getByRole('button',{name:from,exact:true}).click();await page.getByRole('menu',{name:'Site pages'}).getByRole('button',{name:to,exact:true}).click()}
+ await choosePage('Services','Contact');await frame.locator('[data-el="contact-body"]').waitFor()
+ await edit('contact-body','Public contact updated by the owner')
+ await page.waitForFunction(()=>{const p=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')).find(x=>x.id===localStorage.getItem('ourstudio.guest.activeProject.v2'));return p.versions[p.current].site.textOverrides['contact-body']==='Public contact updated by the owner'})
+ await page.reload();await frame.locator('[data-el="contact-body"]').waitFor({timeout:15000})
+ assert.equal(await frame.locator('[data-el="contact-body"]').innerText(),'Public contact updated by the owner')
+ await choosePage('Contact','Services');await frame.locator('[data-el="about-body"]').waitFor()
+ // Reload retains edited service content/history and the selected interior page.
+ await page.reload();await frame.locator('[data-el="about-body"]').waitFor({timeout:15000})
+ assert.equal(await frame.locator('[data-el="about-body"]').innerText(),'Synthetic public wellness services')
  assert.equal((await project()).versions.at(-1).site.textOverrides['footer-top'],'Owner up link')
  assert.equal(errors.length,0,JSON.stringify(errors))
  console.log('PASS actual doctor home plan → explicit approval → editable renderer, local reload before approval, no photo/form/demo, manual edits persisted, exact missing approved leaf repaired via diagnostics while unrelated edit preserved, no additional generation POST; external origins blocked:',new Set(outbound).size)

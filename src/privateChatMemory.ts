@@ -4,7 +4,7 @@
 import type {Message, Version} from './builderData'
 import type {ProjectRecord} from './projectStorage'
 import {canonicalJson,sha256} from './releaseProtocol'
-import {compileApprovedGraph, GRAPH_RECIPE_VERSION} from './graphSiteCompiler'
+import {compileApprovedGraph, compileLocalMultiPageGraph, GRAPH_RECIPE_VERSION} from './graphSiteCompiler'
 import {readSavedImplementationPlan} from './implementationPlanArtifact'
 import {readSavedTimeline} from './dependencyTimeline'
 
@@ -46,8 +46,9 @@ async function checkedBuild(m:Message,project:ProjectRecord) {
  // Replaying deterministic receipt verifies structured contents, not historical human authorization.
  const p=m.localBuildPlan,r=m.localBuildReceipt,i=m.versionIndex
  if(!p||!r||typeof i!=='number'||!Number.isSafeInteger(i)||i<=p.baseVersion||p.projectId!==project.id||r.projectId!==project.id||!project.versions[i]||p.version!==GRAPH_RECIPE_VERSION)return null
- try {const compiled=await compileApprovedGraph(p,{projectId:p.projectId,baseVersion:p.baseVersion,planSeal:p.seal,explicit:true})
-  if(canonicalJson(compiled.receipt)!==canonicalJson(r)||canonicalJson(compiled.site)!==canonicalJson(project.versions[i].site))return null
+ try {const approval={projectId:p.projectId,baseVersion:p.baseVersion,planSeal:p.seal,explicit:true as const}
+  const legacy=await compileApprovedGraph(p,approval),local=await compileLocalMultiPageGraph(p,approval)
+  if(![legacy,local].some(compiled=>canonicalJson(compiled.receipt)===canonicalJson(r)&&canonicalJson(compiled.site)===canonicalJson(project.versions[i].site)))return null
   return {plan:p,index:i}
  } catch {return null}
 }

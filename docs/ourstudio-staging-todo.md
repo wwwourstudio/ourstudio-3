@@ -36,7 +36,8 @@ The OurStudio design and dependency audit defines the priorities. Checked items 
 ## P1 · Design and publishing
 
 - [ ] Verify the four-part first-run tour, skip, replay and returning-user behavior.
-- [ ] Replace generic draft placeholders with relevant content, and implement functional custom app workflows beyond the layout preview.
+- [x] New local previews render actual named page roles without fake bracket/empty-slot copy. Historical generated A/B and compiled site fixtures render no demo alpine image or Northline fallback at 320, 390 and 1440 pixels; explicit user media retained in native tests. Approved local service/catalog/clinic plans build actual Home, offer and Contact pages with scoped navigation and approved text. Immutable private staging legacy compiler/verifier pins remain unchanged.
+- [ ] Complete owner-approved media and remaining functional custom app workflows beyond the layout preview.
 - [x] Brand Kit opens a centered dark dialog with a white Brand DNA preview using the actual site title/brand and declared design tokens. Local Chromium at 320, 390 and 1440 pixels verifies keyboard tabs, Escape, no overflow, real button/radius/wordmark commits, original content retained, reload, and no external POST.
 - [ ] Verify remaining reusable component editing, full-state contrast and undo on staging.
 - [x] Publish link proposal uses actual public brand or durable site title, not revision/category labels. Local synthetic browser at 320, 390 and 1440 pixels verifies manual link preservation by owner/project, known existing-link review, no fake URL and no external publish or domain action.

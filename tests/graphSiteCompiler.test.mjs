@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {encodePlanInputWithBinding,questionsFor} from '../src/plannerContract.ts'
 import {runAdvisoryPlan} from '../src/server/advisoryPlanner.ts'
-import {createLocalBuildPlan,compileApprovedGraph,repairApprovedGraphLeaf,describePlannedGraph} from '../src/graphSiteCompiler.ts'
+import {createLocalBuildPlan,compileLocalMultiPageGraph as compileApprovedGraph,repairLocalMultiPageGraphLeaf as repairApprovedGraphLeaf,describePlannedGraph} from '../src/graphSiteCompiler.ts'
 import {buildDependencyMap,autoCompileSite} from '../src/dependencyMap.ts'
 import {documentFor,normalizeSite} from '../src/builderData.ts'
 const prompts={clinic:'doctor website',service:'service business website',catalog:'product catalog website'}
@@ -18,10 +18,11 @@ test('fresh actual clinic/service/catalog plans compile exact owner facts and ch
  for(let i=0;i<48;i++){
    const category=['clinic','service','catalog'][i%3],v=values(i,brands[i%4]),p=await planFor('proj-fresh-'+i,category,v)
    const result=await compileApprovedGraph(p,approval(p))
+   assert.deepEqual(result.site.pages.map(p=>p.id),['home',category==='catalog'?'products':'services','contact']);assert.deepEqual(result.site.pages.map(p=>p.sections),[['hero'],['about'],['contact']]);assert.equal(result.site.textOverrides['contact-body'],v[2]);assert.equal(result.site.linkOverrides['header-cta'],'page:contact');
    assert.equal(result.metrics.recipes,8);assert.equal(result.site.title,v[0]);assert.equal(result.site.textOverrides['about-body'],v[1]);assert.equal(result.site.textOverrides['footer-tagline'],v[2])
    assert.equal(result.site.modules.length,0);assert.equal(normalizeSite(result.site).pricing.length,0);assert.equal(normalizeSite(result.site).faq.length,0);assert.equal(normalizeSite(result.site).testimonials.length,0)
    const m=buildDependencyMap(result.site);assert.equal(m.errorCount,1);assert.equal(m.warningCount,0);assert(m.nodeMap["leaf-responsive-layout"].issues.length);assert(!Object.values(m.nodeMap).some(n=>n.elementId==='hero-img'))
-   const html=documentFor(result.site,['DEMO-ALPINE-IMAGE'],{exportMultiPage:true});assert(html.includes(v[0]));assert(html.includes(v[1]));assert(html.includes(v[2]))
+   const html=documentFor(result.site,['DEMO-ALPINE-IMAGE'],{exportMultiPage:true});assert(html.includes(v[0]));assert(html.includes(v[1]));assert(html.includes(v[2]));assert.match(html,/data-page-link="contact"[^>]*>Contact<\/a>/);assert.match(html,/data-page-link="(?:products|services)"[^>]*>(?:Products|Services)<\/a>/)
    for(const unsafe of ['DEMO-ALPINE-IMAGE','Northline','Go where you','Find a trip','Mountain peaks','Small groups. Wild places.','<form','data-el="hero-img"'])assert(!html.includes(unsafe),unsafe)
  }
 })

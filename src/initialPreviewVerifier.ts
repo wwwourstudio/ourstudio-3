@@ -26,10 +26,21 @@ export function verifyInitialPreview(prompt:string,candidate:InitialPreview,gene
   const expectedGrid=found.includes('Gallery')?'Gallery':found.includes('Portfolio')?'Portfolio':found.includes('Rentals')?'Rentals':found.includes('Products')?'Products':found.includes('Listings')?'Listings':null
   const negated=false
   if(intent.grid!==(negated?null:expectedGrid)||intent.dark!==(/\bdark\s+(?:theme|background|website|site|design)\b/i.test(scope)||/\bblack\s+(?:theme|background|website|site|design)\b/i.test(scope)&&!/\band\s+black\s+(?:theme|background|website|site|design)\b/i.test(scope)))return false
-  const expectedSections=intent.grid==='Gallery'||intent.grid==='Portfolio'?['hero','journeys','about']:intent.grid?['hero','about','journeys']:['hero','about']
-  if(!same(site.sections,expectedSections)||!same(site.pages,[{id:'home',name:'Home',slug:'home',sections:expectedSections}])||site.activePageId!=='home'||!same(site.heroOrder,['kicker','title','subtitle','cta']))return false
-  if([site.journeys,site.pricing,site.testimonials,site.faq,site.modules,site.footerSocialLinks].some(x=>!Array.isArray(x)||x.length!==0)||Object.keys(site.mediaOverrides).length||!same(site.linkOverrides,{'hero-cta':intent.grid?'#journeys':'#about'}))return false
-  const text={"brand":intent.name,"hero-kicker":"Local preview · not published","hero-title":intent.name,"hero-subtitle":"","hero-cta":intent.grid?'View '+intent.grid.toLowerCase():'Learn more',"header-cta":"Contact","nav-page-home":"Home","about-label":"About","about-title":"About","about-body":"","footer-brand":intent.name,"footer-tagline":"","footer-top":"Back to top",...(intent.grid?{'journeys-label':'Add approved content','journeys-title':intent.grid,'journeys-all':'View items'}:{})}
+  const single=required?.kind==='app'||/\b(?:one[- ]page|single[- ]page|landing page)\b/i.test(scope)
+  const excluded=general?signedIntentClauses(prompt).excluded+' '+signedIntentClauses(prompt).uncertain:''
+  const about=!/\b(?:about|our story)\b/i.test(excluded),contact=!/\bcontact(?:\s+page)?\b/i.test(excluded)
+  const role=required?.requested.includes('services')&&!intent.grid?'Services':'About',slug=role.toLowerCase()
+  const expectedSections=single?(intent.grid==='Gallery'||intent.grid==='Portfolio'?['hero','journeys','about']:intent.grid?['hero','about','journeys']:['hero','about']):['hero']
+  const expectedPages=[{id:'home',name:'Home',slug:'home',sections:expectedSections}]
+  if(!single){
+   if(intent.grid)expectedPages.push({id:intent.grid.toLowerCase(),name:intent.grid,slug:intent.grid.toLowerCase(),sections:['journeys']})
+   if(about)expectedPages.push({id:slug,name:role,slug,sections:['about']})
+   if(contact)expectedPages.push({id:'contact',name:'Contact',slug:'contact',sections:['contact']})
+  }
+  const target=single?(intent.grid?'#journeys':'#about'):intent.grid?'page:'+intent.grid.toLowerCase():about?'page:'+slug:contact?'page:contact':'#top'
+  if(!same(site.sections,expectedSections)||!same(site.pages,expectedPages)||site.activePageId!=='home'||!same(site.heroOrder,['kicker','title','subtitle','cta']))return false
+  if([site.journeys,site.pricing,site.testimonials,site.faq,site.modules,site.footerSocialLinks].some(x=>!Array.isArray(x)||x.length!==0)||Object.keys(site.mediaOverrides).length||!same(site.linkOverrides,{'hero-cta':target,...(!single?{'header-cta':contact?'page:contact':'page:home'}:{})}))return false
+  const text={"brand":intent.name,"hero-kicker":"Local preview · not published","hero-title":intent.name,"hero-subtitle":"","hero-cta":intent.grid?'View '+intent.grid.toLowerCase():'Learn more',"header-cta":!single&&!contact?'Home':'Contact',"nav-page-home":"Home","about-label":single?'About':role,"about-title":single?'About':role,"about-body":"","footer-brand":intent.name,"footer-tagline":"","footer-top":"Back to top",...(intent.grid?{'journeys-label':'Overview','journeys-title':intent.grid,'journeys-all':'View items'}:{}),...(!single&&contact?{'contact-title':'Contact','contact-body':''}:{})}
   if(!same(Object.keys(site.textOverrides).sort(),Object.keys(text).sort())||Object.entries(text).some(([key,value])=>site.textOverrides[key]!==value))return false
   const requested=[...new Set((scope.match(/\b(?:blue|green|red|yellow|orange|purple|pink|brown|white|black|gray|grey|teal|navy|gold|silver|beige|cyan|magenta)\b/gi)??[]).map(x=>x.toLowerCase()))]
   // Independently bind each declared color name to its stable seed and role.
@@ -57,7 +68,7 @@ export function verifyInitialPreview(prompt:string,candidate:InitialPreview,gene
   if(map.compiled||map.nodeMap['leaf-local-preview-qualification']?.ownStatus!=='error')return false
   for(const x of expectedConnections)if(map.nodeMap['leaf-preview-connection-'+x]?.ownStatus!=='error')return false
   const html=documentFor(site,[],{exportMultiPage:true})
-  if(/Northline|Dolomites|Canadian Rockies|images\.unsplash\.com|fonts\.googleapis\.com/.test(html)||!html.includes('Local preview · not published')||!html.includes('[Add your public contact]'))return false
+  if(/Northline|Dolomites|Canadian Rockies|images\.unsplash\.com|fonts\.googleapis\.com/.test(html)||!html.includes('Local preview · not published')||/\[(?:Add your|Business name|Describe what)/.test(html))return false
   return true
  }catch{return false}
 }

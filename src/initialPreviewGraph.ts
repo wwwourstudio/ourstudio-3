@@ -1,6 +1,6 @@
 // A bounded local composition, not a trained model or an approved release.
 // Only declared structure and one explicitly quoted name may cross the boundary.
-import type { Site, SectionId } from './builderData'
+import type { Site, SectionId, SitePage } from './builderData'
 import {derivePreviewArt} from './initialPreviewArt'
 import { detectCategory } from './plannerContract'
 import {generalNewSiteScope,signedIntentClauses} from './generalDojoIntent'
@@ -35,11 +35,29 @@ export function composeInitialPreview(prompt:string, general=false):InitialPrevi
   const connections=(['booking','payments','checkout','subscriptions','sign-in','account','database'].filter(x=>new RegExp('\\b'+x+'\\b','i').test(scope)))
   const visual=declaredPreviewVisual(scope,dark)
   const intent={name,grid,dark,visual,connections}
-  const sections:SectionId[]=grid==='Gallery'||grid==='Portfolio'?['hero','journeys','about']:grid?['hero','about','journeys']:['hero','about']
-  const textOverrides:Site['textOverrides']={'brand':name,'hero-kicker':'Local preview · not published','hero-title':name,'hero-subtitle':'','hero-cta':grid?'View '+grid.toLowerCase():'Learn more','header-cta':'Contact','nav-page-home':'Home','about-label':'About','about-title':'About','about-body':'','footer-brand':name,'footer-tagline':'','footer-top':'Back to top'}
-  if(grid)Object.assign(textOverrides,{'journeys-label':'Add approved content','journeys-title':grid,'journeys-all':'View items'})
+  // A new website exposes distinct requested content roles, not duplicate
+  // Home clones. Explicit single-page intent and app/workspace previews retain
+  // their original one-page composition (unqualified app pages belong to the plan).
+  const single=dojoIntent?.kind==='app'||/\b(?:one[- ]page|single[- ]page|landing page)\b/i.test(scope)
+  const excluded=general?signedIntentClauses(p).excluded+' '+signedIntentClauses(p).uncertain:''
+  const includeAbout=!/\b(?:about|our story)\b/i.test(excluded)
+  const includeContact=!/\bcontact(?:\s+page)?\b/i.test(excluded)
+  const offerName=dojoIntent?.requested.includes('services')&&!grid?'Services':'About'
+  const offerSlug=offerName.toLowerCase()
+  const singleSections:SectionId[]=grid==='Gallery'||grid==='Portfolio'?['hero','journeys','about']:grid?['hero','about','journeys']:['hero','about']
+  const sections:SectionId[]=single?singleSections:['hero']
+  const pages:SitePage[]=single?[{id:'home',name:'Home',slug:'home',sections}]:[
+    {id:'home',name:'Home',slug:'home',sections:['hero']},
+    ...(grid?[{id:grid.toLowerCase(),name:grid,slug:grid.toLowerCase(),sections:['journeys'] as SectionId[]}]:[]),
+    ...(includeAbout?[{id:offerSlug,name:offerName,slug:offerSlug,sections:['about'] as SectionId[]}]:[]),
+    ...(includeContact?[{id:'contact',name:'Contact',slug:'contact',sections:['contact'] as SectionId[]}]:[])
+  ]
+  const heroTarget=single?(grid?'#journeys':'#about'):grid?'page:'+grid.toLowerCase():includeAbout?'page:'+offerSlug:includeContact?'page:contact':'#top'
+  const textOverrides:Site['textOverrides']={'brand':name,'hero-kicker':'Local preview · not published','hero-title':name,'hero-subtitle':'','hero-cta':grid?'View '+grid.toLowerCase():'Learn more','header-cta':!single&&!includeContact?'Home':'Contact','nav-page-home':'Home','about-label':single?'About':offerName,'about-title':single?'About':offerName,'about-body':'','footer-brand':name,'footer-tagline':'','footer-top':'Back to top'}
+  if(grid)Object.assign(textOverrides,{'journeys-label':'Overview','journeys-title':grid,'journeys-all':'View items'})
+  if(!single&&includeContact)Object.assign(textOverrides,{'contact-title':'Contact','contact-body':''})
   const roleStyles=previewRoleStyles(dark,visual)
-  const site:Site={title:name,subtitle:'',accent:roleStyles.accent,compact:false,about:true,sections,heroOrder:['kicker','title','subtitle','cta'],journeys:[],pricing:[],testimonials:[],faq:[],pages:[{id:'home',name:'Home',slug:'home',sections:[...sections]}],activePageId:'home',textOverrides,styles:roleStyles.styles,mediaOverrides:{},linkOverrides:{'hero-cta':grid?'#journeys':'#about'},footerSocialLinks:[],branding:{wordmarkOnly:true},modules:[],buildPhase:'local-preview',sourceKind:'axiom.local-preview.v2',previewVisual:visual??undefined}
+  const site:Site={title:name,subtitle:'',accent:roleStyles.accent,compact:false,about:true,sections,heroOrder:['kicker','title','subtitle','cta'],journeys:[],pricing:[],testimonials:[],faq:[],pages,activePageId:'home',textOverrides,styles:roleStyles.styles,mediaOverrides:{},linkOverrides:{'hero-cta':heroTarget,...(!single?{'header-cta':includeContact?'page:contact':'page:home'}:{})},footerSocialLinks:[],branding:{wordmarkOnly:true},modules:[],buildPhase:'local-preview',sourceKind:'axiom.local-preview.v2',previewVisual:visual??undefined}
   const graph:PreviewGraphNode[]=[{id:'intent',parents:[],state:'provisional'},...(visual?[{id:'visual-intent',parents:['intent'],state:visual.status}]:[]),{id:'identity',parents:['intent'],state:name?'provisional':'owner-input'},{id:'hero',parents:['identity'],state:'owner-input'},{id:'about',parents:['identity'],state:'owner-input'},...(grid?[{id:'grid',parents:['intent'],state:'owner-input' as const}]:[]),{id:'contact',parents:['identity'],state:'owner-input'},...connections.map(x=>({id:'connection:'+x,parents:['intent'],state:'unqualified' as const})),{id:'release',parents:['hero','about',...(visual?['visual-intent']:[]),...(grid?['grid']:[]),'contact',...connections.map(x=>'connection:'+x)],state:'unqualified'}]
   site.previewGraph=graph
   if(dojoIntent){site.dojoIntent=dojoIntent;site.previewArt=derivePreviewArt(scope)}

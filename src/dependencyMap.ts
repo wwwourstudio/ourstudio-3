@@ -273,7 +273,7 @@ export function buildDependencyMap(
   const site = normalizeSite(rawSite)
   const pages = site.pages ?? []
   const localPreview=site.sourceKind==='axiom.local-preview.v2'
-  const ownerText=site.sourceKind==='axiom.local-text-site.v1'||localPreview
+  const ownerText=site.sourceKind==='axiom.local-text-site.v1'||localPreview||site.buildPhase==='awaiting-homepage-ab'||Boolean(site.buildPlan)
   const txt = (id: string, fallback: string) => site.textOverrides[id] ?? (ownerText ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
 
   // Track duplicate slugs across pages
@@ -711,6 +711,17 @@ export function buildDependencyMap(
           },
         ],
       }
+    }
+
+    if (sec === 'contact') {
+      return finalizeNode({
+        id:`sec-${scope}`,label:'Contact Section',sublabel:'Public contact details',kind:'section',pageId:page.id,elementId:'section-contact',
+        issues:checkStyleIssues('section-contact',site.styles['section-contact'],'#f3f3eb'),
+        children:[
+          finalizeNode({id:`leaf-${scope}-title`,label:'Contact Heading',sublabel:txt('contact-title','Contact'),kind:'leaf',pageId:page.id,elementId:'contact-title',issues:checkTextLeaf('contact-title','Contact heading',txt('contact-title','Contact')),children:[]}),
+          finalizeNode({id:`leaf-${scope}-body`,label:'Public Contact Details',sublabel:txt('contact-body','').slice(0,34),kind:'leaf',pageId:page.id,elementId:'contact-body',issues:checkTextLeaf('contact-body','Public contact details',txt('contact-body','')),children:[]}),
+        ],
+      })
     }
 
     if (sec === 'pricing') {
@@ -1194,7 +1205,7 @@ export function buildDependencyMap(
         elementId: 'footer-tagline',
         status: 'ok',
         ownStatus: 'ok',
-        issues: checkTextLeaf('footer-tagline', 'Footer tagline', txt('footer-tagline', 'Small groups. Wild places.'), ownerText),
+        issues: checkTextLeaf('footer-tagline', 'Footer tagline', txt('footer-tagline', 'Small groups. Wild places.'), ownerText&&!(localPreview&&pages.some(p=>p.sections.includes('contact')))),
         issueCount: 0,
         errorCount: 0,
         warningCount: 0,

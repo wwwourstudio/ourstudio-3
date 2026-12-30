@@ -12,6 +12,7 @@ const visualLeaves: Record<SectionId, string[]> = {
   journeys:['journeys-head','journeys-label','journeys-title','journeys-all','journeys-grid'],
   pricing:['pricing-label','pricing-title','pricing-subtitle','pricing-grid'],
   about:['about-label','about-title','about-body'],
+  contact:['contact-title','contact-body'],
   testimonials:['testimonials-label','testimonials-title','testimonials-grid'],
   faq:['faq-label','faq-title','faq-list'],
 }

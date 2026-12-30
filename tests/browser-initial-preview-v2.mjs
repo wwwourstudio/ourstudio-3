@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import express from 'express'
 import {paletteFromAccent} from '../src/brandPalette.ts'
 import {contrastRatio} from '../src/branding.ts'
+import {buildHomepageSiteFromVariant} from '../src/aiClient'
+import {createBlankProject} from '../src/projectStorage'
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright')
 process.env.NODE_ENV='production'
 const listen=express.application.listen;let server,done
@@ -13,10 +15,10 @@ let browser
 try{
  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE||'/usr/bin/chromium',args:['--no-sandbox']})
  for(const [width,height,prompt,title,section] of [
-  [1440,900,'Build a photography website','[Add your headline]','Gallery'],
+  [1440,900,'Build a photography website','Gallery','Gallery'],
   [390,844,'Build a rental website named "Studio One" with booking','Studio One','Rentals'],
-  [320,568,'Create a dark website for an architecture business','[Add your headline]',null],
-  [390,844,'Build a blue and green website for a doctor','[Add your headline]',null]
+  [320,568,'Create a dark website for an architecture business','Welcome',null],
+  [390,844,'Build a blue and green website for a doctor','Welcome',null]
  ]){
   const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'})
   const page=await context.newPage(),posts=[],errors=[],outbound=[]
@@ -30,7 +32,7 @@ try{
   await frame.getByRole('heading',{level:1,name:title,exact:true}).waitFor({timeout:20000})
   assert.equal(await frame.locator('img').count(),0);assert.equal(await frame.locator('form').count(),0)
   assert.equal(await frame.getByText('Local preview · not published',{exact:true}).count(),1)
-  if(section){assert.equal(await frame.getByRole('heading',{name:section,exact:true}).count(),1);assert.equal(await frame.locator('.os-preview-slot').count(),3)}
+  if(section){await frame.locator('[data-el="hero-cta"]').click();await frame.getByRole('heading',{name:section,exact:true}).waitFor();assert.equal(await frame.locator('.os-preview-slot').count(),0);await frame.locator('[data-el=brand]').click();await frame.getByRole('heading',{level:1,name:title,exact:true}).waitFor()}
   else assert.equal(await frame.locator('.os-preview-slot').count(),0)
   assert(await frame.locator('body').evaluate(e=>e.scrollWidth<=e.ownerDocument.defaultView.innerWidth+1))
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
@@ -50,5 +52,16 @@ try{
   assert.deepEqual(posts,[]);assert.deepEqual(errors,[])
   console.log('PASS exact local preview and reload',width,height,'external origins intercepted/blocked',new Set(outbound).size)
   await context.close()
+ }
+ const plan={originalPrompt:'Build a doctor website',archetype:'services',brandName:'Example Clinic',answers:[]}
+ const old=await buildHomepageSiteFromVariant({title:'A',summary:'A',swatch:'#2563eb',heroTitle:'Example Clinic',heroSubtitle:'Owner supplied wording',heroKicker:'Welcome',heroCta:'Explore'},'Example Clinic','services',plan)
+ for(const phase of ['awaiting-homepage-ab','compiled'])for(const width of [320,390,1440]){
+   const context=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'}),page=await context.newPage(),errors=[],posts=[];page.on('pageerror',e=>errors.push(e.message))
+   await context.route('**/*',r=>{if(new URL(r.request().url()).origin!==base)return r.abort();if(r.request().method()==='POST')posts.push(r.request().url());return r.continue()})
+   const site={...old,buildPhase:phase},project={...createBlankProject('Example Clinic'),id:'proj-old-ab-fixture',versions:[{site,label:'Historic'}],current:0,messages:[]}
+   await context.addInitScript(p=>{if(window!==window.top||localStorage.getItem('ourstudio.guest.projects.v2'))return;localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([p]));localStorage.setItem('ourstudio.guest.activeProject.v2',p.id)},project)
+   await page.goto(base+'/builder?project='+project.id);const frame=page.frameLocator('iframe[title$="website preview"]');await frame.getByRole('heading',{level:1,name:'Example Clinic'}).waitFor({timeout:30000})
+   const visible=await frame.locator('body').innerText();assert(!/Mountain peaks|Northline|Add your headline|Add approved content/.test(visible));assert.equal(await frame.locator('img').count(),0);assert.equal(await frame.locator('.os-preview-slot').count(),0)
+   assert.deepEqual(posts,[]);assert.deepEqual(errors,[]);await context.close();console.log('PASS historic owner A/B or compiled preview without demo mountain/brackets',phase,width)
  }
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}

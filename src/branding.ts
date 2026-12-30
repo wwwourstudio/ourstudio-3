@@ -262,7 +262,7 @@ export function applyPaletteToSite(site: Site, palette: BrandPalettePreset): Sit
   // Existing generated sites explicitly set shared body tokens on main/about.
   // Only migrate properties that still equal their prior shared values; retain differing element overrides.
   const previousBody=site.styles.body
-  if(previousBody) for(const id of ['main','section-about']){
+  if(previousBody) for(const id of ['main','section-about','section-contact']){
     const style=nextStyles[id]
     if(!style)continue
     const next={...style}
