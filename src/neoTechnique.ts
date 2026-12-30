@@ -2,16 +2,18 @@ import {SOURCE_PINS,validateSkillRequest,retainSkillReceipt,type SkillReceipt} f
 import {verifySkillResult} from './neoSkillVerifier'
 import {verifyDag} from './dagKernel'
 import type {Site} from './builderData'
-export type NeoTechnique={schema:'ourstudio.neo.technique.v1';id:'hero-trace';pageId:string;receipt:SkillReceipt;result:unknown;provenance:'independently-authored-original';license:'OurStudio original';graph:{id:string;deps:string[]}[];qualification:'verified-numeric-and-rendered';fullTutorialVerified:false}
+import {RECIPE_SCOPE,validRecipeApplicationRef,verifyRecipeApplicationRef,type RecipeApplicationRef} from './neoReusableRecipe'
+export type NeoTechnique={schema:'ourstudio.neo.technique.v1';id:'hero-trace';pageId:string;receipt:SkillReceipt;result:unknown;provenance:'independently-authored-original';license:'OurStudio original';graph:{id:string;deps:string[]}[];qualification:'verified-numeric-and-rendered';fullTutorialVerified:false;recipeReference?:RecipeApplicationRef}
 const graph=[{id:'rights:original',deps:[]},{id:'neo:ghost-trails',deps:['rights:original']},{id:'independent:numeric',deps:['neo:ghost-trails']},{id:'compose:hero-trace',deps:['independent:numeric']},{id:'compile:renderer',deps:['compose:hero-trace']}]
 export function validNeoTechnique(t:unknown):t is NeoTechnique{
  try{const a=t as NeoTechnique,r=a.receipt
- return !!a&&a.schema==='ourstudio.neo.technique.v1'&&a.id==='hero-trace'&&/^[a-z][a-z0-9-]{0,100}$/.test(a.pageId)&&a.provenance==='independently-authored-original'&&a.license==='OurStudio original'&&a.fullTutorialVerified===false&&a.qualification==='verified-numeric-and-rendered'&&JSON.stringify(a.graph)===JSON.stringify(graph)&&verifyDag(a.graph).ok&&r.schema==='ourstudio.neo.browser-skill.v1'&&r.sourcePin===SOURCE_PINS['ghost-trails']&&r.request.id==='ghost-trails'&&validateSkillRequest(r.request)&&r.learnedModel===false&&r.rendererVerified===false&&/^[a-f0-9]{64}$/.test(r.receiptHash)&&verifySkillResult(r.request,a.result)
+ return !!a&&a.schema==='ourstudio.neo.technique.v1'&&a.id==='hero-trace'&&/^[a-z][a-z0-9-]{0,100}$/.test(a.pageId)&&a.provenance==='independently-authored-original'&&a.license==='OurStudio original'&&a.fullTutorialVerified===false&&a.qualification==='verified-numeric-and-rendered'&&JSON.stringify(a.graph)===JSON.stringify(graph)&&verifyDag(a.graph).ok&&r.schema==='ourstudio.neo.browser-skill.v1'&&r.sourcePin===SOURCE_PINS['ghost-trails']&&r.request.id==='ghost-trails'&&validateSkillRequest(r.request)&&r.learnedModel===false&&r.rendererVerified===false&&/^[a-f0-9]{64}$/.test(r.receiptHash)&&verifySkillResult(r.request,a.result)&&(r.scopeDigest===RECIPE_SCOPE?validRecipeApplicationRef(a.recipeReference,r):!a.recipeReference)
  }catch{return false}
 }
-export async function composeNeoTechnique(site:Site,pageId:string,receipt:SkillReceipt,result:unknown):Promise<Site>{
+export async function composeNeoTechnique(site:Site,pageId:string,receipt:SkillReceipt,result:unknown,recipeReference?:RecipeApplicationRef):Promise<Site>{
  if(!site.pages?.some(p=>p.id===pageId&&p.sections.includes('hero'))||receipt.request.id!=='ghost-trails'||JSON.stringify(await retainSkillReceipt(receipt.scopeDigest,receipt.instanceId,receipt.request,result))!==JSON.stringify(receipt))throw Error('Exact original technique receipt or hero target unavailable.')
- const technique:NeoTechnique={schema:'ourstudio.neo.technique.v1',id:'hero-trace',pageId,receipt,result,provenance:'independently-authored-original',license:'OurStudio original',graph:graph.map(n=>({...n,deps:[...n.deps]})),qualification:'verified-numeric-and-rendered',fullTutorialVerified:false}
+ if(receipt.scopeDigest===RECIPE_SCOPE&&(!recipeReference||!await verifyRecipeApplicationRef(recipeReference,receipt,result)))throw Error('Exact retained recipe application reference unavailable.')
+ const technique:NeoTechnique={schema:'ourstudio.neo.technique.v1',id:'hero-trace',pageId,receipt,result,provenance:'independently-authored-original',license:'OurStudio original',graph:graph.map(n=>({...n,deps:[...n.deps]})),qualification:'verified-numeric-and-rendered',fullTutorialVerified:false,...(recipeReference?{recipeReference}:{})}
  if(!validNeoTechnique(technique))throw Error('Independent numeric technique verification failed.')
  return {...site,neoTechnique:technique}
 }
