@@ -34,8 +34,14 @@ export function measureResponsiveLayout(doc: Document): LayoutIssue[] {
   for (const el of Array.from(doc.body.querySelectorAll<HTMLElement>('*'))) {
     if (!visible(el) || decoration(el)) continue
     const rect = el.getBoundingClientRect(), css = win.getComputedStyle(el)
-    if (rect.left < -tolerance || rect.right > width + tolerance) add('overflow',el)
-    if (css.display !== 'inline' && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + tolerance) add('overflow',el)
+    // A keyboard-focusable, explicitly labeled gallery is a genuine horizontal
+    // scroll region. Preserve global overflow checks on the region itself and
+    // local overflow/clipping checks on its cards; offscreen cards are intended.
+    const candidate=el.closest<HTMLElement>('[data-preview-grid-mode="horizontal"][tabindex="0"][aria-label]')
+    const region=candidate&&/^(auto|scroll)$/.test(win.getComputedStyle(candidate).overflowX)?candidate:null
+    const insideRegion=region!==null&&region!==el
+    if (!insideRegion&&(rect.left < -tolerance || rect.right > width + tolerance)) add('overflow',el)
+    if (region!==el && css.display !== 'inline' && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + tolerance) add('overflow',el)
     // Grid/flex children with actual overlapping interior rectangles (not background layers or inline text).
     if (css.display.includes('grid') || css.display.includes('flex')) {
       const children = Array.from(el.children).filter(c => visible(c) && !decoration(c))
@@ -49,8 +55,9 @@ export function measureResponsiveLayout(doc: Document): LayoutIssue[] {
       if (node.nodeType !== 3 || !node.textContent?.trim()) continue
       const range = doc.createRange(); range.selectNodeContents(node)
       for (const fragment of Array.from(range.getClientRects())) {
-        if (fragment.left < -tolerance || fragment.right > width + tolerance) add('clipping',el)
+        if (!insideRegion&&(fragment.left < -tolerance || fragment.right > width + tolerance)) add('clipping',el)
         for (let ancestor: HTMLElement|null=el;ancestor && ancestor!==doc.body;ancestor=ancestor.parentElement) {
+          if(ancestor===region)continue
           const style = win.getComputedStyle(ancestor), box=ancestor.getBoundingClientRect()
           if (/(hidden|clip|auto|scroll)/.test(style.overflowX) && (fragment.left<box.left-tolerance || fragment.right>box.right+tolerance)) add('clipping',el)
           if (/(hidden|clip)/.test(style.overflowY) && (fragment.top<box.top-4 || fragment.bottom>box.bottom+4)) add('clipping',el)
@@ -61,7 +68,7 @@ export function measureResponsiveLayout(doc: Document): LayoutIssue[] {
     if (el.parentElement && css.position !== 'absolute' && css.position !== 'fixed') {
       const parent = el.parentElement
       const pc = win.getComputedStyle(parent), p = parent.getBoundingClientRect()
-      if ((pc.display.includes('grid') || pc.display.includes('flex')) && (rect.right > p.right+tolerance || rect.left < p.left-tolerance)) add('overflow',el)
+      if (parent!==region&&(pc.display.includes('grid') || pc.display.includes('flex')) && (rect.right > p.right+tolerance || rect.left < p.left-tolerance)) add('overflow',el)
     }
   }
   return issues
