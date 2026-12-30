@@ -1,5 +1,5 @@
 import {generalNewSiteScope} from './generalDojoIntent.ts'
-import {compileGeneralDojo} from './generalDojoGraph.ts'
+import {compileGeneralDojo, GENERAL_CAPABILITIES} from './generalDojoGraph.ts'
 export type BriefCategory='clinic'|'service'|'catalog'|'unspecified'
 export const BRIEF_PALETTES=['Clean blue and white','Minimal black and white','Warm neutral'] as const
 export type BriefPalette=typeof BRIEF_PALETTES[number]
@@ -70,14 +70,19 @@ export function createInlinePromptBrief(original:string):LocalPromptBrief|null {
  if(!brief)return null
  const scope=brief.category==='general'?generalNewSiteScope(original):null
  const capabilities=scope?compileGeneralDojo(scope).capabilities:[]
- const requirements=scope
-   ? `Plan a bespoke ${scope.kind}${capabilities.length?` with ${capabilities.join(', ')}`:''}, an owner dashboard for active capabilities, responsive design and owner-approved release`
+ const features=capabilities.filter(id=>id!=='workspace').map(id=>GENERAL_CAPABILITIES.find(c=>c.id===id)!.label.toLowerCase())
+ const layout=scope?.kind==='app'
+   ? 'Start with a workspace where people can see and manage their information.'
    : brief.category==='blog'
-     ? 'Plan a custom blog with categories, article search, a reader and local article editor'
-     : 'Plan a bespoke site with brand and identity guiding the header, offering guiding the content, and contact guiding the footer'
- const preferences=[brief.requestedPalette?`confirm the requested ${brief.requestedPalette} palette`:null,brief.requestedStyle?`retain the ${brief.requestedStyle} style`:null,brief.declaredTitle?`retain the title ${brief.declaredTitle}`:null].filter(Boolean)
- const unknown=brief.category==='general'?['public identity and content','contact','visual direction','authorized connections']:brief.unknown.filter(x=>x!=='Confirm requested palette').map(x=>x[0].toLowerCase()+x.slice(1))
- const paragraph=[requirements,...preferences,`clarify ${unknown.join(', ')} without inventing facts or permissions`].join('; ')+'.'
+     ? 'Let readers browse by topic, search posts and open an article. Give me a simple way to write and edit posts.'
+     : 'Introduce the business, explain what it offers and make it easy to get in touch.'
+ const paragraph=[
+   layout,
+   features.length ? 'Include '+features.join(', ')+'.' : '',
+   'Make it easy to use on phones and computers.',
+   brief.requestedPalette ? 'Confirm the '+brief.requestedPalette.toLowerCase()+' colors with me.' : '',
+   'Ask me for missing details and get my approval before connecting services or publishing.',
+ ].filter(Boolean).join(' ')
  const text=original+inlineSeparator+paragraph
  return text.length<=1000?{...brief,text}:null
 }

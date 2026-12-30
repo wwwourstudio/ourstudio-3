@@ -1,9 +1,34 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
+import { createHash } from 'node:crypto';
+import { AXIOM_PLAN_BLOB, TEMPLATE_SHA } from './src/plannerContract.ts';
 import path from 'path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import {stageBuildMarker,STAGE_BUILD_MARKER} from './src/server/renderStageContract';
+
+// The upstream file also contains a Node CLI. Verify both inputs before
+// adapting its pure planner for browsers, leaving the server pins untouched.
+function browserPlanner(): Plugin {
+  const file = path.resolve(import.meta.dirname, 'src/server/axiom/plan.mjs')
+  const templates = path.join(path.dirname(file), 'saved-templates.json')
+  return {
+    name: 'ourstudio-browser-planner',
+    enforce: 'pre',
+    load(id) {
+      if (id !== file + '?browser') return
+      this.addWatchFile(file)
+      this.addWatchFile(templates)
+      const bytes = fs.readFileSync(file)
+      const blob = createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex')
+      if (blob !== AXIOM_PLAN_BLOB || createHash('sha256').update(fs.readFileSync(templates)).digest('hex') !== TEMPLATE_SHA)
+        this.error('Unexpected Axiom planner or website templates')
+      return bytes.toString('utf8').split('if(process.argv[1]')[0]
+        .replace('import { pathToFileURL } from "node:url";', '')
+        .replace('Buffer.byteLength(json)', 'new TextEncoder().encode(json).byteLength')
+    },
+  }
+}
 
 export default defineConfig(({mode,command}) => {
   const env=loadEnv(mode,process.cwd(),'VITE_');
@@ -16,6 +41,7 @@ export default defineConfig(({mode,command}) => {
   const stagePlugins:Plugin[]=marker?[{name:'emit-ourstudio-staging-build-marker',generateBundle(){this.emitFile({type:'asset',fileName:STAGE_BUILD_MARKER,source:JSON.stringify(marker)})}}]:[];
   return {
     plugins: [
+      browserPlanner(),
       ...ownerLocalPlugins,
       react(),
       tailwindcss(),

@@ -334,6 +334,7 @@ export function DependencyMapView({
     rendered:(id,pageId)=>Boolean(elementGraph&&findGraphInstances(elementGraph,id,pageId).length),
   })
   const selectedAction=actionFor(selectedNode)
+  const requirements = (selectedNode.requirementIds ?? []).map(id => tree.nodeMap[id]).filter(Boolean)
   function shortAction(action:LeafAction){return action.kind==='restore'?'Restore':action.kind==='local'?'Fix':action.kind==='brand'?'Brand Kit':action.label}
   function handleFixLeaf(node:DepNode){
     if(document.activeElement instanceof HTMLElement)inspectorReturnFocus.current=document.activeElement
@@ -724,7 +725,7 @@ export function DependencyMapView({
               <div className="space-y-1.5">
                 <details key={'issues-'+selectedNode.id} data-map-inspector-issues="true" className="group min-w-0 rounded-md border border-line">
                   <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-white [&::-webkit-details-marker]:hidden">
-                    <span className="min-w-0 break-words"><span className={statusTone(selectedNode.status).text}>{selectedNode.issues.length} direct {selectedNode.issues.length===1?'issue':'issues'}</span>{selectedNode.issues.length===1&&<span className="block break-words text-[9px] text-muted">{selectedNode.issues[0].code}</span>}</span><ChevronRight aria-hidden="true" className="size-3 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"/>
+                    <span className="min-w-0 break-words"><span className={statusTone(selectedNode.status).text}>{selectedNode.issues.length} direct {selectedNode.issues.length===1?'issue':'issues'}</span>{selectedNode.issues.length===1&&!selectedNode.issues[0].code.startsWith('DOJO_')&&<span className="block break-words text-[9px] text-muted">{selectedNode.issues[0].code}</span>}</span><ChevronRight aria-hidden="true" className="size-3 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"/>
                   </summary>
                   <div className="space-y-1.5 px-1.5 pb-1.5">
                     {selectedNode.issues.map(issue => (
@@ -737,6 +738,16 @@ export function DependencyMapView({
                 </details>
                 {selectedAction&&<div className="flex flex-wrap items-center gap-1.5">
                   <p className="basis-full text-muted">{selectedAction.detail}</p>
+                  {requirements.length > 0 && (
+                    <nav aria-label="Requirements to review" className="grid w-full gap-1">
+                      {requirements.map(node => (
+                        <button key={node.id} type="button" onClick={() => selectTodoNode(node.id)}
+                          className="flex min-h-9 items-center justify-between gap-2 rounded-lg border border-line px-2 py-1.5 text-left text-white hover:bg-white/10">
+                          {node.label}<ChevronRight aria-hidden="true" className="size-3 shrink-0" />
+                        </button>
+                      ))}
+                    </nav>
+                  )}
                   {selectedAction.kind==='sync'?<>
                     {accountContext?.cloudRetryable&&onRetryCloudSync&&<button type="button" disabled={accountContext.cloudStatus==='syncing'} className="inline-flex min-h-8 items-center rounded-md bg-white px-2 text-[11px] font-semibold text-black disabled:opacity-40" onClick={()=>void onRetryCloudSync()}>{accountContext.cloudStatus==='syncing'?'Checking cloud sync…':'Retry cloud sync'}</button>}
                   </>:selectedAction.kind==='review'?null:<button type="button" data-map-primary-action="true" className="rounded-lg border border-line px-3 py-2 text-white" onClick={()=>handleFixLeaf(selectedNode)}>{selectedAction.kind==='answer'?'Answer in chat':selectedAction.kind==='responsive'?'Recheck rendered layout':selectedAction.label}</button>}

@@ -17,6 +17,7 @@ import {
 import type { AccountViewId } from '../dependencyMap'
 import {
   auth,
+  firebaseTarget,
   changeUserPassword,
   deleteCurrentAccount,
   formatAuthError,
@@ -613,7 +614,7 @@ export function AuthModal({
       )}
 
       <div ref={accountPageTarget} inert={pageLoading} data-studio-route-group="account-panel" data-managed-account-shell={showManagedTabs?'true':undefined}
-        className={`relative z-10 w-full ${showManagedTabs?'flex h-[min(720px,calc(100dvh-1rem))] max-w-[760px] min-h-0 flex-col p-3 sm:h-[min(720px,calc(100dvh-2rem))] sm:p-5 lg:p-7':'max-w-[420px] p-6 sm:p-7'} overflow-hidden rounded-2xl border border-white/[0.1] bg-[#1a1a1c]/88 shadow-[0_32px_90px_rgba(0,0,0,0.78)] backdrop-blur-2xl transition-all duration-350 ${
+        className={`relative z-10 w-full ${showManagedTabs?'flex h-[min(720px,calc(100dvh-1rem))] max-w-[760px] min-h-0 flex-col p-3 sm:h-[min(720px,calc(100dvh-2rem))] sm:p-5 lg:p-7':'max-w-[420px] p-6 sm:p-7'} overflow-hidden rounded-2xl border border-white/[0.1] ${firebaseTarget.mode==='staging'?'bg-[#101012]':'bg-[#1a1a1c]/88'} shadow-[0_32px_90px_rgba(0,0,0,0.78)] backdrop-blur-2xl transition-all duration-350 ${
           exiting ? 'scale-105 opacity-0' : successLabel ? 'scale-[1.02]' : showManagedTabs ? '' : 'os-fade-up'
         }`}
       >
@@ -946,6 +947,20 @@ export function AuthModal({
               </div>
             )}
 
+          </div>
+        ) : firebaseTarget.mode === 'staging' ? (
+          <div className="flex flex-col items-center text-center">
+            <BrandLogo size="lg" />
+            <h2 className="mt-5 text-lg font-semibold text-white">Sign in to OurStudio</h2>
+            {projects.some(project => !isEmptyPlanningProject(project)) && (
+              <p className="mt-2 text-xs text-muted">Your drafts stay on this device. You can copy a draft to your account after sign-in.</p>
+            )}
+            <button type="button" onClick={() => void handleGoogle()} disabled={isBusy}
+              className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3 text-sm font-medium text-white hover:bg-white/10 disabled:opacity-60">
+              <GoogleIcon />{isBusy ? 'Signing in…' : 'Continue with Google'}
+            </button>
+            {error && <p role="alert" className="mt-3 text-xs text-red-200">{error}</p>}
+            {info && <p role="status" className="mt-3 text-xs text-muted">{info}</p>}
           </div>
         ) : (
           <div key={view} className="os-fade-in">

@@ -62,6 +62,7 @@ export type DepNode = {
   elementId?: string
   pageId?: string
   accountRoute?: AccountViewId
+  requirementIds?: string[]
   status: DepStatus
   ownStatus: DepStatus
   issues: DepIssue[]
@@ -1536,12 +1537,18 @@ export function buildDependencyMap(
   if(site.dojoIntent) {
     try {
       const plan=generalPlanForSite(site)!
+      const requirementId = (id: string) => 'leaf-dojo-' + id.replaceAll(':','--')
+      // Start with the release checks, then link to the actual feature branches
+      // on this revision. Following a link never changes qualification.
       const leaf=(n:typeof plan.nodes[number])=>finalizeNode({
-        id:'leaf-dojo-'+n.id.replaceAll(':','--'),label:n.id==='dashboard'?'Dashboard entry page':n.id==='release'?'Release qualification':n.id==='brand'&&site.previewArt?'Brand and art direction':n.label,
+        requirementIds: n.kind === 'release'
+          ? [...n.dependsOn, 'dashboard', ...plan.capabilities.map(id => 'feature:' + id)].map(requirementId)
+          : n.dependsOn.map(requirementId),
+        id:requirementId(n.id),label:n.id==='dashboard'?'Dashboard entry page':n.id==='release'?'Release qualification':n.id==='brand'&&site.previewArt?'Brand and art direction':n.label,
         sublabel:n.id==='brand'&&site.previewArt?[site.previewArt.typeface,site.previewArt.scale,site.previewArt.rhythm,site.previewArt.alignment,site.previewArt.source].join(' · '):n.dependsOn.length?'Requires: '+n.dependsOn.map(id=>plan.nodes.find(x=>x.id===id)?.label??id).join(' · '):'Project requirement',
         kind:'leaf',children:[],issues:[{id:'dojo-'+n.id,severity:n.kind==='release'?'error':'warning',
           code:n.state==='owner-input'?'DOJO_OWNER_INPUT':n.state==='declared'?'DOJO_DECLARED':n.kind==='release'?'DOJO_RELEASE_BLOCKED':'DOJO_UNQUALIFIED',
-          message:n.state==='owner-input'?'Owner confirmation is needed; no facts are assumed.':n.state==='declared'?'Declared requirement; implementation has not been verified.':n.kind==='release'?'Publication is blocked until all required capabilities are qualified.':'Planned or installed requirement; not independently qualified.',fixLabel:'Review requirement'}]})
+          message:n.state==='owner-input'?'Owner confirmation is needed; no facts are assumed.':n.state==='declared'?'Declared requirement; implementation has not been verified.':n.kind==='release'?'This is a layout preview. Publishing requires working features, verified services, layout checks and owner approval.':'Planned or installed requirement; not independently qualified.',fixLabel:'Review requirement'}]})
       const dashboard=plan.nodes.filter(n=>n.id==='owner-auth'||n.id==='owner-data'||n.id==='dashboard'||plan.dashboardControls.includes(n.id))
       const decisionIds=new Set<string>()
       const featureParents=plan.capabilities.map(id=>{

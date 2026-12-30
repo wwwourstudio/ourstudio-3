@@ -50,11 +50,18 @@ export async function requestDojoPlan(payload: Parameters<typeof encodePlanInput
   signal?.addEventListener('abort', onAbort, { once: true })
   const unavailable = () => new Response(JSON.stringify(unavailableOperation('/plan')), {status:503,headers:{'Content-Type':'application/json'}})
   try {
-    const status = await discoverDojo(controller.signal)
-    if (!status?.planAdvisory) return unavailable()
+    const onDevice = import.meta.env?.MODE === 'staging' && import.meta.env.VITE_OURSTUDIO_STAGING_DRAFT_STORAGE === 'firebase-owner-direct'
+    if (!onDevice && !(await discoverDojo(controller.signal))?.planAdvisory) return unavailable()
     const binding = await encodePlanInputWithBinding({...payload,prompt:advisoryPromptFor(payload.prompt)})
     if (!binding) return unavailable()
     const input=binding.input
+    if (onDevice) {
+      const {browserPlan} = await import('./browserPlanner.ts')
+      const result = readAdvisoryResponse(await browserPlan(input))
+      controller.signal.throwIfAborted()
+      if (!result) return unavailable()
+      return Response.json(result.stage === 'planning-complete' ? {...result,localBinding:binding} : result)
+    }
     const res = await fetch('/api/ai/plan', {method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),signal:controller.signal})
     if(!res.ok) return unavailable()
     const result=readAdvisoryResponse(await res.json())

@@ -76,6 +76,7 @@ import { HOME_MEDIA_ACCEPT, validateHomeAttachment, answerHomeContext, homeRevis
 import {mobilePlanningPanel} from './mobilePlanningPanel'
 import {PlanningWorkingMap} from './components/PlanningWorkingMap'
 import type {GraphNodeProgress} from './graphSiteCompiler'
+import {previewCopyEdit} from './previewCopy'
 import {mapLeafAction} from './mapLeafAction'
 import { DependencyMapView } from './DependencyMapView'
 import { EditInspector, type SavedElementStyle } from './EditInspector'
@@ -1058,6 +1059,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     return token
   }
 
+  const directHosting = firebaseTarget.mode === 'staging' && firebaseTarget.draftStorage === 'firebase-owner-direct'
+
   async function approveLocalGraphPlan(messageIndex: number) {
     if(localBuildLock.current || activeRun || (siteRef.current.buildPhase !== 'awaiting-clarification'&&siteRef.current.sourceKind!=='axiom.local-preview.v2')) return
     const plan=messages[messageIndex]?.localBuildPlan
@@ -1074,7 +1077,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }
     try {
       // Remote private execution is optional and only discovered for a verified owner. No graph or prompt is uploaded.
-      const stage=authUser&&verifiedAccountReady&&cloudHydratedRef.current?await discoverPrivateDojoStage(projectId,ownerStageToken):null
+      const stage=!directHosting&&authUser&&verifiedAccountReady&&cloudHydratedRef.current?await discoverPrivateDojoStage(projectId,ownerStageToken):null
       let approved
       let localExecution: Message['localExecution']
       if(stage){
@@ -1088,7 +1091,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         approved=run.result
         localExecution=run.execution
       }
-      if(activeProjectIdRef.current!==projectId || currentRef.current!==version || JSON.stringify(siteRef.current)!==JSON.stringify(baseSite) || localMessagesRef.current.at(-1)?.localBuildPlan?.seal!==plan.seal) return
+      if((auth.currentUser?.uid??null)!==(authUser?.uid??null) || activeProjectIdRef.current!==projectId || currentRef.current!==version || JSON.stringify(siteRef.current)!==JSON.stringify(baseSite) || localMessagesRef.current.at(-1)?.localBuildPlan?.seal!==plan.seal) return
       // Confirm the actual rendered editor dependency tree without invoking default-fill auto-repair.
       const compiled=buildDependencyMap(approved.site)
       // Browser geometry is checked only after this draft is mounted; any other error blocks the preview.
@@ -3204,7 +3207,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       const p=message.localBuildPlan,base=siteRef.current,version=currentRef.current
       try{
         let result
-        if(authUser){
+        if(authUser&&!directHosting){
           const stage=await discoverPrivateDojoStage(activeProjectId,ownerStageToken)
           if(!stage||stage.index!==version||stage.planSeal!==p.seal||stage.revision!==acknowledgedCloud.current.get(activeProjectId))throw Error('This owner repair requires a saved current graph and qualified private staging. No change applied.')
           result=await executePrivateDojoStage(stage,ownerStageToken,'repair',leaf,true)
@@ -3214,7 +3217,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         if(activeProjectIdRef.current!==activeProjectId||currentRef.current!==version||JSON.stringify(siteRef.current)!==JSON.stringify(base))return
         const after=buildDependencyMap(result.site)
         if(after.nodeMap[targetNode.id]?.issues.length)throw new Error('The exact leaf remains unresolved.')
-        if(authUser){commitSite(result.site,'Restored approved '+targetNode.label,'Dojo staging repair','Verified private staging result; account sync is separate.',targetNode.id)}
+        if ((auth.currentUser?.uid ?? null) !== (authUser?.uid ?? null)) return
+        if(authUser){commitSite(result.site,'Restored approved '+targetNode.label,'Dojo repair',directHosting?'Verified on this device. Account sync is separate.':'Verified private staging result; account sync is separate.',targetNode.id)}
         else commitVerifiedLocalRepair(base,result.site,'Restored approved '+targetNode.label,[targetNode.id])
       }catch(e){setNotice(e instanceof Error?e.message:'The graph leaf remains blocked.')}
       return
@@ -3893,6 +3897,18 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       return
     }
 
+    const copyEdit = !pendingAttachment && previewCopyEdit(snapshotSite, snapshotItems, text)
+    if (copyEdit) {
+      updateElementText(copyEdit.id, copyEdit.text)
+      setPrompt('')
+      setMobilePanel('preview')
+      setMessages(prev => [...prev, {
+        prompt: text, reply: `Updated the ${getElementLabel(copyEdit.id).toLowerCase()} in your draft. You can undo this change.`,
+        versionIndex: currentRef.current,
+      }])
+      return
+    }
+
     const socialNetworks=detectFooterSocialRequest(text,snapshotItems.length>0)
     if(socialNetworks!==null){
       setPrompt('');setMobilePanel('chat')
@@ -4336,13 +4352,16 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         }
         clearAiSkeleton()
         setActiveRun(null)
-        setNotice(`AI edit failed: ${errMsg}`)
+        const editNotice = errMsg === DOJO_UNAVAILABLE
+          ? 'AI editing is offline. Select text in the preview to edit it, or type Set the headline to “Your new headline”.'
+          : `AI edit failed: ${errMsg}`
+        setNotice(editNotice)
         const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
         setMessages(prev => [
           ...prev,
           {
             prompt: text,
-            reply: `AI edit failed: ${errMsg}`,
+            reply: editNotice,
             target: targetSummary,
             processingElapsedMs:measuredElapsedMs,
             todo: {
@@ -4400,7 +4419,14 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             const preview=run.result
             commitSite(preview.site,'Initial local preview','Dojo / Neo','Independent provisional structural and scope check passed. Missing owner inputs and connections remain unresolved.')
             if(preview.intent.name)setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:preview.intent.name}:p))
-            setMessages([{prompt:handoff.text,reply:'Your first local preview and general Dojo functional graph are ready. '+(preview.intent.visual?.status==='owner-input'?'Your requested colors are still pending palette review. ':preview.intent.visual?.status==='provisional'?'Your requested colors are represented in provisional brand roles. ':'')+'Add your business name, headline, approved content and public contact as needed. Open the dependency map for your private owner dashboard and requested application capabilities. This is a verified local provisional layout, not a qualified AI build or published website.'+(preview.site.dojoIntent&&followUpForScope(preview.site.dojoIntent)?' '+followUpForScope(preview.site.dojoIntent):''),versionIndex:currentRef.current,localPreviewExecution:run.execution}])
+            const isApp = preview.site.dojoIntent?.kind === 'app'
+            const reply = [
+              isApp ? 'This is a layout draft. The app features still need to be built and tested.' : 'Your draft is ready to edit. It hasn’t been published.',
+              'Select text in the preview or try this in chat. Set the headline to “Your new headline”.',
+              preview.intent.visual?.status === 'owner-input' ? 'Your colors still need review.' : '',
+              preview.site.dojoIntent ? followUpForScope(preview.site.dojoIntent) : '',
+            ].filter(Boolean).join(' ')
+            setMessages([{prompt:handoff.text,reply,versionIndex:currentRef.current,localPreviewExecution:run.execution}])
             // Keep the provisional website visible, but expose the required
             // questions in its mobile chat dock instead of hiding them after
             // the initial preview commit. Generic drafts remain preview-first.
