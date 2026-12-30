@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
-import {existsSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,symlinkSync,writeFileSync} from 'node:fs'
+import {existsSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,symlinkSync,unlinkSync,writeFileSync} from 'node:fs'
 import {join,sep} from 'node:path'
 import {SYSTEM_PROJECT_REPO,gitHash} from '../protectedSystemProject.ts'
 import type {ProtectedSourcePort} from './protectedGitSource.ts'
@@ -38,7 +38,8 @@ export function createSourcePromotion(config:{source:ProtectedSourcePort;checkou
   writeFileSync(path,candidate,'utf8');git(checkout,'add','--',change.path);if(git(checkout,'diff','--cached','--name-only')!==change.path)return null
   git(checkout,'commit','--quiet','-m','Dojo verified source leaf '+id.slice(0,16));const commit=git(checkout,'rev-parse','HEAD'),tree=git(checkout,'rev-parse','HEAD^{tree}'),branch='dojo/source-'+id.slice(0,32)
   if(git(checkout,'rev-parse','HEAD^')!==change.revision||git(checkout,'status','--porcelain'))return null
-  symlinkSync(deps,join(checkout,'node_modules'),'dir');const checks=config.checks.run(checkout,tmp)
+  const dependencyLink=join(checkout,'node_modules');symlinkSync(deps,dependencyLink,'dir');const checks=config.checks.run(checkout,tmp)
+  if(!lstatSync(dependencyLink).isSymbolicLink()||realpathSync(dependencyLink)!==deps)return null;unlinkSync(dependencyLink)
   if(checks.map(c=>c.name).join(',')!=='typecheck,tests,build'||checks.some(c=>!c.passed||!sha(c.outputSha256))||git(checkout,'status','--porcelain')||git(checkout,'rev-parse','HEAD')!==commit||git(checkout,'rev-parse','HEAD^{tree}')!==tree||digest(readFileSync(path))!==receipt.candidateSha256||config.source.project().revision!==change.revision)return null
   git(checkout,'branch',branch,commit);const bundle=join(work,'candidate.bundle');git(checkout,'bundle','create',bundle,'refs/heads/'+branch,'^'+change.revision)
   const body={schema:'ourstudio.source-qualification.v1' as const,proposalId:id,base:change.revision,commit,tree,path:change.path,candidateSha256:receipt.candidateSha256,branch,bundleSha256:digest(readFileSync(bundle)),checks,status:'verified-not-pushed' as const},ownerKey=digest(uid),qid=digest(JSON.stringify({ownerKey,...body})),q={...body,id:qid}
