@@ -28,7 +28,7 @@ import {BlogEditor} from './components/BlogEditor'
 import {verifySavedPreviewPair} from './initialPreviewVerifier'
 import {canonicalJson,sha256} from './releaseProtocol'
 import {bindSiteNeoDagScope,planSiteNeoDag,runSiteNeoDependencyDag,type SiteNeoMode} from './siteNeoDependencyDag'
-import {makeNeoDagExecution,neoDagSummary,neoNodeUi,type NeoDagExecution,type NeoDagMapRun} from './neoDagPresentation'
+import {makeNeoDagExecution,neoDagSummary,neoNodeUi,neoJobLabel,type NeoDagExecution,type NeoDagMapRun} from './neoDagPresentation'
 import {neoIdForNode} from './neoDependencyDag'
 import { runLocalGraph, runLocalRepair, runLocalInitialPreview, runLocalCopyEdit, runLocalStyleEdit, runLocalNameEdit } from './localCompute'
 import { assistantPlainText, exactRewindVersion, messageTiming, reuseMessagePrompt, timestampAppendedMessages } from './chatMessageActions'
@@ -82,6 +82,7 @@ import {
   autoCompileSite,
   buildDependencyMap,
   findFailingLeafPath,
+  getNodeAncestors,
   fixDependencyNode,
   requiresOwnerInput,
   type AccountDepContext,
@@ -2604,10 +2605,13 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     return () => { window.clearTimeout(timer); abort.abort() }
   }, [layoutKey, hasDraft, workspaceView, routeLoading, imageUrls, responsiveRecheck])
   const checklistGraph = useMemo(()=>hasDraft?buildDependencyMap(site,accountDepContext,responsiveEvidence):undefined,[versions,current,hasDraft,accountDepContext,responsiveEvidence])
+  const neoBindingKey=useMemo(()=>JSON.stringify(Object.values(checklistGraph?.nodeMap??{}).filter(n=>!n.accountRoute&&n.id!=='group-account').map(n=>n.id).sort()),[checklistGraph])
+  const [neoBindings,setNeoBindings]=useState<{projectId:string;owner:string|null;ids:Record<string,string>}|null>(null)
+  useEffect(()=>{let live=true;const project=activeProjectId,owner=authUser?.uid??null;if(!hasDraft||(auth.currentUser?.uid??null)!==owner)return;void(async()=>{try{const scope=await bindSiteNeoDagScope(site,project,current,owner),ids=Object.fromEntries(await Promise.all((JSON.parse(neoBindingKey) as string[]).map(async id=>[id,await neoIdForNode(scope,id)] as const)));if(live&&activeProjectIdRef.current===project&&(auth.currentUser?.uid??null)===owner)setNeoBindings({projectId:project,owner,ids})}catch{}})();return()=>{live=false}},[activeProjectId,authUser?.uid,hasDraft,neoBindingKey])
   const checklist = useMemo(()=>deriveProjectChecklist({
     projectId:activeProjectId,revision:current,site,version:versions[current],messages,
     graph:checklistGraph,running:Boolean(activeRun)||localBuildBusy,
-    humanWork:{automaticRepairEnabled:guest&&!auth.currentUser,automaticRepairBlocked:automaticRepairBlocked?.projectId===activeProjectId&&automaticRepairBlocked.revision===current?automaticRepairBlocked.ids:[],responsiveUnavailable:responsiveEvidence?.key===layoutKey&&responsiveEvidence.state==='unknown'},
+    humanWork:{automaticRepairEnabled:guest&&!auth.currentUser||Boolean(authUser&&verifiedAccountReady&&cloudStatus==='synced'),automaticRepairBlocked:automaticRepairBlocked?.projectId===activeProjectId&&automaticRepairBlocked.revision===current?automaticRepairBlocked.ids:[],responsiveUnavailable:responsiveEvidence?.key===layoutKey&&responsiveEvidence.state==='unknown'},
   }),[activeProjectId,current,versions,messages,checklistGraph,Boolean(activeRun),localBuildBusy,guest,authUser,automaticRepairBlocked,layoutKey,responsiveEvidence])
   // Next-move pills operate in chat. Only an explicitly requested Map action
   // elsewhere may open Map Mode.
@@ -2646,7 +2650,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     revealMapQuestion(currentMessages.length)
   }
   useEffect(()=>{
-    if(!guest||auth.currentUser||!hasDraft||workspaceView!=='builder'||routeLoading!==null||activeRun||localBuildBusy||editMode||hoverPreviewSite||repairDraftRef.current)return
+    if((!guest||auth.currentUser)&&!(authUser&&verifiedAccountReady&&cloudHydratedRef.current&&cloudStatus==='synced'&&goalPassOwnerReady(auth.currentUser?.uid??null))||!hasDraft||workspaceView!=='builder'||routeLoading!==null||activeRun||localBuildBusy||localBuildLock.current||editMode||hoverPreviewSite||repairDraftRef.current)return
     const latest=messages.at(-1)
     if(latest?.prompt==='Undo last change'&&latest.versionIndex===current)return
     if(latest&&(latest.clarifyingQuestions?.length&&!latest.clarifySubmitted||latest.footerSocialRequest?.status==='pending'||latest.capabilityInstall?.status==='pending'||latest.capabilityRemove?.status==='pending'||latest.planReview?.status==='pending'||latest.localBuildPlan&&!latest.localBuildReceipt))return
@@ -2658,7 +2662,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     if(attemptedAutomaticRepairs.current.size>=1000){setAutomaticRepairBlocked({projectId:activeProjectId,revision:current,ids});return}
     attemptedAutomaticRepairs.current.add(signature)
     void executeSiteNeoDag('repair',{source:'automatic',text:'Automatic exact dependency repair',nodeIds:ids})
-  },[activeProjectId,current,hasDraft,workspaceView,routeLoading,activeRun,localBuildBusy,editMode,hoverPreviewSite,messages])
+  },[activeProjectId,current,hasDraft,workspaceView,routeLoading,activeRun,localBuildBusy,editMode,hoverPreviewSite,messages,cloudStatus,authUser?.uid,verifiedAccountReady])
   useEffect(()=>{
     if(!hasDraft){
       setLogs(prev=>prev.filter(l=>l.source!=='Dependency validation'))
@@ -4224,9 +4228,9 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     try{
       const scope=await bindSiteNeoDagScope(base,project,version,owner),plan=planSiteNeoDag(base,scope,{mode,nodeIds})
       if(!currentScope()||abort.signal.aborted)return null
-      const assignments=await Promise.all(plan.nodes.map(async n=>[n.id,{nodeId:n.id,neoId:await neoIdForNode(scope,n.id),status:'pending' as const}] as const));if(!currentScope()||abort.signal.aborted)return null;setNeoDagMapRun({projectId:project,baseVersion:version,running:true,nodes:Object.fromEntries(assignments),summary:'Neo is processing ready graph leaves. Parents wait for verified child receipts.'})
+      const assignments=await Promise.all(plan.nodes.map(async n=>[n.id,{nodeId:n.id,neoId:await neoIdForNode(scope,n.id),status:'pending' as const,label:n.deps.length?'Split · waiting on children':'Ready for admission',job:neoJobLabel(n.recipe),summary:n.deps.length?'Waiting on '+n.deps.length+' exact child dependencies.':'Waiting for the local Neo scheduler.'}] as const));if(!currentScope()||abort.signal.aborted)return null;setNeoDagMapRun({projectId:project,baseVersion:version,running:true,nodes:Object.fromEntries(assignments),summary:'Neo is processing ready graph leaves. Parents wait for verified child receipts.'})
       const previous=[...localMessagesRef.current].reverse().find(m=>m.neoDagExecution?.report&&m.neoDagExecution.scope.projectId===project&&m.neoDagExecution.scope.baseVersion===version&&m.neoDagExecution.scope.siteDigest===scope.siteDigest)?.neoDagExecution?.report
-      const result=await runSiteNeoDependencyDag(base,plan,{projectId:project,revision:version,owner,isCurrent:currentScope,signal:abort.signal,previous,onWorkerStart:(nodeId,neoId)=>{if(currentScope())setNeoDagMapRun(prev=>prev?.projectId===project&&prev.baseVersion===version?{...prev,nodes:{...prev.nodes,[nodeId]:{nodeId,neoId,status:'running',workerObserved:true}}}:prev)},onOutcome:outcome=>{if(currentScope())setNeoDagMapRun(prev=>prev?.projectId===project&&prev.baseVersion===version?{...prev,nodes:{...prev.nodes,[outcome.nodeId]:neoNodeUi(outcome)}}:prev)}})
+      const result=await runSiteNeoDependencyDag(base,plan,{projectId:project,revision:version,owner,isCurrent:currentScope,signal:abort.signal,previous,onWorkerStart:(nodeId,neoId)=>{if(currentScope())setNeoDagMapRun(prev=>prev?.projectId===project&&prev.baseVersion===version?{...prev,nodes:{...prev.nodes,[nodeId]:{...prev.nodes[nodeId],nodeId,neoId,status:'running',label:'Working',workerObserved:true,summary:'Disposable worker has started on this exact dependency.'}}}:prev)},onOutcome:outcome=>{if(currentScope())setNeoDagMapRun(prev=>prev?.projectId===project&&prev.baseVersion===version?{...prev,nodes:{...prev.nodes,[outcome.nodeId]:neoNodeUi(outcome,plan.nodes.find(n=>n.id===outcome.nodeId)?.recipe)}}:prev)}})
       if(!currentScope()||abort.signal.aborted)return null
       const proposal=result.report.complete?result.candidate:result.partialCandidate
       let fixedNodeIds:string[]=[],after=base
@@ -5826,8 +5830,10 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
               onReviewBrand={openMapBrandReview}
               localRepairAvailable={goalPassOwnerReady(auth.currentUser?.uid??null)}
               neoDagRun={neoDagMapRun?.projectId===activeProjectId&&(neoDagMapRun.running&&neoDagMapRun.baseVersion===current||!neoDagMapRun.running&&neoDagMapRun.resultVersion===current)?neoDagMapRun:(()=>{const e=[...messages].reverse().find(m=>m.neoDagExecution?.scope.projectId===activeProjectId&&m.neoDagExecution.resultVersion===current)?.neoDagExecution;return e?{projectId:activeProjectId,baseVersion:e.scope.baseVersion,resultVersion:current,running:false,nodes:Object.fromEntries(e.nodes.map(n=>[n.nodeId,n])),summary:neoDagSummary(e),execution:e}:null})()}
-              onRunNeoDag={(mode,nodeIds)=>executeSiteNeoDag(mode,{source:'map',text:mode==='repair'?'Check & Fix':'Compile current dependencies',nodeIds})}
-              humanWork={{automaticRepairEnabled:guest&&!auth.currentUser,automaticRepairBlocked:automaticRepairBlocked?.projectId===activeProjectId&&automaticRepairBlocked.revision===current?automaticRepairBlocked.ids:[],responsiveUnavailable:responsiveEvidence?.key===layoutKey&&responsiveEvidence.state==='unknown',approved:site.sourceKind===GRAPH_RECIPE_VERSION&&messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)}}
+              neoBindings={neoBindings?.projectId===activeProjectId&&neoBindings.owner===(authUser?.uid??null)?neoBindings.ids:undefined}
+              onRunNeoDag={(mode,nodeIds)=>executeSiteNeoDag(mode,{source:'map',text:mode==='repair'?'Fix current dependencies':'Compile current dependencies',nodeIds})}
+              onAskDojoLeaf={id=>{const graph=buildDependencyMap(siteRef.current,undefined,responsiveEvidenceRef.current),node=graph.nodeMap[id];if(!node||node.accountRoute){setNotice('This dependency requires the current account or site context.');return}const ids=Object.values(graph.nodeMap).filter(n=>!n.accountRoute&&n.issues.length&&(n.id===id||getNodeAncestors(graph.parentMap,n.id).includes(id))).map(n=>n.id);if(!ids.length){setMessages(prev=>[...prev,{prompt:'Review '+node.label,reply:'No current direct issue was recorded on this branch. Rendered and service checks are separate.'}]);setMobilePanel('chat');return}const action=mapLeafAction(siteRef.current,node,{local:guest&&!auth.currentUser,approved:siteRef.current.sourceKind===GRAPH_RECIPE_VERSION});if(action?.kind==='answer'){openMapOwnerInput(id);return}if(action?.kind==='brand'){openMapBrandReview(id);return}void executeSiteNeoDag('repair',{source:'chat',text:'Fix '+node.label+' ['+id+']',nodeIds:ids,scopeLabel:node.label})}}
+              humanWork={{automaticRepairEnabled:guest&&!auth.currentUser||Boolean(authUser&&verifiedAccountReady&&cloudStatus==='synced'),automaticRepairBlocked:automaticRepairBlocked?.projectId===activeProjectId&&automaticRepairBlocked.revision===current?automaticRepairBlocked.ids:[],responsiveUnavailable:responsiveEvidence?.key===layoutKey&&responsiveEvidence.state==='unknown',approved:site.sourceKind===GRAPH_RECIPE_VERSION&&messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)}}
               onReviewPage={(pageId)=>{switchSitePage(pageId);setDrawerView('logs');setDrawerOpen(false);setMobilePanel('preview');setEditMode(true);setNotice('Review this page and provide its missing content or configuration. No default records were added.')}}
               onApplyVerifiedRepair={(next,label,ids)=>commitVerifiedLocalRepair(site,next,label,ids)}
               onRestoreApprovedLeaf={site.sourceKind===GRAPH_RECIPE_VERSION && messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)? (nodeId)=>handleQuickFixFromLog({id:0,level:'error',source:'Dependency Map',message:'Restore exact approved value',time:formatTime(),depNodeId:nodeId}) : undefined}

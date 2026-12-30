@@ -6,7 +6,8 @@ import type {ContextMenuTab,ContextMenuMediaTab} from './PreviewContextMenu'
 import {BrandKitSummary} from './components/BrandKitSummary'
 import { DependencyGraphCanvas, statusTone, StatusIcon } from './components/DependencyGraphCanvas'
 import { MapTodoTimeline } from './components/MapTodoTimeline'
-import { projectMapTodo } from './mapTodo'
+import { projectFeatureTodo } from './mapTodo'
+import {isOwnerAssumption} from './humanDependencyWork'
 import type { HumanWorkOptions } from './humanDependencyWork'
 import { RESPONSIVE_LEAF_ID, type ResponsiveEvidence } from './responsiveVerification'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -121,7 +122,7 @@ export function DependencyMapView({
   localRepairAvailable = true,
   humanWork,
   onApplyVerifiedRepair,
-  neoDagRun,onRunNeoDag,
+  neoDagRun,neoBindings,onRunNeoDag,onAskDojoLeaf,
   initialFocusNodeId,
   initialTodo=false,
   onBackToSite,
@@ -145,7 +146,9 @@ export function DependencyMapView({
   humanWork?: HumanWorkOptions
   onApplyVerifiedRepair?: (site:Site,label:string,nodeIds:string[])=>boolean
   neoDagRun?:NeoDagMapRun|null
+  neoBindings?:Record<string,string>
   onRunNeoDag?:(mode:SiteNeoMode,nodeIds?:readonly string[])=>Promise<NeoDagExecution|null>
+  onAskDojoLeaf?:(nodeId:string)=>void
   initialFocusNodeId?: string | null
   initialTodo?:boolean
   onBackToSite?: () => void
@@ -178,7 +181,7 @@ export function DependencyMapView({
   const [inspectorOpen, setInspectorOpen] = useState(Boolean(initialFocusNodeId && initialFocusNodeId !== 'site-root'))
   const [inspectorMode, setInspectorMode] = useState<'todo'|'properties'>('properties')
   const [todoRootId,setTodoRootId]=useState<string|null>(initialTodo?initialFocusNodeId??'site-root':null)
-  const todo = useMemo(()=>projectMapTodo(tree, accountContext?.signedIn && accountContext.cloudStatus==='syncing'?'leaf-account-session':null,{...humanWork,site}),[tree,accountContext?.signedIn,accountContext?.cloudStatus,humanWork,site])
+  const todo = useMemo(()=>projectFeatureTodo(tree, accountContext?.signedIn && accountContext.cloudStatus==='syncing'?'leaf-account-session':null,{...humanWork,site}),[tree,accountContext?.signedIn,accountContext?.cloudStatus,humanWork,site])
   const [trace, setTrace] = useState<TraceState>({
     running: false,
     direction: 'idle',
@@ -311,8 +314,12 @@ export function DependencyMapView({
   const todoRoot=todoRootId?tree.nodeMap[todoRootId]??tree.root:null
   const branchTodoCount=todo.open.filter(row=>getNodeAncestors(tree.parentMap,row.nodeId).includes((todoRoot??selectedNode).id)).length
   const requirements = (selectedNode.requirementIds ?? []).map(id => tree.nodeMap[id]).filter(Boolean)
-  function shortAction(action:LeafAction){return action.kind==='restore'?'Restore':action.kind==='local'?'Fix':action.kind==='brand'?'Brand Kit':action.label}
-  function nodeNeoStatus(id:string){const n=neoDagRun?.nodes[id];return n?<span data-neo-node={id} data-neo-status={n.status} className={`inline-flex items-center gap-1 text-[9px] ${n.status==='failed'||n.status==='blocked'?'text-amber-200':n.status==='running'?'text-white':'text-muted'}`}>{n.status==='running'&&<Loader2 className="size-2.5 animate-spin"/>}Neo · {n.status}</span>:null}
+  function shortAction(action:LeafAction){return action.kind==='restore'?'Restore':action.kind==='local'?'Fix':action.kind==='brand'?'Brand Kit':action.kind==='review'?'Ask Dojo':action.label}
+  function todoActionLabel(id:string){const n=tree.nodeMap[id],action=n&&actionFor(n);return n?.issues.length&&!neoDagRun?.running?(action&&action.kind!=='review'&&action.kind!=='element'&&action.kind!=='page'?shortAction(action):onAskDojoLeaf?'Ask Dojo':undefined):undefined}
+  function actualError(node:DepNode):boolean{return !node.accountRoute&&(node.issues.some(issue=>issue.severity==='error'&&!isOwnerAssumption(issue,node))||node.children.some(actualError))}
+  function fixBranch(node:DepNode){const ids=Object.values(tree.nodeMap).filter(n=>n.issues.length&&!n.accountRoute&&getNodeAncestors(tree.parentMap,n.id).includes(node.id)).map(n=>n.id);if(onRunNeoDag)void runNeoTrace('repair',ids.length?ids:[node.id]);else handleFixLeaf(node)}
+  function todoAction(id:string){const n=tree.nodeMap[id],action=n&&actionFor(n);if(!n)return;if((!action||['review','element','page'].includes(action.kind))&&onAskDojoLeaf){onAskDojoLeaf(id);return}handleFixLeaf(n)}
+  function nodeNeoStatus(id:string){const n=neoDagRun?.nodes[id];return n?<span data-neo-node={id} data-neo-status={n.status} className={`inline-flex items-center gap-1 text-[9px] ${n.status==='failed'||n.status==='blocked'?'text-amber-200':n.status==='running'?'text-white':'text-muted'}`}>{n.status==='running'&&<Loader2 className="size-2.5 animate-spin"/>}Neo · {n.label??n.status}</span>:null}
   async function runNeoTrace(mode:SiteNeoMode,nodeIds?:readonly string[]){
     if(!onRunNeoDag||neoDagRun?.running||trace.running)return
     const id=nodeIds?.[0]??'site-root';clearTimers();setTrace({running:true,direction:'down',message:'Dojo is admitting ready Neo nodes. Parents wait for verified child receipts.',activePath:getNodeAncestors(tree.parentMap,id),focusedId:id,fixesApplied:0})
@@ -321,7 +328,7 @@ export function DependencyMapView({
     const remaining=execution.escalations[0]?.dependencyId,focus=remaining&&tree.nodeMap[remaining]?remaining:id
     setTrace({running:false,direction:execution.fixedNodeIds.length?'up':'down',message:neoDagSummary(execution),activePath:getNodeAncestors(tree.parentMap,focus),focusedId:focus,fixesApplied:execution.fixedNodeIds.length})
     if(remaining&&tree.nodeMap[remaining]){setSelectedNodeId(remaining);setFocusId(tree.parentMap[remaining]??'site-root');setInspectorOpen(true);setInspectorMode('properties')}
-    if(mode==='repair'&&!nodeIds&&tree.nodeMap[RESPONSIVE_LEAF_ID]?.issues.length){if(onRepairResponsive&&!execution.fixedNodeIds.length)void onRepairResponsive();else onRecheckResponsive?.()}
+    if(mode==='repair'&&(!nodeIds||nodeIds.includes(RESPONSIVE_LEAF_ID))&&tree.nodeMap[RESPONSIVE_LEAF_ID]?.issues.length){if(onRepairResponsive&&!execution.fixedNodeIds.length)void onRepairResponsive();else onRecheckResponsive?.()}
   }
   function handleFixLeaf(node:DepNode){
     if(document.activeElement instanceof HTMLElement)inspectorReturnFocus.current=document.activeElement
@@ -345,6 +352,7 @@ export function DependencyMapView({
       case 'page':if(live.pageId&&onReviewPage){onReviewPage(live.pageId);return}break
       case 'responsive':if(onRepairResponsive){void onRepairResponsive();setTrace({running:false,direction:'down',message:'Testing bounded affected geometry; original retained unless all independent rendered checks pass.',activePath:getNodeAncestors(tree.parentMap,live.id),focusedId:live.id,fixesApplied:0});return}if(onRecheckResponsive){onRecheckResponsive();setInspectorOpen(true);setTrace({running:false,direction:'down',message:'Checking the exact rendered layout. Verification is pending until the browser receipt arrives.',activePath:getNodeAncestors(tree.parentMap,live.id),focusedId:live.id,fixesApplied:0});return}break
       case 'account':if(live.accountRoute&&onOpenAccountView){onOpenAccountView(live.accountRoute);return}break
+      case 'review':if(onAskDojoLeaf){onAskDojoLeaf(live.id);return}break
     }
     // Connection review or a dependency without a qualified action: inspect evidence,
     // not a generic fix, and never silently retry a provider.
@@ -367,7 +375,7 @@ export function DependencyMapView({
       setTrace({ running: false, direction: 'down', message: DOJO_UNAVAILABLE, activePath: ['site-root', DOJO_RUNTIME_NODE_ID], focusedId: DOJO_RUNTIME_NODE_ID, fixesApplied: 0 })
       return
     }
-    if(onRunNeoDag){void runNeoTrace(autoFix?'repair':'audit');return}
+    if(onRunNeoDag){const scope=selectedNode.id,ids=Object.values(tree.nodeMap).filter(n=>n.issues.length&&!n.accountRoute&&getNodeAncestors(tree.parentMap,n.id).includes(scope)).map(n=>n.id);void runNeoTrace(autoFix?'repair':'audit',ids.length?ids:[scope]);return}
     if(autoFix){
       const report=autoCompileSite(site),ids=report.fixedNodeIds
       const saved=localRepairAvailable&&ids.length?Boolean(onApplyVerifiedRepair?.(report.site,'Verified local repair ('+ids.length+' leaves)',ids)):false
@@ -454,7 +462,7 @@ export function DependencyMapView({
     setTrace({
       running: false,
       direction: 'idle',
-      message: 'Injected low-contrast leaf error on Hero Headline — click Check & Fix to watch the map trace down.',
+      message: 'Injected low-contrast leaf error on Hero Headline — click Fix to execute the exact eligible dependency repairs.',
       activePath: [],
       focusedId: null,
       fixesApplied: 0,
@@ -489,11 +497,12 @@ export function DependencyMapView({
             type="button"
             disabled={trace.running||Boolean(neoDagRun?.running)}
             onClick={() => runCompileTrace(false)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-3 text-[11px] font-semibold text-black hover:bg-white/90 disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-[11px] font-semibold text-white hover:bg-white/10 disabled:opacity-50"
           >
             <Play className="size-3" />
-            <span>{trace.running||neoDagRun?.running ? 'Compiling…' : 'Compile'}</span>
+            <span>{trace.running||neoDagRun?.running ? 'Checking…' : 'Compile'}</span>
           </button>
+          <button type="button" data-map-fix-current="true" disabled={trace.running||Boolean(neoDagRun?.running)} title={'Fix all eligible issues in '+selectedNode.label} onClick={()=>runCompileTrace(true)} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-3 text-[11px] font-semibold text-black hover:bg-white/90 disabled:opacity-50"><Wrench className="size-3"/>Fix</button>
           <button type="button" aria-pressed={!todoRootId} onClick={()=>setTodoRootId(null)} className={`inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-[11px] ${!todoRootId?'bg-white/10 text-white':'text-muted hover:bg-white/5 hover:text-white'}`}>Dependencies</button>
           <button ref={mapTodoToggle} type="button" aria-controls={todoRootId?'dependency-map-todo-main':undefined} aria-expanded={Boolean(todoRootId)} aria-pressed={Boolean(todoRootId)}
             onClick={()=>{if(todoRootId){setTodoRootId(null)}else{setTodoRootId(selectedNode.id);setInspectorMode('properties')}}}
@@ -505,21 +514,12 @@ export function DependencyMapView({
             className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white">
             {inspectorOpen&&inspectorMode==='properties' ? 'Hide properties' : 'View properties'}
           </button>
-          <details className="relative">
+          {tree.errorCount === 0 && tree.warningCount === 0&&<details className="relative">
             <summary className="flex h-8 cursor-pointer list-none items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white [&::-webkit-details-marker]:hidden">Advanced <ChevronRight className="size-3" /></summary>
-            <div className="absolute right-0 top-full z-20 mt-1 w-44 space-y-1 rounded-lg border border-line bg-panel p-1 shadow-xl">
-              <button type="button" disabled={trace.running||Boolean(neoDagRun?.running)} onClick={event => {event.currentTarget.closest('details')?.removeAttribute('open');runCompileTrace(true)}}
-                className="flex w-full items-center gap-1.5 rounded-md px-2 py-2 text-left text-[11px] text-ink hover:bg-white/10 disabled:opacity-50">
-                <Sparkles className="size-3" /> Check &amp; Fix
-              </button>
-              {tree.errorCount === 0 && tree.warningCount === 0 && (
-                <button type="button" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');injectDemoCheckError()}} title="Introduce a test contrast error on Hero Headline"
-                  className="flex w-full items-center gap-1.5 rounded-md px-2 py-2 text-left text-[11px] text-muted hover:bg-white/10">
-                  <ShieldAlert className="size-3" /> Test Error
-                </button>
-              )}
+            <div className="absolute right-0 top-full z-20 mt-1 w-44 rounded-lg border border-line bg-panel p-1 shadow-xl">
+              <button type="button" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');injectDemoCheckError()}} title="Introduce a test contrast error on Hero Headline" className="flex w-full items-center gap-1.5 rounded-md px-2 py-2 text-left text-[11px] text-muted hover:bg-white/10"><ShieldAlert className="size-3" /> Test Error</button>
             </div>
-          </details>
+          </details>}
         </div>
       </div>
 
@@ -596,9 +596,9 @@ export function DependencyMapView({
       {/* Main nested mindmap canvas + right inspector */}
       <div data-map-inspector-open={inspectorOpen?"true":"false"} className={`os-map-main grid min-h-0 min-w-0 flex-1 grid-cols-1 ${inspectorOpen ? 'grid-rows-[minmax(0,1fr)_minmax(0,auto)] @[760px]:grid-cols-[minmax(0,1fr)_224px] @[760px]:grid-rows-[minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'}`}>
         {/* Mindmap hierarchy area */}
-        {todoRoot?<div id="dependency-map-todo-main" data-map-main-view="todo" key={'todo-'+todoRoot.id} className="os-fade-up min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-4"><div className="mx-auto w-full max-w-4xl"><MapTodoTimeline root={todoRoot} lookupRoot={tree.root} todo={todo} customStatus={neoDagRun?.nodes} onSelect={selectTodoNode} onAction={id=>{const n=tree.nodeMap[id];if(n)handleFixLeaf(n)}} actionLabel={id=>{const n=tree.nodeMap[id],action=n&&actionFor(n);return action&&action.kind!=='review'&&!neoDagRun?.running?shortAction(action):undefined}}/></div></div>:<div data-map-main-view="properties" key={focusId} className="os-fade-up relative min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-4 [container-type:inline-size]">
+        {todoRoot?<div id="dependency-map-todo-main" data-map-main-view="todo" key={'todo-'+todoRoot.id} className="os-fade-up min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-4"><div className="mx-auto w-full max-w-4xl"><MapTodoTimeline root={todoRoot} lookupRoot={tree.root} todo={todo} customStatus={{...Object.fromEntries(Object.entries(neoBindings??{}).map(([id,neoId])=>[id,{neoId,status:'not-admitted',label:'Assigned · idle',summary:'Logical site dependency assignment. No worker has started for this node.'}])),...neoDagRun?.nodes}} onSelect={selectTodoNode} onAction={todoAction} actionLabel={todoActionLabel}/></div></div>:<div data-map-main-view="properties" key={focusId} className="os-fade-up relative min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-4 [container-type:inline-size]">
           {/* Root of current dependency map */}
-          <DependencyGraphCanvas focusNode={focusNode} selectedNodeId={selectedNodeId} inspectorOpen={inspectorOpen} inspectorMode="properties" traceIds={selectedNode.status!=='ok'?getNodeAncestors(tree.parentMap,selectedNode.id):trace.running?trace.activePath:[]} traceStatus={selectedNode.status==='ok'?undefined:selectedNode.status} inspectNode={inspectNode} drillInto={drillInto} actionFor={runtimeBlocked?()=>null:actionFor} handleFixLeaf={handleFixLeaf} shortAction={shortAction} renderNodeStatus={nodeNeoStatus}/>
+          <DependencyGraphCanvas focusNode={focusNode} selectedNodeId={selectedNodeId} inspectorOpen={inspectorOpen} inspectorMode="properties" traceIds={selectedNode.status!=='ok'?getNodeAncestors(tree.parentMap,selectedNode.id):trace.running?trace.activePath:[]} traceStatus={selectedNode.status==='ok'?undefined:selectedNode.status} inspectNode={inspectNode} drillInto={drillInto} actionFor={runtimeBlocked?()=>null:node=>actualError(node)?{kind:'local',label:'Fix',detail:'Check eligible failing leaves in this branch.'}:actionFor(node)} handleFixLeaf={node=>actualError(node)?fixBranch(node):handleFixLeaf(node)} shortAction={shortAction} renderNodeStatus={nodeNeoStatus}/>
           {focusId === 'site-root' && !runtimeBlocked && <div className="mx-auto mt-3 w-full max-w-4xl min-w-0">
             {elementGraph ? <GraphInventory graph={elementGraph} onStyleCommit={commitGraphStyle}/> : <p className="text-xs text-amber-300">Rendered parameter graph unavailable; no verification inferred.</p>}
           </div>}
@@ -625,7 +625,7 @@ export function DependencyMapView({
 
           <div key="properties-panel" className="min-h-0 min-w-0 flex-1 space-y-2 overflow-y-auto p-2.5 text-[11px] [overflow-wrap:anywhere]">
             <p className="break-words leading-relaxed text-muted">{selectedNode.sublabel}</p>
-            {neoDagRun?.nodes[selectedNode.id]&&<details className="rounded-md border border-line p-2 text-[10px] text-muted"><summary className="cursor-pointer text-white">Neo dependency receipt</summary><p className="mt-1">{nodeNeoStatus(selectedNode.id)}</p><p className="break-all">{neoDagRun.nodes[selectedNode.id].neoId??'Pending admission'}</p>{neoDagRun.nodes[selectedNode.id].receiptDigest&&<p className="break-all">Receipt: {neoDagRun.nodes[selectedNode.id].receiptDigest}</p>}{neoDagRun.nodes[selectedNode.id].childReceipts?.map(c=><p key={c.nodeId} className="break-all">Child {c.nodeId}: {c.digest.slice(0,12)}</p>)}{neoDagRun.nodes[selectedNode.id].code&&<p className="text-amber-200 break-words">{neoDagRun.nodes[selectedNode.id].code}</p>}{neoDagRun.nodes[selectedNode.id].blockedBy?.map(id=><p key={id}>Blocked by {id}</p>)}</details>}
+            {neoDagRun?.nodes[selectedNode.id]&&<details className="rounded-md border border-line p-2 text-[10px] text-muted"><summary className="cursor-pointer text-white">Neo dependency receipt</summary><p className="mt-1">{nodeNeoStatus(selectedNode.id)}</p><p className="break-all">{neoDagRun.nodes[selectedNode.id].neoId??'Pending admission'}</p>{neoDagRun.nodes[selectedNode.id].job&&<p>Job: {neoDagRun.nodes[selectedNode.id].job}</p>}{neoDagRun.nodes[selectedNode.id].summary&&<p className="break-words">{neoDagRun.nodes[selectedNode.id].summary}</p>}{neoDagRun.nodes[selectedNode.id].receiptDigest&&<p className="break-all">Receipt: {neoDagRun.nodes[selectedNode.id].receiptDigest}</p>}{neoDagRun.nodes[selectedNode.id].childReceipts?.map(c=><p key={c.nodeId} className="break-all">Child {c.nodeId}: {c.digest.slice(0,12)}</p>)}{neoDagRun.nodes[selectedNode.id].code&&<p className="text-amber-200 break-words">{neoDagRun.nodes[selectedNode.id].code}</p>}{neoDagRun.nodes[selectedNode.id].blockedBy?.map(id=><p key={id}>Blocked by {id}</p>)}</details>}
             <details key={'summary-'+selectedNode.id} className="group min-w-0 rounded-md border border-line">
               <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between rounded-md px-2 text-[11px] font-medium text-muted [&::-webkit-details-marker]:hidden">Summary <ChevronRight aria-hidden="true" className="size-3 transition-transform group-open:rotate-90 motion-reduce:transition-none"/></summary>
               <p className="px-2 pb-2 leading-relaxed text-muted">{describeNodeRole(selectedNode)}</p>
@@ -660,14 +660,14 @@ export function DependencyMapView({
                   )}
                   {selectedAction.kind==='sync'?<>
                     {accountContext?.cloudRetryable&&onRetryCloudSync&&<button type="button" disabled={accountContext.cloudStatus==='syncing'} className="inline-flex min-h-8 items-center rounded-md bg-white px-2 text-[11px] font-semibold text-black disabled:opacity-40" onClick={()=>void onRetryCloudSync()}>{accountContext.cloudStatus==='syncing'?'Checking cloud sync…':'Retry cloud sync'}</button>}
-                  </>:selectedAction.kind==='review'?null:<button type="button" data-map-primary-action="true" className="rounded-lg border border-line px-3 py-2 text-white" onClick={()=>handleFixLeaf(selectedNode)}>{selectedAction.kind==='answer'?'Answer in chat':selectedAction.kind==='responsive'?(onRepairResponsive?'Check & fix measured layout':'Recheck rendered layout'):selectedAction.label}</button>}
+                  </>:<button type="button" data-map-primary-action="true" className="rounded-lg border border-line px-3 py-2 text-white" onClick={()=>handleFixLeaf(selectedNode)}>{selectedAction.kind==='answer'?'Answer in chat':selectedAction.kind==='responsive'?(onRepairResponsive?'Check & fix measured layout':'Recheck rendered layout'):shortAction(selectedAction)}</button>}
                 </div>}
 
               </div>
             ) : selectedNode.errorCount > 0 || selectedNode.warningCount > 0 ? (
               <div className="rounded-lg border border-amber-400/30 bg-panel p-2.5 text-amber-100">
                 <p className="leading-relaxed">
-                  Issue originates inside a lower-level dependency map. Open the sub-map or run <strong>Check &amp; Fix</strong> to locate the exact leaf.
+                  Issue originates inside a lower-level dependency map. Open the sub-map or run <strong>Fix</strong> to locate the exact leaf.
                 </p>
                 {selectedNode.children.length > 0 && (
                   <button
