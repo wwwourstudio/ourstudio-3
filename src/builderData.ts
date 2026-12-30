@@ -1,3 +1,4 @@
+import {pageTextOverride} from './pageTextOverrides'
 import { renderLocalPreviewMark, renderDraftCollection, renderDraftAboutArtwork, DRAFT_DETAIL_CSS } from './initialPreviewDetails'
 import {OWNER_LOCAL_ONLY} from './localOnlyMode'
 import {LOCAL_PEEL_CSS,LOCAL_PEEL_SCRIPT} from './localPeelPreview'
@@ -2271,11 +2272,12 @@ export function documentFor(
   // Only neutral, intent-derived navigation copy is shown while they are unanswered.
   const previewHeading=(site.textOverrides['journeys-title']|| (visualArt?.graphic==='health'?'Healthcare':site.dojoIntent?.kind==='app'?'Workspace':site.dojoIntent?.requested.includes('services')?'Services':'Welcome'))
   const previewPlaceholders:Record<string,string>={brand:'Website','hero-title':previewHeading,'footer-brand':'Website'}
-  const txt = (id: string, fallback: string) => {
-    const value=site.textOverrides[id] ?? (usesOwnerContent(site) ? id.startsWith('nav-page-')?fallback:id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
+  const textFor = (id: string, fallback: string,pageId?:string) => {
+    const value=pageTextOverride(site.textOverrides,pageId,id)??site.textOverrides[id] ?? (usesOwnerContent(site) ? id.startsWith('nav-page-')?fallback:id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
     if(localPreview&&id==='journeys-label'&&value==='Add approved content')return 'Overview'
     return localPreview && !value ? previewStarterCopy(site,id)??previewPlaceholders[id]??'' : value
   }
+  const txt=(id:string,fallback:string)=>textFor(id,fallback)
   const media = (id: string, fallbackSrc: string, alt: string, className = '') => {
     const ov = site.mediaOverrides[id]
     if (usesOwnerContent(site) && !ov?.src) return ''
@@ -2331,6 +2333,7 @@ export function documentFor(
   }
 
   const renderPageSections = (ordered: SectionId[],pageId:string) => {
+    const txt=(id:string,fallback:string)=>textFor(id,fallback,pageId)
     let sectionIndex = 0
     const blocks: Record<SectionId, () => string> = {
       hero: () => `<div data-el="section-hero" data-section-id="hero" class="hero" id="top"${styleAttr(site.styles['section-hero'])}${autoHero?' data-os-contrast-mode="auto"':''}${heroMotif?' data-os-generated-hero="'+heroMotif+'"':''}${site.previewLayout?.cinematic?' data-preview-cinematic="true"':''}>${media('hero-img', images[0], usesOwnerContent(site)?'Website cover image':'Mountain peaks reflected in a dark alpine lake', 'hero-media')}${usesOwnerContent(site)&&!site.mediaOverrides['hero-img']?.src?(site.previewLayout?.cinematic?renderPreviewArtwork(visualArt).replace('viewBox=','preserveAspectRatio="xMidYMid slice" viewBox='):renderPreviewArtwork(visualArt)) :''}<div data-el="hero-copy" class="hero-copy"${styleAttr(site.styles['hero-copy'])}>${site.heroOrder.map(id => heroRowHtml[id]()).join('')}</div></div>`,
