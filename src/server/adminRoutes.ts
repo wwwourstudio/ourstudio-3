@@ -1,5 +1,6 @@
 import express from 'express'
 import {adminQuestion,makeAdminManifest} from '../adminHealthContract.ts'
+import type {AdminWorkQueue} from './adminWorkQueue.ts'
 import type {EngineeringReader} from './engineeringInventory.ts'
 import type {SourcePromotionPort} from './sourcePromotion.ts'
 import type {ProtectedSourcePort} from './protectedGitSource.ts'
@@ -15,6 +16,7 @@ export type AdminAuthority={
  /** A real provider validates an enrolled, unexpired device session bound to this exact user.
   * Never infer this from a browser flag, email, Firebase sign-in alone, or claimed device ID. */
  protectedSource?:{port:ProtectedSourcePort;promotion?:SourcePromotionPort;verifyDeviceSession(token:string,uid:string):Promise<{uid:string;verified:true;enrolled:true;expiresAt:number}|null>}
+ workQueue?:AdminWorkQueue
 }
 export function createAdminRouter(authority?:AdminAuthority){
  const router=express.Router()
@@ -86,6 +88,8 @@ export function createAdminRouter(authority?:AdminAuthority){
    const receipt=source.port.stage(uid,req.body);return receipt?res.json(receipt):res.status(409).json({error:'Source changed or literal was not unique. Refresh and review.'})
   }catch{return res.status(503).json({error:'Protected source unavailable.'})}
  })
+ router.get('/work-queue',(_req,res)=>{if(!authority?.workQueue)return res.status(503).json({error:'Private work queue unavailable.'});try{return res.json(authority.workQueue.read())}catch{return res.status(503).json({error:'Private work queue unavailable.'})}})
+ router.post('/work-queue/tasks',express.json({limit:'3kb'}),async(req,res)=>{if(!authority?.workQueue)return res.status(503).json({error:'Private work queue unavailable.'});const b=req.body;if(!b||Object.keys(b).length!==1||typeof b.task!=='string'||!b.task.trim()||b.task.length>500||/[\x00-\x1f]/.test(b.task))return res.status(400).json({error:'Enter a task of 1–500 characters.'});try{return res.json(await authority.workQueue.add(b.task))}catch{return res.status(409).json({error:'Task could not be saved or verified.'})}})
  const getManifest=async()=>makeAdminManifest(await authority!.readPlatformEvidence(),authority!.mode)
  router.get('/graph',async(_req,res)=>{try{res.json(await getManifest())}catch{res.status(503).json({error:'Platform evidence unavailable.'})}})
  // Optional owner-provisioned snapshot. No default data, no file path from requests.
