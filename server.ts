@@ -18,6 +18,9 @@ const isProd = process.env.NODE_ENV === 'production';
 
 async function startServer() {
   const app = express();
+  const localCompanion=process.argv.includes('--owner-local-companion');
+  const bindHost=localCompanion?'127.0.0.1':'0.0.0.0';
+  if(localCompanion){const {createOwnerLocalMotion}=await import('./src/server/ownerLocalMotion.ts');app.use('/api/owner-local-dojo',createOwnerLocalMotion());}
   // Dojo's current status-only boundary declines generation before parsing private bodies.
   app.use('/api/ai', aiRouter);
   app.use('/api/private-dojo', createPrivateDojoStagingRouter().router); // no canonical staging authority installed
@@ -40,7 +43,7 @@ async function startServer() {
       appType: 'spa',
     });
     app.use(vite.middlewares);
-    httpServer.listen(PORT, '0.0.0.0', () => {
+    httpServer.listen(PORT, bindHost, () => {
       console.log(`OurStudio Builder listening on http://0.0.0.0:${PORT}`);
     });
     return;
@@ -57,7 +60,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  app.listen(PORT, bindHost, () => {
     console.log(`OurStudio Builder listening on http://0.0.0.0:${PORT}`);
   });
 }

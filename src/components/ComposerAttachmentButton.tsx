@@ -13,6 +13,7 @@ export function ComposerAttachmentButton({accept='image/*,video/*',onChange,labe
   const menu=useRef<HTMLDivElement>(null)
   const first=useRef<HTMLButtonElement>(null)
   const timer=useRef<number|null>(null)
+  useEffect(()=>{if(disabled){setOpen(false);setPicking(false)}},[disabled])
   const menuStateRef=useRef(onMenuOpenChange);menuStateRef.current=onMenuOpenChange
   useEffect(()=>{menuStateRef.current?.(open||picking);return()=>menuStateRef.current?.(false)},[open,picking])
   useEffect(()=>()=>{if(timer.current!==null)window.clearTimeout(timer.current)},[])
@@ -39,6 +40,7 @@ export function ComposerAttachmentButton({accept='image/*,video/*',onChange,labe
   },[])
   function acceptFile(event:ChangeEvent<HTMLInputElement>){
     setPicking(false)
+    if(disabled){event.target.value='';return}
     const accepted=onChange(event)
     setConfirmed(false)
     if(timer.current!==null)window.clearTimeout(timer.current)
