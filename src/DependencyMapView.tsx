@@ -508,12 +508,12 @@ export function DependencyMapView({
           <details className="relative">
             <summary className="flex h-8 cursor-pointer list-none items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white [&::-webkit-details-marker]:hidden">Advanced <ChevronRight className="size-3" /></summary>
             <div className="absolute right-0 top-full z-20 mt-1 w-44 space-y-1 rounded-lg border border-line bg-panel p-1 shadow-xl">
-              <button type="button" disabled={trace.running||Boolean(neoDagRun?.running)} onClick={() => runCompileTrace(true)}
+              <button type="button" disabled={trace.running||Boolean(neoDagRun?.running)} onClick={event => {event.currentTarget.closest('details')?.removeAttribute('open');runCompileTrace(true)}}
                 className="flex w-full items-center gap-1.5 rounded-md px-2 py-2 text-left text-[11px] text-ink hover:bg-white/10 disabled:opacity-50">
                 <Sparkles className="size-3" /> Check &amp; Fix
               </button>
               {tree.errorCount === 0 && tree.warningCount === 0 && (
-                <button type="button" onClick={injectDemoCheckError} title="Introduce a test contrast error on Hero Headline"
+                <button type="button" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');injectDemoCheckError()}} title="Introduce a test contrast error on Hero Headline"
                   className="flex w-full items-center gap-1.5 rounded-md px-2 py-2 text-left text-[11px] text-muted hover:bg-white/10">
                   <ShieldAlert className="size-3" /> Test Error
                 </button>
