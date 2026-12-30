@@ -26,3 +26,11 @@ test('questions and approvals block; recorded errors or stop require explicit re
  assert(queueStoppedByError([{...message,todo:{steps:[],thoughts:[],durationMs:0,failed:true}}]))
  assert(queueStoppedByError([{...message,dependencyTimeline:{state:'stopped',steps:['pending','pending','pending','pending']}}]))
 })
+
+test('closed legacy Brand Kit does not hide composer suggestions; genuine pending work still blocks',()=>{
+ const message={prompt:'Review brand',reply:'Review closed',brandKitWorkflow:{schema:1,projectId:'project-a',versionIndex:2,revision:'fixture',status:'cancelled'},repairQuestion:{nodeId:'leaf-brand-kit'},dependencyTimeline:{state:'waiting',steps:['complete','waiting','pending','unavailable']}} as unknown as import('../src/builderData').Message
+ assert.equal(queueQuestionBlock([message]),null)
+ assert(queueQuestionBlock([{...message,brandKitWorkflow:{...message.brandKitWorkflow!,status:'pending'}}]))
+ assert(queueQuestionBlock([{...message,clarifyingQuestions:[{question:'Other requirement?',options:['A']}]}]))
+ assert(queueQuestionBlock([{...message,repairQuestion:undefined}]))
+})
