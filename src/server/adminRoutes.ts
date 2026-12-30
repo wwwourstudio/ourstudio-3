@@ -1,6 +1,7 @@
 import express from 'express'
 import {adminQuestion,makeAdminManifest} from '../adminHealthContract.ts'
 import type {EngineeringReader} from './engineeringInventory.ts'
+import type {SourcePromotionPort} from './sourcePromotion.ts'
 import type {ProtectedSourcePort} from './protectedGitSource.ts'
 import {planDojoSourceLeaf} from './dojoSourceRunner.ts'
 import {allowedSystemSource,gitHash,validSourceChange,readSystemProject} from '../protectedSystemProject.ts'
@@ -13,7 +14,7 @@ export type AdminAuthority={
  engineeringSnapshot?:EngineeringReader
  /** A real provider validates an enrolled, unexpired device session bound to this exact user.
   * Never infer this from a browser flag, email, Firebase sign-in alone, or claimed device ID. */
- protectedSource?:{port:ProtectedSourcePort;verifyDeviceSession(token:string,uid:string):Promise<{uid:string;verified:true;enrolled:true;expiresAt:number}|null>}
+ protectedSource?:{port:ProtectedSourcePort;promotion?:SourcePromotionPort;verifyDeviceSession(token:string,uid:string):Promise<{uid:string;verified:true;enrolled:true;expiresAt:number}|null>}
 }
 export function createAdminRouter(authority?:AdminAuthority){
  const router=express.Router()
@@ -54,8 +55,28 @@ export function createAdminRouter(authority?:AdminAuthority){
    if(!await current())return res.status(403).json({error:'Access denied.'})
    if(body.action==='prepare')return res.json(result)
    if(result.id!==body.receiptId)return res.status(409).json({error:'Source receipt changed; review again.'})
-   const proposal=source.port.stage(uid,body.change);return proposal&&proposal.candidateSha256===result.afterSha256?res.json({result,proposal}):res.status(409).json({error:'Source proposal readback unavailable.'})
+   const proposal=source.port.stage(uid,body.change,result);return proposal&&proposal.candidateSha256===result.afterSha256?res.json({result,proposal}):res.status(409).json({error:'Source proposal readback unavailable.'})
   }catch{return res.status(503).json({error:'Protected Neo source execution unavailable.'})}
+ })
+ // Owner-only whole-project source qualification and explicitly approved branch promotion.
+ router.post('/system-project/qualify',express.json({limit:'2kb'}),async(req,res)=>{
+  const source=authority!.protectedSource!,uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7)
+  if(!req.body||Object.keys(req.body).join(',')!=='proposalId'||typeof req.body.proposalId!=='string'||!/^[a-f0-9]{64}$/.test(req.body.proposalId))return res.status(400).json({error:'Exact staged proposal required.'})
+  if(!source.promotion)return res.status(503).json({error:'Whole-project isolated compiler unavailable.'})
+  try{const identity=await authority!.authenticate(token);if(!identity?.verified||identity.uid!==uid||!identity.platformAdmin||!deviceAllowed(await source.verifyDeviceSession(token,uid),uid))return res.status(403).json({error:'Access denied.'})
+   const result=await source.promotion.qualify(uid,req.body.proposalId);if(!result)return res.status(409).json({error:'Exact isolated whole-project typecheck, tests or build did not qualify. Source and release unchanged.'})
+   const current=await authority!.authenticate(token);if(!current?.verified||current.uid!==uid||!current.platformAdmin||!deviceAllowed(await source.verifyDeviceSession(token,uid),uid))return res.status(403).json({error:'Access denied.'})
+   return res.json(result)
+  }catch{return res.status(503).json({error:'Whole-project isolated compiler unavailable.'})}
+ })
+ router.post('/system-project/push',express.json({limit:'2kb'}),async(req,res)=>{
+  const source=authority!.protectedSource!,uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7)
+  if(!req.body||Object.keys(req.body).sort().join(',')!=='explicit,qualificationId'||req.body.explicit!==true||typeof req.body.qualificationId!=='string'||!/^[a-f0-9]{64}$/.test(req.body.qualificationId))return res.status(400).json({error:'Explicit approval of exact checked branch required.'})
+  if(!source.promotion)return res.status(503).json({error:'Scoped GitHub source write authority unavailable.'})
+  try{const recheck=async()=>{const identity=await authority!.authenticate(token);return Boolean(identity?.verified&&identity.uid===uid&&identity.platformAdmin&&deviceAllowed(await source.verifyDeviceSession(token,uid),uid))};if(!await recheck())return res.status(403).json({error:'Access denied.'})
+   const result=await source.promotion.push(uid,req.body.qualificationId,true,recheck);if(!result)return res.status(409).json({error:'Exact checked candidate or active scoped GitHub write grant unavailable. Main unchanged.'})
+   return res.json(result)
+  }catch{return res.status(503).json({error:'Scoped GitHub source write authority unavailable.'})}
  })
  router.post('/system-project/proposals',express.json({limit:'32kb'}),async(req,res)=>{
   if(!validSourceChange(req.body))return res.status(400).json({error:'Supply one nonempty, exact literal source change.'})
