@@ -1,5 +1,5 @@
-import {AXIOM_SOURCE_PIN} from './dojoCapabilities'
-import {gitHash,allowedSystemSource,type SourceChange} from './protectedSystemProject'
+import {AXIOM_SOURCE_PIN} from './dojoCapabilities.ts'
+import {gitHash,allowedSystemSource,type SourceChange} from './protectedSystemProject.ts'
 export type DojoSourceReceipt={schema:'ourstudio.dojo-source-leaf.v1';id:string;dojoId:string;neoId:string;jobId:string;axiomSourcePin:typeof AXIOM_SOURCE_PIN;workerSha256:string;implementation:'ourstudio-deterministic-source-adapter';canonicalSourceModel:'unavailable';revision:string;tree:string;path:string;blob:string;beforeSha256:string;afterSha256:string;compiledSha256:string;compiler:'esbuild-module-transform';graph:{id:string;actor:string;status:'complete'|'unavailable'|'pending'}[];status:'checked-not-applied'}
 const sha=(x:unknown)=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x)
 export function readDojoSourceReceipt(raw:unknown,change:SourceChange):DojoSourceReceipt|null{

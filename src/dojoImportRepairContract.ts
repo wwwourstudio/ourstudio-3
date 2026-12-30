@@ -1,5 +1,5 @@
-import {allowedSystemSource,gitHash,validSourceChange,type SourceChange,type SystemFile,type SourceFile,type SystemProject} from './protectedSystemProject'
-import {readDojoSourceReceipt,type DojoSourceReceipt} from './dojoSourceContract'
+import {allowedSystemSource,gitHash,validSourceChange,type SourceChange,type SystemFile,type SourceFile,type SystemProject} from './protectedSystemProject.ts'
+import {readDojoSourceReceipt,type DojoSourceReceipt} from './dojoSourceContract.ts'
 export type ImportRepairRequest={action:'repair-import';question:string;revision:string;tree:string;path:string}
 export type ImportRepairEvidence={compiler:'esbuild-module-resolution';diagnostic:string;line:number;column:number;target:SystemFile;resolution:'verified-tracked-module'}
 export type ImportRepairResult={schema:'ourstudio.dojo-import-repair.v1';change:SourceChange;evidence:ImportRepairEvidence;result:DojoSourceReceipt}
@@ -15,8 +15,8 @@ export function readImportRepairResult(x:unknown,project:SystemProject,file:Sour
  return r
 }
 
-import {readSystemProposal,type SourceProposal} from './protectedSystemProject'
-import type {SourceQualification,SourcePushReceipt} from './server/sourcePromotion'
+import {readSystemProposal,type SourceProposal} from './protectedSystemProject.ts'
+import type {SourceQualification,SourcePushReceipt} from './server/sourcePromotion.ts'
 export type ImportRepairJobRequest=Omit<ImportRepairRequest,'action'>&{action:'repair-import-job';explicit:true}
 export type ImportRepairJobResult={schema:'ourstudio.dojo-import-repair-job.v1';repair:ImportRepairResult;proposal:SourceProposal;qualification:SourceQualification;push:SourcePushReceipt;status:'candidate-branch-verified';mainChanged:false}
 const sha=(x:unknown):x is string=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
