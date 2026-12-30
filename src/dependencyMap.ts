@@ -274,6 +274,7 @@ export function buildDependencyMap(
   const site = normalizeSite(rawSite)
   const pages = site.pages ?? []
   const localPreview=site.sourceKind==='axiom.local-preview.v2'
+  const populatedDraftGrid=localPreview&&site.previewComposition==='complete-v1'&&site.previewGraph?.some(n=>n.id==='preview-grid-layout')
   const ownerText=site.sourceKind==='axiom.local-text-site.v1'||localPreview||site.buildPhase==='awaiting-homepage-ab'||Boolean(site.buildPlan)
   const txt = (id: string, fallback: string) => site.textOverrides[id] ?? (ownerText ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
 
@@ -629,7 +630,7 @@ export function buildDependencyMap(
       return {
         id: `sec-${scope}`,
         label: 'Journeys Section',
-        sublabel: `${site.journeys.length} trip cards`,
+        sublabel: populatedDraftGrid&&!site.journeys.length?'Original illustrated layout · owner images pending':`${site.journeys.length} trip cards`,
         kind: 'section',
         elementId: 'section-journeys',
         pageId: page.id,
@@ -638,10 +639,10 @@ export function buildDependencyMap(
         issues: [
           ...(site.journeys.length === 0 ? [{
             id: `journeys-empty-${page.id}`,
-            severity: 'error' as const,
-            code: 'EMPTY_CARDS',
-            message: 'Journeys section has no trip cards.',
-            fixLabel: 'Add default journey card',
+            severity: populatedDraftGrid?'warning' as const:'error' as const,
+            code: populatedDraftGrid?'OWNER_COLLECTION_PENDING':'EMPTY_CARDS',
+            message: populatedDraftGrid?'Illustrated collection is rendered. Add the owner’s actual photographs or collection items before publication.':'Journeys section has no trip cards.',
+            fixLabel: populatedDraftGrid?'Add actual collection items':'Add default journey card',
           }] : []),
           ...checkStyleIssues('section-journeys', site.styles['section-journeys'], '#f3f3eb'),
         ],
@@ -727,7 +728,7 @@ export function buildDependencyMap(
         issues:checkStyleIssues('section-contact',site.styles['section-contact'],'#f3f3eb'),
         children:[
           finalizeNode({id:`leaf-${scope}-title`,label:'Contact Heading',sublabel:txt('contact-title','Contact'),kind:'leaf',pageId:page.id,elementId:'contact-title',issues:checkTextLeaf('contact-title','Contact heading',txt('contact-title','Contact')),children:[]}),
-          finalizeNode({id:`leaf-${scope}-body`,label:'Public Contact Details',sublabel:txt('contact-body','').slice(0,34),kind:'leaf',pageId:page.id,elementId:'contact-body',issues:checkTextLeaf('contact-body','Public contact details',txt('contact-body','')),children:[]}),
+          finalizeNode({id:`leaf-${scope}-body`,label:'Public Contact Details',sublabel:txt('contact-body','').slice(0,34),kind:'leaf',pageId:page.id,elementId:'contact-body',issues:localPreview&&site.previewComposition==='complete-v1'&&!txt('contact-body','')?[{id:'contact-owner-input',severity:'warning',code:'OWNER_CONTACT_PENDING',message:'The contact page is rendered; the owner’s public inquiry method is still needed.',fixLabel:'Add public contact details'}]:checkTextLeaf('contact-body','Public contact details',txt('contact-body','')),children:[]}),
         ],
       })
     }

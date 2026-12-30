@@ -162,3 +162,19 @@ test('explicit negative or unresolved creative roles do not silently render a ga
   if(prompt.includes('logo')){assert(!x.a.site.previewGraph?.some(n=>n.id==='preview-mark'));assert(!html.includes('data-preview-generated-logo='))}
  }
 })
+
+
+test('exact architectural photography brief retains natural explicit name and fully rendered composition',()=>{
+ const prompt='Build an award-worthy website for a contemporary architectural photography studio called Lumen & Form. Create an art-directed editorial experience with a full-bleed cinematic hero, striking oversized typography, a horizontal portfolio gallery, a thoughtful About page, a contact page, a distinct logo, and refined motion. Make it visually exceptional and responsive.'
+ const pair=composeInitialPreviewPair(prompt)!
+ assert(verifyInitialPreviewPair(prompt,pair))
+ const site=pair.a.site
+ assert.equal(site.title,'Lumen & Form')
+ assert.equal(site.textOverrides['hero-title'],'Architecture, framed by light.')
+ assert.deepEqual(site.previewLayout,{architectural:true,horizontal:true,cinematic:true})
+ const html=documentFor(site,[],{exportMultiPage:true})
+ assert(html.includes('Lumen &amp; Form'));assert(html.includes('data-preview-cinematic="true"'));assert(html.includes('data-preview-grid-mode="horizontal"'))
+ const map=buildDependencyMap(site)
+ assert(!Object.values(map.nodeMap).flatMap(n=>n.issues).some(i=>i.code==='EMPTY_CARDS'||i.code==='EMPTY_COPY'))
+ assert(!map.compiled)
+})

@@ -155,6 +155,7 @@ export type Site = {
   sourceKind?: 'axiom.local-text-site.v1' | 'ourstudio.blog.v1' | 'axiom.local-preview.v2'
   previewArt?: import('./initialPreviewArt').PreviewArt
   previewCopyKind?: import('./previewStarterCopy').PreviewCopyKind
+  previewLayout?: {architectural:boolean;horizontal:boolean;cinematic:boolean}
   previewComposition?: 'complete-v1'
   dojoIntent?: import('./generalDojoGraph').GoalScope
   previewGraph?: import('./initialPreviewGraph').PreviewGraphNode[]
@@ -2332,7 +2333,7 @@ export function documentFor(
   const renderPageSections = (ordered: SectionId[],pageId:string) => {
     let sectionIndex = 0
     const blocks: Record<SectionId, () => string> = {
-      hero: () => `<div data-el="section-hero" data-section-id="hero" class="hero" id="top"${styleAttr(site.styles['section-hero'])}${autoHero?' data-os-contrast-mode="auto"':''}${heroMotif?' data-os-generated-hero="'+heroMotif+'"':''}>${media('hero-img', images[0], usesOwnerContent(site)?'Website cover image':'Mountain peaks reflected in a dark alpine lake', 'hero-media')}${usesOwnerContent(site)&&!site.mediaOverrides['hero-img']?.src?renderPreviewArtwork(visualArt):''}<div data-el="hero-copy" class="hero-copy"${styleAttr(site.styles['hero-copy'])}>${site.heroOrder.map(id => heroRowHtml[id]()).join('')}</div></div>`,
+      hero: () => `<div data-el="section-hero" data-section-id="hero" class="hero" id="top"${styleAttr(site.styles['section-hero'])}${autoHero?' data-os-contrast-mode="auto"':''}${heroMotif?' data-os-generated-hero="'+heroMotif+'"':''}${site.previewLayout?.cinematic?' data-preview-cinematic="true"':''}>${media('hero-img', images[0], usesOwnerContent(site)?'Website cover image':'Mountain peaks reflected in a dark alpine lake', 'hero-media')}${usesOwnerContent(site)&&!site.mediaOverrides['hero-img']?.src?(site.previewLayout?.cinematic?renderPreviewArtwork(visualArt).replace('viewBox=','preserveAspectRatio="xMidYMid slice" viewBox='):renderPreviewArtwork(visualArt)) :''}<div data-el="hero-copy" class="hero-copy"${styleAttr(site.styles['hero-copy'])}>${site.heroOrder.map(id => heroRowHtml[id]()).join('')}</div></div>`,
       journeys: () => {
         sectionIndex += 1
         const num = String(sectionIndex).padStart(2, '0')

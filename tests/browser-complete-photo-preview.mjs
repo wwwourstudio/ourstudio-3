@@ -9,7 +9,7 @@ const ready=new Promise(r=>readyFn=r)
 express.application.listen=function(_p,_h,cb){server=listen.call(this,0,'127.0.0.1',()=>{cb?.();readyFn()});return server}
 await import('../server.ts');await ready;express.application.listen=listen
 const base='http://127.0.0.1:'+server.address().port
-const prompt='Build an editorial photography website named "Studio One"'
+const prompt='Build an award-worthy website for a contemporary architectural photography studio called Lumen & Form. Create an art-directed editorial experience with a full-bleed cinematic hero, striking oversized typography, a horizontal portfolio gallery, a thoughtful About page, a contact page, a distinct logo, and refined motion. Make it visually exceptional and responsive.'
 let browser
 async function websiteLink(frame,name){
  const toggle=frame.getByRole('button',{name:'Website menu'})
@@ -39,8 +39,11 @@ try {
   const choices=page.getByRole('radiogroup',{name:'Preview draft direction'})
   await choices.waitFor({timeout:30000});const skip=page.getByRole('button',{name:'Skip',exact:true});if(await skip.isVisible())await skip.click();await choices.getByRole('radio').first().click()
   const frame=page.frameLocator('iframe[title$="website preview"]')
-  await frame.getByRole('heading',{level:1,name:'Studio One',exact:true}).waitFor({timeout:30000})
+  await frame.getByRole('heading',{level:1,name:'Architecture, framed by light.',exact:true}).waitFor({timeout:30000})
   assert.equal(await frame.locator('main [data-section-id]').count(),4)
+  assert.match(await frame.locator('[data-el=brand]').innerText(),/Lumen & Form/)
+  assert.equal(await frame.locator('[data-preview-cinematic=true]').count(),1)
+  assert(await frame.locator('[data-preview-grid-mode=horizontal]').evaluate(e=>e.scrollWidth>e.clientWidth))
   assert.equal(await frame.locator('[data-preview-generated-logo="aperture"]').count(),2)
   assert.equal(await frame.locator('[data-preview-frame]').count(),3)
   assert(await frame.getByText('Original illustrations of the portfolio layout', {exact:false}).isVisible())
@@ -54,15 +57,18 @@ try {
   assert.equal(await frame.locator('[data-preview-frame]').count(),6);await checkWidth(frame)
   await websiteLink(frame,'About');await frame.getByRole('heading',{name:'About',exact:true}).waitFor()
   assert.equal(await frame.locator('[data-preview-original-art="about-study"]').count(),1)
-  assert((await frame.locator('[data-el="about-body"]').innerText()).includes('behind the lens'));await checkWidth(frame)
+  assert((await frame.locator('[data-el="about-body"]').innerText()).includes('Light reveals texture'));await checkWidth(frame)
   await websiteLink(frame,'Contact');await frame.getByRole('heading',{name:'Contact',exact:true}).waitFor()
   assert((await frame.locator('[data-el="contact-body"]').innerText()).includes('pending'));await checkWidth(frame)
   await frame.getByRole('link',{name:'Back to the collection'}).click()
   await frame.getByRole('heading',{name:'Gallery',exact:true}).waitFor()
-  await websiteLink(frame,'Home');await frame.getByRole('heading',{level:1,name:'Studio One'}).waitFor()
+  await websiteLink(frame,'Home');await frame.getByRole('heading',{level:1,name:'Architecture, framed by light.'}).waitFor()
   await page.waitForFunction(()=>{const ps=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')||'[]');const p=ps.find(p=>p.id===localStorage.getItem('ourstudio.guest.activeProject.v2'));return p?.versions[p.current].site.previewComposition==='complete-v1'})
-  await page.reload();await frame.getByRole('heading',{level:1,name:'Studio One'}).waitFor({timeout:30000})
+  await page.reload();await frame.getByRole('heading',{level:1,name:'Architecture, framed by light.'}).waitFor({timeout:30000})
   assert.equal(await frame.locator('main [data-section-id]').count(),4)
+  assert.match(await frame.locator('[data-el=brand]').innerText(),/Lumen & Form/)
+  assert.equal(await frame.locator('[data-preview-cinematic=true]').count(),1)
+  assert(await frame.locator('[data-preview-grid-mode=horizontal]').evaluate(e=>e.scrollWidth>e.clientWidth))
   // The actual exporter opens directly to a page slug. All ids stay unique
   // and browser history returns to the previous page without reloading.
   await page.goto(base+'/test-photography-export#page-gallery')

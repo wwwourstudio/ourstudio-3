@@ -27,10 +27,10 @@ export function renderLocalPreviewMark(site:Site):string{
 }
 
 export function renderDraftCollection(site:Site,compact:boolean):string{
- const visual=site.previewArt?.composition==='stacked'?'sequence':'mosaic'
+ const visual=site.previewLayout?.horizontal?'horizontal':site.previewArt?.composition==='stacked'?'sequence':'mosaic'
  const photographic=['photography','gallery','portfolio','architecture'].includes(site.previewCopyKind??'')
  const count=compact?3:6
- return `<div class="os-draft-collection" data-preview-collection="illustrated-layout" data-preview-grid-mode="${visual}">
+ return `<div class="os-draft-collection" data-preview-collection="illustrated-layout" data-preview-grid-mode="${visual}"${visual==='horizontal'?' tabindex="0" aria-label="Horizontal portfolio, scroll to explore"':''}>
   ${scenes.slice(0,count).map((scene,i)=>`<figure class="os-draft-frame" data-preview-frame="${i+1}">${shapes(i)}<figcaption><span>${String(i+1).padStart(2,'0')}</span><span>${photographic?scene.name:'Layout study '+(i+1)}</span></figcaption></figure>`).join('')}
  </div><p class="os-draft-disclosure">${photographic?'Original illustrations of the portfolio layout — replace with your own photographs.':'Original illustrations of the collection layout — replace with your own images and details.'}</p>`
 }
@@ -67,5 +67,13 @@ export const DRAFT_DETAIL_CSS=`
  .footer-inner strong[data-el=footer-brand]{display:inline-flex;align-items:center;gap:9px}
  @media(max-width:760px){.os-draft-collection,.os-draft-about-layout,.os-draft-inquiry{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.os-draft-collection[data-preview-grid-mode] .os-draft-frame{grid-column:auto;margin-top:0}.os-draft-collection[data-preview-grid-mode] .os-draft-frame:nth-of-type(3n){grid-column:1/-1}.os-draft-about-layout,.os-draft-inquiry{grid-template-columns:minmax(0,1fr)}.os-draft-inquiry-card{border-left:0;border-top:1px solid color-mix(in srgb,currentColor 28%,transparent);padding-left:0;padding-top:22px}}
  @media(max-width:440px){.os-draft-collection{grid-template-columns:minmax(0,1fr)}.os-draft-collection[data-preview-grid-mode] .os-draft-frame{grid-column:1/-1}.os-draft-frame svg,.os-draft-frame:nth-of-type(3n+2) svg{aspect-ratio:1.22}}
+ .os-draft-collection[data-preview-grid-mode=horizontal]{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:0;align-items:start;padding-bottom:16px;overscroll-behavior-inline:contain}
+ .os-draft-collection[data-preview-grid-mode=horizontal] .os-draft-frame{flex:0 0 clamp(240px,44vw,550px);scroll-snap-align:start;margin:0}
+ .os-draft-collection[data-preview-grid-mode=horizontal] .os-draft-frame svg{aspect-ratio:1.24}
+ .hero[data-preview-cinematic=true]{position:relative;display:flex;min-height:clamp(500px,80vh,860px);isolation:isolate;color:#fff!important;background:#172b27!important}
+ .hero[data-preview-cinematic=true] .os-purpose-art{position:absolute;inset:0;width:100%;height:100%;max-width:none;z-index:-2;object-fit:cover;opacity:.67}
+ .hero[data-preview-cinematic=true]::after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#111d1be8,#111d1b73 55%,#111d1b33);pointer-events:none}
+ .hero[data-preview-cinematic=true] .hero-copy{position:relative;max-width:min(100%,850px);align-items:flex-start;text-align:left;color:#fff}
+ .hero[data-preview-cinematic=true] .hero-copy h1,.hero[data-preview-cinematic=true] .hero-copy .intro,.hero[data-preview-cinematic=true] .hero-copy .kicker{color:#fff!important}
  @media(prefers-reduced-motion:reduce){.os-draft-frame svg{transition:none}}
 `
