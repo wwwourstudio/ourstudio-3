@@ -1,5 +1,5 @@
 // A bounded local composition, not a trained model or an approved release.
-// Only declared structure and one explicitly quoted name may cross the boundary.
+// Only declared structure and an explicit owner-supplied name may cross the boundary.
 import type { Site, SectionId, SitePage } from './builderData'
 import {derivePreviewArt,alternatePreviewArt} from './initialPreviewArt'
 import {previewCopyKind} from './previewStarterCopy'
@@ -12,14 +12,29 @@ export type PreviewIntent = { name:string; grid:PreviewGrid|null; dark:boolean; 
 export type PreviewGraphNode = {id:string; parents:string[]; state:'provisional'|'owner-input'|'unqualified'}
 export type InitialPreview = { intent:PreviewIntent; graph:PreviewGraphNode[]; site:Site }
 const kinds = /\b(blog|articles?|news posts?)\b/i
+/** Natural name declarations: quoted names or title-case tokens following called/named,
+ * ending at punctuation or the start of the next unambiguous clause. */
+export function previewDeclaredName(prompt:string, natural=false):string|null{
+ const quoted=[...prompt.matchAll(/\b(?:named|called)\s+"([^"\n]{1,60})"/gi)]
+ if(quoted.length>1)return null
+ if(quoted.length===1)return quoted[0][1].trim()
+ if(!natural)return ''
+ const declarations=[...prompt.matchAll(/\b(?:named|called)\s+([\p{Lu}\p{N}][\p{L}\p{N}'’–-]*(?:\s+(?:&|and|of|the|[\p{Lu}\p{N}][\p{L}\p{N}'’–-]*))*)(?=\s*(?:[.,;!?]|$)|\s+(?:with|for|that|which|and\s+(?:create|include|add|make))\b)/gu)]
+ return declarations.length>1?null:declarations[0]?.[1].trim()??''
+}
+export function previewLayoutFor(scope:string){
+ const architectural=/\barchitectural photography\b/i.test(scope)
+ const horizontal=/\bhorizontal\s+(?:portfolio\s+)?gallery\b/i.test(scope)
+ const cinematic=/\b(?:full[- ]bleed|cinematic)\b/i.test(scope)&&/\bhero\b/i.test(scope)
+ return architectural||horizontal||cinematic?{architectural,horizontal,cinematic}:undefined
+}
 export function composeInitialPreview(prompt:string, general=false, legacy=false):InitialPreview|null {
   const p=originalLocalPrompt(prompt.trim())
   const dojoIntent=general?generalNewSiteScope(p):null
   if(general&&!dojoIntent)return null
   if(!general&&(p.length>600||/[\x00-\x1f<>]/.test(p)||! /^(?:(?:please|i want to|i would like to)\s+)?(?:build|make|create|design)(?:\s+me)?\s+/i.test(p)||!/\b(?:website|web site|site|portfolio)\b/i.test(p)||kinds.test(p)||detectCategory(p)!=='unspecified'||/\b(?:without|omit|exclude|never|not|don't|avoid)\b/i.test(p)))return null
-  const names=[...p.matchAll(/\b(?:named|called)\s+"([^"]{1,60})"/gi)]
-  if(names.length>1)return null
-  const name=names[0]?.[1].trim()??''
+  const name=previewDeclaredName(p,general&&!legacy)
+  if(name===null)return null
   if(name&&(!/^[\p{L}\p{N}][\p{L}\p{N} .&'’–-]*$/u.test(name)))return null
   // Do not mistake a quoted business name for a structural instruction.
   const scope=general?signedIntentClauses(p).positive:p.replace(/"[^"]*"/g,'')
@@ -48,6 +63,7 @@ export function composeInitialPreview(prompt:string, general=false, legacy=false
   const offerName=dojoIntent?.requested.includes('services')&&!grid?'Services':'About'
   const offerSlug=offerName.toLowerCase()
   const complete=general&&!legacy
+  const layout=complete?previewLayoutFor(scope):undefined
   const includeMark=!/\b(?:logo|logos|wordmark|brand mark|brand marks)\b/i.test(excluded)
   const singleSections:SectionId[]=complete?(['hero',...(grid?['journeys']:[]),...(includeAbout?['about']:[]),...(includeContact?['contact']:[])] as SectionId[]):grid==='Gallery'||grid==='Portfolio'?['hero','journeys','about']:grid?['hero','about','journeys']:['hero','about']
   // The Home page is a real overview, with separate dedicated pages for
@@ -68,6 +84,8 @@ export function composeInitialPreview(prompt:string, general=false, legacy=false
   const graph:PreviewGraphNode[]=[{id:'intent',parents:[],state:'provisional'},...(visual?[{id:'visual-intent',parents:['intent'],state:visual.status}]:[]),{id:'identity',parents:['intent'],state:name?'provisional':'owner-input'},{id:'hero',parents:['identity'],state:'owner-input'},...(!complete||includeAbout?[{id:'about',parents:['identity'],state:'owner-input' as const}]:[]),...(grid?[{id:'grid',parents:['intent'],state:'owner-input' as const}]:[]),...(!complete||includeContact?[{id:'contact',parents:['identity'],state:'owner-input' as const}]:[]),...connections.map(x=>({id:'connection:'+x,parents:['intent'],state:'unqualified' as const})),{id:'release',parents:['hero',...(!complete||includeAbout?['about']:[]),...(visual?['visual-intent']:[]),...(grid?['grid']:[]),...(!complete||includeContact?['contact']:[]),...connections.map(x=>'connection:'+x)],state:'unqualified'}]
   if(complete){
     site.previewComposition='complete-v1'
+    if(layout)site.previewLayout=layout
+    if(layout?.architectural){site.textOverrides['hero-title']='Architecture, framed by light.';site.textOverrides['hero-subtitle']='An editorial exploration of space, structure and atmosphere.';site.textOverrides['about-body']='Light reveals texture. Form defines space. Architectural photography brings them together.'}
     // These are provisional rendering capabilities, not owner facts or completed requirements.
     const layoutNodes:PreviewGraphNode[]=[
       ...(includeMark?[{id:'preview-mark',parents:['identity'],state:'provisional' as const}]:[]),

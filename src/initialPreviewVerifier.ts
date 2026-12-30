@@ -7,7 +7,7 @@ import {contrastRatio} from './branding'
 import {derivePreviewArt,validPreviewArt} from './initialPreviewArt'
 import {generalNewSiteScope,generalPlanForSite,signedIntentClauses} from './generalDojoIntent'
 import {originalLocalPrompt} from './promptBrief'
-import {composeInitialPreviewPair,type InitialPreview,type InitialPreviewPair} from './initialPreviewGraph'
+import {composeInitialPreviewPair,previewDeclaredName,previewLayoutFor,type InitialPreview,type InitialPreviewPair} from './initialPreviewGraph'
 import type {Site} from './builderData'
 import {canonicalJson} from './releaseProtocol'
 // The owner store canonicalizes object keys at readback. Structural equality
@@ -27,12 +27,13 @@ export function verifyInitialPreview(prompt:string,candidate:InitialPreview,gene
    if(variant==='B')expectedArt.composition=expectedArt.composition==='split'?'stacked':'split'
    if(!validPreviewArt(site.previewArt)||!same(site.previewArt,expectedArt))return false
   }
-  if(site.sourceKind!=='axiom.local-preview.v2'||site.buildPhase!=='local-preview'||site.logo||site.branding?.wordmarkOnly!==true||site.buildPlan||site.subtitle||site.title!==intent.name||site.textOverrides.brand!==intent.name||site.textOverrides['footer-brand']!==intent.name||site.textOverrides['hero-title']!==intent.name)return false
-  const names=[...prompt.matchAll(/\b(?:named|called)\s+"([^"]{1,60})"/gi)]
-  if(names.length>1||(names[0]?.[1].trim()??'')!==intent.name)return false
+  if(site.sourceKind!=='axiom.local-preview.v2'||site.buildPhase!=='local-preview'||site.logo||site.branding?.wordmarkOnly!==true||site.buildPlan||site.subtitle||site.title!==intent.name||site.textOverrides.brand!==intent.name||site.textOverrides['footer-brand']!==intent.name)return false
+  if(previewDeclaredName(prompt,complete)!==intent.name)return false
   if(intent.name&&!/^[\p{L}\p{N}][\p{L}\p{N} .&'’–-]*$/u.test(intent.name))return false
   const scope=general?signedIntentClauses(prompt).positive:prompt.replace(/"[^"]*"/g,'')
   if(site.previewCopyKind!==previewCopyKind(scope))return false
+  const layout=complete?previewLayoutFor(scope):undefined
+  if(!same(site.previewLayout,layout))return false
   const gridRecs={Gallery:/\b(?:photography|photographer|gallery)\b/i,Portfolio:/\bportfolio\b/i,Rentals:/\brentals?\b/i,Products:/\b(?:products?|catalog|store|shop)\b/i,Listings:/\blistings?\b/i}
   const capabilityFor:Record<string,string>={Gallery:'gallery',Portfolio:'portfolio',Rentals:'rentals',Products:'catalog',Listings:'listings'}
   const excludedCapability=complete?[...(required?.excluded??[]),...(required?.uncertain??[])]:[]
@@ -56,6 +57,7 @@ export function verifyInitialPreview(prompt:string,candidate:InitialPreview,gene
   if(!same(site.sections,expectedSections)||!same(site.pages,expectedPages)||site.activePageId!=='home'||site.about!==(complete?about:true)||!same(site.heroOrder,['kicker','title','subtitle','cta']))return false
   if([site.journeys,site.pricing,site.testimonials,site.faq,site.modules,site.footerSocialLinks].some(x=>!Array.isArray(x)||x.length!==0)||Object.keys(site.mediaOverrides).length||!same(site.linkOverrides,{'hero-cta':target,...(!single?{'header-cta':contact?'page:contact':'page:home'}:complete?{'header-cta':contact?'#contact-details':'#top'}:{})}))return false
   const text={"brand":intent.name,"hero-kicker":"Local preview · not published","hero-title":intent.name,"hero-subtitle":"","hero-cta":intent.grid?'View '+intent.grid.toLowerCase():complete&&!about&&contact?'Contact':complete&&!about&&!contact?'Home':'Learn more',"header-cta":(!single||complete)&&!contact?'Home':'Contact',"nav-page-home":"Home","about-label":single?'About':role,"about-title":single?'About':role,"about-body":"","footer-brand":intent.name,"footer-tagline":"","footer-top":"Back to top",...(intent.grid?{'journeys-label':'Overview','journeys-title':intent.grid,'journeys-all':'View items'}:{}),...((!single||complete)&&contact?{'contact-title':'Contact','contact-body':''}:{})}
+  if(layout?.architectural)Object.assign(text,{'hero-title':'Architecture, framed by light.','hero-subtitle':'An editorial exploration of space, structure and atmosphere.','about-body':'Light reveals texture. Form defines space. Architectural photography brings them together.'})
   if(!same(Object.keys(site.textOverrides).sort(),Object.keys(text).sort())||Object.entries(text).some(([key,value])=>site.textOverrides[key]!==value))return false
   const requested=[...new Set((scope.match(/\b(?:blue|green|red|yellow|orange|purple|pink|brown|white|black|gray|grey|teal|navy|gold|silver|beige|cyan|magenta)\b/gi)??[]).map(x=>x.toLowerCase()))]
   // Independently bind each declared color name to its stable seed and role.
