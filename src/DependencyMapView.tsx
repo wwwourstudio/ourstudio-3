@@ -290,7 +290,8 @@ export function DependencyMapView({
     // Selecting a task navigates the exact current tree, never calls a repair.
     clearTimers()
     setTrace({running:false,direction:'idle',message:'',activePath:[],focusedId:null,fixesApplied:0})
-    setFocusId(tree.parentMap[id] ?? live.id)
+    setTodoRootId(null)
+    setFocusId(live.id)
     setSelectedNodeId(id)
     setInspectorMode('properties')
     setInspectorOpen(true)
