@@ -235,6 +235,7 @@ export type Message = {
   localCapabilityPlan?: boolean
   goalPassReceipt?: import('./localGoalPass').GoalPassReceipt
   axiomChatReceipt?: import('./axiomBrowserRuntime/chat').AxiomChatReceipt
+  siteEvidenceReceipt?: import('./dojoEvidenceQuestion').SiteEvidenceResult
   researchReceipt?: import('./neoResearch').ResearchReceipt
   localExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalGraph>>['execution']
   localBuildReceipt?: import('./graphSiteCompiler').LocalBuildReceipt
