@@ -1,3 +1,4 @@
+import {generalPlanForSiteWithResponsiveEvidence} from './generalDojoSiteEvidence'
 import {validNeoTechnique} from './neoTechnique'
 import {pageTextOverride} from './pageTextOverrides'
 import {automaticPreviewHero,inheritedPreviewHeroText,previewHeroContrastFailures} from './previewHeroRoles'
@@ -1562,7 +1563,7 @@ export function buildDependencyMap(
   const dojoGroups:DepNode[]=[]
   if(site.dojoIntent) {
     try {
-      const plan=generalPlanForSite(site,responsiveEvidence)!
+      const plan=generalPlanForSiteWithResponsiveEvidence(site,responsiveEvidence)!
       const requirementId = (id: string) => 'leaf-dojo-' + id.replaceAll(':','--')
       // Start with the release checks, then link to the actual feature branches
       // on this revision. Following a link never changes qualification.
