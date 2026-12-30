@@ -95,7 +95,8 @@ import { LogoABCard } from './LogoABCard'
 import { type CustomLogoSpec, type LogoPairRequest } from './logoStudio'
 import { SiteBrandingCard, type BrandingTabId } from './SiteBrandingCard'
 import { attachModuleToSite, cascadeDeleteModule, classifyChatIntent, countModuleDependencies, type ModuleType } from './modules'
-import { currentDeviceDraft, prepareGuestRecovery, recoveryDisposition, assertGuestRecoveryCapacity } from './guestDraftRecovery'
+import { currentDeviceDraft, prepareGuestRecovery, recoveryDisposition, assertGuestRecoveryCapacity, bindGuestHandoff, readGuestHandoff, handoffSource, finishGuestHandoff, type GuestHandoff } from './guestDraftRecovery'
+import {projectDisplayName,projectNameAfterBuild,isPlaceholderProjectName} from './projectDisplayName'
 import { createBlankProject, isEmptyPlanningProject, loadProjectsState, saveProjectsState, freshProjectsState, exportProjectBackup, importProjectBackup, type ProjectRecord } from './projectStorage'
 import { PlanReviewCard } from './PlanReviewCard'
 import { CapabilityInstallCard } from './components/CapabilityInstallCard'
@@ -228,20 +229,20 @@ function Assistant({ children, working = false, showLabel = false }: { children:
 export default function App() {
   const [identity, setIdentity] = useState<User | null | undefined>(OWNER_LOCAL_ONLY?null:undefined)
   const [authError, setAuthError] = useState(false)
+  const [guestHandoff,setGuestHandoff]=useState<GuestHandoff|null>(null)
+  const [guestHandoffError,setGuestHandoffError]=useState<{owner:string;message:string}|null>(null)
   useEffect(() => OWNER_LOCAL_ONLY?undefined:onAuthStateChanged(auth, user => { clearOtherVerificationRequest(user?.uid); setAuthError(false); setIdentity(user) }, () => setAuthError(true)), [])
   if (authError) return <main className="grid min-h-dvh place-items-center bg-shell text-sm text-ink" role="alert">Account identity could not be confirmed. Reload to retry.</main>
   if (identity === undefined) return <StudioLoader />
-  return <WorkspaceApp key={identity ? 'owner:'+identity.uid : 'guest'} authUser={identity} />
+  return <WorkspaceApp key={identity ? 'owner:'+identity.uid : 'guest'} authUser={identity} guestHandoff={identity?(guestHandoff?.owner===identity.uid?guestHandoff:readGuestHandoff(window.sessionStorage,identity.uid)):null} onGuestHandoff={h=>{setGuestHandoff(h);setGuestHandoffError(null)}} guestHandoffError={identity&&guestHandoffError?.owner===identity.uid?guestHandoffError.message:null} onGuestHandoffError={setGuestHandoffError} />
 }
 
-function WorkspaceApp({ authUser }: { authUser: User | null }) {
+function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,onGuestHandoffError }: { authUser: User | null;guestHandoff:GuestHandoff|null;onGuestHandoff:(h:GuestHandoff|null)=>void;guestHandoffError:string|null;onGuestHandoffError:(e:{owner:string;message:string})=>void }) {
   const guest = authUser === null
-  const [recoverableGuest,setRecoverableGuest]=useState(()=>Boolean(authUser&&currentDeviceDraft(window.localStorage)))
-  const [recoveryConfirm,setRecoveryConfirm]=useState(false)
+  const recoveryAttempt=useRef('')
   const [recoveryBusy,setRecoveryBusy]=useState(false)
   const [recoveryMessage,setRecoveryMessage]=useState('')
   const recoveryLock=useRef(false)
-  const recoverySource=useRef<ProjectRecord|null>(null)
   const [initialStore] = useState(() => guest ? loadProjectsState() : freshProjectsState())
   const [projects, setProjects] = useState<ProjectRecord[]>(initialStore.projects)
   const [initialLocation] = useState(() => readWorkspaceLocation(window.location))
@@ -809,7 +810,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     let active=true
     const sameOwner=()=>active && auth.currentUser?.uid===authUser.uid
     const proj=projects.find(p=>p.id===activeProjectId)
-    if(!proj || !sameOwner()) return
+    if(!proj || !sameOwner() || deletingProjects.current.has(proj.id)) return
     const snapshot={...proj,versions,current,messages}
     if(isEmptyPlanningProject(snapshot)) return
     const content=draftContent(snapshot)
@@ -830,7 +831,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     cloudSaveTimerRef.current=window.setTimeout(() => {
       if(!sameOwner()) return
       cloudWrites.current=cloudWrites.current.catch(()=>{}).then(async()=>{
-        if(!sameOwner()) return
+        if(!sameOwner()||deletingProjects.current.has(snapshot.id)) return
         try {
           const result=await saveCloudProject(authUser,{...snapshot,cloudRevision:acknowledgedCloud.current.get(snapshot.id)??snapshot.cloudRevision})
           if(auth.currentUser?.uid!==authUser.uid)return
@@ -1100,7 +1101,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       commitSite({...approved.site,...(baseSite.dojoIntent?{dojoIntent:baseSite.dojoIntent}:{})},'Built approved website draft','Dojo','Verified bounded text-only dependency graph. No external generation or publication.')
       const measuredElapsedMs=Math.max(0,Math.round(performance.now()-buildStartedAt))
       setMessages(prev=>[...prev,{prompt:'Approve & Build',processingElapsedMs:measuredElapsedMs,reply:'Your approved website draft is built and editable. It uses only the public details and visual direction you supplied; no stock media, bookings, payments or publication implied.'+(localExecution?' Dojo verified all eight text-only Neo outputs on this device. The broader application plan and owner dashboard remain separate, unqualified requirements.':''),localBuildPlan:plan,localExecution,localBuildReceipt:approved.receipt,versionIndex:versionsRef.current.length-1,dependencyTimeline:{state:'draft-ready',steps:['complete','complete','complete','complete']}}])
-      setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name:approved.site.title,homePlanning:false}:p))
+      setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name:projectNameAfterBuild(p.name,approved.site.title),homePlanning:false}:p))
       setMobilePanel('preview');setSelectedItems([]);setEditMode(false)
       navigateWorkspace(projectId,false,true)
     } catch(e) {
@@ -1123,7 +1124,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
 
   function renameActiveProject(rawName: string) {
     const trimmed = rawName.trim()
-    if (!trimmed) {
+    if (isPlaceholderProjectName(trimmed)||trimmed.length>100) {
+      setNotice('Enter a distinct site name up to 100 characters.')
       setRenamingActiveProject(false)
       setEditingProjectName('')
       return
@@ -1143,7 +1145,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   // record; signed-in inactive projects must be saved explicitly, not by the active autosave.
   async function renameHomeProject(projectId: string, rawName: string): Promise<void> {
     const name=rawName.trim()
-    if(!name||name.length>100)throw new Error('Enter a site name up to 100 characters.')
+    if(isPlaceholderProjectName(name)||name.length>100)throw new Error('Enter a distinct site name up to 100 characters.')
     if(activeRun||localBuildBusy)throw new Error('Wait for the current project action to finish.')
     const project=projects.find(p=>p.id===projectId&&!isEmptyPlanningProject(p))
     if(!project)throw new Error('This site is no longer in your workspace.')
@@ -1180,13 +1182,38 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     window.setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
 
-  // Explicit transfer only. A guest never becomes another account implicitly.
+  // Explicit Google sign-in from the current guest editor initiates transfer.
+  // A restored signed-in session, unrelated guest history, or another account does not.
+  function beginGuestSignIn(){
+    if(!guest||workspaceView!=='builder'||auth.currentUser||firebaseTarget.mode!=='staging'||firebaseTarget.draftStorage!=='firebase-owner-direct')return
+    const fail=(message:string)=>(user:User)=>{if(auth.currentUser?.uid===user.uid)onGuestHandoffError({owner:user.uid,message})}
+    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current)return fail('The current edit was still running. Sign out to review your original device draft.')
+    const next=projects.map(p=>p.id===activeProjectId?{...p,versions,current,messages}:p)
+    if(!saveProjectsState(next,activeProjectId))return fail('The device draft could not be saved. Sign out to review local recovery.')
+    const source=currentDeviceDraft(window.localStorage,activeProjectId)
+    if(!source)return
+    return (user:User)=>{
+      if(auth.currentUser?.uid!==user.uid||!user.emailVerified||!user.providerData.some(p=>p.providerId==='google.com'))return
+      void bindGuestHandoff(source,user.uid,window.localStorage,window.sessionStorage).then(h=>{if(auth.currentUser?.uid===user.uid)onGuestHandoff(h)}).catch(()=>fail('The device draft could not be safely assigned to this account. Your original remains intact.')(user))
+    }
+  }
+
+  useEffect(()=>{
+    if(!guestHandoff||!authUser||guestHandoff.owner!==authUser.uid||!verifiedAccountReady||!cloudHydratedRef.current)return
+    const key=guestHandoff.owner+':'+guestHandoff.digest
+    if(recoveryAttempt.current===key)return
+    recoveryAttempt.current=key
+    void recoverDeviceDraft()
+  },[guestHandoff,authUser,verifiedAccountReady,revision])
+
+  // Exact copy and readback; automatic only for an explicitly bound handoff.
   async function recoverDeviceDraft(){
-    if(!authUser||!verifiedAccountReady||!cloudHydratedRef.current||auth.currentUser?.uid!==authUser.uid||!recoveryConfirm||recoveryLock.current)return
+    if(!authUser||!verifiedAccountReady||!cloudHydratedRef.current||auth.currentUser?.uid!==authUser.uid||!guestHandoff||guestHandoff.owner!==authUser.uid||recoveryLock.current)return
     if(!drafts.current){setRecoveryMessage('Local account recovery is unavailable. Your device draft remains intact.');return}
     if(firebaseTarget.mode!=='staging'||firebaseTarget.draftStorage!=='firebase-owner-direct'){setRecoveryMessage('Device recovery is not qualified for this connection. Your local draft remains intact.');return}
-    const source=recoverySource.current,latest=currentDeviceDraft(window.localStorage)
-    if(!source||!latest||draftContent(source)!==draftContent(latest)){setRecoveryConfirm(false);setRecoveryMessage('The device draft changed. Review it again before copying.');return}
+    const source=await handoffSource(guestHandoff,window.localStorage).catch(()=>null)
+    if(!source){setRecoveryMessage('The device draft changed or belongs to another account. The original remains intact.');return}
+    if(auth.currentUser?.uid!==authUser.uid||recoveryLock.current)return
     if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setRecoveryMessage('Wait for the current edit to finish.');return}
     const owner=authUser.uid,initialId=activeProjectIdRef.current,initialRevision=currentRef.current
     const scopeCurrent=()=>auth.currentUser?.uid===owner&&cloudHydratedRef.current
@@ -1221,13 +1248,15 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         // before acknowledgement. The original guest storage is never removed.
         await destination.save(recovered,false)
         if(!scopeCurrent())return
-        if(!editorCurrent()){setRecoveryMessage('Your draft was copied and verified. Reopen this recovery to continue, or open it from your sites.');return}
         confirmed.current.set(recovered.id,draftContent(recovered));acknowledgedCloud.current.set(recovered.id,recovered.cloudRevision!)
-        cancelProjectRun();setProjects(prev=>[recovered,...prev.filter(p=>p.id!==recovered.id&&!isEmptyPlanningProject(p))])
+        finishGuestHandoff(guestHandoff,window.sessionStorage);onGuestHandoff(null);setRecoveryMessage('')
+        setProjects(prev=>[recovered,...prev.filter(p=>p.id!==recovered.id&&(!editorCurrent()||!isEmptyPlanningProject(p)))])
+        if(!editorCurrent())return
+        cancelProjectRun()
         setActiveProjectId(recovered.id);setVersions(recovered.versions);setCurrent(recovered.current);setMessages(recovered.messages)
         setPrompt(recovered.messages.length===0?recovered.initialPrompt??'':'');setMobilePanel(mobilePlanningPanel(recovered.versions[recovered.current]?.site,recovered.messages,recovered.id,recovered.current))
         setSelectedItems([]);setEditMode(false);setEditDirty(false);setHoverPreviewSite(null);setRevision(r=>r+1)
-        setRecoveryConfirm(false);setRecoverableGuest(false);recoverySource.current=null;navigateWorkspace(recovered.id);setNotice('Device draft copied and verified. Original retained.')
+        navigateWorkspace(recovered.id)
       })
       cloudWrites.current=work;await work
     }catch(error){if(scopeCurrent())setRecoveryMessage(error instanceof Error&&/^(A recovered account copy|The staging (site|workspace) limit)/.test(error.message)?error.message:'Could not verify the account copy. Your original device draft remains intact. Try again or sign out to use it locally.')}
@@ -1253,8 +1282,53 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }catch(error){if(auth.currentUser?.uid===authUser.uid){const message=error instanceof Error?error.message:'Project import failed.';setNotice(message);setBackupError(message)}}
   }
 
-  function deleteProject(projectId: string) {
-    if (authUser && import.meta.env.MODE==='staging') {setNotice('Private stage deletion is unavailable; no project was deleted.');return}
+  const deletingProjects=useRef(new Set<string>())
+  async function deleteProject(projectId: string) {
+    if(authUser&&firebaseTarget.mode==='staging'){
+      if(firebaseTarget.draftStorage!=='firebase-owner-direct'||!verifiedAccountReady||!cloudHydratedRef.current||auth.currentUser?.uid!==authUser.uid||privateAdminOwner===authUser.uid){setNotice('Private deletion requires the verified owner workspace. No site was deleted.');return}
+      if(deletingProjects.current.has(projectId))return
+      const latest=()=>{const snap=cloudSnapshotRef.current,p=snap.projects.find(p=>p.id===projectId);return p&&activeProjectIdRef.current===projectId?{...p,versions:snap.versions,current:snap.current,messages:snap.messages}:p}
+      const before=latest(),expected=acknowledgedCloud.current.get(projectId)
+      if(!before||!expected||conflicts.current.has(projectId)||confirmed.current.get(projectId)!==draftContent(before)||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the exact site to finish saving before deleting it. No site was deleted.');return}
+      if(!window.confirm(`Delete ${projectDisplayName(before)} from My Sites? The saved history will be retained in private recovery.`))return
+      const sameOwner=()=>auth.currentUser?.uid===authUser.uid&&cloudHydratedRef.current
+      deletingProjects.current.add(projectId)
+      const store=drafts.current
+      try{
+        const work=cloudWrites.current.catch(()=>{}).then(async()=>{
+          const target=latest()
+          if(!sameOwner()||!target||draftContent(target)!==draftContent(before)||acknowledgedCloud.current.get(projectId)!==expected)throw Error('Site changed before deletion.')
+          await deleteCloudProject(authUser,projectId,expected)
+          if(!sameOwner())return
+          const retainConcurrentEdit=async()=>{
+            const after=latest()
+            if(after&&draftContent(after)===draftContent(before))return false
+            conflicts.current.add(projectId)
+            if(after)try{await store?.save(after,true)}catch{}
+            if(sameOwner())setNotice('The saved site was deleted, but an unsaved edit remains on this device. Export it before leaving.')
+            return true
+          }
+          if(await retainConcurrentEdit()||!sameOwner())return
+          // Keep the exact encrypted local checkpoint as nonpending, so normal
+          // hydration hides it with the tombstoned remote record, not as unsent work.
+          // Never physically remove local recovery bytes during this operation.
+          let checkpointConfirmed=true
+          try{if(!store)throw Error('Local recovery unavailable');await store.save({...before,cloudRevision:expected},false)}catch{checkpointConfirmed=false}
+          if(!sameOwner()||await retainConcurrentEdit()||!sameOwner())return
+          confirmed.current.delete(projectId);acknowledgedCloud.current.delete(projectId)
+          const remaining=cloudSnapshotRef.current.projects.filter(p=>p.id!==projectId)
+          if(!remaining.length)remaining.push(createBlankProject())
+          setProjects(remaining)
+          if(activeProjectIdRef.current===projectId){
+            const next=remaining[0];cancelProjectRun();setActiveProjectId(next.id);setVersions(next.versions);setCurrent(next.current);setMessages(next.messages);setPrompt(next.initialPrompt??'');setSelectedItems([]);setEditMode(false);setEditDirty(false);setHoverPreviewSite(null);navigateWorkspace(next.id,true);setRevision(r=>r+1)
+          }
+          setNotice('Deleted '+before.name+'.'+(!checkpointConfirmed?' Local recovery checkpoint could not be confirmed.':''));settleCloudPhase('save',undefined,projectId)
+        })
+        cloudWrites.current=work;await work
+      }catch{if(sameOwner())setNotice('Could not verify site deletion. No local project was removed; reload your sites to check.')}
+      finally{deletingProjects.current.delete(projectId)}
+      return
+    }
     if (projects.length <= 1) return
     const target = projects.find(p => p.id === projectId)
     const remaining = projects.filter(p => p.id !== projectId)
@@ -4431,7 +4505,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       const blog=startBlog(siteRef.current,handoff.text)
       if(blog){
         commitSite({...blog,dojoIntent:generalNewSiteScope(originalLocalPrompt(handoff.text))??{kind:'website',requested:['blog'],installed:[],reviewIntent:true}},'Created blog draft','Local editor')
-        setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:blog.title}:p))
+        setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:projectNameAfterBuild(p.name,blog.title)}:p))
         setMessages([{prompt:handoff.text,reply:'Your blog draft is ready. Open Blog posts to write or edit articles. Search and the reader work in preview. Subscriptions and publishing are disconnected.',versionIndex:currentRef.current}])
         setMobilePanel('preview')
         return
@@ -4448,7 +4522,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             if(!run)throw Error('No qualified provisional preview for this request.')
             const preview=run.result
             commitSite(preview.site,'Initial local preview','Dojo / Neo','Independent provisional structural and scope check passed. Missing owner inputs and connections remain unresolved.')
-            if(preview.intent.name)setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:preview.intent.name}:p))
+            if(preview.intent.name)setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:projectNameAfterBuild(p.name,preview.intent.name)}:p))
             const isApp = preview.site.dojoIntent?.kind === 'app'
             const reply = [
               isApp ? 'This is a layout draft. The app features still need to be built and tested.' : 'Your draft is ready to edit. It hasn’t been published.',
@@ -4621,10 +4695,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       </div>
     </main>
   }
-  const deviceRecovery=authUser&&recoverableGuest&&firebaseTarget.mode==='staging'&&firebaseTarget.draftStorage==='firebase-owner-direct'?<aside aria-label="Recover device draft" className="mx-3 mt-2 rounded-xl bg-[#242424] px-3 py-2 text-xs text-white/85">
-    {recoveryConfirm?<><p>Copy {recoverySource.current?.name??'your last device draft'} to {authUser.email??'this verified account'}? The original stays on this device.</p><div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={recoveryBusy} onClick={()=>void recoverDeviceDraft()} className="min-h-9 rounded-lg bg-white px-3 font-medium text-black disabled:opacity-50">{recoveryBusy?'Verifying copy…':'Copy draft'}</button><button type="button" disabled={recoveryBusy} onClick={()=>{setRecoveryConfirm(false);recoverySource.current=null;setRecoveryMessage('')}} className="min-h-9 rounded-lg px-3 text-white/70">Cancel</button></div></>:<div className="flex flex-wrap items-center justify-between gap-2"><span>A draft is saved on this device.</span><button type="button" onClick={()=>{const source=currentDeviceDraft(window.localStorage);if(!source){setRecoverableGuest(false);return}recoverySource.current=source;setRecoveryConfirm(true);setRecoveryMessage('')}} className="min-h-9 rounded-lg bg-white/10 px-3 font-medium">Recover draft</button></div>}
-    {recoveryMessage&&<p role="status" className="mt-2 text-white/70">{recoveryMessage}</p>}
-  </aside>:null
+  const guestHandoffStatus=authUser&&(guestHandoffError||guestHandoff&&recoveryMessage)?<div role="status" className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-muted"><span className="flex-1">{guestHandoffError||recoveryMessage}</span>{guestHandoff&&!guestHandoffError&&<button type="button" disabled={recoveryBusy} onClick={()=>void recoverDeviceDraft()} className="rounded-md bg-white/10 px-3 py-2">Retry save</button>}</div>:null
   const privateAdminActive=Boolean(authUser&&privateAdminOwner===authUser.uid)
   const routeOverlay=routeLoading ? <PortalTransition key={routeLoading.id} entrance={routeLoading} ready={!routeLoading.waitForPreview||privateAdminActive||workspaceView==='home'||!hasDraft||routePreviewReady===routeLoading.id} target={routeTargetRef} onDone={()=>finishRouteLoader(routeLoading)} /> : null
   if(authUser&&privateAdminActive)return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="admin" className="os-route-target min-h-dvh"><AdminDojoChat key={authUser.uid} getToken={privateAdminToken} onClose={closePrivateAdmin}/></div>{routeOverlay}</>
@@ -4654,8 +4725,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       onImport={authUser ? file=>void importPrivateBackup(file) : undefined}
       importError={backupError}
     />
-    {deviceRecovery&&<div className="fixed inset-x-0 bottom-4 z-20 mx-auto max-w-md">{deviceRecovery}</div>}
-    <AuthModal open={authModalOpen} homeAlignedClose initialView={authModalView} authUser={authUser} cloudStatus={cloudStatus} projects={projects}
+    <AuthModal onGuestSignIn={beginGuestSignIn} guestHandoffStatus={guestHandoffStatus} open={authModalOpen} homeAlignedClose initialView={authModalView} authUser={authUser} cloudStatus={cloudStatus} projects={projects}
       onOpenProject={switchProject} onCreateNew={()=>finishHomePlanning(false)}
       onClose={()=>setAuthModalOpen(false)} onAuthenticated={provider=>{setAuthTick(t=>t+1);setNotice(`Signed in with ${provider}. Syncing projects…`)}}
       onProfileUpdated={message=>{setAuthTick(t=>t+1);setNotice(message)}}/>
@@ -4663,7 +4733,6 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
 
   return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="builder" className="os-route-target os-builder-viewport flex min-h-0 flex-col overflow-clip bg-shell text-sm text-ink">
-    {deviceRecovery}
     <BuilderHeader
       projectsRef={projectsRef}
       accountRef={accountRef}
@@ -5409,7 +5478,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                   ref={iframeRef}
                   key={revision}
                   onLoad={handleIframeLoad}
-                  title={`${activeProject.name} website preview`}
+                  title={`${projectDisplayName(activeProject)} website preview`}
                   sandbox={OWNER_LOCAL_ONLY?"allow-scripts":"allow-scripts allow-popups allow-popups-to-escape-sandbox"}
                   srcDoc={previewSrcDoc}
                   className="min-h-0 w-full flex-1 bg-shell transition-opacity duration-200"
@@ -5608,7 +5677,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       open={publishModalOpen}
       startInConnections={publishConnectionsOpen}
       returnFocus={()=>projectsRef.current?.querySelector<HTMLElement>('button[aria-label$="site switcher"]')??null}
-      projectName={activeProject.name}
+      projectName={projectDisplayName(activeProject)}
       projectId={activeProject.id}
       versionIndex={publishTarget?.versionIndex ?? current}
       versionLabel={`V${(publishTarget?.versionIndex ?? current) + 1}`}
@@ -5665,6 +5734,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       }}
     />
     <AuthModal
+      onGuestSignIn={beginGuestSignIn} guestHandoffStatus={guestHandoffStatus}
       open={authModalOpen}
       initialView={authModalView}
       authUser={authUser}

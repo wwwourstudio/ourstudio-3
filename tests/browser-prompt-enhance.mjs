@@ -21,7 +21,7 @@ try{
   const home=page.getByRole('textbox',{name:'What would you like to build?'})
   const enhance=scope=>scope.getByRole('button',{name:'AI enhance prompt'})
   async function check(scope,input,draft,assertEmpty=true){
-    if(assertEmpty){await input.fill('');assert.equal(await enhance(scope).count(),scope===page?1:0)}
+    if(assertEmpty){await input.fill('');const isComposer=scope===page||await scope.getAttribute('aria-label')==='Studio chat';assert.equal(await enhance(scope).count(),isComposer?1:0);if(isComposer)assert(await enhance(scope).isDisabled())}
     await input.fill(draft)
     const icon=enhance(scope);assert(await icon.isVisible());assert(await icon.isDisabled());assert.equal(await icon.getAttribute('aria-disabled'),'true')
     const rect=await icon.boundingBox();assert(rect.width>=40&&rect.height>=40&&rect.x>=0&&rect.x+rect.width<=width+1);assert.equal(await icon.locator('svg').getAttribute('width'),'22')

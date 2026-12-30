@@ -10,14 +10,17 @@ The OurStudio design and dependency audit defines the priorities. Checked items 
 - [x] Check the four custom app suggestions. Sending Add Hero Subtitle or Add Footer Brand opens the matching editor. Sending Add Brand Mark or Complete Brand Kit opens the Brand Kit workflow.
 - [x] Show the current draft’s publishing requirements with links to the corresponding checks.
 - [ ] Deploy the reviewed build to Firebase Hosting and verify the served files, homepage, builder and loader on desktop and mobile.
-- [ ] Recheck media drag and drop, hover, focus, account transitions, project switching and long chat scrolling on staging.
+- [ ] Recheck media drag and drop, hover, focus, account transitions, project switching and long chat scrolling on staging. The legacy local media Generate test still times out locating its AI image prompt; composer-focused regression tests passed.
 
 ## P0 · Account and storage
 
 - [x] Offer only Google sign-in on staging while GitHub and password sign-in are unavailable.
-- [x] Test guest draft recovery with a simulated Google owner, including failed save, retry, reload and repeated sign-in.
-- [ ] Verify recovery and owner save, readback and reload with the authorized Google account. Confirm account isolation and device backup restoration.
-- [ ] Verify separate GitHub identity linking and repository grants. Add device enrollment and recovery before requiring biometric authentication.
+- [x] Test automatic current-editor guest-to-owner saving with a synthetic verified Google owner at 320, 390 and 1440 pixels: exact readback, reload, no duplicate/banner, failed copy and retry, original retained, mismatched owner blocked and two-tab claim race accepts exactly one owner. Local Chromium only.
+- [ ] Verify the new automatic guest-to-owner handoff with the authorized Google account on staging. The owner confirmed the preceding builder and latest autosave; new handoff, recovery and backup restoration still require staging checks.
+- [ ] Keep one Google sign-in provider for staging. Device enrollment, recovery and biometric authentication remain later work. Verify separate GitHub repository grants without enabling another sign-in provider.
+- [x] Verify working-site name display, stable owner-chosen titles, compact site menus and accessible disclosure at 320, 390 and 1440 pixels (local Chromium).
+- [x] Verify owner-only site deletion: confirmation cancel no-op, rejected attempt retains site, verified logical removal of the sole site, no resurrection after reload (local Chromium at 390 and 1440); exact-revision races, foreign-owner denial and retained history pass the pinned local Firestore emulator.
+- [ ] Deploy reviewed staging rules and hosting, then verify ordinary owner site deletion without removing any real project during an audit.
 - [ ] Finish the Profile and My Sites layout and verify connection-specific errors.
 
 ## P0 · Dojo and protected source

@@ -1,9 +1,10 @@
+import {projectDisplayName} from '../projectDisplayName'
 import {OWNER_LOCAL_ONLY} from '../localOnlyMode'
 import { AnimatedSiteMenu } from './AnimatedSiteMenu'
-import { useEffect, useState, type RefObject } from 'react'
+import { type RefObject } from 'react'
 import type { User } from 'firebase/auth'
+import { firebaseTarget } from '../firebase'
 import type { ProjectRecord } from '../projectStorage'
-import { listPublishedSites, type PublishedSiteSummary } from '../cloudProjects'
 import { BrandLogo } from './BrandLogo'
 import { Icon } from './Icon'
 import { AccountSettingsMenu } from './AccountSettingsMenu'
@@ -81,28 +82,6 @@ export function BuilderHeader({
   onSignIn,
   onSignOut,
 }: BuilderHeaderProps) {
-  const [liveOwner, setLiveOwner] = useState<string | null>(null)
-  const [liveLinks, setLiveLinks] = useState<PublishedSiteSummary[]>([])
-  const [liveStatus, setLiveStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
-  useEffect(() => {
-    if (!projectsOpen || !authUser) {
-      setLiveOwner(null)
-      setLiveLinks([])
-      setLiveStatus('idle')
-      return
-    }
-    let active = true
-    setLiveOwner(authUser.uid)
-    setLiveLinks([])
-    setLiveStatus('loading')
-    void listPublishedSites(authUser).then(links => {
-      if (active) { setLiveLinks(links); setLiveStatus('ready') }
-    }).catch(() => {
-      if (active) { setLiveLinks([]); setLiveStatus('error') }
-    })
-    return () => { active = false }
-  }, [projectsOpen, authUser])
-
   return (
     <header className="flex shrink-0 items-center justify-between gap-2 border-b border-line p-2.5 sm:gap-3 sm:p-3">
       <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
@@ -121,10 +100,10 @@ export function BuilderHeader({
             }}
             aria-expanded={projectsOpen}
             aria-controls="studio-projects-panel"
-            aria-label={`${activeProject.name} site switcher`}
-            title={activeProject.name}
+            aria-label={`${projectDisplayName(activeProject)} site switcher`}
+            title={projectDisplayName(activeProject)}
           >
-            <span className="min-w-0 flex-1 truncate text-[12px]">{activeProject.name}</span>
+            <span className="min-w-0 flex-1 truncate text-[12px]">{projectDisplayName(activeProject)}</span>
             <Icon name="chevron" size={15} />
           </button>
           <AnimatedSiteMenu open={projectsOpen}
@@ -170,11 +149,11 @@ export function BuilderHeader({
                   </form>
                 ) : (
                   <div className="flex items-center justify-between gap-2 rounded-lg bg-white/[0.06] px-2 py-1.5">
-                    <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-white">{activeProject.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-white">{projectDisplayName(activeProject)}</span>
                     <div className="flex shrink-0 items-center gap-0.5"><button
                       type="button"
                       onClick={() => {
-                        setEditingProjectName(activeProject.name)
+                        setEditingProjectName(projectDisplayName(activeProject))
                         setRenamingActiveProject(true)
                       }}
                       title="Rename active site"
@@ -190,7 +169,7 @@ export function BuilderHeader({
                 )}
               </div>
               <div className="mb-1.5 flex items-center justify-between px-1">
-                <span className="text-[10px] font-semibold tracking-wider text-muted/75 uppercase">In progress</span>
+                <span className="text-[10px] font-semibold tracking-wider text-muted/75 uppercase">Sites</span>
                 <span className="text-[10px] text-muted/60 tabular-nums">{projects.length} editable</span>
               </div>
               <div className="max-h-52 space-y-1 overflow-y-auto">
@@ -209,18 +188,14 @@ export function BuilderHeader({
                         aria-current={isCurrent ? 'true' : undefined}
                         className="min-w-0 flex-1 text-left"
                       >
-                        <div className="truncate text-[12px] font-medium">{proj.name}</div>
-                        <div className="text-[10px] text-muted/65 tabular-nums">
-                          V{proj.current + 1} · {proj.versions.length}{' '}
-                          {proj.versions.length === 1 ? 'version' : 'versions'}
-                        </div>
+                        <div className="truncate text-[12px] font-medium">{projectDisplayName(proj)}</div>
                       </button>
-                      {projects.length > 1 && (
+                      {(projects.length > 1 || Boolean(authUser&&proj.cloudRevision&&firebaseTarget.mode==='staging'&&firebaseTarget.draftStorage==='firebase-owner-direct')) && (
                         <button
                           type="button"
                           onClick={() => onDeleteProject(proj.id)}
-                          title={`Delete ${proj.name}`}
-                          aria-label={`Delete ${proj.name}`}
+                          title={`Delete ${projectDisplayName(proj)}`}
+                          aria-label={`Delete ${projectDisplayName(proj)}`}
                           className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted/60 hover:bg-red-500/15 hover:text-red-300"
                         >
                           <Icon name="trash" size={12} />
@@ -229,32 +204,6 @@ export function BuilderHeader({
                     </div>
                   )
                 })}
-              </div>
-              <div className="mt-2 border-t border-white/[0.07] pt-2">
-                <div className="mb-1 flex items-center justify-between px-1">
-                  <span className="text-[10px] font-semibold tracking-wider text-muted/75 uppercase">Published</span>
-                  <span className="text-[10px] text-muted/60">Live links</span>
-                </div>
-                {!authUser ? (
-                  OWNER_LOCAL_ONLY?null:<p className="px-2 py-1.5 text-[11px] text-muted/75">Sign in to view your live links.</p>
-                ) : liveOwner !== authUser.uid || liveStatus === 'loading' ? (
-                  <p role="status" className="px-2 py-1.5 text-[11px] text-muted/75">Checking live links…</p>
-                ) : liveStatus === 'error' ? (
-                  <p role="status" className="px-2 py-1.5 text-[11px] text-muted/75">Live links unavailable. Reopen to retry.</p>
-                ) : liveStatus === 'ready' && liveLinks.length === 0 ? (
-                  <p className="px-2 py-1.5 text-[11px] text-muted/75">No published links yet.</p>
-                ) : liveStatus === 'ready' ? (
-                  <div className="max-h-36 space-y-1 overflow-y-auto">
-                    {liveLinks.map(item => (
-                      <a key={item.slug} href={item.url} target="_blank" rel="noreferrer" className="flex min-h-9 items-center gap-2 rounded-lg px-2 py-1.5 text-muted hover:bg-white/[0.06] hover:text-white">
-                        <span className="min-w-0 flex-1"><span className="block truncate text-[12px] font-medium">{item.title}</span><span className="block truncate text-[10px] text-muted/65">{item.versionLabel} · {item.updatedAtLabel}</span></span>
-                        <Icon name="globe" size={14} />
-                        <span className="text-[10px]">Open</span>
-                      </a>
-                    ))}
-                  </div>
-                ) : null}
-                <p className="px-2 pt-1 text-[10px] leading-relaxed text-muted/65">Editing a project does not update its live link until published.</p>
               </div>
               <div className="mt-2 border-t border-line pt-2">
                 <button
@@ -266,19 +215,12 @@ export function BuilderHeader({
                   <span>Create new</span>
                 </button>
               </div>
-              <button type="button" onClick={onExportPrivateBackup} className="mt-1.5 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] text-muted hover:bg-raised hover:text-white">Export private project backup</button>
-              {onImportPrivateBackup && <label className="mt-1.5 flex cursor-pointer w-full rounded-lg px-2 py-1.5 text-[11px] text-muted hover:bg-raised hover:text-white">Import private project into this account<input type="file" accept=".json,application/json" className="sr-only" onChange={e=>{const f=e.target.files?.[0];if(f)onImportPrivateBackup(f);e.target.value=''}} /></label>}
-              <button
-                type="button"
-                onClick={() => {
-                  setProjectsOpen(false)
-                  onOpenHistory()
-                }}
-                className="mt-1.5 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] text-muted transition-colors hover:bg-raised hover:text-white"
-              >
-                <Icon name="history" size={13} />
-                <span>Open history changelog</span>
-              </button>
+              <details className="mt-1.5">
+                <summary className="cursor-pointer rounded-lg px-2 py-1.5 text-[11px] text-muted hover:bg-raised hover:text-white">Project tools</summary>
+                <button type="button" onClick={onExportPrivateBackup} className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[11px] text-muted hover:bg-raised hover:text-white">Export backup</button>
+                {onImportPrivateBackup && <label className="flex min-h-9 cursor-pointer w-full items-center rounded-lg px-2 text-[11px] text-muted hover:bg-raised hover:text-white">Import backup<input aria-label="Import private project backup" type="file" accept=".json,application/json" className="sr-only" onChange={e=>{const f=e.target.files?.[0];if(f)onImportPrivateBackup(f);e.target.value=''}} /></label>}
+                <button type="button" onClick={()=>{setProjectsOpen(false);onOpenHistory()}} className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[11px] text-muted hover:bg-raised hover:text-white"><Icon name="history" size={13}/>History changelog</button>
+              </details>
             </AnimatedSiteMenu>
         </div>
       </div>

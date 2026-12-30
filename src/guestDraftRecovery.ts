@@ -44,3 +44,51 @@ export async function assertGuestRecoveryCapacity(remote:ProjectRecord[],candida
   if(bytes>16_000_000)throw Error('The staging workspace limit is reached. Your original device draft remains intact.')
  }
 }
+
+// Only the explicit guest sign-in action may issue this owner-bound handoff.
+// Keep source bytes untouched and bind the exact content, not just the site ID.
+export type GuestHandoff = {owner:string;sourceId:string;digest:string}
+const PENDING='ourstudio.guest.handoff.v1'
+const claimKey=(id:string)=>'ourstudio.guest.claim.v1:'+id
+const sourceDigest=({updatedAt,cloudRevision,...content}:ProjectRecord)=>sha256(canonicalJson(content))
+function readClaim(local:Storage,id:string):{owner:string;digest:string}|null {
+ const raw=local.getItem(claimKey(id));if(!raw)return null
+ try{const data=JSON.parse(raw);if(typeof data.owner==='string'&&/^[a-f0-9]{64}$/.test(data.digest))return data}catch{}
+ throw Error('The prior guest draft assignment could not be verified.')
+}
+export async function bindGuestHandoff(source:ProjectRecord,owner:string,local:Storage,session:Storage):Promise<GuestHandoff>{
+ if(!owner||source.cloudRevision||isEmptyPlanningProject(source))throw Error('No transferable guest draft.')
+ const digest=await sourceDigest(source)
+ const bind=async()=>{
+  const latest=currentDeviceDraft(local,source.id)
+  if(!latest||await sourceDigest(latest)!==digest)throw Error('Device draft changed during sign-in.')
+  const claim=readClaim(local,source.id)
+  if(claim&&claim.owner!==owner)throw Error('This device draft was previously assigned to another account.')
+  if(claim&&claim.digest!==digest)throw Error('An earlier account copy exists. Review your changed guest draft separately.')
+  local.setItem(claimKey(source.id),JSON.stringify({owner,digest}))
+  const handoff={owner,sourceId:source.id,digest}
+  session.setItem(PENDING,JSON.stringify(handoff))
+  return handoff
+ }
+ // All same-origin browser tabs must serialize the original device assignment.
+ // On older browsers without the required primitive do not guess ownership.
+ if(typeof window!=='undefined'){
+  if(!navigator.locks)throw Error('Exclusive device draft assignment is not available.')
+  return navigator.locks.request(claimKey(source.id),{mode:'exclusive'},bind)
+ }
+ return bind() // deterministic non-browser unit fixture
+}
+export function readGuestHandoff(session:Storage,owner:string):GuestHandoff|null{
+ try{const h=JSON.parse(session.getItem(PENDING)||'null')
+ return h&&h.owner===owner&&typeof h.sourceId==='string'&&/^[a-f0-9]{64}$/.test(h.digest)?h:null}catch{return null}
+}
+export async function handoffSource(h:GuestHandoff,local:Storage):Promise<ProjectRecord|null>{
+ const claim=readClaim(local,h.sourceId)
+ if(claim?.owner!==h.owner||claim.digest!==h.digest)return null
+ const source=currentDeviceDraft(local,h.sourceId)
+ return source&&await sourceDigest(source)===h.digest?source:null
+}
+export function finishGuestHandoff(h:GuestHandoff,session:Storage){
+ const pending=readGuestHandoff(session,h.owner)
+ if(pending?.sourceId===h.sourceId&&pending.digest===h.digest)session.removeItem(PENDING)
+}

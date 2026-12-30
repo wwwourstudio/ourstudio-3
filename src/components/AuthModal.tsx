@@ -48,6 +48,8 @@ type AuthModalProps = {
   cloudStatus: 'idle' | 'syncing' | 'synced' | 'error'
   onClose: () => void
   onAuthenticated?: (providerLabel: string) => void
+  onGuestSignIn?:()=>((user:User)=>void)|undefined
+  guestHandoffStatus?:React.ReactNode
   onProfileUpdated?: (message: string) => void
   onVerificationConfirmed?:()=>void
   onOpenDepMapAccount?: () => void
@@ -131,6 +133,7 @@ export function AuthModal({
   cloudStatus,
   onClose,
   onAuthenticated,
+  onGuestSignIn,guestHandoffStatus,
   onProfileUpdated,
   onVerificationConfirmed,
   onOpenDepMapAccount,
@@ -347,7 +350,9 @@ export function AuthModal({
     setWavePulse(p => p + 1)
     setBusyAction('google')
     try {
+      const handoff=onGuestSignIn?.()
       const cred = await signInWithGoogle()
+      handoff?.(cred.user)
       if (!dialogSession.isCurrent(sessionToken)) return
       const who = cred.user.displayName?.split(' ')[0] || cred.user.email || 'back'
       triggerSuccess('Google', `Welcome, ${who}`)
@@ -755,7 +760,7 @@ export function AuthModal({
 
             <div key={view} id="account-tab-panel" role={!onVerificationConfirmed?'tabpanel':undefined}
               aria-labelledby={!onVerificationConfirmed?`account-tab-${view}`:undefined} aria-busy={pageLoading} className="os-fade-in mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin]" data-account-scroll-panel>
-              {view==='my-sites'&&<MySitesPage user={authUser} projects={projects} onOpenProject={id=>{onClose();onOpenProject?.(id)}} onCreateNew={()=>{onClose();onCreateNew?.()}}/>}
+              {view==='my-sites'&&<>{guestHandoffStatus}<MySitesPage user={authUser} projects={projects} onOpenProject={id=>{onClose();onOpenProject?.(id)}} onCreateNew={()=>{onClose();onCreateNew?.()}}/></>}
               {view === 'profile' && (
                 <section className="space-y-4">
                   <h2 className="text-xl font-semibold tracking-tight text-white">Profile</h2>
@@ -974,7 +979,7 @@ export function AuthModal({
                     ? 'Reset your password'
                     : 'Sign in to your workspace'}
               </h2>
-              {!authUser&&projects.some(project=>!isEmptyPlanningProject(project))&&<p className="mt-2 text-[11px] leading-relaxed text-muted">Guest drafts stay on this device. They are not automatically moved into your account. Export a private project backup to import it after signing in.</p>}
+              {!authUser&&projects.some(project=>!isEmptyPlanningProject(project))&&<p className="mt-2 text-[11px] leading-relaxed text-muted">Your current guest editor draft is saved to your verified account when you sign in with Google. The original stays on this device. Other drafts stay on this device.</p>}
               <p className="mt-1 text-[12px] leading-relaxed text-muted">
                 {view === 'reset'
                   ? 'We will email you a link to reset your password.'

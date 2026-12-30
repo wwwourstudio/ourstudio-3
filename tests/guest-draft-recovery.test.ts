@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createBlankProject, GUEST_STORAGE_KEY, GUEST_ACTIVE_KEY } from '../src/projectStorage'
-import { currentDeviceDraft, prepareGuestRecovery, recoveryDisposition, assertGuestRecoveryCapacity } from '../src/guestDraftRecovery'
+import { currentDeviceDraft, prepareGuestRecovery, recoveryDisposition, assertGuestRecoveryCapacity, bindGuestHandoff, readGuestHandoff, handoffSource, finishGuestHandoff } from '../src/guestDraftRecovery'
 import { preparePrivateProject, restorePrivateProject } from '../src/privateProjectManifest'
 import { canonicalJson } from '../src/releaseProtocol'
 const source=createBlankProject('Synthetic recovery')
@@ -38,4 +38,25 @@ test('no recovery write when adding the draft would exceed the existing direct s
  const {project}=await prepareGuestRecovery(source,'synthetic-a')
  await assertGuestRecoveryCapacity([],project)
  await assert.rejects(assertGuestRecoveryCapacity(Array.from({length:20},(_,i)=>({...project,id:'proj-synthetic-'+i})),project),/site limit/)
+})
+
+function fakeStorage(initial:Map<string,string>):Storage {
+ const data=new Map(initial)
+ return {get length(){return data.size},getItem:key=>data.get(key)??null,setItem:(k,v)=>{data.set(k,v)},removeItem:k=>{data.delete(k)},clear:()=>data.clear(),key:i=>[...data.keys()][i]??null}
+}
+test('explicit owner binding persists retry on reload, rejects mismatched owner and changed source, leaves guest bytes',async()=>{
+ const local=fakeStorage(map),session=fakeStorage(new Map())
+ assert.equal(readGuestHandoff(session,'owner-a'),null)
+ const h=await bindGuestHandoff(source,'owner-a',local,session)
+ assert.deepEqual(readGuestHandoff(session,'owner-a'),h)
+ assert.equal(readGuestHandoff(session,'owner-b'),null)
+ assert.equal(canonicalJson(await handoffSource(h,local)),canonicalJson(source))
+ await assert.rejects(bindGuestHandoff(source,'owner-b',local,session),/another account/)
+ local.setItem(GUEST_STORAGE_KEY,JSON.stringify([{...source,name:'Edited'}]))
+ assert.equal(await handoffSource(h,local),null)
+ await assert.rejects(bindGuestHandoff({...source,name:'Edited'},'owner-a',local,session),/earlier account copy/)
+ local.setItem(GUEST_STORAGE_KEY,raw)
+ finishGuestHandoff(h,session)
+ assert.equal(readGuestHandoff(session,'owner-a'),null)
+ assert.equal(local.getItem(GUEST_STORAGE_KEY),raw)
 })
