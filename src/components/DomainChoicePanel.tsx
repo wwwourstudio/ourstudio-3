@@ -1,5 +1,7 @@
-import {useId,useRef,useState} from 'react'
-import {Check,Copy,Search} from 'lucide-react'
+import {useEffect,useId,useRef,useState} from 'react'
+import type {User} from 'firebase/auth'
+import {Check,Copy,ExternalLink,Search} from 'lucide-react'
+import {customerCheckoutUrl,formatRegistrarMoney,quoteRegistrarDomain,searchRegistrarDomain,type RegistrarQuote,type RegistrarSearch} from '../domainRegistrarClient'
 import {ExistingDomainSetup} from './ExistingDomainSetup'
 
 export type DomainMode='platform'|'existing'|'buy'
@@ -38,12 +40,19 @@ const pending:Partial<Record<DomainConnectionState['status'],string>>={
  unknown:'Availability could not be verified. No purchase or DNS change was made.'
 }
 const validHostname=(value:string)=>/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(value)&&value.length<=253&&!/^\d+(?:\.\d+)+$/.test(value)
-export function DomainChoicePanel({integration,draft,onDraftChange}:{integration?:DomainConnectionUI;draft?:DomainFormDraft;onDraftChange?:(draft:DomainFormDraft)=>void}){
+export function DomainChoicePanel({integration,draft,onDraftChange,authUser}:{integration?:DomainConnectionUI;draft?:DomainFormDraft;onDraftChange?:(draft:DomainFormDraft)=>void;authUser?:User|null}){
  const [local,setLocal]=useState<DomainFormDraft>(initialDomainDraft),[copied,setCopied]=useState('')
  const [notMine,setNotMine]=useState(''),[transferHelp,setTransferHelp]=useState(''),[consentedQuote,setConsentedQuote]=useState('')
  const submittedQuote=useRef('')
+ const registrarGeneration=useRef(0)
+ const [registrar,setRegistrar]=useState<{hostname:string;phase:'searching'|'result'|'quoting';result:RegistrarSearch|null;quote:RegistrarQuote|null}|null>(null)
+ useEffect(()=>{registrarGeneration.current++;setRegistrar(null);return()=>{registrarGeneration.current++}},[authUser?.uid])
+ useEffect(()=>{const quote=registrar?.quote;if(!quote)return;const timer=window.setTimeout(()=>setRegistrar(current=>current?.quote===quote?{...current,quote:null}:current),Math.max(0,quote.expiresAt-Date.now()));return()=>window.clearTimeout(timer)},[registrar?.quote])
  const current=draft??local,{mode,hostname:host,autoRenew,consent}=current,field=useId()
  const hostname=host.trim().toLowerCase(),valid=validHostname(hostname)
+ const checkout=customerCheckoutUrl(hostname),buyer=mode==='buy'&&registrar?.hostname===hostname?registrar:null
+ const buyerBusy=buyer?.phase==='searching'||buyer?.phase==='quoting'
+ const buyerQuote=buyer?.quote&&buyer.quote.expiresAt>Date.now()?buyer.quote:null
  const update=(patch:Partial<DomainFormDraft>)=>{const next={...current,...patch};setLocal(next);onDraftChange?.(next)}
  // Never present a late result, quote or URL for a different input.
  const raw=integration?.state,state=raw&&raw.status!=='idle'&&raw.hostname===hostname&&mode!=='platform'?raw:null
@@ -65,10 +74,25 @@ export function DomainChoicePanel({integration,draft,onDraftChange}:{integration
    registered?(notMine===hostname?'This domain is already registered. Search for another name.':'This domain is already registered. Is it yours?'):
    details?'Choose how to connect your existing domain.':dns?'Add only these records at your DNS provider.':
    state?.status==='ready'?(readyUrl?'Domain and SSL verified.':'Domain readback unavailable.'):state?.status&&pending[state.status]||'Search for a domain, or use a platform link.'
- const reset=()=>{update(initialDomainDraft());setCopied('');setNotMine('');setTransferHelp('');setConsentedQuote('');integration?.chooseMode?.('platform')}
+ const reset=()=>{registrarGeneration.current++;setRegistrar(null);update(initialDomainDraft());setCopied('');setNotMine('');setTransferHelp('');setConsentedQuote('');integration?.chooseMode?.('platform')}
  const search=()=>{if(!integration||!valid||busy)return;update({mode:'buy',hostname,consent:false,autoRenew:false});setCopied('');setNotMine('');setTransferHelp('');setConsentedQuote('');integration.search(hostname)}
  const own=()=>{if(!integration||!registered)return;update({mode:'existing',consent:false,autoRenew:false});integration.connect(hostname)}
- const directOwn=()=>{if(!valid||busy)return;update({mode:'existing',hostname,consent:false,autoRenew:false});integration?.connect(hostname)}
+ const directOwn=()=>{if(!valid||busy)return;registrarGeneration.current++;setRegistrar(null);update({mode:'existing',hostname,consent:false,autoRenew:false});integration?.connect(hostname)}
+ const findBuyer=async()=>{if(!checkout||buyerBusy)return
+   const request=++registrarGeneration.current
+   update({mode:'buy',hostname,consent:false,autoRenew:false})
+   setRegistrar({hostname,phase:'searching',result:null,quote:null})
+   let result:RegistrarSearch|null=null
+   if(authUser){try{const token=await authUser.getIdToken();if(request!==registrarGeneration.current)return;result=await searchRegistrarDomain(hostname,token)}catch{/* customer-owned handoff remains available */}}
+   if(request===registrarGeneration.current)setRegistrar({hostname,phase:'result',result,quote:null})
+ }
+ const checkBuyerPrice=async()=>{if(!authUser||!buyer?.result||buyer.result.status!=='available'||!buyer.result.definitive||buyerBusy)return
+   const request=++registrarGeneration.current,previous=buyer.result,years=1
+   setRegistrar({hostname,phase:'quoting',result:previous,quote:null})
+   let quote:RegistrarQuote|null=null
+   try{const token=await authUser.getIdToken();if(request!==registrarGeneration.current)return;quote=await quoteRegistrarDomain(hostname,years,token)}catch{/* no fabricated quote */}
+   if(request===registrarGeneration.current)setRegistrar({hostname,phase:'result',result:previous,quote})
+ }
  const copy=async(record:DnsRecord)=>{try{await navigator.clipboard.writeText(record.value);setCopied(record.hostname+':'+record.type)}catch{setCopied('manual')}}
  return <fieldset aria-label="Domain" className="min-w-0 w-full space-y-2">
    <legend className="sr-only">Domain</legend>
@@ -77,10 +101,16 @@ export function DomainChoicePanel({integration,draft,onDraftChange}:{integration
      {mode!=='platform'&&<button type="button" onClick={reset} className="shrink-0 text-[10px] text-white/55 hover:text-white">Use platform link</button>}
    </div>
    <div className="flex gap-1.5">
-     <input id={field} autoComplete="off" spellCheck={false} type="text" value={host} disabled={busy} onChange={e=>{update({hostname:e.target.value,mode:'platform',consent:false,autoRenew:false});setCopied('');setNotMine('');setTransferHelp('')}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();integration?search():directOwn()}}} placeholder="example.com" className="min-w-0 flex-1 rounded-md bg-white/[.07] px-2 py-2 text-xs outline-none ring-1 ring-white/10"/>
+     <input id={field} autoComplete="off" spellCheck={false} type="text" value={host} disabled={busy} onChange={e=>{registrarGeneration.current++;setRegistrar(null);update({hostname:e.target.value,mode:'platform',consent:false,autoRenew:false});setCopied('');setNotMine('');setTransferHelp('')}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();integration?search():void findBuyer()}}} placeholder="example.com" className="min-w-0 flex-1 rounded-md bg-white/[.07] px-2 py-2 text-xs outline-none ring-1 ring-white/10"/>
      <button type="button" disabled={!valid||busy} onClick={integration?search:directOwn} className="flex min-h-9 shrink-0 items-center gap-1 rounded-md bg-white px-2.5 text-[11px] font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40"><Search size={12}/>{integration?'Search':'Connect'}</button>
    </div>
-   {!integration&&!host&&<button type="button" disabled title="GoDaddy registrar connection unavailable" className="text-[11px] text-white/45">Buy a domain · unavailable</button>}
+   {!integration&&<button type="button" disabled={!checkout||buyerBusy} onClick={()=>void findBuyer()} className="flex min-h-8 items-center gap-1.5 rounded-md bg-white/[.08] px-2.5 text-[11px] disabled:opacity-45"><Search size={12}/>Search & buy on GoDaddy</button>}
+   {buyer&&checkout&&<section aria-label="GoDaddy domain search" className="space-y-2 rounded-md bg-black/20 p-2.5 text-[11px]">
+     <p role="status" className="text-white/65">{buyerBusy?'Checking GoDaddy…':buyer.result?.definitive&&buyer.result.status==='available'?'Available according to GoDaddy.':buyer.result?.definitive&&buyer.result.status==='unavailable'?'Unavailable according to GoDaddy.':'Check availability and price at GoDaddy.'}</p>
+     {buyer.result?.definitive&&buyer.result.status==='available'&&authUser&&!buyerQuote&&<button type="button" disabled={buyerBusy} onClick={()=>void checkBuyerPrice()} className="min-h-8 rounded-md bg-white/[.09] px-2.5 disabled:opacity-45">Check provider quote</button>}
+     {buyerQuote&&<div className="space-y-1 text-white/80"><dl className="grid grid-cols-[1fr_auto] gap-x-2 gap-y-1"><dt>Registration · {buyerQuote.years} year</dt><dd>{formatRegistrarMoney(buyerQuote.registration)}</dd><dt>Renewal</dt><dd>{buyerQuote.renewal?formatRegistrarMoney(buyerQuote.renewal):'Not quoted'}</dd>{buyerQuote.fees.map((fee,i)=><div key={i} className="contents"><dt>{fee.type.replaceAll('_',' ').toLowerCase()}</dt><dd>{formatRegistrarMoney(fee.fee)}</dd></div>)}</dl><p className="text-white/55">Provider-account quote; your final price is at checkout.</p></div>}
+     <a href={checkout} target="_blank" rel="noopener noreferrer" className="flex min-h-9 items-center justify-center gap-1.5 rounded-md bg-white/[.09] px-2 text-white"><ExternalLink size={13}/>Continue on GoDaddy</a><p className="text-white/55">You buy and pay in your own GoDaddy account.</p>
+   </section>}
    {integration&&valid&&mode!=='existing'&&<button type="button" disabled={busy} onClick={directOwn} className="min-h-9 w-full rounded-md bg-white/[.09] text-xs">I already own this domain</button>}
    {valid&&mode==='existing'&&(!integration||!details&&state?.status!=='dns-instructions'&&state?.status!=='ready')&&<ExistingDomainSetup key={hostname} hostname={hostname}/>}
    {!!host&&!valid&&<p className="text-[10px] text-white/55">Enter a domain name, without a URL or path.</p>}
@@ -115,6 +145,6 @@ export function DomainChoicePanel({integration,draft,onDraftChange}:{integration
    </div>}
    {state?.status==='ready'&&readyUrl&&<a href={readyUrl} target="_blank" rel="noopener noreferrer" className="flex min-h-9 items-center justify-center gap-1 rounded-md bg-white text-[11px] font-semibold text-black"><Check size={14}/>View verified domain</a>}
    {!!state?.status&&['ownership-pending','dns-pending','certificate-pending','verifying','registration-pending'].includes(state.status)&&<button type="button" onClick={()=>integration?.check()} className="min-h-9 w-full rounded-md bg-white/[.1] text-[11px]">Check status</button>}
-   {(!!host||!!state)&&<p role="status" aria-live="polite" className="text-[11px] leading-relaxed text-white/55">{status}</p>}
+   {(mode==='existing'||!!state)&&<p role="status" aria-live="polite" className="text-[11px] leading-relaxed text-white/55">{status}</p>}
  </fieldset>
 }
