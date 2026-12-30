@@ -1,7 +1,13 @@
 /* Protected workspace uses the same builder grid, tokens and mobile chat hinge. */
 .os-super-admin-toolbar nav,.os-admin-pills{scrollbar-width:none}
 .os-super-admin-toolbar nav::-webkit-scrollbar,.os-admin-pills::-webkit-scrollbar{display:none}
-.os-super-admin .os-admin-queue{border:0;border-radius:0;background:transparent;padding:0;gap:16px}
+.os-super-admin .os-admin-queue{border:0;border-radius:0;background:transparent;padding:0;gap:12px;margin:0}
+.os-super-admin .os-admin-queue>*{margin-block:0}
+.os-super-admin .os-admin-current-summary>summary::marker{display:none}
+.os-super-admin .os-admin-current-summary>summary::-webkit-details-marker{display:none}
+.os-super-admin .os-admin-current-summary>summary::before{content:"+ ";color:var(--color-muted)}
+.os-super-admin .os-admin-current-summary[open]>summary::before{content:"− "}
+.os-super-admin .os-admin-queue [data-map-todo=true]>header{margin-bottom:10px;padding-block:12px}
 .os-super-admin .os-admin-queue>div:first-child{gap:10px}
 .os-super-admin .os-admin-queue [data-map-todo=true]{width:100%;min-width:0}
 .os-super-admin .os-admin-queue [data-map-todo=true] details[data-map-todo-leaf],.os-super-admin .os-admin-queue [data-map-todo=true] details[data-map-todo-branch]{width:100%;min-width:0}
