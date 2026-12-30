@@ -23,7 +23,7 @@
     "test:capability-browser": "node --import tsx tests/browser-capability-install.mjs",
     "test:complete-ui": "node --import tsx tests/browser-complete-ui-polish.mjs",
     "build:admin-functions": "node scripts/build-private-admin-functions.mjs",
-    "start:private-admin-local": "tsx server.local-private-admin.ts",
+    "start:private-admin-local": "tsx tools/start-owner-local-source.ts",
     "build:private-admin-local": "vite build --mode staging --outDir dist-private-admin-local"
   },
   "dependencies": {
