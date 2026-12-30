@@ -3,8 +3,8 @@
  * created or built site exactly 1 isolated Dojo instance + 1 isolated Neo instance.
  * Never claims a learned WASM/WebGPU runtime or external LLM fallback is installed. */
 
-import { createReceiptEnvelope, type ReceiptEnvelope } from './receiptEnvelope'
-import { sha256 } from './releaseProtocol'
+import { createReceiptEnvelope, type ReceiptEnvelope } from './receiptEnvelope.ts'
+import { sha256 } from './releaseProtocol.ts'
 
 export const AXIOM_INSTANCE_SCHEMA = 'ourstudio.axiom-instance-pair.v1' as const
 

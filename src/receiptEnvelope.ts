@@ -1,4 +1,4 @@
-import { canonicalJson, sha256 } from './releaseProtocol'
+import { canonicalJson, sha256 } from './releaseProtocol.ts'
 
 export const RECEIPT_ENVELOPE_VERSION = 1 as const
 
