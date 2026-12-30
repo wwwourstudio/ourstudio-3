@@ -1,4 +1,6 @@
 import {compileGeneralDojo, GENERAL_CAPABILITIES, type GoalScope} from './generalDojoGraph.ts'
+import {validResponsiveEvidence,type ResponsiveEvidence} from './responsiveVerification'
+import {hasRequestedPage} from './requestedPreviewPages'
 import type { Site } from './builderData'
 const modulesToCapability:Record<string,string>={'app-workspace':'workspace'}
 /** Persistent signed clause state. Known connective syntax only; unknown
@@ -75,7 +77,15 @@ export function followUpForScope(scope:GoalScope){
  if(uncertain.length)return 'Would you like to include '+names(uncertain)+'? You can answer in chat with “add '+uncertain[0]+' to plan” or “remove '+uncertain[0]+' from plan”. The question remains unresolved until you decide.'
  return ''
 }
-export function generalPlanForSite(site:Site){
- const scope=scopeForSite(site)
- return scope?compileGeneralDojo(scope):null
+export function generalPlanForSite(site:Site,responsiveEvidence?:ResponsiveEvidence|null){
+ const scope=scopeForSite(site);if(!scope)return null
+ const plan=compileGeneralDojo(scope),verifiedRequirements:string[]=[]
+ // The geometry receipt is exact-revision browser evidence. It proves rendered
+ // routes only, never owner data, dashboard authorization, a live endpoint or publication.
+ if(validResponsiveEvidence(site,responsiveEvidence)){
+  verifiedRequirements.push('responsive')
+  if(site.pages?.some(p=>p.id==='home'&&p.sections.length))verifiedRequirements.push('home')
+  for(const n of plan.nodes)if(n.kind==='page'&&hasRequestedPage(site,n.id))verifiedRequirements.push(n.id)
+ }
+ return compileGeneralDojo(scope,GENERAL_CAPABILITIES,{verifiedRequirements})
 }

@@ -1,6 +1,7 @@
 // A bounded local composition, not a trained model or an approved release.
 // Only declared structure and an explicit owner-supplied name may cross the boundary.
 import type { Site, SectionId, SitePage } from './builderData'
+import {appendRequestedPreviewPages} from './requestedPreviewPages'
 import {derivePreviewArt,alternatePreviewArt} from './initialPreviewArt'
 import {previewCopyKind} from './previewStarterCopy'
 import { detectCategory } from './plannerContract'
@@ -28,7 +29,7 @@ export function previewLayoutFor(scope:string){
  const cinematic=/\b(?:full[- ]bleed|cinematic)\b/i.test(scope)&&/\bhero\b/i.test(scope)
  return architectural||horizontal||cinematic?{architectural,horizontal,cinematic}:undefined
 }
-export function composeInitialPreview(prompt:string, general=false, legacy=false):InitialPreview|null {
+export function composeInitialPreview(prompt:string, general=false, legacy=false,expanded=true):InitialPreview|null {
   const p=originalLocalPrompt(prompt.trim())
   const dojoIntent=general?generalNewSiteScope(p):null
   if(general&&!dojoIntent)return null
@@ -98,12 +99,13 @@ export function composeInitialPreview(prompt:string, general=false, legacy=false
   site.previewCopyKind=previewCopyKind(scope)
   site.previewGraph=graph
   if(dojoIntent){site.dojoIntent=dojoIntent;site.previewArt=derivePreviewArt(scope)}
-  return {intent,graph,site}
+  const next=complete&&expanded&&dojoIntent?appendRequestedPreviewPages(site,dojoIntent,{explicitAbout:/\babout(?:\s+us)?\s+page\b/i.test(scope)&&includeAbout}):site
+  return {intent,graph:next.previewGraph??graph,site:next}
 }
 
 export type InitialPreviewPair={a:InitialPreview;b:InitialPreview}
-export function composeInitialPreviewPair(prompt:string,legacy=false):InitialPreviewPair|null{
- const a=composeInitialPreview(prompt,true,legacy)
+export function composeInitialPreviewPair(prompt:string,legacy=false,expanded=true):InitialPreviewPair|null{
+ const a=composeInitialPreview(prompt,true,legacy,expanded)
  if(!a?.site.previewArt)return null
  const b:InitialPreview=structuredClone(a)
  b.site.previewArt=alternatePreviewArt(a.site.previewArt)

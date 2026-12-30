@@ -10,7 +10,8 @@ export function mapLeafAction(site:Site,node:DepNode,options:{local:boolean;appr
  const codes=node.issues.map(i=>i.code)
  const review=(detail:string):LeafAction=>({kind:'review',label:'Review',detail})
  if(codes.includes('DOJO_RELEASE_BLOCKED'))return review('Review the checks below. This draft cannot go live until the services and features work and the owner approves publication.')
- if(node.id==='leaf-dojo-responsive')return review('Check the layout on phone and desktop. A passing layout check alone cannot enable publishing.')
+ if(node.id==='leaf-dojo-responsive')return {kind:'responsive',label:'Verify layout',detail:'Check the exact rendered pages on phone and desktop. Layout verification alone cannot enable publishing.'}
+ if(codes.includes('DOJO_PAGE_MISSING')&&options.local&&fixDependencyNode(site,node).site!==site)return {kind:'local',label:'Add requested page',detail:'Create only the explicitly requested page layout. Existing owner content, service data and release authority remain untouched.'}
  if(node.id==='leaf-dojo-brand')return {kind:'brand',label:'Review Brand Kit',detail:'Choose colors, fonts and a logo for your draft.'}
  if(codes.includes('DOJO_OWNER_INPUT'))return review('Confirm the details for '+node.label+' before using them in the app.')
  if(codes.includes('DOJO_DECLARED'))return review('This is part of the plan. It still needs to be built and tested.')

@@ -1739,7 +1739,9 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   function commitVerifiedLocalRepair(base:Site,next:Site,label:string,nodeIds:string[],layoutEvidence?:ResponsiveEvidence):boolean{
     if(!guest||auth.currentUser||activeProjectIdRef.current!==activeProjectId||JSON.stringify(siteRef.current)!==JSON.stringify(base)){setNotice('Private repair storage or revision is unavailable. No change applied.');return false}
     const after=buildDependencyMap(next,undefined,layoutEvidence)
-    if(nodeIds.some(id=>after.nodeMap[id]?.issues.length!==0)){setNotice('The exact leaf is still unresolved. No change applied.');return false}
+    const before=buildDependencyMap(base)
+    const resolved=(id:string)=>{const old=before.nodeMap[id],fresh=after.nodeMap[id];return Boolean(fresh&&(fresh.issues.length===0||(old?.issues.some(i=>i.code==='DOJO_PAGE_MISSING')&&fresh.issues.length===1&&fresh.issues[0].code==='DOJO_DECLARED')))}
+    if(nodeIds.some(id=>!resolved(id))){setNotice('The exact leaf is still unresolved. No change applied.');return false}
     const previous=versionsRef.current[currentRef.current]?.capabilityBindings
     const nextVersions=[...versionsRef.current,{site:next,label,time:formatTime(),elementGraph:elementGraphReference(),...(previous?{capabilityBindings:previous}:{})}]
     const pending=projects.map(p=>p.id===activeProjectId?{...p,versions:nextVersions,current:nextVersions.length-1,messages,updatedAt:new Date().toISOString()}:p)

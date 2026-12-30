@@ -158,7 +158,7 @@ export type Site = {
   previewArt?: import('./initialPreviewArt').PreviewArt
   previewCopyKind?: import('./previewStarterCopy').PreviewCopyKind
   previewLayout?: {architectural:boolean;horizontal:boolean;cinematic:boolean}
-  previewComposition?: 'complete-v1'
+  previewComposition?: 'complete-v1'|'complete-v2'
   dojoIntent?: import('./generalDojoGraph').GoalScope
   previewGraph?: import('./initialPreviewGraph').PreviewGraphNode[]
   neoTechnique?:NeoTechnique
@@ -2269,7 +2269,7 @@ export function documentFor(
   const pages = site.pages ?? defaultPages
   const activePage = getActivePage(site)
   const localPreview = site.sourceKind==='axiom.local-preview.v2'
-  const generatedPreviewMark=localPreview&&(site.previewComposition!=='complete-v1'||site.previewGraph?.some(node=>node.id==='preview-mark'))
+  const generatedPreviewMark=localPreview&&(!site.previewComposition||site.previewGraph?.some(node=>node.id==='preview-mark'))
   const typography=resolveBrandTokens(site,'#000000')
   const artTypography={family:site.branding?.displayFont||site.branding?.displayFontName?'var(--brand-display-font)':undefined,weight:validBrandWeight(site.branding?.displayWeight)||site.branding?.displayFont||site.branding?.displayFontName?typography.displayWeight:undefined,scale:site.branding?.displayScale}
   const renderedBody=site.sourceKind==='axiom.local-preview.v2'&&(site.branding?.displayFont||site.branding?.bodyFontName)&&site.styles.body?.fontFamily==='Arial, sans-serif'?{...site.styles.body,fontFamily:undefined}:site.styles.body
@@ -2341,7 +2341,7 @@ export function documentFor(
   }
 
   const renderPageSections = (ordered: SectionId[],pageId:string) => {
-    const txt=(id:string,fallback:string)=>textFor(id,fallback,pageId)
+    const txt=(id:string,fallback:string)=>{const value=textFor(id,fallback,pageId);return localPreview&&pageId==='services'&&id==='about-body'&&!pageTextOverride(site.textOverrides,pageId,id)?'Service details are pending. Add the approved offerings, scope and inquiry details before publication.':value}
     let sectionIndex = 0
     const blocks: Record<SectionId, () => string> = {
       hero: () => `<div data-el="section-hero" data-section-id="hero" class="hero" id="top"${styleAttr(site.styles['section-hero'])}${autoHero?' data-os-contrast-mode="auto"':''}${heroMotif?' data-os-generated-hero="'+heroMotif+'"':''}${site.previewLayout?.cinematic?' data-preview-cinematic="true"':''}>${media('hero-img', images[0], usesOwnerContent(site)?'Website cover image':'Mountain peaks reflected in a dark alpine lake', 'hero-media')}${usesOwnerContent(site)&&!site.mediaOverrides['hero-img']?.src?(site.previewLayout?.cinematic?renderPreviewArtwork(visualArt).replace('viewBox=','preserveAspectRatio="xMidYMid slice" viewBox='):renderPreviewArtwork(visualArt)) :''}${renderNeoTechnique(site,pageId)}<div data-el="hero-copy" class="hero-copy"${styleAttr(site.styles['hero-copy'])}>${site.heroOrder.map(id => heroRowHtml[id]()).join('')}</div></div>`,
@@ -2361,7 +2361,7 @@ export function documentFor(
             return `<details data-el="${cardId}" data-card-index="${i}"${styleAttr(site.styles[cardId])}${options?.editMode ? ' open' : ''}><summary>${media(`${cardId}-img`, imgSrc, trip.alt)}<span class="card-copy"><small data-el="${cardId}-place"${styleAttr(site.styles[`${cardId}-place`])}>${escapeHtml(txt(`${cardId}-place`, trip.place))}</small><strong data-el="${cardId}-name"${styleAttr(site.styles[`${cardId}-name`])}>${escapeHtml(txt(`${cardId}-name`, trip.name))}</strong><span data-el="${cardId}-details"${styleAttr(site.styles[`${cardId}-details`])}>${escapeHtml(txt(`${cardId}-details`, trip.details))}</span> <span aria-hidden="true">+</span></span></summary><p data-el="${cardId}-body" class="details"${styleAttr(site.styles[`${cardId}-body`])}>${escapeHtml(txt(`${cardId}-body`, trip.body))}</p></details>`
           })
           .join('')
-        return `<section data-el="section-journeys" data-section-id="journeys" id="journeys"${styleAttr(site.styles['section-journeys'])}><div data-el="journeys-head" class="section-head"${styleAttr(site.styles['journeys-head'])}><div><div data-el="journeys-label" class="section-label"${styleAttr(site.styles['journeys-label'])}>${escapeHtml(txt('journeys-label', `${num} / THE JOURNEYS`))}</div><h2 data-el="journeys-title"${styleAttr(site.styles['journeys-title'])}>${escapeHtml(txt('journeys-title', 'Out of the ordinary.'))}</h2></div>${draftGrid?draftGridLink:`<a data-el="journeys-all" class="all" ${linkAttrs('journeys-all', '#trip-list')}${styleAttr(site.styles['journeys-all'])}>${escapeHtml(txt('journeys-all', 'All trips'))} <span aria-hidden="true">↗</span></a>`}</div><div data-el="journeys-grid" class="${draftGrid?'os-draft-collection-wrapper':'cards'}" id="trip-list"${styleAttr(gridStyle)}>${draftGrid?renderDraftCollection(site,compactDraft):cardsHtml}</div></section>`
+        return `<section data-el="section-journeys" data-section-id="journeys" id="journeys"${styleAttr(site.styles['section-journeys'])}><div data-el="journeys-head" class="section-head"${styleAttr(site.styles['journeys-head'])}><div><div data-el="journeys-label" class="section-label"${styleAttr(site.styles['journeys-label'])}>${escapeHtml(txt('journeys-label', `${num} / THE JOURNEYS`))}</div><h2 data-el="journeys-title"${styleAttr(site.styles['journeys-title'])}>${escapeHtml(txt('journeys-title', 'Out of the ordinary.'))}</h2></div>${draftGrid?draftGridLink:`<a data-el="journeys-all" class="all" ${linkAttrs('journeys-all', '#trip-list')}${styleAttr(site.styles['journeys-all'])}>${escapeHtml(txt('journeys-all', 'All trips'))} <span aria-hidden="true">↗</span></a>`}</div><div data-el="journeys-grid" class="${draftGrid?'os-draft-collection-wrapper':'cards'}" id="trip-list"${styleAttr(gridStyle)}>${draftGrid?renderDraftCollection(site,compactDraft,pageId):cardsHtml}</div></section>`
       },
       about: () => {
         sectionIndex += 1
@@ -2487,7 +2487,7 @@ export function documentFor(
       return renderModulePageHtml(moduleById.get(p.moduleId)!, site, images, styleAttr)
     }
     const rendered=renderPageSections(p.sections,p.id)
-    return options?.exportMultiPage&&site.previewComposition==='complete-v1'&&p.id!=='home'
+    return options?.exportMultiPage&&Boolean(site.previewComposition)&&p.id!=='home'
       ?rendered.replace(/\sid="(top|journeys|trip-list|about|contact-details|pricing|testimonials|faq)"/g,(_full,id:string)=>` id="${id}--${escapeHtml(p.slug)}" data-export-anchor="${id}"`)
       :rendered
   }

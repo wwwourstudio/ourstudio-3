@@ -1,6 +1,7 @@
 import {validNeoTechnique} from './neoTechnique'
 import {pageTextOverride} from './pageTextOverrides'
 import {automaticPreviewHero,inheritedPreviewHeroText,previewHeroContrastFailures} from './previewHeroRoles'
+import {appendRequestedPreviewPages,hasRequestedPage,requestedPageRole} from './requestedPreviewPages'
 import {generalPlanForSite} from './generalDojoIntent'
 import {normalizeFooterSocialLinks,socialLeafId,socialPlatform,validSocialUrl} from './footerSocial'
 import {deriveBrandKit} from './brandKit'
@@ -276,7 +277,7 @@ export function buildDependencyMap(
   const site = normalizeSite(rawSite)
   const pages = site.pages ?? []
   const localPreview=site.sourceKind==='axiom.local-preview.v2'
-  const populatedDraftGrid=localPreview&&site.previewComposition==='complete-v1'&&site.previewGraph?.some(n=>n.id==='preview-grid-layout')
+  const populatedDraftGrid=localPreview&&Boolean(site.previewComposition)&&site.previewGraph?.some(n=>n.id==='preview-grid-layout')
   const ownerText=site.sourceKind==='axiom.local-text-site.v1'||localPreview||site.buildPhase==='awaiting-homepage-ab'||Boolean(site.buildPlan)
   const textFor = (id: string, fallback: string,pageId?:string) => pageTextOverride(site.textOverrides,pageId,id)??site.textOverrides[id] ?? (ownerText ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
 
@@ -717,7 +718,7 @@ export function buildDependencyMap(
             pageId: page.id,
             status: 'ok',
             ownStatus: 'ok',
-            issues: checkTextLeaf('about-body', 'Story body', txt('about-body', 'Northline brings curious people together for small-group journeys led by local guides.')),
+            issues: localPreview&&page.id==='services'&&!txt('about-body','')?[{id:'service-owner-input',severity:'warning',code:'OWNER_SERVICE_PENDING',message:'Services presentation is rendered. The owner must supply actual offered services and details.',fixLabel:'Add actual service details'}]:checkTextLeaf('about-body', 'Story body', txt('about-body', 'Northline brings curious people together for small-group journeys led by local guides.')),
             issueCount: 0,
             errorCount: 0,
             warningCount: 0,
@@ -733,7 +734,7 @@ export function buildDependencyMap(
         issues:checkStyleIssues('section-contact',site.styles['section-contact'],'#f3f3eb'),
         children:[
           finalizeNode({id:`leaf-${scope}-title`,label:'Contact Heading',sublabel:txt('contact-title','Contact'),kind:'leaf',pageId:page.id,elementId:'contact-title',issues:checkTextLeaf('contact-title','Contact heading',txt('contact-title','Contact')),children:[]}),
-          finalizeNode({id:`leaf-${scope}-body`,label:'Public Contact Details',sublabel:txt('contact-body','').slice(0,34),kind:'leaf',pageId:page.id,elementId:'contact-body',issues:localPreview&&site.previewComposition==='complete-v1'&&!txt('contact-body','')?[{id:'contact-owner-input',severity:'warning',code:'OWNER_CONTACT_PENDING',message:'The contact page is rendered; the owner’s public inquiry method is still needed.',fixLabel:'Add public contact details'}]:checkTextLeaf('contact-body','Public contact details',txt('contact-body','')),children:[]}),
+          finalizeNode({id:`leaf-${scope}-body`,label:'Public Contact Details',sublabel:txt('contact-body','').slice(0,34),kind:'leaf',pageId:page.id,elementId:'contact-body',issues:localPreview&&Boolean(site.previewComposition)&&!txt('contact-body','')?[{id:'contact-owner-input',severity:'warning',code:'OWNER_CONTACT_PENDING',message:'The contact page is rendered; the owner’s public inquiry method is still needed.',fixLabel:'Add public contact details'}]:checkTextLeaf('contact-body','Public contact details',txt('contact-body','')),children:[]}),
         ],
       })
     }
@@ -1561,19 +1562,17 @@ export function buildDependencyMap(
   const dojoGroups:DepNode[]=[]
   if(site.dojoIntent) {
     try {
-      const plan=generalPlanForSite(site)!
+      const plan=generalPlanForSite(site,responsiveEvidence)!
       const requirementId = (id: string) => 'leaf-dojo-' + id.replaceAll(':','--')
       // Start with the release checks, then link to the actual feature branches
       // on this revision. Following a link never changes qualification.
-      const leaf=(n:typeof plan.nodes[number])=>finalizeNode({
-        requirementIds: n.kind === 'release'
-          ? [...n.dependsOn, 'dashboard', ...plan.capabilities.map(id => 'feature:' + id)].map(requirementId)
-          : n.dependsOn.map(requirementId),
+      const leaf=(n:typeof plan.nodes[number])=>{const missingPage=n.kind==='page'&&requestedPageRole(n.id)&&site.dojoIntent!.requested.includes(n.id.split(':')[1])&&!hasRequestedPage(site,n.id);return finalizeNode({
+        requirementIds: n.id==='responsive'?[...n.dependsOn.map(requirementId),RESPONSIVE_LEAF_ID]:[...new Set(n.dependsOn.map(requirementId))],
         id:requirementId(n.id),label:n.id==='dashboard'?'Dashboard entry page':n.id==='release'?'Release qualification':n.id==='brand'&&site.previewArt?'Brand and art direction':n.label,
-        sublabel:n.id==='brand'&&site.previewArt?[site.previewArt.typeface,site.previewArt.scale,site.previewArt.rhythm,site.previewArt.alignment,site.previewArt.source].join(' · '):n.dependsOn.length?'Requires: '+n.dependsOn.map(id=>plan.nodes.find(x=>x.id===id)?.label??id).join(' · '):'Project requirement',
-        kind:'leaf',children:[],issues:[{id:'dojo-'+n.id,severity:n.kind==='release'?'error':'warning',
-          code:n.state==='owner-input'?'DOJO_OWNER_INPUT':n.state==='declared'?'DOJO_DECLARED':n.kind==='release'?'DOJO_RELEASE_BLOCKED':'DOJO_UNQUALIFIED',
-          message:n.state==='owner-input'?'Owner confirmation is needed; no facts are assumed.':n.state==='declared'?'Declared requirement; implementation has not been verified.':n.kind==='release'?'This is a layout preview. Publishing requires working features, verified services, layout checks and owner approval.':'Planned or installed requirement; not independently qualified.',fixLabel:'Review requirement'}]})
+        sublabel:n.id==='responsive'&&n.state==='verified'?`${matchingEvidence?.screens.length} exact current browser checks passed`:n.kind==='page'&&n.state==='verified'?'Rendered route checked at all required widths':n.id==='brand'&&site.previewArt?[site.previewArt.typeface,site.previewArt.scale,site.previewArt.rhythm,site.previewArt.alignment,site.previewArt.source].join(' · '):n.dependsOn.length?'Requires: '+n.dependsOn.map(id=>plan.nodes.find(x=>x.id===id)?.label??id).join(' · '):'Project requirement',
+        kind:'leaf',children:[],issues:n.state==='verified'?[]:[{id:'dojo-'+n.id,severity:n.kind==='release'||missingPage?'error':'warning',
+          code:missingPage?'DOJO_PAGE_MISSING':n.state==='owner-input'?'DOJO_OWNER_INPUT':n.state==='declared'?'DOJO_DECLARED':n.kind==='release'?'DOJO_RELEASE_BLOCKED':'DOJO_UNQUALIFIED',
+          message:missingPage?'The explicitly requested '+requestedPageRole(n.id)!.name+' route is not present. Its static layout can be added; owner content and browser checks remain separate.':n.state==='owner-input'?'Owner confirmation is needed; no facts are assumed.':n.state==='declared'?'Declared requirement; implementation has not been verified.':n.kind==='release'?'This is a layout preview. Publishing requires working features, verified services, layout checks and owner approval.':'Planned or installed requirement; not independently qualified.',fixLabel:missingPage?'Add requested page layout':'Review requirement'}]})}
       const dashboard=plan.nodes.filter(n=>n.id==='owner-auth'||n.id==='owner-data'||n.id==='dashboard'||plan.dashboardControls.includes(n.id))
       const decisionIds=new Set<string>()
       const featureParents=plan.capabilities.map(id=>{
@@ -1603,7 +1602,7 @@ export function buildDependencyMap(
     sublabel: `App Core · Account & Auth · ${pages.length} page${pages.length === 1 ? '' : 's'}${moduleCount > 0 ? ` · ${moduleCount} module${moduleCount === 1 ? '' : 's'}` : ''}`,
     kind: 'site',
     issues: [],
-    children: [siteDnaNode, appCoreNode, accountNode, ...dojoGroups, ...(localPreview?[...(site.previewVisual?.status==='owner-input'?[finalizeNode({id:'leaf-preview-visual-intent',label:'Requested colors',sublabel:site.previewVisual.requested.join(' · '),kind:'leaf',issues:[{id:'preview-visual-unresolved',severity:'warning',code:'PREVIEW_VISUAL_UNRESOLVED',message:'Requested colors need exact palette review; the provisional preview does not claim to match them.',fixLabel:'Review colors'}],children:[]})]:[]),finalizeNode({id:'leaf-local-preview-qualification',label:'Local preview qualification',sublabel:'Not a qualified website build',kind:'leaf',issues:[{id:'preview-build-unqualified',severity:'error',code:'LOCAL_PREVIEW_UNQUALIFIED',message:'Owner inputs and an independently qualified build are required before release.',fixLabel:'Review requirements'}],children:[]}),...(site.previewGraph??[]).filter(n=>['connection:booking','connection:payments','connection:checkout','connection:subscriptions','connection:sign-in','connection:account','connection:database'].includes(n.id)).map(n=>finalizeNode({id:'leaf-preview-'+n.id.replace(':','-'),label:n.id.slice('connection:'.length),sublabel:'Requested · not connected',kind:'leaf',issues:[{id:n.id+'-unqualified',severity:'error',code:'PREVIEW_CONNECTION_UNQUALIFIED',message:'This requested capability has not been installed or qualified.',fixLabel:'Review requirements'}],children:[]}))]:[]), ...topLevelPageNodes, ...(site.neoTechnique?[finalizeNode({id:'leaf-neo-hero-trace',label:'Original hero trace technique',sublabel:'Verified numeric worker and local rendered composition',kind:'leaf',pageId:site.neoTechnique.pageId,issues:validNeoTechnique(site.neoTechnique)&&pages.some(p=>p.id===site.neoTechnique?.pageId&&p.sections.includes('hero'))?[]:[{id:'neo-trace-invalid',severity:'error',code:'NEO_TECHNIQUE_INVALID',message:'Exact verified original technique or target is unavailable.',fixLabel:'Review technique'}],children:[]})]:[]), ...(motionNode?[motionNode]:[]), ...(videoNode?[videoNode]:[]), layoutNode],
+    children: [siteDnaNode, appCoreNode, accountNode, ...dojoGroups, ...(localPreview?[...(site.previewVisual?.status==='owner-input'?[finalizeNode({id:'leaf-preview-visual-intent',label:'Requested colors',sublabel:site.previewVisual.requested.join(' · '),kind:'leaf',issues:[{id:'preview-visual-unresolved',severity:'warning',code:'PREVIEW_VISUAL_UNRESOLVED',message:'Requested colors need exact palette review; the provisional preview does not claim to match them.',fixLabel:'Review colors'}],children:[]})]:[]),finalizeNode({id:'leaf-local-preview-qualification',label:'Local preview qualification',sublabel:'Not a qualified website build',kind:'leaf',issues:[{id:'preview-build-unqualified',severity:'error',code:'LOCAL_PREVIEW_UNQUALIFIED',message:validLayout?'Rendered layout checks passed. Owner inputs, approved build, real services and independent release qualification are still required.':'Owner inputs and an independently qualified build are required before release.',fixLabel:'Review requirements'}],children:[]}),...(site.previewGraph??[]).filter(n=>['connection:booking','connection:payments','connection:checkout','connection:subscriptions','connection:sign-in','connection:account','connection:database'].includes(n.id)).map(n=>finalizeNode({id:'leaf-preview-'+n.id.replace(':','-'),label:n.id.slice('connection:'.length),sublabel:'Requested · not connected',kind:'leaf',issues:[{id:n.id+'-unqualified',severity:'error',code:'PREVIEW_CONNECTION_UNQUALIFIED',message:'This requested capability has not been installed or qualified.',fixLabel:'Review requirements'}],children:[]}))]:[]), ...topLevelPageNodes, ...(site.neoTechnique?[finalizeNode({id:'leaf-neo-hero-trace',label:'Original hero trace technique',sublabel:'Verified numeric worker and local rendered composition',kind:'leaf',pageId:site.neoTechnique.pageId,issues:validNeoTechnique(site.neoTechnique)&&pages.some(p=>p.id===site.neoTechnique?.pageId&&p.sections.includes('hero'))?[]:[{id:'neo-trace-invalid',severity:'error',code:'NEO_TECHNIQUE_INVALID',message:'Exact verified original technique or target is unavailable.',fixLabel:'Review technique'}],children:[]})]:[]), ...(motionNode?[motionNode]:[]), ...(videoNode?[videoNode]:[]), layoutNode],
   })
 
   const nodeMap: Record<string, DepNode> = {}
@@ -1670,6 +1669,7 @@ export function requiresOwnerInput(node: DepNode): boolean {
 export function fixDependencyNode(rawSite:Site,node:DepNode):{site:Site;summary:string}{
  const before=buildDependencyMap(rawSite),actual=before.nodeMap[node.id]
  const denied={site:rawSite,summary:'No independently verified local repair; owner input or verification required.'}
+ if(actual&&actual.issues.length===1&&actual.issues[0].code==='DOJO_PAGE_MISSING'&&rawSite.dojoIntent){const requirement=actual.id.replace(/^leaf-dojo-/,'').replaceAll('--',':'),route=requestedPageRole(requirement);if(route){const candidate=appendRequestedPreviewPages(rawSite,rawSite.dojoIntent,{only:[route.id]});if(candidate!==rawSite&&hasRequestedPage(candidate,requirement)&&!buildDependencyMap(candidate).nodeMap[node.id]?.issues.some(i=>i.code==='DOJO_PAGE_MISSING'))return {site:candidate,summary:'Added the explicitly requested '+route.name+' layout. Owner content, browser geometry and release checks remain separate.'}}return denied}
  if(requiresOwnerInput(node)||actual&&requiresOwnerInput(actual))return {site:rawSite,summary:'Owner input required; no default or sample data applied.'}
  if(!actual||!actual.elementId||actual.accountRoute||actual.id===RESPONSIVE_LEAF_ID||requiresOwnerInput(actual))return denied
  const id=actual.elementId,style=rawSite.styles[id]

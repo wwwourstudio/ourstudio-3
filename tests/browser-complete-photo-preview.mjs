@@ -9,7 +9,7 @@ const ready=new Promise(r=>readyFn=r)
 express.application.listen=function(_p,_h,cb){server=listen.call(this,0,'127.0.0.1',()=>{cb?.();readyFn()});return server}
 await import('../server.ts');await ready;express.application.listen=listen
 const base='http://127.0.0.1:'+server.address().port
-const prompt='Build an award-worthy website for a contemporary architectural photography studio called Lumen & Form. Create an art-directed editorial experience with a full-bleed cinematic hero, striking oversized typography, a horizontal portfolio gallery, a thoughtful About page, a contact page, a distinct logo, and refined motion. Make it visually exceptional and responsive.'
+const prompt='Build an award-worthy website for a contemporary architectural photography studio called Lumen & Form. Create an art-directed editorial experience with a full-bleed cinematic hero, striking oversized typography, a horizontal Gallery, a distinct Portfolio page, a Services page, a thoughtful About page, a contact page, a distinct logo, and refined motion. Make it visually exceptional and responsive.'
 let browser
 async function websiteLink(frame,name){
  const toggle=frame.getByRole('button',{name:'Website menu'})
@@ -56,6 +56,10 @@ try {
   await frame.locator('[data-el="hero-cta"]').click()
   await frame.getByRole('heading',{name:'Gallery',exact:true}).waitFor()
   assert.equal(await frame.locator('[data-preview-frame]').count(),6);await checkWidth(frame)
+  await websiteLink(frame,'Services');await frame.getByRole('heading',{name:'Services',exact:true}).waitFor()
+  assert((await frame.locator('[data-el="about-body"]').innerText()).includes('Service details are pending'));await checkWidth(frame)
+  await websiteLink(frame,'Portfolio');await frame.getByRole('heading',{name:'Portfolio',exact:true}).waitFor()
+  assert.equal(await frame.locator('[data-preview-frame]').count(),6);await checkWidth(frame)
   await websiteLink(frame,'About');await frame.getByRole('heading',{name:'About',exact:true}).waitFor()
   assert.equal(await frame.locator('[data-preview-original-art="about-study"]').count(),1)
   assert((await frame.locator('[data-el="about-body"]').innerText()).includes('Light reveals texture'));await checkWidth(frame)
@@ -64,7 +68,7 @@ try {
   await frame.getByRole('link',{name:'Back to the collection'}).click()
   await frame.getByRole('heading',{name:'Gallery',exact:true}).waitFor()
   await websiteLink(frame,'Home');await frame.getByRole('heading',{level:1,name:'Architecture, framed by light.'}).waitFor()
-  await page.waitForFunction(()=>{const ps=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')||'[]');const p=ps.find(p=>p.id===localStorage.getItem('ourstudio.guest.activeProject.v2'));return p?.versions[p.current].site.previewComposition==='complete-v1'})
+  await page.waitForFunction(()=>{const ps=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')||'[]');const p=ps.find(p=>p.id===localStorage.getItem('ourstudio.guest.activeProject.v2'));return p?.versions[p.current].site.previewComposition==='complete-v2'})
   await page.reload();await frame.getByRole('heading',{level:1,name:'Architecture, framed by light.'}).waitFor({timeout:30000})
   assert.equal(await frame.locator('main [data-section-id]').count(),4)
   assert.match(await frame.locator('[data-el=brand]').innerText(),/Lumen & Form/)

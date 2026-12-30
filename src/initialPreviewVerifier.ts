@@ -1,19 +1,20 @@
 // Structural qualification only, independent of the local composer.
+import {appendRequestedPreviewPages,requestedStaticRoutes} from './requestedPreviewPages'
 import {previewCopyKind} from './previewStarterCopy'
 import {buildDependencyMap} from './dependencyMap'
 import {documentFor} from './builderData'
 import {paletteFromAccent} from './brandPalette'
 import {contrastRatio} from './branding'
-import {derivePreviewArt,validPreviewArt} from './initialPreviewArt'
+import {derivePreviewArt,validPreviewArt,alternatePreviewArt} from './initialPreviewArt'
 import {generalNewSiteScope,generalPlanForSite,signedIntentClauses} from './generalDojoIntent'
 import {originalLocalPrompt} from './promptBrief'
-import {composeInitialPreviewPair,previewDeclaredName,previewLayoutFor,type InitialPreview,type InitialPreviewPair} from './initialPreviewGraph'
+import {composeInitialPreview,composeInitialPreviewPair,previewDeclaredName,previewLayoutFor,type InitialPreview,type InitialPreviewPair} from './initialPreviewGraph'
 import type {Site} from './builderData'
 import {canonicalJson} from './releaseProtocol'
 // The owner store canonicalizes object keys at readback. Structural equality
 // must preserve exact values and array order, not transient insertion order.
 const same=(a:unknown,b:unknown)=>a===undefined||b===undefined?a===b:canonicalJson(a)===canonicalJson(b)
-export function verifyInitialPreview(prompt:string,candidate:InitialPreview,general=false,variant:'A'|'B'='A',legacy=false):boolean{
+export function verifyInitialPreview(prompt:string,candidate:InitialPreview,general=false,variant:'A'|'B'='A',legacy=false,expanded=true):boolean{
  try{
   prompt=originalLocalPrompt(prompt.trim())
   const {site,intent,graph}=candidate
@@ -21,6 +22,19 @@ export function verifyInitialPreview(prompt:string,candidate:InitialPreview,gene
   if(general&&(!required||!same(site.dojoIntent,required)||generalPlanForSite(site)?.releaseReady!==false))return false
   if(!general&&(site.dojoIntent||site.previewArt))return false
   const complete=general&&!legacy
+  if(complete&&expanded&&required){
+   const base=composeInitialPreview(prompt,true,false,false);if(!base)return false
+   if(variant==='B'&&base.site.previewArt)base.site.previewArt=alternatePreviewArt(base.site.previewArt)
+   const expected=appendRequestedPreviewPages(base.site,required,{explicitAbout:/\babout(?:\s+us)?\s+page\b/i.test(signedIntentClauses(prompt).positive)&&!/\b(?:about|our story)\b/i.test(signedIntentClauses(prompt).excluded+' '+signedIntentClauses(prompt).uncertain)})
+   if(expected!==base.site){
+    if(!verifyInitialPreview(prompt,base,true,variant,false,false)||!same(candidate.intent,base.intent)||!same(site,expected)||!same(graph,site.previewGraph))return false
+    const actualPages=site.pages??[],existing=new Set(base.site.pages?.map(p=>p.id)),added=actualPages.filter(p=>!existing.has(p.id)),requested=requestedStaticRoutes(required)
+    if(!added.length||added.some(p=>!requested.some(r=>same(p,r))&&!(p.id==='about'&&p.sections.join(',')==='about'&&/\babout(?:\s+us)?\s+page\b/i.test(prompt))))return false
+    if(site.journeys.length||site.modules?.length||site.logo||site.buildPhase!=='local-preview')return false
+    const html=documentFor(site,[],{exportMultiPage:true});const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);if(ids.length!==new Set(ids).size||added.some(p=>!html.includes('data-export-page="'+p.id+'"')||!html.includes('data-page-link="'+p.id+'"')))return false
+    return !buildDependencyMap(site).compiled
+   }
+  }
   if(site.previewComposition!==(complete?'complete-v1':undefined))return false
   if(general){
    const expectedArt=derivePreviewArt(signedIntentClauses(prompt).positive)
@@ -94,9 +108,9 @@ export function verifyInitialPreview(prompt:string,candidate:InitialPreview,gene
 
 /** Both full drafts pass exact independent scope checks; the only permitted
  * difference is the declared visual composition. */
-export function verifyInitialPreviewPair(prompt:string,pair:InitialPreviewPair,legacy=false):boolean{
+export function verifyInitialPreviewPair(prompt:string,pair:InitialPreviewPair,legacy=false,expanded=true):boolean{
  try{
-  if(!pair||Object.keys(pair).sort().join(',')!=='a,b'||!verifyInitialPreview(prompt,pair.a,true,'A',legacy)||!verifyInitialPreview(prompt,pair.b,true,'B',legacy))return false
+  if(!pair||Object.keys(pair).sort().join(',')!=='a,b'||!verifyInitialPreview(prompt,pair.a,true,'A',legacy,expanded)||!verifyInitialPreview(prompt,pair.b,true,'B',legacy,expanded))return false
   const {previewArt:aArt,...aSite}=pair.a.site,{previewArt:bArt,...bSite}=pair.b.site
   return aArt?.composition!==bArt?.composition&&same(aSite,bSite)&&same(pair.a.intent,pair.b.intent)&&same(pair.a.graph,pair.b.graph)
  }catch{return false}
@@ -105,6 +119,7 @@ export function verifyInitialPreviewPair(prompt:string,pair:InitialPreviewPair,l
 // Requalify stored choices after reload before showing or committing either.
 export function verifySavedPreviewPair(prompt:string,a:Site,b:Site):boolean{
  const legacy=a.previewComposition===undefined&&b.previewComposition===undefined
- const expected=composeInitialPreviewPair(prompt,legacy)
- return Boolean(expected&&verifyInitialPreviewPair(prompt,{a:{...expected.a,site:a},b:{...expected.b,site:b}},legacy))
+ const expanded=a.previewComposition==='complete-v2'&&b.previewComposition==='complete-v2'
+ const expected=composeInitialPreviewPair(prompt,legacy,expanded)
+ return Boolean(expected&&verifyInitialPreviewPair(prompt,{a:{...expected.a,site:a},b:{...expected.b,site:b}},legacy,expanded))
 }
