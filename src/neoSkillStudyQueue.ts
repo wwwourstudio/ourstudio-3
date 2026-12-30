@@ -1,3 +1,4 @@
+import {verifyTutorialReference,type TutorialReferenceReceipt} from './neoTutorialReference'
 /** A private site-scoped durable logical queue. Existing references are indexed,
  * not executed. A new reference gets its own stable job; no claim of a completed
  * reconstruction until such a separate gate is implemented and passed. */
@@ -6,7 +7,7 @@ import {verifySkillResult} from './neoSkillVerifier'
 import {verifyDiscoveryNote,type SkillDiscoveryNote} from './neoSkillDiscovery'
 import {sha256} from './releaseProtocol'
 export type StudyState='reference-only'|'queued-numeric'|'running-numeric'|'numeric-verified'|'failed-numeric'
-export type SkillStudyJob={id:string;logicalInstanceId:string;title:string;reference:string;primitiveId:BrowserSkillId|null;state:StudyState;attempt:number;receipt?:SkillReceipt;result?:unknown;note?:SkillDiscoveryNote}
+export type SkillStudyJob={id:string;logicalInstanceId:string;title:string;reference:string;primitiveId:BrowserSkillId|null;state:StudyState;attempt:number;receipt?:SkillReceipt;result?:unknown;note?:SkillDiscoveryNote;referenceReceipt?:TutorialReferenceReceipt}
 export type SkillStudyQueue={schema:'ourstudio.neo.study-queue.v1';scopeDigest:string;jobs:SkillStudyJob[];fullTutorialsVerified:0}
 type StorageSurface=Pick<Storage,'getItem'|'setItem'>
 const hash=(x:unknown):x is string=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
@@ -34,6 +35,13 @@ export async function importSkillReferences(queue:SkillStudyQueue,input:unknown)
  for(const card of input){const id='card:'+card.cardId;if(ids.has(id)){const old=queue.jobs.find(j=>j.id===id)!;if(old.reference!==card.tutorialUrl||old.title!==card.title)throw Error('Existing reference identity changed; retain the original revision.');continue}ids.add(id);rows.push({id,logicalInstanceId:await sha256(queue.scopeDigest+':study:'+id),title:card.title,reference:card.tutorialUrl,primitiveId:null,state:'reference-only',attempt:0})}
  if(queue.jobs.length+rows.length>1517)throw Error("Local reference capacity exceeded.")
  return {...queue,jobs:[...queue.jobs,...rows]}
+}
+export async function retainTutorialReference(queue:SkillStudyQueue,note:TutorialReferenceReceipt){
+ if(!await verifyTutorialReference(note.url,note))throw Error('Tutorial reference receipt invalid.')
+ const existing=queue.jobs.find(j=>j.reference===note.url)
+ if(existing)return {...queue,jobs:queue.jobs.map(j=>j.id===existing.id?{...j,referenceReceipt:note}:j)}
+ const q=await importSkillReferences(queue,[{cardId:note.cardId,title:note.title,tutorialUrl:note.url}])
+ return {...q,jobs:q.jobs.map(j=>j.id==='card:'+note.cardId?{...j,referenceReceipt:note}:j)}
 }
 export function startSkillJob(queue:SkillStudyQueue,id:string):SkillStudyQueue{
  const j=queue.jobs.find(x=>x.id===id)
@@ -74,10 +82,11 @@ export async function loadSkillStudyQueue(scope:string,storage:StorageSurface):P
      }catch{}
     }
    }
+   if(j.referenceReceipt&&await verifyTutorialReference(j.reference,j.referenceReceipt))next[i]={...next[i],referenceReceipt:j.referenceReceipt}
   }else if(j.note&&verifyDiscoveryNote(j.note.repository,j.note)&&j.id==='repo:'+j.note.repository.toLowerCase()+'@'+j.note.commit&&j.reference===j.note.commitUrl&&j.title===j.note.repository){
    next.push({id:j.id,logicalInstanceId:j.logicalInstanceId,title:j.title,reference:j.reference,primitiveId:null,state:'reference-only',attempt:0,note:j.note})
   }else if(j.id?.startsWith('card:')&&validReferenceCard({cardId:j.id.slice(5),title:j.title,tutorialUrl:j.reference})){
-   next.push({id:j.id,logicalInstanceId:j.logicalInstanceId,title:j.title,reference:j.reference,primitiveId:null,state:'reference-only',attempt:0})
+   next.push({id:j.id,logicalInstanceId:j.logicalInstanceId,title:j.title,reference:j.reference,primitiveId:null,state:'reference-only',attempt:0,...(j.referenceReceipt&&await verifyTutorialReference(j.reference,j.referenceReceipt)?{referenceReceipt:j.referenceReceipt}:{})})
   }else throw Error('Stored public reference invalid.')
  }
  return {...initial,jobs:next}
