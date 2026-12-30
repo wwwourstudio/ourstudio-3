@@ -232,6 +232,7 @@ export type Message = {
   localCopyExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalCopyEdit>>['execution']
   localPreviewExecution?: import('./localCompute').LocalPreviewExecution
   localCapabilityPlan?: boolean
+  goalPassReceipt?: import('./localGoalPass').GoalPassReceipt
   localExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalGraph>>['execution']
   localBuildReceipt?: import('./graphSiteCompiler').LocalBuildReceipt
   capabilityInstall?: import('./capabilityInstallFlow').InstallRequest
