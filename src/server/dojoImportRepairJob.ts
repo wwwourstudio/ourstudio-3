@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto'
+import {sourceWorkerBinding} from './dojoSourceRunner.ts'
 import {planUnresolvedImport} from './dojoImportRepair.ts'
 import type {ProtectedSourcePort} from './protectedGitSource.ts'
 import type {SourcePromotionPort} from './sourcePromotion.ts'
@@ -11,14 +12,14 @@ type Outcome={ok:true;result:ImportRepairJobResult}|{ok:false;reason:string}
 const stop=(reason:string):Outcome=>({ok:false,reason})
 /** A single explicit owner job. The only external write port is the existing
  * independently checked non-force branch + PR adapter. Never merge/deploy. */
-export async function runImportRepairJob(port:ProtectedSourcePort,promotion:SourcePromotionPort,owner:string,request:ImportRepairJobRequest,recheck:()=>Promise<boolean>,begin?:()=>SourceRepairProgress):Promise<Outcome>{
+export async function runImportRepairJob(port:ProtectedSourcePort,promotion:SourcePromotionPort,owner:string,request:ImportRepairJobRequest,recheck:()=>Promise<boolean>,begin?:(binding:{dojoId:string;neoId:string})=>SourceRepairProgress):Promise<Outcome>{
  if(!validImportRepairJobRequest(request)||active.has(port))return stop('One explicit scoped repair job is required.')
  active.add(port);let pushAttempted=false,progress:SourceRepairProgress|undefined;const fail=(reason:string):Outcome=>{try{progress?.fail(reason)}catch{}return stop(reason)}
  try{
-  progress=begin?.();
+  if(begin)progress=begin(await sourceWorkerBinding(owner));
   if(!await recheck()||!await promotion.canPush(owner,request.revision)||!await recheck())return fail('Current enrolled device and exact repository-write grant required. No write attempted.')
   const project=port.project(),file=port.file(request.revision,request.path);if(!file||project.tree!==request.tree||project.revision!==request.revision)return fail('Pinned source changed; refresh before requesting a repair.')
-  const planned=await planUnresolvedImport(port,owner,{action:'repair-import',question:request.question,revision:request.revision,tree:request.tree,path:request.path});if(!planned.ok)return fail(planned.reason)
+  const planned=await planUnresolvedImport(port,owner,{action:'repair-import',question:request.question,revision:request.revision,tree:request.tree,path:request.path},neoId=>progress?.dispatch(neoId));if(!planned.ok)return fail(planned.reason)
   progress?.record({kind:'neo-source-leaf',digest:planned.result.result.id,detail:'Compiler confirmed unresolved import at line '+planned.result.evidence.line+'; '+planned.result.change.before+' → '+planned.result.change.after,workerId:planned.result.result.neoId})
   if(!await recheck()||!await promotion.canPush(owner,request.revision)||!await recheck())return fail('Access or repository grant changed before staging. No write attempted.')
   const repair=planned.result,proposal=readSystemProposal(port.stage(owner,repair.change,repair.result),repair.change),staged=proposal&&port.readStaged?.(owner,proposal.id)

@@ -53,7 +53,7 @@ export type ImportRepairPlan={ok:true;result:ImportRepairResult}|{ok:false;reaso
 function fail(reason:string):ImportRepairPlan{return {ok:false,reason}}
 /** First natural source recipe, intentionally one selected TS leaf. An exact
  * authenticated project snapshot is necessary, never a user-supplied error. */
-export async function planUnresolvedImport(port:AnyProtectedSourcePort,owner:string,request:ImportRepairRequest):Promise<ImportRepairPlan>{
+export async function planUnresolvedImport(port:AnyProtectedSourcePort,owner:string,request:ImportRepairRequest,onDispatch?:(neoId:string)=>void):Promise<ImportRepairPlan>{
  if(!validImportRepairRequest(request)||busy.has(port))return fail('Select one verified TypeScript source file and ask Dojo to fix its unresolved import.')
  busy.add(port);let temp:string|undefined
  try{
@@ -74,7 +74,7 @@ export async function planUnresolvedImport(port:AnyProtectedSourcePort,owner:str
   if(text===null)return fail('Exact one-leaf replacement did not qualify.')
   const verified=await inspect(temp,project,{...source,text},target)
   if(verified.unsafe||verified.errors.length||verified.missing.size||!verified.resolvedTarget.has(selection.spec))return fail('The replacement did not compile and resolve the exact tracked target; no candidate.')
-  const result=await planDojoSourceLeaf(port,owner,change);if(!result)return fail('Neo source leaf or independent module compile check failed.')
+  const result=await planDojoSourceLeaf(port,owner,change,onDispatch);if(!result)return fail('Neo source leaf or independent module compile check failed.')
   const again=await port.project();if(again.tree!==project.tree||again.revision!==project.revision||!again.files.some(f=>f.path===target.path&&f.blob===target.blob))return fail('Pinned target changed during verification.')
   return {ok:true,result:{schema:'ourstudio.dojo-import-repair.v1',change,evidence:{compiler:'esbuild-module-resolution',diagnostic:diagnostic.text,line:loc.line,column:loc.column,target:selection.target,resolution:'verified-tracked-module'},result}}
  }catch{return fail('The isolated module-resolution leaf could not qualify. Source unchanged.')}
