@@ -9,7 +9,7 @@ import {originalLocalPrompt,advisoryPromptFor} from './promptBrief'
 import {detectCategory} from './plannerContract'
 import {startBlog} from './localBlog'
 import {BlogEditor} from './components/BlogEditor'
-import { runLocalGraph, runLocalRepair, runLocalInitialPreview, runLocalCopyEdit } from './localCompute'
+import { runLocalGraph, runLocalRepair, runLocalInitialPreview, runLocalCopyEdit, runLocalStyleEdit } from './localCompute'
 import { assistantPlainText, exactRewindVersion, messageTiming, reuseMessagePrompt, timestampAppendedMessages } from './chatMessageActions'
 import {checkBrandParameters,type BrandParameterDraft} from './brandKitParameters'
 import {BrandKitWorkflowCard} from './components/BrandKitWorkflowCard'
@@ -76,6 +76,7 @@ import { HOME_MEDIA_ACCEPT, validateHomeAttachment, answerHomeContext, homeRevis
 import {mobilePlanningPanel} from './mobilePlanningPanel'
 import {PlanningWorkingMap} from './components/PlanningWorkingMap'
 import type {GraphNodeProgress} from './graphSiteCompiler'
+import {previewStyleEdit} from './previewStyleEdit'
 import {previewCopyEdit} from './previewCopy'
 import {mapLeafAction} from './mapLeafAction'
 import { DependencyMapView } from './DependencyMapView'
@@ -3999,6 +4000,25 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           return
         }
       }
+    }
+
+    const styleEdit = !pendingAttachment && previewStyleEdit(snapshotSite,snapshotItems,text)
+    if(styleEdit){
+      const ownerUser=auth.currentUser,owner=ownerUser?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,basis=JSON.stringify(snapshotSite)
+      if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('Verify the current owner workspace before editing. Your prompt is unchanged.');return}
+      const currentScope=()=>auth.currentUser===ownerUser&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis&&(!owner||cloudHydratedRef.current)
+      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Checking the exact color edit on this device…')
+      void (async()=>{
+        try{
+          const run=await runLocalStyleEdit(snapshotSite,snapshotItems,text,styleEdit,project,version,owner)
+          if(!currentScope())return
+          updateElementStyle(run.edit.id,{color:run.edit.value},getElementLabel(run.edit.id))
+          setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('preview')
+          setMessages(prev=>[...prev,{prompt:text,reply:`Updated the ${getElementLabel(run.edit.id).toLowerCase()} color in your draft. Local CPU Neo checked the exact color and Dojo verified its renderer. You can undo this change.`,versionIndex:currentRef.current,localStyleExecution:run.execution}])
+        }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local color verification unavailable. Your prompt is unchanged.')}
+        finally{localBuildLock.current=false;setLocalBuildBusy(false)}
+      })()
+      return
     }
 
     const copyEdit = !pendingAttachment && previewCopyEdit(snapshotSite, snapshotItems, text)

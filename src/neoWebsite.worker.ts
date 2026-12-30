@@ -1,3 +1,4 @@
+import {proposeLocalStyle} from './localStyleEdit'
 import {proposeLocalCopy} from './localCopyEdit'
 import {composeInitialPreview} from './initialPreviewGraph'
 // One job and one private reply channel per worker. There is no fetch,
@@ -16,6 +17,7 @@ self.onmessage = async (event:MessageEvent<LocalJob>)=>{
       if(!result)throw Error('Unsupported preview request')
       port.postMessage({requestId,result});return
     }
+    if(action.op==='style'){port.postMessage({requestId,result:await proposeLocalStyle(action)});return}
     if(action.op==='copy'){port.postMessage({requestId,result:await proposeLocalCopy(action)});return}
     const {op,plan,approval,site,leaf,previous}=action
     const result=op==='build'
