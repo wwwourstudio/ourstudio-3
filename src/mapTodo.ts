@@ -1,7 +1,7 @@
 import type {DependencyCompileResult, DepNode} from './dependencyMap'
 import {isOwnerAssumption,routineDependency,type HumanWorkOptions} from './humanDependencyWork'
 
-export type MapTodoState = 'error' | 'warning' | 'assumption' | 'approval' | 'checking' | 'clear'
+export type MapTodoState = 'error' | 'warning' | 'assumption' | 'approval' | 'checking' | 'clear' | 'feature'
 export type MapTodoItem = {
   nodeId: string
   label: string
@@ -42,10 +42,19 @@ export function projectMapTodo(tree: DependencyCompileResult, observedCheckingId
   }
   // Recompute from current graph; its direct issue order is stable through category sorting.
   walk(tree.root, [])
-  const rank: Record<MapTodoState, number> = {error: 0, assumption: 1, approval:2, warning: 3, checking: 4, clear: 5}
+  const rank: Record<MapTodoState, number> = {error: 0, assumption: 1, approval:2, warning: 3, checking: 4, clear: 5,feature:2}
   open.sort((a, b) => rank[a.state] - rank[b.state])
   return {open, clear, automatic,
     assumptions:open.reduce((sum,row)=>sum+row.assumptions,0),approvals:open.reduce((sum,row)=>sum+row.approvals,0),
     errors: open.reduce((sum, row) => sum + row.errors, 0),
     warnings: open.reduce((sum, row) => sum + row.warnings, 0)}
+}
+/** User-facing To-do is requested additions, approvals and owner facts.
+ * Measured failures/routine repairs remain in the same dependency graph and
+ * Errors diagnostics; they are never presented as work the owner must fix. */
+export function projectFeatureTodo(tree:DependencyCompileResult,observedCheckingId?:string|null,options:HumanWorkOptions={}){
+ const todo=projectMapTodo(tree,observedCheckingId,options)
+ const additions:MapTodoItem[]=todo.open.filter(row=>tree.nodeMap[row.nodeId]?.issues.some(issue=>issue.code==='DOJO_DECLARED')).map(row=>({...row,state:'feature',errors:0,warnings:0,assumptions:0}))
+ const added=new Set(additions.map(r=>r.nodeId)),open=[...todo.open.filter(row=>(row.state==='assumption'||row.state==='approval')&&!added.has(row.nodeId)),...additions]
+ return {...todo,open,automatic:[] as MapTodoItem[],assumptions:open.reduce((n,r)=>n+r.assumptions,0),approvals:open.reduce((n,r)=>n+r.approvals,0),errors:0,warnings:0,featureIds:additions.map(r=>r.nodeId)}
 }
