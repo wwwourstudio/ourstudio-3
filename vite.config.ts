@@ -32,6 +32,9 @@ function browserPlanner(): Plugin {
 
 export default defineConfig(({mode,command}) => {
   const env=loadEnv(mode,process.cwd(),'VITE_');
+  // AI Studio review attachments are private repository review material, never static assets.
+  // Fail closed even if a later sync reintroduces this reserved directory.
+  if(fs.existsSync(path.resolve(import.meta.dirname,'public/assets/aistudio')))throw Error('Review attachments must stay outside public/assets/aistudio');
   // Vite exposes these exact prefixed values to the compiled browser bundle.
   // Reject stage values in a normal build before hashing an artifact.
   if(command==='build'&&mode!=='staging'&&Object.entries(env).some(([key,value])=>value&&(key==='VITE_OURSTUDIO_FIREBASE_TARGET'||key.startsWith('VITE_OURSTUDIO_STAGING_'))))throw Error('Staging configuration requires the staging build mode');

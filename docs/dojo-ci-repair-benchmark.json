@@ -1,0 +1,45 @@
+{
+  "schema": "ourstudio.dojo.ci-repair-benchmark.v1",
+  "caseId": "legacy-compiler-content-pin-drift",
+  "status": "manual-source-repair-candidate",
+  "sourceRevision": "8a842e2a89215ed942d6e396515413236e1c28bb",
+  "failure": {
+    "workflow": "Verify source",
+    "runId": 52821026847,
+    "jobId": 163506532637,
+    "step": "Compiler and private staging fixtures",
+    "entrypoint": "tests/private-dojo-staging.test.mjs",
+    "error": "source pin changed",
+    "observedEarlier": ["locked-install-pass", "typecheck-and-production-build-pass", "unit-fixtures-pass", "dojo-and-advisory-pass", "compiler-5-pass", "firebase-mock-17-pass"]
+  },
+  "graph": {
+    "nodes": [
+      {"id": "compiler-blob", "kind": "root-cause", "path": "src/graphSiteCompiler.ts", "previousGitBlob": "f6d8d6f57da71fbb8a780fd4ee18c8947568f7b4", "observedGitBlob": "4e00bf944de9683c1daef0db2262b6c15cabed81", "observation": "Local multipage projection added; qualified legacy worker wrappers retain former projection."},
+      {"id": "registry-content-pin", "kind": "repair", "path": "website-registry.mjs", "dependsOn": ["compiler-blob"], "action": "Replace the exact old compiler blob pin only, retaining all existing checks."},
+      {"id": "stage-content-pin", "kind": "repair", "path": "src/server/privateDojoStaging.ts", "dependsOn": ["compiler-blob"], "action": "Replace the same exact old compiler blob pin only, retaining production deny and scope checks."},
+      {"id": "pair-host-pin", "kind": "repair", "path": "site-pair-registry.mjs", "dependsOn": ["registry-content-pin"], "newSha256": "137afc6ccc5249c4da5563356ef31d9c532d4178c1509a262d8dec8bf629ecc9", "action": "Recalculate the exact changed registry byte hash."},
+      {"id": "private-parity", "kind": "verification", "dependsOn": ["pair-host-pin", "stage-content-pin"], "required": ["compiler", "private-stage-clinic", "private-stage-catalog", "catalog-pair", "independent-worker-parity", "firebase-authority-fixtures", "production-denial", "complete-source-CI"]},
+      {"id": "attachment-boundary", "kind": "separate-repair", "dependsOn": [], "action": "Move the two existing review attachment blobs out of the public assets path without changing their contents and fail closed if that reserved directory returns."},
+      {"id": "attachment-verification", "kind": "verification", "dependsOn": ["attachment-boundary"], "required": ["exact-unchanged-blob-ids", "source-and-built-asset-boundary", "negative-reserved-path-build-guard"]}
+    ]
+  },
+  "invariants": {
+    "legacyProtocolSourceField": "6d0d91a65a46d683e92a42c25fee9ea9098364a9",
+    "legacyProtocolSourceMeaning": "Historical qualified compatibility contract identifier, not attestation of the present repository revision.",
+    "workerSha256": "78f818ff2207980df6042dedba33d86fe7bd5bc2e1b266a1c42a586ccd7004de",
+    "verifierSha256": "281f35767386bca7cd9b9d1eb6476d9bccf875247671e98aa5927e0b20b7284f",
+    "productionAuthorized": false,
+    "noWeakenedIntegrityTests": true,
+    "noLiveProviderCalls": true,
+    "reviewAttachmentsMovedUnchanged": true,
+    "historicalExposureOrDeployedAssetRevocationVerified": false
+  },
+  "runtimeBoundary": {
+    "sourceRepairExecutor": "assistant-directed source patch; not learned Dojo/Neo",
+    "actualNeoSourceRepairReceipt": null,
+    "existingQualifiedEntry": "website-worker.mjs invokes compileApprovedGraph or repairApprovedGraphLeaf for approved synthetic/owner-bound site data only.",
+    "existingRepairFields": ["about-body", "footer-tagline"],
+    "missingCapability": "No qualified Dojo/Neo repository source repair or pull-request CI remediation runtime. A future learned repair must propose this exact typed dependency closure under scope and approval, independently verify source hashes, execute only the allowed patch, and return exact receipt; never automatically re-pin unrelated or unverified code.",
+    "sourceRepairQualification": "not-demonstrated"
+  }
+}
