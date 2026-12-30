@@ -29,6 +29,7 @@ import {detectReleaseChatAction,validReleaseChatAction} from './releaseChatActio
 import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
 import {AdminDojoChat} from './components/AdminDojoChat'
 import {PromptAssistActions} from './components/PromptAssistActions'
+import {ComposerSuggestionRail} from './components/ComposerSuggestionRail'
 import {queueQuestionBlock as composerQuestionBlock} from './promptQueue'
 import {PrivateChatMemoryCard,usePrivateChatMemory} from './components/PrivateChatMemoryCard'
 import {BrandKitSummary} from './components/BrandKitSummary'
@@ -5024,9 +5025,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           >
             <div className="os-builder-pill-fold" data-pills-visible={builderDrafts.length?'true':'false'} inert={!builderDrafts.length} aria-hidden={!builderDrafts.length}>
               <div className="min-h-0 overflow-hidden">
-                {builderDrafts.length>0&&<div role="group" aria-label={selected?'Suggestions for '+selected.label:'Suggested next actions'} className="flex min-w-0 flex-wrap gap-1.5 px-2.5 pt-2.5 pb-1.5">
+                {builderDrafts.length>0&&<ComposerSuggestionRail label={selected?'Suggestions for '+selected.label:'Suggested next actions'} className="px-2.5 pt-2.5 pb-1.5">
                   {builderDrafts.map(suggestion=><button key={suggestion.key} type="button" data-next-action-key={suggestion.key} title="Draft only. Review and send separately." onClick={()=>prefillBuilderDraft(suggestion.prompt)} className="os-composer-suggestion min-h-8 max-w-full rounded-full border border-white/10 bg-white/[0.025] px-2.5 text-left text-[11px] text-white/75 transition-colors hover:bg-white/[0.08] hover:text-white">{suggestion.label}</button>)}
-                </div>}
+                </ComposerSuggestionRail>}
               </div>
             </div>
             {composerDragActive && (
@@ -5161,7 +5162,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               </div>
             )}
             </fieldset>
-            <div className={`flex min-w-0 gap-1 p-1.5 ${builderComposerExpanded?'flex-col':'items-center'}`}>
+            <div className={`flex min-w-0 gap-1 ${builderComposerExpanded?'flex-col p-1.5':'items-center p-1 sm:p-1.5'}`}>
               <div className="relative min-w-0 flex-1">
               <textarea
                 ref={input}
@@ -5172,7 +5173,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                       ? `Describe a change to ${selected.label}`
                       : 'Describe a website change'
                 }
-                placeholder={builderComposerLocked?'':
+                placeholder={builderComposerFocused||builderComposerLocked?'':
                   selectedItems.length > 1
                     ? `Change ${selectedItems.length} selected items…`
                     : selected
@@ -5210,7 +5211,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               </fieldset>
               <div className="flex shrink-0 items-center gap-1 ml-auto">
               <fieldset disabled={builderComposerLocked} className="contents">
-              <PromptAssistActions draft={prompt} alwaysVisible scope={JSON.stringify([authUser?.uid??null,activeProjectId,current])} onApply={site.buildPhase==='awaiting-clarification'&&!messages.length&&!selectedItems.length&&!repairDraftRef.current&&!activeRun&&!localBuildBusy?text=>{if(activeProjectIdRef.current===activeProjectId&&currentRef.current===current&&(auth.currentUser?.uid??null)===(authUser?.uid??null))setPrompt(text)}:undefined}/>
+              <PromptAssistActions draft={prompt} alwaysVisible scope={JSON.stringify([authUser?.uid??null,activeProjectId,current])} onApply={site.buildPhase==='awaiting-clarification'&&!messages.length&&!selectedItems.length&&!repairDraftRef.current&&!activeRun&&!localBuildBusy?text=>{if(activeProjectIdRef.current===activeProjectId&&currentRef.current===current&&(auth.currentUser?.uid??null)===(authUser?.uid??null)){setPrompt(text);input.current?.focus()}}:undefined}/>
               </fieldset>
               <SendStopButton
                 running={Boolean(activeRun)}

@@ -36,9 +36,10 @@ export type LocalPromptBrief={
  text:string
 }
 const separator='\n\nLocal website brief (review before sending):\n'
+const inlineSeparator='\n\nBuild requirements: '
 /** Pure, bounded local structure; no provider, model, facts or approval. */
 export function createLocalPromptBrief(original:string):LocalPromptBrief|null {
- if(typeof original!=='string'||original!==original.trim()||!original||original.length>1000||original.includes(separator))return null
+ if(typeof original!=='string'||original!==original.trim()||!original||original.length>1000||(original.includes(separator)||original.includes(inlineSeparator)))return null
  const {category,requestedPalette}=inspectGraphRequest(original)
  const blog=category==='unspecified'?matchDirectBlog(original):null
  if(!blog&&category==='unspecified'){
@@ -62,12 +63,32 @@ export function createLocalPromptBrief(original:string):LocalPromptBrief|null {
  if(text.length>1000)return null
  return {original,category:kind,requestedPalette,requestedStyle,declaredTitle,unknown,graph,text}
 }
+/** Natural editable representation of the same bounded graph. Prior saved
+ * structured briefs remain valid; only an exact projection unwraps. */
+export function createInlinePromptBrief(original:string):LocalPromptBrief|null {
+ const brief=createLocalPromptBrief(original)
+ if(!brief)return null
+ const scope=brief.category==='general'?generalNewSiteScope(original):null
+ const capabilities=scope?compileGeneralDojo(scope).capabilities:[]
+ const requirements=scope
+   ? `Plan a bespoke ${scope.kind} with ${capabilities.length?`the requested ${capabilities.join(', ')} functional branches`:'no additional functional branches assumed'}. Include the owner dashboard and controls required by active capabilities, responsive checks, and an owner-approved release.`
+   : brief.category==='blog'
+     ? 'Plan a custom blog with a draft, categories, article search and reader, and a local article editor.'
+     : 'Plan the custom site with brand and identity informing the header, brand and offering informing the content, and brand and contact informing the footer. Compose those three into the site.'
+ const confirmed=[brief.requestedPalette?`Use the requested ${brief.requestedPalette} palette only after confirmation.`:'',brief.requestedStyle?`Retain the requested ${brief.requestedStyle} blog style.`:'',brief.declaredTitle?`Retain the declared title ${brief.declaredTitle}.`:''].filter(Boolean).join(' ')
+ const paragraph=[requirements,confirmed,`Clarify only unresolved information: ${brief.unknown.join('; ')}.`, 'Use confirmed public details only; do not assume facts, services, permissions or publication.'].filter(Boolean).join(' ')
+ const text=original+inlineSeparator+paragraph
+ return text.length<=1000?{...brief,text}:null
+}
+
 /** Unwrap only the exact locally reproducible projection. Any edited notes remain ordinary text. */
 export function originalLocalPrompt(text:string):string{
  const i=text.indexOf(separator)
- if(i<0)return text
- const original=text.slice(0,i)
- return createLocalPromptBrief(original)?.text===text?original:text
+ if(i>=0){const original=text.slice(0,i);return createLocalPromptBrief(original)?.text===text?original:text}
+ const j=text.indexOf(inlineSeparator)
+ if(j<0)return text
+ const original=text.slice(0,j)
+ return createInlinePromptBrief(original)?.text===text?original:text
 }
 
 /** Client-only projection. Keep the actual qualified private planner source

@@ -14,5 +14,3 @@
 }
 
 .os-prompt-assist[data-prompt-enhance="local-ready"] {cursor:pointer;color:rgba(255,255,255,.86)}
-.os-local-brief {margin:auto;position:fixed;inset:0;width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box}
-.os-local-brief::backdrop {background:rgba(0,0,0,.65)}
