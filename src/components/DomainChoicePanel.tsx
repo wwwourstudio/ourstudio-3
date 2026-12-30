@@ -80,6 +80,7 @@ export function DomainChoicePanel({integration,draft,onDraftChange}:{integration
      <input id={field} autoComplete="off" spellCheck={false} type="text" value={host} disabled={busy} onChange={e=>{update({hostname:e.target.value,mode:'platform',consent:false,autoRenew:false});setCopied('');setNotMine('');setTransferHelp('')}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();integration?search():directOwn()}}} placeholder="example.com" className="min-w-0 flex-1 rounded-md bg-white/[.07] px-2 py-2 text-xs outline-none ring-1 ring-white/10"/>
      <button type="button" disabled={!valid||busy} onClick={integration?search:directOwn} className="flex min-h-9 shrink-0 items-center gap-1 rounded-md bg-white px-2.5 text-[11px] font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40"><Search size={12}/>{integration?'Search':'Connect'}</button>
    </div>
+   {!integration&&!host&&<button type="button" disabled title="GoDaddy registrar connection unavailable" className="text-[11px] text-white/45">Buy a domain · unavailable</button>}
    {integration&&valid&&mode!=='existing'&&<button type="button" disabled={busy} onClick={directOwn} className="min-h-9 w-full rounded-md bg-white/[.09] text-xs">I already own this domain</button>}
    {valid&&mode==='existing'&&(!integration||!details&&state?.status!=='dns-instructions'&&state?.status!=='ready')&&<ExistingDomainSetup key={hostname} hostname={hostname}/>}
    {!!host&&!valid&&<p className="text-[10px] text-white/55">Enter a domain name, without a URL or path.</p>}
@@ -114,6 +115,6 @@ export function DomainChoicePanel({integration,draft,onDraftChange}:{integration
    </div>}
    {state?.status==='ready'&&readyUrl&&<a href={readyUrl} target="_blank" rel="noopener noreferrer" className="flex min-h-9 items-center justify-center gap-1 rounded-md bg-white text-[11px] font-semibold text-black"><Check size={14}/>View verified domain</a>}
    {!!state?.status&&['ownership-pending','dns-pending','certificate-pending','verifying','registration-pending'].includes(state.status)&&<button type="button" onClick={()=>integration?.check()} className="min-h-9 w-full rounded-md bg-white/[.1] text-[11px]">Check status</button>}
-   <p role="status" aria-live="polite" className="text-[11px] leading-relaxed text-white/55">{status}</p>
+   {(!!host||!!state)&&<p role="status" aria-live="polite" className="text-[11px] leading-relaxed text-white/55">{status}</p>}
  </fieldset>
 }
