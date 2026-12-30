@@ -5276,7 +5276,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               <fieldset disabled={builderComposerLocked} className="contents">
               {builderComposerExpanded&&<ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={handleAttachFile} label={selected?.kind === 'media' ? `Replace ${selected.label}` : 'Attach image or video'} signedIn={Boolean(authUser)} onSignIn={OWNER_LOCAL_ONLY?undefined:()=>openAuthModal('signin')} disabled={builderComposerLocked} onMenuOpenChange={setBuilderAttachmentOpen} />}
               </fieldset>
-              <div className="flex shrink-0 items-center gap-1 ml-auto">
+              <div className="flex shrink-0 items-center gap-0 ml-auto">
               <fieldset disabled={builderComposerLocked} className="contents">
               <PromptAssistActions draft={prompt} alwaysVisible scope={JSON.stringify([authUser?.uid??null,activeProjectId,current])} onApply={site.buildPhase==='awaiting-clarification'&&!messages.length&&!selectedItems.length&&!repairDraftRef.current&&!activeRun&&!localBuildBusy?text=>{if(activeProjectIdRef.current===activeProjectId&&currentRef.current===current&&(auth.currentUser?.uid??null)===(authUser?.uid??null)){setPrompt(text);input.current?.focus()}}:undefined}/>
               </fieldset>

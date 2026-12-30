@@ -1,4 +1,4 @@
-import {useEffect,useRef} from 'react'
+import {useEffect,useId,useRef} from 'react'
 import {createInlinePromptBrief} from '../promptBrief'
 import './PromptAssistActions.css'
 
@@ -16,6 +16,7 @@ export function PromptAssistActions({draft,alwaysVisible=false,onApply,scope,all
    // The composer stays editable; only its explicit Send can submit.
    onApply(proposal.text)
  }
+ const sheenId=useId()
  const previousDraft=useRef('')
  const satellites=useRef<SVGGElement>(null)
  const pulse=useRef<Animation|null>(null)
@@ -40,8 +41,10 @@ export function PromptAssistActions({draft,alwaysVisible=false,onApply,scope,all
  if(!draft.trim()&&!alwaysVisible)return null
  return <button type="button" aria-label={ready?'Enhance prompt locally':'AI enhance prompt'} aria-disabled={!ready} aria-description={ready?'Replace the editable draft with a local graph-based brief. No model, send or build.':'Unavailable for this draft. Your prompt is unchanged.'} title={ready?'Enhance prompt locally (rules)':'AI prompt enhancement unavailable'} className="os-prompt-assist grid size-10 shrink-0 place-items-center rounded-xl text-white/65 " data-prompt-enhance={ready?'local-ready':'unavailable'} onClick={apply}>
    <svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+    <defs><linearGradient id={sheenId} gradientUnits="userSpaceOnUse" x1="0" y1="24" x2="24" y2="0">{[0,25,50,75,100].map((offset,index)=><stop key={offset} offset={offset+'%'} className="os-assist-sheen-stop" style={{animationDelay:`${index*.11}s`}}/>)}</linearGradient></defs>
     <path className="os-assist-star" d="M12 3l1.9 5.6 5.6 1.9-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3z"/>
     <g ref={satellites} className="os-assist-glint"><path d="M19.5 15v5M17 17.5h5M5 3v4M3 5h4"/></g>
+    <g className="os-assist-sheen" stroke={`url(#${sheenId})`}><path d="M12 3l1.9 5.6 5.6 1.9-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3zM19.5 15v5M17 17.5h5M5 3v4M3 5h4"/></g>
    </svg>
  </button>
 }

@@ -889,8 +889,17 @@ body:has(#root > .os-builder-viewport) #root {
 .os-builder-composer .os-home-placeholder{font-size:13px;top:8px}
 .os-builder-composer[data-composer-expanded="false"] .os-builder-pill-fold{display:none}
 :is(.os-home-composer,.os-builder-composer) :is(.os-prompt-assist,button[aria-label="Add attachment"],button[aria-label="Close attachment options"]){position:relative;width:40px;height:40px;flex:0 0 40px;border-radius:12px;background:transparent;transform:none;isolation:isolate}
-:is(.os-home-composer,.os-builder-composer) :is(.os-prompt-assist,button[aria-label="Add attachment"],button[aria-label="Close attachment options"])::before{content:"";position:absolute;inset:4px;border-radius:8px;background:rgba(255,255,255,.06);z-index:-1;pointer-events:none}
-:is(.os-home-composer,.os-builder-composer) :is(.os-prompt-assist,button[aria-label="Add attachment"],button[aria-label="Close attachment options"]):is(:hover,:focus-visible)::before{background:rgba(255,255,255,.11)}
+:is(.os-home-composer,.os-builder-composer) :is(button[aria-label="Add attachment"],button[aria-label="Close attachment options"])::before{content:"";position:absolute;inset:4px;border-radius:8px;background:rgba(255,255,255,.06);z-index:-1;pointer-events:none}
+:is(.os-home-composer,.os-builder-composer) :is(button[aria-label="Add attachment"],button[aria-label="Close attachment options"]):is(:hover,:focus-visible)::before{background:rgba(255,255,255,.11)}
+/* The sparkle icon has no filled backing, even on hover. Keep its full hit
+   target, and use a restrained keyboard-only outline. The occasional sheen
+   belongs to the icon stroke, not the button or a processing state. */
+:is(.os-home-composer,.os-builder-composer) .os-prompt-assist:is(:hover,:focus-visible){background:transparent}
+:is(.os-home-composer,.os-builder-composer) .os-prompt-assist:focus-visible{outline:1px solid #ffffff55;outline-offset:-4px}
+.os-assist-sheen-stop{stop-color:#dce9ff;stop-opacity:0}
+:is(.os-home-composer,.os-builder-composer) .os-assist-sheen-stop{animation:os-assist-sheen 7s ease-in-out infinite}
+@keyframes os-assist-sheen{0%,79%,96%,100%{stop-opacity:0}86%{stop-opacity:.75}92%{stop-opacity:.18}}
+@media(prefers-reduced-motion:reduce){.os-assist-sheen-stop{animation:none!important;stop-opacity:0}}
 @media(prefers-reduced-motion:reduce){.os-composer-suggestion::after{animation:none!important}.os-composer-suggestion:hover::after,.os-composer-suggestion:focus-visible::after{opacity:.8}}
 
 /* Compact phones keep the same horizontal suggestion rail and reserve

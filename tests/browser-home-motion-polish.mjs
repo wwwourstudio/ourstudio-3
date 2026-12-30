@@ -28,12 +28,13 @@ try{
   const chooser=page.getByRole('button',{name:'Choose site'})
   const snap=async name=>screens&&page.screenshot({path:screens+'/'+name+'-'+width+'.png'})
   const motion=()=>composer.evaluate(el=>{const rim=getComputedStyle(el,'::after');return{name:rim.animationName,count:rim.animationIterationCount,gradient:rim.backgroundImage,pointer:rim.pointerEvents,opacity:rim.opacity}})
+  const sparkle=async()=>{const a=await enhance.boundingBox(),b=await send.boundingBox();assert.equal(a.width,40);assert.equal(a.height,40);assert(Math.abs(a.x+a.width-b.x)<=1);assert(Math.abs(a.y-b.y)<=1);assert.equal(await enhance.evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');assert.equal(await enhance.evaluate(e=>getComputedStyle(e,'::before').content),'none');await enhance.hover();assert.equal(await enhance.evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');const styles=await enhance.locator('stop').evaluateAll(stops=>stops.map(s=>({name:getComputedStyle(s).animationName,duration:getComputedStyle(s).animationDuration,iterations:getComputedStyle(s).animationIterationCount,opacity:getComputedStyle(s).stopOpacity})));assert.equal(styles.length,5);assert(styles.every(x=>reduced?x.name==='none'&&x.opacity==='0':x.name==='os-assist-sheen'&&x.duration==='7s'&&x.iterations==='infinite'));await page.mouse.move(0,0)}
   await field.waitFor()
   await page.waitForFunction(()=>document.querySelector('.os-route-target')?.dataset.studioRouteScene==='settled')
-  assert(await enhance.isVisible()&&await enhance.isDisabled());assert(await send.isDisabled())
+  assert(await enhance.isVisible()&&await enhance.isDisabled());assert(await send.isDisabled());await sparkle()
   const idle=await composer.boundingBox()
   assert(idle.height<=58);assert.equal(idle.width,width===1440?700:width-32)
-  assert.equal((await motion()).name,'none')
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.os-home-composer'),'::after').animationName==='none');assert.equal((await motion()).name,'none')
   await page.waitForFunction(()=>document.querySelector('[data-home-placeholder=true]')?.textContent==='Build a business website')
   async function assertHomeSurfaces(){
    const colors=await page.evaluate(()=>[
@@ -69,7 +70,7 @@ try{
   await page.waitForFunction(()=>[...document.querySelectorAll('.os-home-composer,.os-home-layout')].every(e=>!e.getAnimations().some(a=>a.constructor.name==='CSSTransition'&&a.playState==='running')))
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
   await assertHomeSurfaces()
-  await snap('open')
+  await snap('open');await sparkle()
   await suggestions.getByRole('button',{name:'Booking site'}).hover();assert.equal(await suggestions.getByRole('button',{name:'Booking site'}).evaluate(e=>getComputedStyle(e,'::after').animationName),reduced?'none':'os-home-metallic-open')
   await suggestions.getByRole('button',{name:'Booking site'}).click()
   assert.equal(await field.inputValue(),'Build a website with appointment booking')
