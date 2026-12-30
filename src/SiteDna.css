@@ -1,0 +1,16 @@
+/* One centered, responsive Site DNA lightbox. Its children retain existing data contracts. */
+.os-site-dna{width:min(92vw,820px);max-width:none;max-height:calc(100dvh - 32px);outline:none}
+.os-dna-tabs{grid-template-columns:repeat(6,minmax(0,1fr))}
+.os-dna-body{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:16px}
+.os-dna-body [role=tabpanel]{min-width:0}
+.os-dna-preview{align-self:start}
+@media(min-width:760px){.os-dna-body{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);align-items:start;gap:24px;padding:24px}.os-dna-preview{position:sticky;top:0}}
+@media(max-width:380px){.os-site-dna{width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}.os-dna-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.os-dna-body{padding:10px}}
+.os-site-dna :is(button,input,select):focus-visible{outline:2px solid #bdbdbd;outline-offset:1px}
+
+.os-site-dna .os-dna-parameters{margin-top:0}
+.os-site-dna .os-dna-parameters details>div{gap:0}
+.os-site-dna .os-dna-parameters details>div>label+label{margin-top:4px}
+.os-site-dna .os-dna-parameters details>div>p{margin-block:3px}
+.os-site-dna .os-dna-parameters details>div input:not([type=color]):not([type=checkbox]),.os-site-dna .os-dna-parameters details>div select{min-height:32px}
+.os-site-dna .os-dna-parameter-actions{position:sticky;bottom:0;background:#111112;padding-block:8px 2px;z-index:2}

@@ -1,9 +1,15 @@
-import { useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import {deriveBrandKit} from './brandKit'
+import {createPortal} from 'react-dom'
+import {BrandKitParameterEditor} from './components/BrandKitParameterEditor'
+import type {BrandParameterDraft} from './brandKitParameters'
+import './SiteDna.css'
 import { Download, RefreshCw, RotateCcw, Shapes, Upload, X } from 'lucide-react'
 import { createLocalLogoConcepts, LOCAL_LOGO_MOTIFS, type LocalLogoMotif } from './localLogoStudio'
 import {
   applyPaletteToSite,
   BRAND_FONTS,
+  BRAND_WEIGHTS,
   BRAND_PALETTES,
   contrastGrade,
   contrastRatio,
@@ -32,7 +38,7 @@ import {
   type SiteLogo,
 } from './logoStudio'
 
-export type BrandingTabId = 'logo' | 'colors' | 'fonts' | 'buttons' | 'layout'
+export type BrandingTabId = 'parameters' | 'logo' | 'colors' | 'fonts' | 'buttons' | 'layout'
 
 type SiteBrandingCardProps = {
   site: Site
@@ -44,9 +50,12 @@ type SiteBrandingCardProps = {
   onResetLogo: () => void
   onExportStatus?: (msg: string) => void
   onClose: () => void
+  scopeKey?: string
+  onApplyParameters?: (base: Site, draft: BrandParameterDraft) => Promise<boolean>
 }
 
 const TABS: Array<{ id: BrandingTabId; label: string }> = [
+  { id: 'parameters', label: 'DNA' },
   { id: 'logo', label: 'Logo' },
   { id: 'colors', label: 'Colors' },
   { id: 'fonts', label: 'Fonts' },
@@ -64,15 +73,35 @@ const SVG_STYLES: Array<{ id: LogoSvgStyle; label: string }> = [
 export function SiteBrandingCard({
   site,
   initialTab = 'logo',
-  onPreviewSite,
+  onPreviewSite: previewRenderer,
   onCommitSite,
   onGenerateLogoPair,
   onUploadLogo,
   onResetLogo,
   onExportStatus,
   onClose,
+  scopeKey,
+  onApplyParameters,
 }: SiteBrandingCardProps) {
   const [tab, setTab] = useState<BrandingTabId>(initialTab)
+  const dialogRef=useRef<HTMLDialogElement>(null)
+  const tabId=useId()
+  const closeRef=useRef<HTMLButtonElement>(null)
+  const [hoverSite,setHoverSite]=useState<Site|null>(null)
+  const onPreviewSite=(next:Site|null)=>{setHoverSite(next);previewRenderer(next)}
+  useEffect(()=>{
+    const dialog=dialogRef.current
+    const trigger=document.activeElement instanceof HTMLElement?document.activeElement:null
+    if(dialog&&!dialog.open)dialog.showModal()
+    closeRef.current?.focus({preventScroll:true})
+    return()=>{if(dialog?.open)dialog.close();if(trigger?.isConnected)trigger.focus({preventScroll:true})}
+  },[])
+  const closeReview=()=>{onPreviewSite(null);onClose()}
+  const shown=hoverSite??site
+  const dna=deriveBrandKit(shown)
+  const tokens=dna.tokens
+  const actualTitle=shown.title?.trim()||''
+  const actualBrand=shown.textOverrides.brand?.trim()||(shown.logo?.kind==='custom'?shown.logo.text.trim():'')||actualTitle
   const fileRef = useRef<HTMLInputElement>(null)
   const currentLogo: SiteLogo | null = site.logo ?? null
 
@@ -172,14 +201,19 @@ export function SiteBrandingCard({
         }
       : null
 
-  return (
-    <div
-      className="os-fade-up mb-2.5 overflow-hidden rounded-2xl bg-white/[0.03] ring-1 ring-white/[0.09]"
+  return createPortal(
+    <dialog
+      ref={dialogRef}
+      aria-label="Site DNA"
+      className="os-site-dna fixed inset-0 m-auto overflow-hidden rounded-2xl border border-white/15 bg-[#111112] p-0 text-white shadow-2xl backdrop:bg-black/70 open:flex open:flex-col"
+      onCancel={event=>{event.preventDefault();closeReview()}}
+      onClick={event=>{if(event.target===event.currentTarget){const r=event.currentTarget.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)closeReview()}}}
       onMouseLeave={() => onPreviewSite(null)}
+      onKeyDown={event=>event.stopPropagation()}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-3 py-2">
-        <div className="flex min-w-0 items-center gap-2 text-[11px]">
-          <span className="truncate font-semibold text-white/95">Brand Kit</span>
+      <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2 text-sm">
+          <span className="truncate font-semibold text-white/95">Site DNA</span>
           <span aria-hidden="true" className="text-muted/35">
             ·
           </span>
@@ -202,22 +236,22 @@ export function SiteBrandingCard({
           )}
           <button
             type="button"
-            onClick={() => {
-              onPreviewSite(null)
-              onClose()
-            }}
-            aria-label="Close Brand Kit"
-            className="inline-flex size-6 items-center justify-center rounded-md text-muted/80 transition-colors hover:bg-white/[0.08] hover:text-white"
+            onClick={closeReview}
+            ref={closeRef}
+            title="Close Site DNA"
+            aria-label="Close Site DNA"
+            className="inline-flex size-10 items-center justify-center rounded-md text-muted/80 transition-colors hover:bg-white/[0.08] hover:text-white"
           >
-            <X className="size-3.5" />
+            <X className="size-5" />
           </button>
         </div>
       </div>
 
       <div
         role="tablist"
-        aria-label="Brand Kit sections"
-        className="flex items-center gap-1 border-b border-white/[0.06] px-2.5 py-1.5"
+        aria-label="Site DNA sections"
+        className="os-dna-tabs grid items-center gap-1 border-b border-white/[0.06] px-3 py-2 sm:px-6"
+        onKeyDown={event=>{const at=TABS.findIndex(t=>t.id===tab);const next=event.key==='ArrowRight'?(at+1)%TABS.length:event.key==='ArrowLeft'?(at+TABS.length-1)%TABS.length:event.key==='Home'?0:event.key==='End'?TABS.length-1:-1;if(next<0)return;event.preventDefault();onPreviewSite(null);setTab(TABS[next].id);dialogRef.current?.querySelector<HTMLButtonElement>('[data-brand-tab="'+TABS[next].id+'"]')?.focus()}}
       >
         {TABS.map(t => {
           const active = tab === t.id
@@ -227,10 +261,14 @@ export function SiteBrandingCard({
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setTab(t.id)}
-              className={`flex-1 whitespace-nowrap rounded-lg px-2 py-1 text-[10.5px] font-medium transition-colors duration-150 ${
+              id={tabId+'-'+t.id}
+              aria-controls={tabId+'-panel'}
+              data-brand-tab={t.id}
+              tabIndex={active?0:-1}
+              onClick={() => {onPreviewSite(null);setTab(t.id)}}
+              className={`min-h-9 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium transition-colors duration-150 ${
                 active
-                  ? 'bg-white/[0.14] text-white ring-1 ring-white/25'
+                  ? 'bg-white/[0.12] text-white'
                   : 'text-muted/70 hover:bg-white/[0.05] hover:text-white/90'
               }`}
             >
@@ -240,7 +278,28 @@ export function SiteBrandingCard({
         })}
       </div>
 
-      <div className="max-h-[420px] space-y-3 overflow-y-auto p-3 pb-3.5 text-[11px]">
+      <div className="os-dna-body min-h-0 overflow-y-auto overscroll-contain text-xs">
+        <section aria-label="Brand DNA preview" className="os-dna-preview min-w-0 rounded-xl bg-[#1a1a1d] p-3 text-white">
+          <div className="mb-3 flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">Preview</h3><span className="text-[10px] text-white/65">{hoverSite?'Preview · not saved':'Saved style'}</span></div>
+          <div className="min-w-0 overflow-hidden rounded-lg border border-black/10" style={{borderRadius:tokens.cardRadius,backgroundColor:tokens.colors.bodyBg,color:tokens.colors.bodyText,fontFamily:tokens.bodyFamily}}>
+            <div className="flex min-w-0 items-center gap-2 px-2 py-1.5" style={{backgroundColor:tokens.colors.headerBg,color:tokens.colors.headerText}}>
+              {shown.logo?.kind==='upload'?<img src={shown.logo.src} alt="Saved brand mark" referrerPolicy="no-referrer" className="max-h-7 max-w-24 object-contain"/>:shown.logo?.kind==='custom'?<span className="shrink-0" aria-hidden="true" dangerouslySetInnerHTML={{__html:renderLogoMarkSvg(shown.logo,22,tokens.colors.headerBg)}}/>:null}
+              <span className="min-w-0 truncate text-xs font-semibold">{actualBrand||'Site name needed'}</span>{actualTitle&&actualTitle!==actualBrand&&<span className="min-w-0 truncate text-[10px]">{actualTitle}</span>}
+            </div>
+            <div className="flex min-w-0 items-center justify-between gap-2 p-2" style={{backgroundColor:tokens.colors.heroBg,color:tokens.colors.heroText}}>
+              <span className="min-w-0 truncate font-semibold" style={{fontFamily:tokens.displayFamily,fontWeight:tokens.displayWeight,fontSize:Math.round(18*tokens.scale),fontStyle:shown.branding?.displayItalic?'italic':'normal'}}>Aa · Typography</span>
+              <span className="shrink-0 px-2 py-1 text-[10px] font-bold" style={{background:tokens.cta.background,color:tokens.cta.color,border:tokens.cta.border,borderRadius:tokens.btnRadius}}>Button</span>
+            </div>
+          </div>
+          <div className="mt-2 flex min-w-0 items-center gap-1" aria-label="Actual brand swatches">{Object.entries(tokens.colors).map(([key,color])=><span key={key} title={key+': '+color} className="h-4 min-w-0 flex-1 rounded-sm border border-black/10" style={{backgroundColor:color}}/>)}</div>
+          <p className="mt-3 text-[11px] text-white/60">Shared across every page.</p>
+        </section>
+        <div id={tabId+'-panel'} role="tabpanel" aria-labelledby={tabId+'-'+tab} className="min-w-0 space-y-3">
+        {tab === 'parameters' && (
+          onApplyParameters
+            ? <BrandKitParameterEditor key={scopeKey} site={site} onApply={onApplyParameters}/>
+            : <p role="status" className="rounded-lg bg-white/[0.06] p-3 text-white/75">Site DNA saving is available once your private draft has synced. Your current styles are preserved.</p>
+        )}
         {tab === 'logo' && (
           <>
             <button type="button" disabled={!logoText.trim()} className="rounded-lg border border-line px-3 py-2 text-white disabled:opacity-40" onClick={()=>{
@@ -382,7 +441,7 @@ export function SiteBrandingCard({
                       style={{ fontFamily: opt.family }}
                       className={`h-7 truncate rounded-lg px-2 text-[10.5px] font-semibold transition-colors ${
                         active
-                          ? 'bg-white/[0.14] text-white ring-1 ring-white/25'
+                          ? 'bg-white/[0.12] text-white'
                           : 'bg-white/[0.04] text-muted/80 hover:bg-white/[0.08] hover:text-white'
                       }`}
                     >
@@ -392,6 +451,10 @@ export function SiteBrandingCard({
                 })}
               </div>
 
+              <div className="grid grid-cols-2 gap-2">
+                {([{key:'displayWeight',label:'Heading weight',value:tokens.displayWeight},{key:'bodyWeight',label:'Body weight',value:tokens.bodyWeight}] as const).map(control=><label key={control.key} className="min-w-0 space-y-1 text-xs text-white/70"><span>{control.label}</span><select value={control.value} onChange={event=>commitBranding({[control.key]:Number(event.target.value)},control.label+': '+event.target.value)} className="block min-h-9 w-full rounded-lg border border-white/10 bg-[#161619] px-2 text-white">{BRAND_WEIGHTS.map(weight=><option key={weight} value={weight}>{weight}</option>)}</select></label>)}
+              </div>
+              <p className="text-[10px] text-white/55">CSS weights; the actual font may use an available fallback face.</p>
               <div className="flex items-center justify-between gap-2 pt-0.5">
                 <div className="flex items-center gap-1.5">
                   {LOGO_COLORS.slice(0, 6).map(swatch => {
@@ -479,7 +542,7 @@ export function SiteBrandingCard({
                       onClick={() => { onPreviewSite(null);setSvgStyle(opt.id);setSvgConcepts([]);setSvgError(null) }}
                       className={`flex-1 rounded-md px-1.5 py-1 text-[10px] font-medium transition-colors ${
                         active
-                          ? 'bg-white/[0.14] text-white ring-1 ring-white/25'
+                          ? 'bg-white/[0.12] text-white'
                           : 'bg-white/[0.03] text-muted/75 hover:bg-white/[0.07] hover:text-white'
                       }`}
                     >
@@ -865,7 +928,7 @@ export function SiteBrandingCard({
                         }
                         className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors ${opt.cls} ${
                           active
-                            ? 'bg-white/[0.14] text-white ring-1 ring-white/25'
+                            ? 'bg-white/[0.12] text-white'
                             : 'text-muted/75 hover:text-white'
                         }`}
                       >
@@ -1076,7 +1139,9 @@ export function SiteBrandingCard({
             </div>
           </div>
         )}
+        </div>
       </div>
-    </div>
+    </dialog>,
+    document.body
   )
 }

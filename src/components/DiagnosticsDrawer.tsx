@@ -1,6 +1,9 @@
 import type { LogEntry, LogFilter } from '../builderData'
 import { Icon } from './Icon'
 import { DOJO_RUNTIME_NODE_ID } from '../dojoCapabilities'
+import { AxiomFoundationDisclosure } from './AxiomFoundationDisclosure'
+import type { SiteDojoInstanceDescriptor } from '../siteDojoInstance'
+import type { AxiomInstancePair } from '../axiomSiteInstance'
 
 export type DiagnosticsDrawerProps = {
   drawerOpen: boolean
@@ -22,6 +25,10 @@ export type DiagnosticsDrawerProps = {
   currentVersionNumber: number
   responsiveStatus?: "verified" | "failed" | "pending"
   onShowResponsive?: () => void
+  instanceDescriptor?: SiteDojoInstanceDescriptor | null
+  hostInstancePair?: AxiomInstancePair | null
+  siteInstancePair?: AxiomInstancePair | null
+  onReplayTour?: () => void
 }
 
 export function DiagnosticsDrawer({
@@ -44,6 +51,10 @@ export function DiagnosticsDrawer({
   currentVersionNumber,
   responsiveStatus,
   onShowResponsive,
+  instanceDescriptor,
+  hostInstancePair,
+  siteInstancePair,
+  onReplayTour,
 }: DiagnosticsDrawerProps) {
   return (
     <div className="shrink-0 border-t border-line bg-panel">
@@ -153,6 +164,13 @@ export function DiagnosticsDrawer({
               })
             )}
           </div>
+          <AxiomFoundationDisclosure
+            active={drawerOpen}
+            instanceDescriptor={instanceDescriptor}
+            hostInstancePair={hostInstancePair}
+            siteInstancePair={siteInstancePair}
+            onReplayTour={onReplayTour}
+          />
         </div>
       </div>
       <footer data-diagnostics-footer="true" className="flex min-h-9 shrink-0 items-center justify-between gap-2 px-3 text-xs text-muted sm:px-4">

@@ -20,9 +20,13 @@ export function queueQuestionBlock(messages:Message[]):string|null{
  if(!last)return null
  if(last.footerSocialRequest?.status==='pending')return 'Complete or close the footer social links questionnaire first.'
  if(last.capabilityInstall?.status==='pending'||last.capabilityRemove?.status==='pending')return 'Finish or cancel the capability questions first.'
+ if(last.brandKitWorkflow?.status==='pending')return 'Finish or close the Brand Kit review first.'
  if(last.clarifyingQuestions?.length&&!last.clarifySubmitted)return 'Answer the required questions first.'
  if(last.planReview?.status==='pending'||last.localBuildPlan&&!last.localBuildReceipt&&last.dependencyTimeline?.state==='plan-ready')return 'Review the pending build approval first.'
- if(last.dependencyTimeline?.state==='waiting')return 'Finish the current questions first.'
+ // Legacy Brand Kit cards retained their own waiting timeline after closing.
+ // A closed exact review is no longer an open question; other actual plan and
+ // required-input blockers above remain intact.
+ if(last.dependencyTimeline?.state==='waiting'&&!(last.brandKitWorkflow&&last.repairQuestion?.nodeId==='leaf-brand-kit'))return 'Finish the current questions first.'
  return null
 }
 export function queueStoppedByError(messages:Message[]){

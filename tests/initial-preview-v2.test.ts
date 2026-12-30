@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {composeInitialPreview} from '../src/initialPreviewGraph'
-import {verifyInitialPreview} from '../src/initialPreviewVerifier'
+import {composeInitialPreview,composeInitialPreviewPair} from '../src/initialPreviewGraph'
+import {verifyInitialPreview,verifyInitialPreviewPair,verifySavedPreviewPair} from '../src/initialPreviewVerifier'
 import {buildDependencyMap} from '../src/dependencyMap'
 import {documentFor, normalizeSite} from '../src/builderData'
+import {buildHomepageSiteFromVariant} from '../src/aiClient'
+import {canonicalJson} from '../src/releaseProtocol'
 const examples=[
  ['Build a photography website','Gallery'],
  ['Create an architecture portfolio website','Portfolio'],
@@ -18,7 +20,7 @@ const examples=[
 for(const [prompt,grid] of examples)test('bounded preview: '+prompt,()=>{
  const x=composeInitialPreview(prompt);assert(x);assert.equal(x.intent.grid,grid);assert(verifyInitialPreview(prompt,x))
  const saved=normalizeSite(JSON.parse(JSON.stringify(x.site)));assert.equal(saved.sourceKind,'axiom.local-preview.v2')
- const html=documentFor(saved,['https://invalid.example/sample.jpg'],{exportMultiPage:true});assert(!html.includes('invalid.example'));assert(!html.includes('Northline'));assert(html.includes('[Add your public contact]'))
+ const html=documentFor(saved,['https://invalid.example/sample.jpg'],{exportMultiPage:true});assert(!html.includes('invalid.example'));assert(!html.includes('Northline'));assert(!html.includes('[Add your public contact]'));assert(!html.includes('[Add your headline]'));assert(!html.includes('Add approved content'))
  assert.equal(saved.journeys.length,0);assert.equal(saved.modules?.length,0);assert.equal(saved.textOverrides['footer-tagline'],'')
  assert.equal(buildDependencyMap({...saved,buildPhase:'compiled'}).compiled,false)
  for(const connection of x.intent.connections)assert.equal(buildDependencyMap(saved).nodeMap['leaf-preview-connection-'+connection].ownStatus,'error')
@@ -56,4 +58,65 @@ test('both explicit blue and green seeds map to distinct contrast-checked roles;
  }
  const p='Create a purple and orange and gold website for an architect', x=composeInitialPreview(p)!;assert(x);assert(verifyInitialPreview(p,x));assert.equal(x.intent.visual?.status,'owner-input')
  assert.equal(buildDependencyMap(x.site).nodeMap['leaf-preview-visual-intent'].ownStatus,'warning')
+})
+
+test('distinct page roles follow actual declared intent and one-page exclusions',()=>{
+ const gallery=composeInitialPreview('Build a photography website',true)!
+ assert.deepEqual(gallery.site.pages?.map(p=>[p.id,p.sections]),[['home',['hero']],['gallery',['journeys']],['about',['about']],['contact',['contact']]])
+ assert(verifyInitialPreview('Build a photography website',gallery,true))
+ const services=composeInitialPreview('Build a website with services',true)!
+ assert.deepEqual(services.site.pages?.map(p=>p.id),['home','services','contact'])
+ const single=composeInitialPreview('Build a single-page photography website',true)!
+ assert.equal(single.site.pages?.length,1)
+ const excluded=composeInitialPreview('Build a photography website without an about page or contact page',true)!
+ assert.deepEqual(excluded.site.pages?.map(p=>p.id),['home','gallery'])
+ assert(verifyInitialPreview('Build a photography website without an about page or contact page',excluded,true))
+})
+
+test('legacy saved one-page preview renders no bracket or fake empty-card text without migrating its revision',()=>{
+ const saved=composeInitialPreview('Build a single-page photography website',true)!.site
+ const legacy={...saved,textOverrides:{...saved.textOverrides,'journeys-label':'Add approved content'}}
+ const prior=JSON.stringify(legacy),html=documentFor(legacy,[],{exportMultiPage:true})
+ assert(!html.includes('Add approved content'));assert(!html.includes('[Add your headline]'));assert(!html.includes('os-preview-slot">'))
+ assert.equal(JSON.stringify(legacy),prior);assert.equal(legacy.pages?.length,1)
+})
+
+test('legacy homepage A/B and completed generated plan cannot inherit alpine media or demo rows',async()=>{
+ const plan={originalPrompt:'Build a doctor website',archetype:'services' as const,brandName:'Example Clinic',answers:[]}
+ const raw=await buildHomepageSiteFromVariant({title:'A',summary:'A',swatch:'#2563eb',heroTitle:'Example Clinic',heroSubtitle:'Owner supplied wording',heroKicker:'Welcome',heroCta:'Explore'},'Example Clinic','services',plan)
+ for(const candidate of [raw,{...raw,buildPhase:'compiled' as const}]){
+  const normalized=normalizeSite(candidate),html=documentFor(candidate,['/alpine-hero.webp','/journey-0.webp'],{exportMultiPage:true})
+  assert(!html.includes('alpine-hero.webp'));assert(!html.includes('Mountain peaks'));assert(!html.includes('Northline'))
+  assert.equal(normalized.journeys.length,0);assert.equal(normalized.pricing?.length,0);assert.equal(normalized.testimonials?.length,0);assert.equal(normalized.faq?.length,0)
+  assert(!Object.values(buildDependencyMap(candidate).nodeMap).some(n=>n.elementId==='hero-img'))
+  const approved={...candidate,mediaOverrides:{'hero-img':{kind:'image' as const,src:'/owner-supplied.webp'}}}
+  assert(documentFor(approved,['/alpine-hero.webp'],{}).includes('/owner-supplied.webp'))
+  assert(!documentFor(approved,['/alpine-hero.webp'],{}).includes('Mountain peaks'))
+ }
+})
+
+test('actual original artwork and two complete same-brief compositions independently verified, no invented facts or photos',()=>{
+ for(const [brief,graphic] of [['Build a doctor website','health'],['Build a photography website','gallery'],['Build a product catalog website','catalog'],['Build an inventory app','workspace']]){
+  const pair=composeInitialPreviewPair(brief)!
+  assert(verifyInitialPreviewPair(brief,pair));assert.equal(pair.a.site.previewArt?.graphic,graphic)
+  assert.notEqual(pair.a.site.previewArt?.composition,pair.b.site.previewArt?.composition)
+  assert.deepEqual(pair.a.site.pages,pair.b.site.pages);assert.deepEqual(pair.a.site.textOverrides,pair.b.site.textOverrides)
+  for(const x of [pair.a,pair.b]){
+   const html=documentFor(x.site,['/alpine-hero.webp'],{exportMultiPage:true})
+   assert(html.includes('data-original-art="'+graphic+'"'));assert(!html.includes('alpine-hero.webp'));assert(!html.includes('<img '));assert(!html.includes('[Add your'))
+  }
+  const forged=structuredClone(pair);forged.b.site.textOverrides['hero-title']='Invented practice'
+  assert(!verifyInitialPreviewPair(brief,forged));assert(!verifyInitialPreviewPair(brief,{a:pair.a,b:structuredClone(pair.a)}))
+ }
+})
+
+test('Firebase canonical object-key order preserves exact verified first draft pair; reordered arrays/facts fail',()=>{
+ const prompt='Build a website for my business'
+ const actual=composeInitialPreviewPair(prompt)!
+ const restored=JSON.parse(canonicalJson(actual))
+ assert(verifySavedPreviewPair(prompt,restored.a.site,restored.b.site))
+ const altered=structuredClone(restored);altered.b.site.pages.reverse()
+ assert(!verifySavedPreviewPair(prompt,altered.a.site,altered.b.site))
+ const invented=structuredClone(restored);invented.a.site.textOverrides['contact-body']='Invented contact'
+ assert(!verifySavedPreviewPair(prompt,invented.a.site,invented.b.site))
 })

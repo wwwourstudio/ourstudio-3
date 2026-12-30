@@ -31,7 +31,7 @@ export const RESPONSIVE_SITE_CSS = `
     .plan-price span{font-size:clamp(28px,9vw,38px)}
     .section-head{flex-direction:column;align-items:flex-start}
     .footer-inner{align-items:flex-start;flex-direction:column}
-    .hero-copy h1{max-width:100%;font-size:clamp(32px,9vw,48px)}
+    .hero-copy h1{max-width:100%;font-size:clamp(calc(32px * var(--brand-display-scale,1)),calc(9vw * var(--brand-display-scale,1)),calc(48px * var(--brand-display-scale,1)))}
     .header-inner>.brand{flex:1 1 140px}
     .header-inner>.header-cta{flex:0 1 auto;max-width:100%}
     .header-inner>.mobile-nav-toggle{flex:0 0 44px}

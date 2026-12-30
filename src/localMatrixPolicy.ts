@@ -7,20 +7,16 @@ export const LOCAL_MATRIX_LIMITS = Object.freeze({nodes:8,inputBytes:131072,dead
 export type MatrixLeaseScope = 'same-origin'|'tab-only'
 export type MatrixGraphNode<Id extends string = string> = {id:Id;deps:readonly Id[]}
 
+import { verifyTopologicalInputOrder } from './dagKernel'
+
 export function planLocalMatrixGraph<Id extends string>(nodes:readonly MatrixGraphNode<Id>[],budget:number,inputBytes:number) {
   if (!Number.isSafeInteger(budget)||budget<1||budget>LOCAL_MATRIX_LIMITS.nodes||!Array.isArray(nodes)||!nodes.length||nodes.length>budget)
     throw Error('This graph exceeds the local node budget.')
   if (!Number.isSafeInteger(inputBytes)||inputBytes<0||inputBytes>LOCAL_MATRIX_LIMITS.inputBytes)
     throw Error('This action exceeds the local worker input budget.')
-  const depth = new Map<Id,number>()
-  const checks:Id[]=[]
-  let criticalPathUnits=0
-  for (const node of nodes) {
-    if (!node||typeof node.id!=='string'||!node.id||!Array.isArray(node.deps)||depth.has(node.id)||new Set(node.deps).size!==node.deps.length||node.deps.some((dep:Id)=>!depth.has(dep)))
-      throw Error('Invalid dependency order.')
-    const d=1+Math.max(0,...node.deps.map((dep:Id)=>depth.get(dep)!))
-    depth.set(node.id,d);checks.push(node.id);criticalPathUnits=Math.max(criticalPathUnits,d)
-  }
+  const ordered = verifyTopologicalInputOrder(nodes)
+  if (!ordered) throw Error('Invalid dependency order.')
+  const { checks, criticalPathUnits } = ordered
   return {policy:LOCAL_MATRIX_POLICY,device:'local-cpu' as const,concurrency:1 as const,budget,checks,
     workUnitsUpperBound:checks.length,criticalPathUnits,inputBytes,maxInputBytes:LOCAL_MATRIX_LIMITS.inputBytes,
     deadlineMs:LOCAL_MATRIX_LIMITS.deadlineMs}

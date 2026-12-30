@@ -8,11 +8,14 @@ export type BuilderNextAction = { key:string; label:string; detail:string; kind:
 
 /** Normal prompt pills only represent unresolved owner assumptions. Never create tasks from healthy
  * leaves or pending automatic checks just to fill four slots. */
-export function builderNextActions(checklist:ProjectChecklist, _graph?:DependencyCompileResult, _pageId?:string, running=false):BuilderNextAction[] {
+export function builderNextActions(checklist:ProjectChecklist, _graph?:DependencyCompileResult, pageId?:string, running=false):BuilderNextAction[] {
   if(running)return []
   const result:BuilderNextAction[]=[]
   const seen=new Set<string>()
-  for(const item of checklist.items){
+  const currentPage=(item:ChecklistItem)=>Boolean(pageId&&item.action?.kind==='map'&&item.action.nodeId.startsWith('leaf-'+pageId+'-'))
+  // Equal-priority questions for the visible page should precede unrelated shared/footer leaves.
+  const ordered=pageId?[...checklist.items].sort((a,b)=>a.priority-b.priority||Number(currentPage(b))-Number(currentPage(a))):checklist.items
+  for(const item of ordered){
     const action=item.action
     if(item.taskKind!=='assumption'||!action||action.kind==='composer'||action.kind==='review-release')continue
     const key=item.key.startsWith('node:')?item.key:action.kind==='map'?'node:'+action.nodeId:action.kind==='responsive'?'node:'+RESPONSIVE_LEAF_ID:JSON.stringify(action)

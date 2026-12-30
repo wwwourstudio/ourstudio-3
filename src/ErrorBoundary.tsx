@@ -16,11 +16,18 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
+      const isModuleFetch = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(this.state.message)
       return (
         <div className="flex min-h-dvh items-center justify-center bg-shell p-6 text-ink">
           <div className="max-w-md rounded-2xl border border-line bg-panel p-6">
-            <h1 className="text-lg font-bold text-white">Something went wrong</h1>
-            <p className="mt-2 text-xs leading-relaxed text-muted">{this.state.message}</p>
+            <h1 className="text-lg font-bold text-white">
+              {isModuleFetch ? 'Workspace update ready' : 'Something went wrong'}
+            </h1>
+            <p className="mt-2 text-xs leading-relaxed text-muted">
+              {isModuleFetch
+                ? 'A workspace module could not finish loading after a recent update or connection interruption. Reload to fetch the latest version.'
+                : this.state.message}
+            </p>
             <button
               type="button"
               onClick={() => window.location.reload()}

@@ -1,68 +1,12 @@
-import assert from 'node:assert/strict'
-import express from 'express'
-import {createBlankProject,createDefaultProject} from '../src/projectStorage.ts'
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright')
-process.env.NODE_ENV='production'
-const listen=express.application.listen;let server,resolve
-const ready=new Promise(r=>resolve=r)
-express.application.listen=function(_p,_h,cb){server=listen.call(this,0,'127.0.0.1',()=>{cb?.();resolve()});return server}
-await import('../server.ts');await ready;express.application.listen=listen
-const base='http://127.0.0.1:'+server.address().port
-let browser
-try{
- browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE||'/usr/bin/chromium',args:['--no-sandbox']})
- for(const width of [1440,390,320]){
- const context=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'})
- const page=await context.newPage(),posts=[],errors=[]
- page.on('pageerror',e=>errors.push(e.message))
- await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());if(url.origin!==base)return route.abort();if(req.method()==='POST')posts.push({path:url.pathname,body:req.postData()});return route.continue()})
- await page.goto(base)
- const input=page.getByRole('textbox',{name:'What would you like to build?'})
- await input.fill('Build a doctor website')
- const enhance=page.getByRole('button',{name:'Enhance prompt locally'})
- await enhance.click()
- const dialog=page.getByRole('dialog',{name:'Review local website brief'})
- await dialog.waitFor()
- const edit=dialog.getByRole('textbox',{name:'Edit original request'})
- await edit.fill('Delete the store');assert(await dialog.getByRole('button',{name:'Use brief'}).isDisabled())
- await edit.fill('Create a travel blog called River Journal')
- assert(await dialog.getByText(/Declared title: River Journal/).isVisible())
- await dialog.getByRole('button',{name:'Cancel'}).click()
- assert.equal(await input.inputValue(),'Build a doctor website')
- assert.deepEqual(posts,[])
- await enhance.click()
- await edit.fill('Create a travel blog called River Journal')
- const rect=await dialog.boundingBox();assert(rect.x>=0&&rect.x+rect.width<=width+1)
- await dialog.getByRole('button',{name:'Use brief'}).click()
- assert.match(await input.inputValue(),/^Create a travel blog called River Journal\n\nLocal website brief/)
- assert.deepEqual(posts,[]);assert.equal(new URL(page.url()).pathname,'/')
- await input.press('Enter')
- const frame=page.frameLocator('iframe[title$="website preview"]')
- await frame.getByRole('heading',{name:'River Journal'}).waitFor({timeout:30000})
- assert.deepEqual(posts,[]);assert.deepEqual(errors,[])
- console.log('PASS exact editable review, no autosend, blog route and no POST',width)
- await context.close()
- }
- const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'})
- const blank=createBlankProject('Planning fixture'),sibling=createDefaultProject('Sibling fixture')
- await context.addInitScript(({blank,sibling})=>{if(window===window.top&&!localStorage.getItem('ourstudio.guest.projects.v2')){localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([blank,sibling]));localStorage.setItem('ourstudio.guest.activeProject.v2',blank.id)}},{blank,sibling})
- const page=await context.newPage(),posts=[]
- await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());if(url.origin!==base)return route.abort();if(req.method()==='POST')posts.push({path:url.pathname,body:req.postData()});return route.continue()})
- await page.goto(base+'/builder?project='+blank.id)
- const chat=page.getByRole('complementary',{name:'Studio chat'})
- const input=chat.getByRole('textbox',{name:'Describe a website change'})
- await input.fill('Build a doctor website')
- await chat.getByRole('button',{name:'Enhance prompt locally'}).click()
- await page.getByRole('button',{name:'Use brief'}).click()
- assert.deepEqual(posts,[]);assert.match(await input.inputValue(),/^Build a doctor website/)
- const siblingBefore=await page.evaluate(id=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')).find(x=>x.id===id),sibling.id)
- assert.deepEqual(siblingBefore,sibling)
- await input.press('Enter')
- await chat.getByText('Doctor or clinic website: What is the exact public business or practice name?',{exact:true}).last().waitFor({timeout:30000})
- const plan=posts.filter(x=>x.path==='/api/ai/plan')
- assert.equal(plan.length,1);assert.equal(JSON.parse(plan[0].body).category,'clinic');assert(!plan[0].body.includes('Build a doctor website'))
- const siblingAfter=await page.evaluate(id=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')).find(x=>x.id===id),sibling.id)
- assert.deepEqual(siblingAfter,siblingBefore)
- console.log('PASS builder initial graph, exactly one typed POST, unchanged sibling')
- await context.close()
-}finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}
+import assert from 'node:assert/strict';import express from 'express';import {mkdir} from 'node:fs/promises';import {createBlankProject,createDefaultProject} from '../src/projectStorage.ts';import {createInlinePromptBrief} from '../src/promptBrief.ts';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');process.env.NODE_ENV='production';const listen=express.application.listen;let server,resolve;const ready=new Promise(r=>resolve=r);express.application.listen=function(_p,_h,cb){server=listen.call(this,0,'127.0.0.1',()=>{cb?.();resolve()});return server};await import('../server.ts');await ready;express.application.listen=listen;const base='http://127.0.0.1:'+server.address().port;let browser;
+const screenDir=process.env.SCREENSHOT_DIR;if(screenDir)await mkdir(screenDir,{recursive:true});const snap=(page,label)=>screenDir?page.screenshot({path:screenDir+'/'+label+'.png',timeout:30000}):Promise.resolve();const settled=page=>page.waitForFunction(()=>document.querySelector('.os-route-target')?.dataset.studioRouteScene==='settled');const stored=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')||'[]').map(({updatedAt,...p})=>p));
+async function context(width,height,projects=[],motion='reduce'){const ctx=await browser.newContext({viewport:{width,height},reducedMotion:motion});await ctx.addInitScript(p=>{if(window!==window.top)return;localStorage.setItem('ourstudio.welcome-tour.v1','complete');if(p.length&&!localStorage.getItem('ourstudio.guest.projects.v2')){localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify(p));localStorage.setItem('ourstudio.guest.activeProject.v2',p[0].id)}},projects);const posts=[],errors=[];await ctx.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());if(url.origin!==base)return route.abort();if(req.method()==='POST')posts.push({path:url.pathname,body:req.postData()});return route.continue()});const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));return {ctx,page,posts,errors}}
+const sparkle=async(form)=>{const e=form.locator('[data-prompt-enhance]'),s=form.getByRole('button',{name:'Send prompt'});const a=await e.boundingBox(),b=await s.boundingBox();assert.equal(a.width,40);assert.equal(a.height,40);assert.equal(b.width,40);assert.equal(b.height,40);assert(Math.abs(a.y-b.y)<=1);assert(Math.abs(a.x+a.width-b.x)<=1);assert.equal(await e.evaluate(x=>getComputedStyle(x).borderRadius),await s.evaluate(x=>getComputedStyle(x).borderRadius));assert.equal(await e.evaluate(x=>getComputedStyle(x).backgroundColor),'rgba(0, 0, 0, 0)');assert.equal(await e.evaluate(x=>getComputedStyle(x,'::before').content),'none');assert(await e.locator('stop').evaluateAll(xs=>xs.every(x=>getComputedStyle(x).animationName==='none'&&getComputedStyle(x).stopOpacity==='0')))};
+const viewport=async(page,form,input,w,h)=>{const f=await form.boundingBox(),t=await input.boundingBox();assert(f.y>=-1&&f.y+f.height<=h+1&&f.x>=-1&&f.x+f.width<=w+1);assert(t.x-f.x<=20&&f.x+f.width-t.x-t.width<=20);for(const label of ['Add attachment','Send prompt']){const x=await form.getByRole('button',{name:label,exact:true}).boundingBox();assert(x&&x.y+x.height<=h+1&&x.x+x.width<=w+1)}const e=await form.locator('[data-prompt-enhance]').boundingBox();assert(e.y+e.height<=h+1&&e.x+e.width<=w+1);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),w);await sparkle(form)};
+async function railCheck(page,scope,width,label){const rail=scope.locator('.os-composer-suggestions');await rail.waitFor();const pills=rail.getByRole('button'),count=await pills.count();assert(count>=4);await rail.evaluate(e=>e.scrollLeft=0);const bounds=await rail.evaluate(e=>{const r=e.getBoundingClientRect(),kids=[...e.querySelectorAll('button')].map(b=>{const q=b.getBoundingClientRect();return {top:q.top,bottom:q.bottom}});return {y:r.y,h:r.height,kids,client:e.clientWidth,scroll:e.scrollWidth,wrap:getComputedStyle(e).flexWrap,overflow:getComputedStyle(e).overflowX,bar:getComputedStyle(e).scrollbarWidth}});assert.equal(bounds.wrap,'nowrap');assert.equal(bounds.overflow,'auto');assert.equal(bounds.bar,'none');assert(bounds.kids.every(k=>Math.abs(k.top-bounds.kids[0].top)<=1&&k.bottom<=bounds.y+bounds.h+1));await page.waitForFunction(e=>e.dataset.overflowLeft==='false',await rail.elementHandle());if(bounds.scroll>bounds.client+1){await page.waitForFunction(e=>e.dataset.overflowRight==='true',await rail.elementHandle());assert.match(await rail.evaluate(e=>getComputedStyle(e).maskImage),/linear-gradient/);await snap(page,label+'-rail-start-'+width);await pills.first().focus();for(let i=1;i<count;i++)await page.keyboard.press('Tab');assert(await pills.last().evaluate(e=>document.activeElement===e));await page.waitForFunction(e=>e.dataset.overflowRight==='false'&&e.dataset.overflowLeft==='true',await rail.elementHandle());assert(await pills.last().evaluate(e=>{const b=e.getBoundingClientRect(),r=e.parentElement.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1}));await snap(page,label+'-rail-end-'+width)}else{assert.equal(await rail.getAttribute('data-overflow-right'),'false');assert.equal(await rail.evaluate(e=>getComputedStyle(e).maskImage),'none')}assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);console.log('rail',label,width,bounds.client,bounds.scroll,bounds.wrap);return rail}
+async function enhance(page,form,input,original,posts,width,height,label){const before=await stored(page);await input.fill(original);const button=form.getByRole('button',{name:'Enhance prompt locally'});await button.waitFor();await button.click();const text=createInlinePromptBrief(original).text;assert.equal(await input.inputValue(),text);assert.match(text,/\n\nBuild requirements: /);assert.equal(await page.getByRole('dialog',{name:/Review local website brief/}).count(),0);assert(await input.evaluate(e=>e===document.activeElement));assert(await form.locator('[data-prompt-enhance]').isDisabled());await form.locator('[data-prompt-enhance]').evaluate(e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true})));assert.equal(await input.inputValue(),text);assert.deepEqual(posts,[]);assert.deepEqual(await stored(page),before);await viewport(page,form,input,width,height);await snap(page,label+'-enhanced-'+width);const amended=text+'\nCheck layout.\nKeep original content.';await input.fill(amended);assert.equal(await input.inputValue(),amended);await viewport(page,form,input,width,height);await input.fill(text);assert.deepEqual(posts,[]);return text}
+try{browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE||'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--disable-webgl','--disable-software-rasterizer']});for(const [width,height] of [[320,568],[390,844],[1440,900]]){const {ctx,page,posts,errors}=await context(width,height);await page.goto(base);const input=page.getByRole('textbox',{name:'What would you like to build?'}),form=page.locator('.os-home-composer');await input.waitFor();await settled(page);assert.equal(Math.round((await form.boundingBox()).height),width<640?50:54);assert(!await form.getByRole('button',{name:'Add attachment'}).isVisible());await sparkle(form);await input.click();assert.equal(await input.getAttribute('placeholder'),'');const hr=await railCheck(page,form,width,'home');await hr.getByRole('button').last().click();assert((await input.inputValue()).length>0);assert.deepEqual(posts,[]);assert.equal(new URL(page.url()).pathname,'/');await input.fill('Generate an image');assert(await form.getByRole('button',{name:'AI enhance prompt'}).isDisabled());await form.locator('[data-prompt-enhance]').evaluate(e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true})));assert.equal(await input.inputValue(),'Generate an image');await enhance(page,form,input,'Create a travel blog called River Journal',posts,width,height,'home');assert.equal(new URL(page.url()).pathname,'/');assert.deepEqual(errors,[]);if(width===1440){await input.press('Enter');await page.frameLocator('iframe[title$="website preview"]').getByRole('heading',{name:'River Journal'}).waitFor({timeout:30000});assert.deepEqual(posts,[])}await ctx.close();
+ const blank=createBlankProject('Planning fixture'),sibling=createDefaultProject('Sibling fixture'),b=await context(width,height,[blank,sibling]);await b.page.goto(base+'/builder?project='+blank.id);await settled(b.page);const chat=b.page.getByRole('complementary',{name:'Studio chat'});if(width<1000&&!await chat.isVisible())await b.page.getByRole('button',{name:'Open chat',exact:true}).click();const bi=chat.getByRole('textbox',{name:'Describe a website change'}),bf=chat.locator('[data-builder-composer]');await bi.waitFor();assert.equal(Math.round((await bf.boundingBox()).height),width<640?50:54);assert(!await bf.getByRole('button',{name:'Add attachment'}).isVisible());await sparkle(bf);await bi.fill('Generate an image');assert(await bf.getByRole('button',{name:'AI enhance prompt'}).isDisabled());await enhance(b.page,bf,bi,'Build a doctor website',b.posts,width,height,'builder');if(width===1440){const before=(await stored(b.page)).find(x=>x.id===sibling.id);await bi.press('Enter');await b.page.getByRole('button',{name:'Use A',exact:true}).click();await chat.getByText('Doctor or clinic website: What is the exact public business or practice name?',{exact:true}).last().waitFor({timeout:30000});const plan=b.posts.filter(x=>x.path==='/api/ai/plan');assert.equal(plan.length,1);assert.equal(JSON.parse(plan[0].body).category,'clinic');assert(!plan[0].body.includes('Build a doctor website'));assert.deepEqual((await stored(b.page)).find(x=>x.id===sibling.id),before)}assert.deepEqual(b.errors,[]);await b.ctx.close();
+ const c=await context(width,height,[sibling]);await c.page.goto(base+'/builder?project='+sibling.id);await settled(c.page);const ec=c.page.getByRole('complementary',{name:'Studio chat'});if(width<1000&&!await ec.isVisible())await c.page.getByRole('button',{name:'Open chat',exact:true}).click();const ef=ec.locator('[data-builder-composer]'),ei=ef.locator('textarea');await ei.click();assert.equal(await ei.getAttribute('placeholder'),'');const br=await railCheck(c.page,ef,width,'builder');await viewport(c.page,ef,ei,width,height);const before=await stored(c.page);await br.getByRole('button').last().click();assert((await ei.inputValue()).length>0);assert.deepEqual(await stored(c.page),before);assert.deepEqual(c.posts,[]);assert.deepEqual(c.errors,[]);await c.ctx.close();console.log('PASS exact inline editable graph brief and horizontal edge-aware rail',width)}
+}finally{if(browser)await browser.close();server.closeAllConnections?.();await new Promise(r=>server.close(r))}

@@ -15,3 +15,8 @@ test('unqualified recovered engines and audit PDF are not active source or publi
  assert.equal(status.productionAuthorized,false)
  assert.equal(status.runtime,'unavailable')
 })
+
+test('the reserved AI Studio review attachment directory is never public or present in builds',()=>{
+ for(const path of ['../public/assets/aistudio','../dist/assets/aistudio','../dist-local/assets/aistudio'])
+  assert.equal(existsSync(new URL(path,import.meta.url)),false,'Review attachments must not be served or copied: '+path)
+})

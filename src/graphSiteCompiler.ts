@@ -89,18 +89,29 @@ function verify(id:NodeId,x:any,p:LocalBuildPlan,facts:Facts,dep:any[]):boolean{
  if(id==='footer')return exact(x,['type','contact','palette'])&&x.type==='footer'&&dep[0]?.field==='brand'&&dep[1]?.field==='contact'&&x.contact===dep[1].value&&eq(x.palette,choices[p.paletteChoice])
  return id==='site'&&exact(x,['type','header','content','footer'])&&x.type==='site-structure'&&dep.length===3&&dep[0].type==='header'&&dep[1].type==='content'&&dep[2].type==='footer'&&eq(x.header,dep[0])&&eq(x.content,dep[1])&&eq(x.footer,dep[2])&&eq(x.header.palette,x.content.palette)&&eq(x.header.palette,x.footer.palette)
 }
-function siteFromStructure(x:any):Site{
+function siteFromStructure(x:any,legacy=false):Site{
  const {identity,palette}=x.header,{offering,label}=x.content,{contact}=x.footer
  const onDark={color:'#ffffff',backgroundColor:palette.header},onLight={color:palette.text,backgroundColor:palette.body}
- return {
+ const former:Site={
   title:identity,subtitle:offering,accent:palette.accent,compact:false,about:true,sections:['hero','about'],heroOrder:['title','cta'],
   journeys:[],pricing:[],testimonials:[],faq:[],pages:[{id:'home',name:'Home',slug:'home',sections:['hero','about']}],activePageId:'home',
   textOverrides:{brand:identity,'footer-brand':identity,'header-cta':'Contact','hero-title':identity,'hero-cta':'View '+label.toLowerCase(),'about-label':label.toUpperCase(),'about-title':label,'about-body':offering,'footer-tagline':contact,'footer-top':'Back to top ↑'},
   styles:{body:onLight,main:onLight,header:onDark,footer:onDark,'section-hero':{backgroundColor:palette.hero,color:palette.text},'section-about':onLight},
   mediaOverrides:{},linkOverrides:{'hero-cta':'#about','header-cta':'#contact'},modules:[],buildPhase:'compiled',archetype:'services',sourceKind:GRAPH_RECIPE_VERSION
  }
+ if(legacy)return former
+ // Compose roles into distinct existing renderer sections. Contact/offer are
+ // actual approved facts, not a guessed form, product list, or visual template.
+ const offerPage=label.toLowerCase()
+ return {...former,sections:['hero'],heroOrder:['title','subtitle','cta'],
+   pages:[{id:'home',name:'Home',slug:'home',sections:['hero']},
+     {id:offerPage,name:label,slug:offerPage,sections:['about']},
+     {id:'contact',name:'Contact',slug:'contact',sections:['contact']}],
+   textOverrides:{...former.textOverrides,'hero-subtitle':offering,'contact-title':'Contact','contact-body':contact},
+   styles:{...former.styles,'section-contact':onLight},
+   linkOverrides:{'hero-cta':'page:'+offerPage,'header-cta':'page:contact'}}
 }
-export async function compileApprovedGraph(p:LocalBuildPlan,approval:LocalApproval,previous?:LocalBuildReceipt,onProgress?:(progress:GraphNodeProgress)=>void):Promise<GraphCompileResult>{
+async function compileGraph(p:LocalBuildPlan,approval:LocalApproval,previous?:LocalBuildReceipt,onProgress?:(progress:GraphNodeProgress)=>void,localMultiPage=false):Promise<GraphCompileResult>{
  need(exact(approval,['projectId','baseVersion','planSeal','explicit'])&&approval.explicit===true&&approval.projectId===p.projectId&&approval.baseVersion===p.baseVersion&&approval.planSeal===p.seal,'Explicit current plan approval required')
  const facts=await validatePlan(p),template=templateFor(p.category)
  const rows=new Map<string,GraphReceipt>();let recipes=0,reused=0,invalidated=0
@@ -124,16 +135,35 @@ export async function compileApprovedGraph(p:LocalBuildPlan,approval:LocalApprov
    try{onProgress?.({id,phase:'checked'})}catch{/* display observer cannot alter qualification */}
  }
  need(rows.size===8&&rows.has('site'))
- const site=siteFromStructure(rows.get('site')!.output)
+ const site=siteFromStructure(rows.get('site')!.output,!localMultiPage)
  need(site.title===facts.identity&&site.textOverrides['about-body']===facts.offer&&site.textOverrides['footer-tagline']===facts.contact&&site.journeys.length===0&&site.pricing?.length===0&&site.modules?.length===0&&Object.keys(site.mediaOverrides).length===0)
  return {site,receipt:{version:GRAPH_RECIPE_VERSION,projectId:p.projectId,planSeal:p.seal,templateDigest:p.templateDigest,rows:[...rows.values()],siteDigest:await sha(site)},metrics:{recipes,reused,invalidated}}
 }
+// The immutable qualified private staging worker continues to use the exact
+// legacy projection until its own separately approved pin/qualification changes.
+export function compileApprovedGraph(p:LocalBuildPlan,a:LocalApproval,previous?:LocalBuildReceipt,progress?:(event:GraphNodeProgress)=>void){
+ return compileGraph(p,a,previous,progress,false)
+}
+export function compileLocalMultiPageGraph(p:LocalBuildPlan,a:LocalApproval,previous?:LocalBuildReceipt,progress?:(event:GraphNodeProgress)=>void){
+ return compileGraph(p,a,previous,progress,true)
+}
 /** Exact owner-authorized repair of ONE missing graph-backed text leaf only. Preserves unrelated user edits; no guessed text. */
-export async function repairApprovedGraphLeaf(site:Site,p:LocalBuildPlan,approval:LocalApproval,leaf:'about-body'|'footer-tagline',previous:LocalBuildReceipt):Promise<{site:Site,receipt:LocalBuildReceipt,metrics:GraphCompileResult['metrics']}>{
+async function repairGraphLeaf(site:Site,p:LocalBuildPlan,approval:LocalApproval,leaf:'about-body'|'footer-tagline',previous:LocalBuildReceipt,localMultiPage=false):Promise<{site:Site,receipt:LocalBuildReceipt,metrics:GraphCompileResult['metrics']}>{
  need(site.sourceKind===GRAPH_RECIPE_VERSION&&site.buildPhase==='compiled'&&['about-body','footer-tagline'].includes(leaf)&&typeof site.textOverrides[leaf]==='string'&&site.textOverrides[leaf].trim()==='','Only a missing exact graph-backed field may be restored')
  need(previous.projectId===p.projectId&&previous.planSeal===p.seal)
- const checked=await compileApprovedGraph(p,approval,previous)
+ const checked=await compileGraph(p,approval,previous,undefined,localMultiPage)
+ // Existing one-page receipts remain valid for an exact historical leaf repair.
+ const formerSite=siteFromStructure(checked.receipt.rows.find(row=>row.id==='site')!.output,true)
+ const formerReceipt={...checked.receipt,siteDigest:await sha(formerSite)}
+ const receipt=eq(previous,formerReceipt)?formerReceipt:checked.receipt
  const restored=checked.site.textOverrides[leaf]
  need(validText(restored)&&site.textOverrides[leaf].trim()==='')
- const repaired={...site,textOverrides:{...site.textOverrides,[leaf]:restored}};return {site:repaired,receipt:checked.receipt,metrics:checked.metrics}
+ const repaired={...site,textOverrides:{...site.textOverrides,[leaf]:restored}};return {site:repaired,receipt,metrics:checked.metrics}
+}
+
+export function repairApprovedGraphLeaf(site:Site,p:LocalBuildPlan,a:LocalApproval,leaf:'about-body'|'footer-tagline',previous:LocalBuildReceipt){
+ return repairGraphLeaf(site,p,a,leaf,previous,false)
+}
+export function repairLocalMultiPageGraphLeaf(site:Site,p:LocalBuildPlan,a:LocalApproval,leaf:'about-body'|'footer-tagline',previous:LocalBuildReceipt){
+ return repairGraphLeaf(site,p,a,leaf,previous,true)
 }

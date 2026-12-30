@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react'
+import { getSharedRafScheduler } from '../rafScheduler'
 
 type Point = { x:number; y:number }
 type Box = {left:number;top:number;width:number;height:number}
@@ -41,20 +42,24 @@ export function MindMapConnectors({container,layoutId,traceIds,traceStatus}:{
   useEffect(()=>{
     const el=container.current
     if(!el)return
-    let frame=0
-    const update=()=>{
-      window.cancelAnimationFrame(frame)
-      frame=window.requestAnimationFrame(()=>{
-        const next=measure(el)
-        setGeometry(old=>JSON.stringify(old)===JSON.stringify(next)?old:next)
-      })
+    let cancel: (() => void) | null = null
+    const runMeasure = () => {
+      const next = measure(el)
+      setGeometry(old => (JSON.stringify(old) === JSON.stringify(next) ? old : next))
     }
-    const observer=new ResizeObserver(update)
+    const update = () => {
+      cancel?.()
+      cancel = getSharedRafScheduler().scheduleOnce('measure', runMeasure, { respectReducedMotion: false })
+    }
+    const observer = new ResizeObserver(update)
     observer.observe(el)
-    for(const node of el.querySelectorAll('[data-map-root],[data-map-child],[data-map-children]'))observer.observe(node)
+    for (const node of el.querySelectorAll('[data-map-root],[data-map-child],[data-map-children]')) observer.observe(node)
     update()
-    return()=>{observer.disconnect();window.cancelAnimationFrame(frame)}
-  },[container,layoutId])
+    return () => {
+      observer.disconnect()
+      cancel?.()
+    }
+  }, [container, layoutId])
   if(!geometry?.trunk)return null
   return <svg aria-hidden="true" data-map-connectors="true" viewBox={`0 0 ${geometry.width} ${geometry.height}`}
     preserveAspectRatio="none" fill="none" className="pointer-events-none absolute inset-0 z-0 h-full w-full overflow-visible"

@@ -9,6 +9,7 @@ import { createPrivateDojoStagingRouter } from './src/server/privateDojoStaging.
 import { createGithubRepositoryRouter } from './src/server/githubRepositoryRoutes.ts';
 import { createReleaseRouter } from './src/server/releaseRoutes.ts';
 import { createAdminRouter } from './src/server/adminRoutes.ts';
+import { createAxiomFoundationRouter } from './src/server/axiomFoundationRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,6 +29,7 @@ async function startServer() {
   // Dojo's current status-only boundary declines generation before parsing private bodies.
   app.use('/api/ai', aiRouter);
   if(!localCompanion){
+  app.use('/api/axiom', createAxiomFoundationRouter()); // additive read-only pins, frontier planner & descriptor
   app.use('/api/private-dojo', createPrivateDojoStagingRouter().router); // no canonical staging authority installed
   app.use('/api/release', createReleaseRouter());
   app.use('/api/admin', createAdminRouter()); // deny-only until dedicated verified authority is installed

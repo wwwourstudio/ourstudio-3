@@ -45,7 +45,7 @@ const green=composeInitialPreview('Build a blue and green website for a doctor',
 const brand=previewBrandKit(photo.site,{palette:'monochrome'})
 const direct=applyPaletteToSite(photo.site,BRAND_PALETTES.find(x=>x.id==='monochrome'))
 const dark=composeInitialPreview('Build a dark website for a photographer',true).site
-const grid=previewBrandKit(composeInitialPreview('Build a modern website for an artist',true).site,{palette:'monochrome'})
+const grid=previewBrandKit(composeInitialPreview('Build a modern portfolio website for an artist',true).site,{palette:'monochrome'})
 const plain=previewBrandKit(composeInitialPreview('Build a minimal website for a photographer',true).site,{palette:'monochrome'})
 const cases=[['photography',photo.site],['exact-reproduced-legacy',legacy],['green-legacy-reproduction',greenLegacy],['green-first-preview',green],['brand-palette',brand],['direct-palette',direct],['dark',dark],['grid',grid],['plain',plain]]
 try{

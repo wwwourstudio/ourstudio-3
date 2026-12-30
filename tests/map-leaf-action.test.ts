@@ -29,3 +29,14 @@ test('route repair asks exact unique slug and preserves all unrelated fields',()
  assert.deepEqual(result.pages![0],site.pages[0]);assert.deepEqual(result.styles,site.styles)
  assert.equal(buildDependencyMap(result).nodeMap[id].issues.length,0)
 })
+
+test('release review links only to the current app requirements and never auto-publishes',()=>{
+ const site={...structuredClone(original),modules:[],dojoIntent:{kind:'app' as const,requested:['workspace','booking'],installed:[],reviewIntent:true}}
+ const {nodeMap}=buildDependencyMap(site)
+ const release=nodeMap['leaf-dojo-release']
+ assert.equal(release.issues[0].code,'DOJO_RELEASE_BLOCKED')
+ assert.equal(mapLeafAction(site,release,options)?.kind,'review')
+ assert.deepEqual(release.requirementIds,['leaf-dojo-contact','leaf-dojo-responsive','leaf-dojo-dashboard','leaf-dojo-feature--booking','leaf-dojo-feature--workspace'])
+ for(const node of Object.values(nodeMap))for(const id of node.requirementIds??[])assert(nodeMap[id],id)
+ assert(nodeMap['leaf-dojo-feature--booking'].requirementIds?.includes('leaf-dojo-feature--booking--endpoint--reservation-confirmation'))
+})

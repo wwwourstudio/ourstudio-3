@@ -17,6 +17,7 @@ import {
 import type { AccountViewId } from '../dependencyMap'
 import {
   auth,
+  firebaseTarget,
   changeUserPassword,
   deleteCurrentAccount,
   formatAuthError,
@@ -47,6 +48,8 @@ type AuthModalProps = {
   cloudStatus: 'idle' | 'syncing' | 'synced' | 'error'
   onClose: () => void
   onAuthenticated?: (providerLabel: string) => void
+  onGuestSignIn?:()=>((user:User)=>void)|undefined
+  guestHandoffStatus?:React.ReactNode
   onProfileUpdated?: (message: string) => void
   onVerificationConfirmed?:()=>void
   onOpenDepMapAccount?: () => void
@@ -130,6 +133,7 @@ export function AuthModal({
   cloudStatus,
   onClose,
   onAuthenticated,
+  onGuestSignIn,guestHandoffStatus,
   onProfileUpdated,
   onVerificationConfirmed,
   onOpenDepMapAccount,
@@ -346,7 +350,9 @@ export function AuthModal({
     setWavePulse(p => p + 1)
     setBusyAction('google')
     try {
+      const handoff=onGuestSignIn?.()
       const cred = await signInWithGoogle()
+      handoff?.(cred.user)
       if (!dialogSession.isCurrent(sessionToken)) return
       const who = cred.user.displayName?.split(' ')[0] || cred.user.email || 'back'
       triggerSuccess('Google', `Welcome, ${who}`)
@@ -613,7 +619,7 @@ export function AuthModal({
       )}
 
       <div ref={accountPageTarget} inert={pageLoading} data-studio-route-group="account-panel" data-managed-account-shell={showManagedTabs?'true':undefined}
-        className={`relative z-10 w-full ${showManagedTabs?'flex h-[min(720px,calc(100dvh-1rem))] max-w-[760px] min-h-0 flex-col p-3 sm:h-[min(720px,calc(100dvh-2rem))] sm:p-5 lg:p-7':'max-w-[420px] p-6 sm:p-7'} overflow-hidden rounded-2xl border border-white/[0.1] bg-[#1a1a1c]/88 shadow-[0_32px_90px_rgba(0,0,0,0.78)] backdrop-blur-2xl transition-all duration-350 ${
+        className={`relative z-10 w-full ${showManagedTabs?'flex h-[min(720px,calc(100dvh-1rem))] max-w-[760px] min-h-0 flex-col p-3 sm:h-[min(720px,calc(100dvh-2rem))] sm:p-5 lg:p-7':'max-w-[420px] p-6 sm:p-7'} overflow-hidden rounded-2xl border border-white/[0.1] ${firebaseTarget.mode==='staging'?'bg-[#101012]':'bg-[#1a1a1c]/88'} shadow-[0_32px_90px_rgba(0,0,0,0.78)] backdrop-blur-2xl transition-all duration-350 ${
           exiting ? 'scale-105 opacity-0' : successLabel ? 'scale-[1.02]' : showManagedTabs ? '' : 'os-fade-up'
         }`}
       >
@@ -754,7 +760,7 @@ export function AuthModal({
 
             <div key={view} id="account-tab-panel" role={!onVerificationConfirmed?'tabpanel':undefined}
               aria-labelledby={!onVerificationConfirmed?`account-tab-${view}`:undefined} aria-busy={pageLoading} className="os-fade-in mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin]" data-account-scroll-panel>
-              {view==='my-sites'&&<MySitesPage user={authUser} projects={projects} onOpenProject={id=>{onClose();onOpenProject?.(id)}} onCreateNew={()=>{onClose();onCreateNew?.()}}/>}
+              {view==='my-sites'&&<>{guestHandoffStatus}<MySitesPage user={authUser} projects={projects} onOpenProject={id=>{onClose();onOpenProject?.(id)}} onCreateNew={()=>{onClose();onCreateNew?.()}}/></>}
               {view === 'profile' && (
                 <section className="space-y-4">
                   <h2 className="text-xl font-semibold tracking-tight text-white">Profile</h2>
@@ -947,6 +953,20 @@ export function AuthModal({
             )}
 
           </div>
+        ) : firebaseTarget.mode === 'staging' ? (
+          <div className="flex flex-col items-center text-center">
+            <BrandLogo size="lg" />
+            <h2 className="mt-5 text-lg font-semibold text-white">Sign in to OurStudio</h2>
+            {projects.some(project => !isEmptyPlanningProject(project)) && (
+              <p className="mt-2 text-xs text-muted">Your drafts stay on this device. You can copy a draft to your account after sign-in.</p>
+            )}
+            <button type="button" onClick={() => void handleGoogle()} disabled={isBusy}
+              className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3 text-sm font-medium text-white hover:bg-white/10 disabled:opacity-60">
+              <GoogleIcon />{isBusy ? 'Signing in…' : 'Continue with Google'}
+            </button>
+            {error && <p role="alert" className="mt-3 text-xs text-red-200">{error}</p>}
+            {info && <p role="status" className="mt-3 text-xs text-muted">{info}</p>}
+          </div>
         ) : (
           <div key={view} className="os-fade-in">
             {/* Shared BrandLogo matching the header */}
@@ -959,7 +979,7 @@ export function AuthModal({
                     ? 'Reset your password'
                     : 'Sign in to your workspace'}
               </h2>
-              {!authUser&&projects.some(project=>!isEmptyPlanningProject(project))&&<p className="mt-2 text-[11px] leading-relaxed text-muted">Guest drafts stay on this device. They are not automatically moved into your account. Export a private project backup to import it after signing in.</p>}
+              {!authUser&&projects.some(project=>!isEmptyPlanningProject(project))&&<p className="mt-2 text-[11px] leading-relaxed text-muted">Your current guest editor draft is saved to your verified account when you sign in with Google. The original stays on this device. Other drafts stay on this device.</p>}
               <p className="mt-1 text-[12px] leading-relaxed text-muted">
                 {view === 'reset'
                   ? 'We will email you a link to reset your password.'

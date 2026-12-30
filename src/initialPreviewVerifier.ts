@@ -7,16 +7,24 @@ import {contrastRatio} from './branding'
 import {derivePreviewArt,validPreviewArt} from './initialPreviewArt'
 import {generalNewSiteScope,generalPlanForSite,signedIntentClauses} from './generalDojoIntent'
 import {originalLocalPrompt} from './promptBrief'
-import type {InitialPreview} from './initialPreviewGraph'
-const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
-export function verifyInitialPreview(prompt:string,candidate:InitialPreview,general=false):boolean{
+import {composeInitialPreviewPair,type InitialPreview,type InitialPreviewPair} from './initialPreviewGraph'
+import type {Site} from './builderData'
+import {canonicalJson} from './releaseProtocol'
+// The owner store canonicalizes object keys at readback. Structural equality
+// must preserve exact values and array order, not transient insertion order.
+const same=(a:unknown,b:unknown)=>a===undefined||b===undefined?a===b:canonicalJson(a)===canonicalJson(b)
+export function verifyInitialPreview(prompt:string,candidate:InitialPreview,general=false,variant:'A'|'B'='A'):boolean{
  try{
   prompt=originalLocalPrompt(prompt.trim())
   const {site,intent,graph}=candidate
   const required=general?generalNewSiteScope(prompt):null
   if(general&&(!required||!same(site.dojoIntent,required)||generalPlanForSite(site)?.releaseReady!==false))return false
   if(!general&&(site.dojoIntent||site.previewArt))return false
-  if(general&&(!validPreviewArt(site.previewArt)||!same(site.previewArt,derivePreviewArt(signedIntentClauses(prompt).positive))))return false
+  if(general){
+   const expectedArt=derivePreviewArt(signedIntentClauses(prompt).positive)
+   if(variant==='B')expectedArt.composition=expectedArt.composition==='split'?'stacked':'split'
+   if(!validPreviewArt(site.previewArt)||!same(site.previewArt,expectedArt))return false
+  }
   if(site.sourceKind!=='axiom.local-preview.v2'||site.buildPhase!=='local-preview'||site.logo||site.branding?.wordmarkOnly!==true||site.buildPlan||site.subtitle||site.title!==intent.name||site.textOverrides.brand!==intent.name||site.textOverrides['footer-brand']!==intent.name||site.textOverrides['hero-title']!==intent.name)return false
   const names=[...prompt.matchAll(/\b(?:named|called)\s+"([^"]{1,60})"/gi)]
   if(names.length>1||(names[0]?.[1].trim()??'')!==intent.name)return false
@@ -28,10 +36,21 @@ export function verifyInitialPreview(prompt:string,candidate:InitialPreview,gene
   const expectedGrid=found.includes('Gallery')?'Gallery':found.includes('Portfolio')?'Portfolio':found.includes('Rentals')?'Rentals':found.includes('Products')?'Products':found.includes('Listings')?'Listings':null
   const negated=false
   if(intent.grid!==(negated?null:expectedGrid)||intent.dark!==(/\bdark\s+(?:theme|background|website|site|design)\b/i.test(scope)||/\bblack\s+(?:theme|background|website|site|design)\b/i.test(scope)&&!/\band\s+black\s+(?:theme|background|website|site|design)\b/i.test(scope)))return false
-  const expectedSections=intent.grid==='Gallery'||intent.grid==='Portfolio'?['hero','journeys','about']:intent.grid?['hero','about','journeys']:['hero','about']
-  if(!same(site.sections,expectedSections)||!same(site.pages,[{id:'home',name:'Home',slug:'home',sections:expectedSections}])||site.activePageId!=='home'||!same(site.heroOrder,['kicker','title','subtitle','cta']))return false
-  if([site.journeys,site.pricing,site.testimonials,site.faq,site.modules,site.footerSocialLinks].some(x=>!Array.isArray(x)||x.length!==0)||Object.keys(site.mediaOverrides).length||!same(site.linkOverrides,{'hero-cta':intent.grid?'#journeys':'#about'}))return false
-  const text={"brand":intent.name,"hero-kicker":"Local preview · not published","hero-title":intent.name,"hero-subtitle":"","hero-cta":intent.grid?'View '+intent.grid.toLowerCase():'Learn more',"header-cta":"Contact","nav-page-home":"Home","about-label":"About","about-title":"About","about-body":"","footer-brand":intent.name,"footer-tagline":"","footer-top":"Back to top",...(intent.grid?{'journeys-label':'Add approved content','journeys-title':intent.grid,'journeys-all':'View items'}:{})}
+  const single=required?.kind==='app'||/\b(?:one[- ]page|single[- ]page|landing page)\b/i.test(scope)
+  const excluded=general?signedIntentClauses(prompt).excluded+' '+signedIntentClauses(prompt).uncertain:''
+  const about=!/\b(?:about|our story)\b/i.test(excluded),contact=!/\bcontact(?:\s+page)?\b/i.test(excluded)
+  const role=required?.requested.includes('services')&&!intent.grid?'Services':'About',slug=role.toLowerCase()
+  const expectedSections=single?(intent.grid==='Gallery'||intent.grid==='Portfolio'?['hero','journeys','about']:intent.grid?['hero','about','journeys']:['hero','about']):['hero']
+  const expectedPages=[{id:'home',name:'Home',slug:'home',sections:expectedSections}]
+  if(!single){
+   if(intent.grid)expectedPages.push({id:intent.grid.toLowerCase(),name:intent.grid,slug:intent.grid.toLowerCase(),sections:['journeys']})
+   if(about)expectedPages.push({id:slug,name:role,slug,sections:['about']})
+   if(contact)expectedPages.push({id:'contact',name:'Contact',slug:'contact',sections:['contact']})
+  }
+  const target=single?(intent.grid?'#journeys':'#about'):intent.grid?'page:'+intent.grid.toLowerCase():about?'page:'+slug:contact?'page:contact':'#top'
+  if(!same(site.sections,expectedSections)||!same(site.pages,expectedPages)||site.activePageId!=='home'||!same(site.heroOrder,['kicker','title','subtitle','cta']))return false
+  if([site.journeys,site.pricing,site.testimonials,site.faq,site.modules,site.footerSocialLinks].some(x=>!Array.isArray(x)||x.length!==0)||Object.keys(site.mediaOverrides).length||!same(site.linkOverrides,{'hero-cta':target,...(!single?{'header-cta':contact?'page:contact':'page:home'}:{})}))return false
+  const text={"brand":intent.name,"hero-kicker":"Local preview · not published","hero-title":intent.name,"hero-subtitle":"","hero-cta":intent.grid?'View '+intent.grid.toLowerCase():'Learn more',"header-cta":!single&&!contact?'Home':'Contact',"nav-page-home":"Home","about-label":single?'About':role,"about-title":single?'About':role,"about-body":"","footer-brand":intent.name,"footer-tagline":"","footer-top":"Back to top",...(intent.grid?{'journeys-label':'Overview','journeys-title':intent.grid,'journeys-all':'View items'}:{}),...(!single&&contact?{'contact-title':'Contact','contact-body':''}:{})}
   if(!same(Object.keys(site.textOverrides).sort(),Object.keys(text).sort())||Object.entries(text).some(([key,value])=>site.textOverrides[key]!==value))return false
   const requested=[...new Set((scope.match(/\b(?:blue|green|red|yellow|orange|purple|pink|brown|white|black|gray|grey|teal|navy|gold|silver|beige|cyan|magenta)\b/gi)??[]).map(x=>x.toLowerCase()))]
   // Independently bind each declared color name to its stable seed and role.
@@ -59,7 +78,23 @@ export function verifyInitialPreview(prompt:string,candidate:InitialPreview,gene
   if(map.compiled||map.nodeMap['leaf-local-preview-qualification']?.ownStatus!=='error')return false
   for(const x of expectedConnections)if(map.nodeMap['leaf-preview-connection-'+x]?.ownStatus!=='error')return false
   const html=documentFor(site,[],{exportMultiPage:true})
-  if(/Northline|Dolomites|Canadian Rockies|images\.unsplash\.com|fonts\.googleapis\.com/.test(html)||!html.includes('Local preview · not published')||!html.includes('[Add your public contact]'))return false
+  if(/Northline|Dolomites|Canadian Rockies|images\.unsplash\.com|fonts\.googleapis\.com/.test(html)||!html.includes('Local preview · not published')||/\[(?:Add your|Business name|Describe what)/.test(html))return false
   return true
  }catch{return false}
+}
+
+/** Both full drafts pass exact independent scope checks; the only permitted
+ * difference is the declared visual composition. */
+export function verifyInitialPreviewPair(prompt:string,pair:InitialPreviewPair):boolean{
+ try{
+  if(!pair||Object.keys(pair).sort().join(',')!=='a,b'||!verifyInitialPreview(prompt,pair.a,true,'A')||!verifyInitialPreview(prompt,pair.b,true,'B'))return false
+  const {previewArt:aArt,...aSite}=pair.a.site,{previewArt:bArt,...bSite}=pair.b.site
+  return aArt?.composition!==bArt?.composition&&same(aSite,bSite)&&same(pair.a.intent,pair.b.intent)&&same(pair.a.graph,pair.b.graph)
+ }catch{return false}
+}
+
+// Requalify stored choices after reload before showing or committing either.
+export function verifySavedPreviewPair(prompt:string,a:Site,b:Site):boolean{
+ const expected=composeInitialPreviewPair(prompt)
+ return Boolean(expected&&verifyInitialPreviewPair(prompt,{a:{...expected.a,site:a},b:{...expected.b,site:b}}))
 }

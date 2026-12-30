@@ -1,5 +1,5 @@
 import {generalNewSiteScope} from './generalDojoIntent.ts'
-import {compileGeneralDojo} from './generalDojoGraph.ts'
+import {compileGeneralDojo, GENERAL_CAPABILITIES} from './generalDojoGraph.ts'
 export type BriefCategory='clinic'|'service'|'catalog'|'unspecified'
 export const BRIEF_PALETTES=['Clean blue and white','Minimal black and white','Warm neutral'] as const
 export type BriefPalette=typeof BRIEF_PALETTES[number]
@@ -36,9 +36,10 @@ export type LocalPromptBrief={
  text:string
 }
 const separator='\n\nLocal website brief (review before sending):\n'
+const inlineSeparator='\n\nBuild requirements: '
 /** Pure, bounded local structure; no provider, model, facts or approval. */
 export function createLocalPromptBrief(original:string):LocalPromptBrief|null {
- if(typeof original!=='string'||original!==original.trim()||!original||original.length>1000||original.includes(separator))return null
+ if(typeof original!=='string'||original!==original.trim()||!original||original.length>1000||(original.includes(separator)||original.includes(inlineSeparator)))return null
  const {category,requestedPalette}=inspectGraphRequest(original)
  const blog=category==='unspecified'?matchDirectBlog(original):null
  if(!blog&&category==='unspecified'){
@@ -62,12 +63,38 @@ export function createLocalPromptBrief(original:string):LocalPromptBrief|null {
  if(text.length>1000)return null
  return {original,category:kind,requestedPalette,requestedStyle,declaredTitle,unknown,graph,text}
 }
+/** Natural editable representation of the same bounded graph. Prior saved
+ * structured briefs remain valid; only an exact projection unwraps. */
+export function createInlinePromptBrief(original:string):LocalPromptBrief|null {
+ const brief=createLocalPromptBrief(original)
+ if(!brief)return null
+ const scope=brief.category==='general'?generalNewSiteScope(original):null
+ const capabilities=scope?compileGeneralDojo(scope).capabilities:[]
+ const features=capabilities.filter(id=>id!=='workspace').map(id=>GENERAL_CAPABILITIES.find(c=>c.id===id)!.label.toLowerCase())
+ const layout=scope?.kind==='app'
+   ? 'Start with a workspace where people can see and manage their information.'
+   : brief.category==='blog'
+     ? 'Let readers browse by topic, search posts and open an article. Give me a simple way to write and edit posts.'
+     : 'Introduce the business, explain what it offers and make it easy to get in touch.'
+ const paragraph=[
+   layout,
+   features.length ? 'Include '+features.join(', ')+'.' : '',
+   'Make it easy to use on phones and computers.',
+   brief.requestedPalette ? 'Confirm the '+brief.requestedPalette.toLowerCase()+' colors with me.' : '',
+   'Ask me for missing details and get my approval before connecting services or publishing.',
+ ].filter(Boolean).join(' ')
+ const text=original+inlineSeparator+paragraph
+ return text.length<=1000?{...brief,text}:null
+}
+
 /** Unwrap only the exact locally reproducible projection. Any edited notes remain ordinary text. */
 export function originalLocalPrompt(text:string):string{
  const i=text.indexOf(separator)
- if(i<0)return text
- const original=text.slice(0,i)
- return createLocalPromptBrief(original)?.text===text?original:text
+ if(i>=0){const original=text.slice(0,i);return createLocalPromptBrief(original)?.text===text?original:text}
+ const j=text.indexOf(inlineSeparator)
+ if(j<0)return text
+ const original=text.slice(0,j)
+ return createInlinePromptBrief(original)?.text===text?original:text
 }
 
 /** Client-only projection. Keep the actual qualified private planner source
