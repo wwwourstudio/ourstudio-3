@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import {deriveBrandKit} from './brandKit'
+import {GENERAL_CAPABILITIES} from './generalDojoGraph'
 import {createPortal} from 'react-dom'
 import {BrandKitParameterEditor} from './components/BrandKitParameterEditor'
 import type {BrandParameterDraft} from './brandKitParameters'
@@ -38,7 +39,7 @@ import {
   type SiteLogo,
 } from './logoStudio'
 
-export type BrandingTabId = 'parameters' | 'logo' | 'colors' | 'fonts' | 'buttons' | 'layout'
+export type BrandingTabId = 'parameters' | 'identity' | 'logo' | 'colors' | 'fonts' | 'buttons' | 'layout'
 
 type SiteBrandingCardProps = {
   site: Site
@@ -56,6 +57,7 @@ type SiteBrandingCardProps = {
 
 const TABS: Array<{ id: BrandingTabId; label: string }> = [
   { id: 'parameters', label: 'DNA' },
+  { id: 'identity', label: 'Site' },
   { id: 'logo', label: 'Logo' },
   { id: 'colors', label: 'Colors' },
   { id: 'fonts', label: 'Fonts' },
@@ -88,6 +90,7 @@ export function SiteBrandingCard({
   const tabId=useId()
   const closeRef=useRef<HTMLButtonElement>(null)
   const [hoverSite,setHoverSite]=useState<Site|null>(null)
+  const [parameterPreview,setParameterPreview]=useState<Site|null>(null)
   const onPreviewSite=(next:Site|null)=>{setHoverSite(next);previewRenderer(next)}
   useEffect(()=>{
     const dialog=dialogRef.current
@@ -97,11 +100,21 @@ export function SiteBrandingCard({
     return()=>{if(dialog?.open)dialog.close();if(trigger?.isConnected)trigger.focus({preventScroll:true})}
   },[])
   const closeReview=()=>{onPreviewSite(null);onClose()}
-  const shown=hoverSite??site
+  const shown=hoverSite??(tab==='parameters'?parameterPreview:null)??site
   const dna=deriveBrandKit(shown)
   const tokens=dna.tokens
-  const actualTitle=shown.title?.trim()||''
-  const actualBrand=shown.textOverrides.brand?.trim()||(shown.logo?.kind==='custom'?shown.logo.text.trim():'')||actualTitle
+  const actualTitle=shown.textOverrides['hero-title']?.trim()||shown.title?.trim()||''
+  const actualBrand=(shown.logo?.kind==='custom'||shown.logo?.kind==='upload'?shown.logo.text?.trim():'')||shown.textOverrides.brand?.trim()||''
+  const actualSubtitle=shown.textOverrides['hero-subtitle']?.trim()||shown.subtitle?.trim()||''
+  const actualButton=shown.textOverrides['hero-cta']?.trim()||'Button preview'
+  const pages=site.pages?.length?site.pages:[{id:'home',name:'Home',slug:'home',sections:site.sections}]
+  const modules=site.modules??[]
+  const featureLabel=(id:string)=>GENERAL_CAPABILITIES.find(c=>c.id===id)?.label||id
+  const moduleIds=new Set<string>(modules.map(m=>m.type==='app-workspace'?'workspace':m.type))
+  const declaredInstalled=(site.dojoIntent?.installed??[]).filter(id=>!moduleIds.has(id))
+  const installedIds=new Set([...moduleIds,...declaredInstalled])
+  const planned=(site.dojoIntent?.requested??[]).filter(id=>!installedIds.has(id))
+  const fontLabel=(value:string)=>value.split(',')[0].replace(/^['"]|['"]$/g,'').trim()
   const fileRef = useRef<HTMLInputElement>(null)
   const currentLogo: SiteLogo | null = site.logo ?? null
 
@@ -211,13 +224,10 @@ export function SiteBrandingCard({
       onMouseLeave={() => onPreviewSite(null)}
       onKeyDown={event=>event.stopPropagation()}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2 text-sm">
-          <span className="truncate font-semibold text-white/95">Site DNA</span>
-          <span aria-hidden="true" className="text-muted/35">
-            ·
-          </span>
-          <span className="truncate text-[10px] text-muted/70">All pages</span>
+      <div className="os-dna-header">
+        <div className="min-w-0 flex items-center gap-3">
+          <span className="os-dna-header-mark" aria-hidden="true"><Shapes size={17}/></span>
+          <div className="min-w-0"><h2 className="text-sm font-semibold text-white/95">Site DNA</h2><p className="os-dna-header-sub text-xs text-muted truncate">{actualBrand||'Your site'} · All pages</p></div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {site.branding && (
@@ -250,7 +260,7 @@ export function SiteBrandingCard({
       <div
         role="tablist"
         aria-label="Site DNA sections"
-        className="os-dna-tabs grid items-center gap-1 border-b border-white/[0.06] px-3 py-2 sm:px-6"
+        className="os-dna-tabs"
         onKeyDown={event=>{const at=TABS.findIndex(t=>t.id===tab);const next=event.key==='ArrowRight'?(at+1)%TABS.length:event.key==='ArrowLeft'?(at+TABS.length-1)%TABS.length:event.key==='Home'?0:event.key==='End'?TABS.length-1:-1;if(next<0)return;event.preventDefault();onPreviewSite(null);setTab(TABS[next].id);dialogRef.current?.querySelector<HTMLButtonElement>('[data-brand-tab="'+TABS[next].id+'"]')?.focus()}}
       >
         {TABS.map(t => {
@@ -266,11 +276,7 @@ export function SiteBrandingCard({
               data-brand-tab={t.id}
               tabIndex={active?0:-1}
               onClick={() => {onPreviewSite(null);setTab(t.id)}}
-              className={`min-h-9 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium transition-colors duration-150 ${
-                active
-                  ? 'bg-white/[0.12] text-white'
-                  : 'text-muted/70 hover:bg-white/[0.05] hover:text-white/90'
-              }`}
+              className="os-dna-tab"
             >
               {t.label}
             </button>
@@ -278,34 +284,38 @@ export function SiteBrandingCard({
         })}
       </div>
 
-      <div className="os-dna-body min-h-0 overflow-y-auto overscroll-contain text-xs">
-        <section aria-label="Brand DNA preview" className="os-dna-preview min-w-0 rounded-xl bg-[#1a1a1d] p-3 text-white">
-          <div className="mb-3 flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">Preview</h3><span className="text-[10px] text-white/65">{hoverSite?'Preview · not saved':'Saved style'}</span></div>
-          <div className="min-w-0 overflow-hidden rounded-lg border border-black/10" style={{borderRadius:tokens.cardRadius,backgroundColor:tokens.colors.bodyBg,color:tokens.colors.bodyText,fontFamily:tokens.bodyFamily}}>
-            <div className="flex min-w-0 items-center gap-2 px-2 py-1.5" style={{backgroundColor:tokens.colors.headerBg,color:tokens.colors.headerText}}>
-              {shown.logo?.kind==='upload'?<img src={shown.logo.src} alt="Saved brand mark" referrerPolicy="no-referrer" className="max-h-7 max-w-24 object-contain"/>:shown.logo?.kind==='custom'?<span className="shrink-0" aria-hidden="true" dangerouslySetInnerHTML={{__html:renderLogoMarkSvg(shown.logo,22,tokens.colors.headerBg)}}/>:null}
-              <span className="min-w-0 truncate text-xs font-semibold">{actualBrand||'Site name needed'}</span>{actualTitle&&actualTitle!==actualBrand&&<span className="min-w-0 truncate text-[10px]">{actualTitle}</span>}
+      <div className="os-dna-body">
+        <section aria-label="Brand DNA preview" className="os-dna-preview">
+          <div className="os-dna-preview-top"><h3>Brand preview</h3><span>{hoverSite||tab==='parameters'&&parameterPreview?'Unsaved preview':'Saved style'}</span></div>
+          <div className="os-dna-specimen" style={{borderRadius:tokens.cardRadius,backgroundColor:tokens.colors.bodyBg,color:tokens.colors.bodyText,fontFamily:tokens.bodyFamily}}>
+            <div className="os-dna-specimen-header" style={{backgroundColor:tokens.colors.headerBg,color:tokens.colors.headerText}}>
+              {shown.logo?.kind==='upload'?<img src={shown.logo.src} alt="Saved brand mark" referrerPolicy="no-referrer" className="max-h-7 max-w-24 object-contain"/>:shown.logo?.kind==='custom'?<span className="shrink-0" aria-hidden="true" dangerouslySetInnerHTML={{__html:renderLogoMarkSvg(shown.logo,26,tokens.colors.headerBg)}}/>:null}
+              <span className="min-w-0 truncate text-xs font-semibold">{actualBrand||'Site name needed'}</span>
             </div>
-            <div className="flex min-w-0 items-center justify-between gap-2 p-2" style={{backgroundColor:tokens.colors.heroBg,color:tokens.colors.heroText}}>
-              <span className="min-w-0 truncate font-semibold" style={{fontFamily:tokens.displayFamily,fontWeight:tokens.displayWeight,fontSize:Math.round(18*tokens.scale),fontStyle:shown.branding?.displayItalic?'italic':'normal'}}>Aa · Typography</span>
-              <span className="shrink-0 px-2 py-1 text-[10px] font-bold" style={{background:tokens.cta.background,color:tokens.cta.color,border:tokens.cta.border,borderRadius:tokens.btnRadius}}>Button</span>
+            <div className="os-dna-specimen-hero" style={{backgroundColor:tokens.colors.heroBg,color:tokens.colors.heroText}}>
+              <div className="min-w-0"><p className="os-dna-specimen-title" style={{fontFamily:tokens.displayFamily,fontWeight:tokens.displayWeight,'--dna-display-scale':tokens.scale,fontStyle:shown.branding?.displayItalic?'italic':'normal'} as CSSProperties}>{actualTitle||'Heading preview'}</p><p className="os-dna-specimen-sub">{actualSubtitle||'Body type preview'}</p></div>
+              <span className="os-dna-specimen-button" style={{background:tokens.cta.background,color:tokens.cta.color,border:tokens.cta.border,borderRadius:tokens.btnRadius}}>{actualButton}</span>
             </div>
+            <div className="os-dna-specimen-body"><span>Aa</span><div><strong>Body text</strong><p>{fontLabel(tokens.bodyFamily)}</p></div></div>
           </div>
-          <div className="mt-2 flex min-w-0 items-center gap-1" aria-label="Actual brand swatches">{Object.entries(tokens.colors).map(([key,color])=><span key={key} title={key+': '+color} className="h-4 min-w-0 flex-1 rounded-sm border border-black/10" style={{backgroundColor:color}}/>)}</div>
-          <p className="mt-3 text-[11px] text-white/60">Shared across every page.</p>
+          <div className="os-dna-preview-palette" aria-label="Actual brand swatches">{Object.entries(tokens.colors).map(([key,color])=><span key={key} title={key+': '+color} style={{backgroundColor:color}}/>)}</div>
+          <dl className="os-dna-preview-facts"><div><dt>Typography</dt><dd>{fontLabel(tokens.displayFamily)} · {fontLabel(tokens.bodyFamily)}</dd></div><div><dt>Button</dt><dd>{shown.branding?.buttonShape??'rounded'} · {shown.branding?.buttonStyle??'solid'}</dd></div><div><dt>Scope</dt><dd>{pages.length} {pages.length===1?'page':'pages'} · {modules.length} {modules.length===1?'module':'modules'}</dd></div></dl>
         </section>
-        <div id={tabId+'-panel'} role="tabpanel" aria-labelledby={tabId+'-'+tab} className="min-w-0 space-y-3">
-        {tab === 'parameters' && (
-          onApplyParameters
-            ? <BrandKitParameterEditor key={scopeKey} site={site} onApply={onApplyParameters}/>
-            : <p role="status" className="rounded-lg bg-white/[0.06] p-3 text-white/75">Site DNA saving is available once your private draft has synced. Your current styles are preserved.</p>
-        )}
+        <div className="os-dna-tabpanel" id={tabId+'-panel'} role="tabpanel" aria-labelledby={tabId+'-'+tab}>
+        <div hidden={tab!=='parameters'} className="os-dna-parameter-host">
+          {onApplyParameters
+            ? <BrandKitParameterEditor key={scopeKey} site={site} onApply={onApplyParameters} onDraftPreview={setParameterPreview}/>
+            : <p role="status" className="rounded-lg bg-white/[0.06] p-3 text-white/75">Site DNA saving is available once your private draft has synced. Your current styles are preserved.</p>}
+        </div>
+        <div hidden={tab==='parameters'} className="os-dna-controls-scroll" key={tab} data-dna-scroll="controls">
+        {tab === 'identity' && <div className="os-dna-identity">
+          <h3>Site identity</h3><dl><div><dt>Name</dt><dd>{actualBrand||'Not confirmed'}</dd></div><div><dt>Headline</dt><dd>{actualTitle||'Not set'}</dd></div><div><dt>Logo</dt><dd>{dna.logo.kind==='unknown'||dna.logo.kind==='legacy-demo'?'Needs confirmation':dna.logo.kind==='upload'?'Uploaded mark':dna.logo.kind==='custom'?'Custom mark':'Wordmark'}</dd></div></dl>
+          <button type="button" className="os-dna-secondary" onClick={()=>{onPreviewSite(null);setTab('logo')}}>Edit logo & name</button>
+          <h3>Pages <span>{pages.length}</span></h3><ul>{pages.map(p=><li key={p.id}><span>{p.name}</span><small>/{p.slug==='home'?'':p.slug}</small></li>)}</ul>
+          <h3>Capabilities <span>{modules.length+declaredInstalled.length+planned.length}</span></h3>{modules.length||declaredInstalled.length||planned.length?<ul>{modules.map(m=><li key={m.id}><span>{m.name}</span><small>In draft</small></li>)}{declaredInstalled.map(id=><li key={id}><span>{featureLabel(id)}</span><small>Declared</small></li>)}{planned.map(id=><li key={id}><span>{featureLabel(id)}</span><small>Requested</small></li>)}</ul>:<p>No additional capabilities declared.</p>}
+        </div>}
         {tab === 'logo' && (
           <>
-            <button type="button" disabled={!logoText.trim()} className="rounded-lg border border-line px-3 py-2 text-white disabled:opacity-40" onClick={()=>{
-              const text=logoText.trim();if(!text)return;onPreviewSite(null);
-              onCommitSite({...site,logo:null,branding:{...site.branding,wordmarkOnly:true},textOverrides:{...site.textOverrides,brand:text,'footer-brand':text}},'Use owner-confirmed wordmark')
-            }}>Use this name as wordmark</button>
             <div
               className="flex h-16 w-full items-center justify-center rounded-xl px-4 ring-1 ring-white/[0.08]"
               style={{ backgroundColor: headerBg }}
@@ -420,13 +430,17 @@ export function SiteBrandingCard({
                       syncCustomLogoField({ text: clean })
                     }
                   }}
-                  placeholder="NORTHLINE"
+                  placeholder="Your site name"
                   aria-label="Logo brand text"
                   className="h-8 w-full rounded-lg bg-white/[0.04] px-2.5 text-[11.5px] font-medium tracking-wide text-white outline-none ring-1 ring-white/[0.07] transition-colors placeholder:text-muted/40 focus-visible:bg-white/[0.07] "
                 />
               </label>
 
-              <div className="grid grid-cols-3 gap-1">
+            <button type="button" disabled={!logoText.trim()} className="os-dna-secondary w-full" onClick={()=>{
+              const text=logoText.trim();if(!text)return;onPreviewSite(null);
+              onCommitSite({...site,logo:null,branding:{...site.branding,wordmarkOnly:true},textOverrides:{...site.textOverrides,brand:text,'footer-brand':text}},'Use owner-confirmed wordmark')
+            }}>Use this name as wordmark</button>
+              <details className="os-dna-advanced-logo"><summary>Wordmark typography & colors</summary><div className="space-y-2 pt-2">              <div className="grid grid-cols-3 gap-1">
                 {LOGO_FONTS.map(opt => {
                   const active = logoFont === opt.id
                   return (
@@ -452,9 +466,9 @@ export function SiteBrandingCard({
               </div>
 
               <div className="grid grid-cols-2 gap-2">
-                {([{key:'displayWeight',label:'Heading weight',value:tokens.displayWeight},{key:'bodyWeight',label:'Body weight',value:tokens.bodyWeight}] as const).map(control=><label key={control.key} className="min-w-0 space-y-1 text-xs text-white/70"><span>{control.label}</span><select value={control.value} onChange={event=>commitBranding({[control.key]:Number(event.target.value)},control.label+': '+event.target.value)} className="block min-h-9 w-full rounded-lg border border-white/10 bg-[#161619] px-2 text-white">{BRAND_WEIGHTS.map(weight=><option key={weight} value={weight}>{weight}</option>)}</select></label>)}
+                {([{key:'displayWeight',label:'Heading weight',value:tokens.displayWeight},{key:'bodyWeight',label:'Body weight',value:tokens.bodyWeight}] as const).map(control=><label key={control.key} className="os-dna-setting"><span>{control.label}</span><select value={control.value} onChange={event=>commitBranding({[control.key]:Number(event.target.value)},control.label+': '+event.target.value)} className="os-dna-field">{BRAND_WEIGHTS.map(weight=><option key={weight} value={weight}>{weight}</option>)}</select></label>)}
               </div>
-              <p className="text-[10px] text-white/55">CSS weights; the actual font may use an available fallback face.</p>
+              <p className="text-[10px] text-muted">Available font faces may vary.</p>
               <div className="flex items-center justify-between gap-2 pt-0.5">
                 <div className="flex items-center gap-1.5">
                   {LOGO_COLORS.slice(0, 6).map(swatch => {
@@ -492,6 +506,7 @@ export function SiteBrandingCard({
                   ))}
                 </div>
               </div>
+              </div></details>
             </div>
 
             <div className="space-y-2 border-t border-white/[0.06] pt-2.5">
@@ -511,7 +526,7 @@ export function SiteBrandingCard({
                   </button>
                 )}
               </div>
-              <p className="text-[10px] text-muted/70">Choose geometry and style to create editable SVG options on this device. AI illustration is not connected.</p>
+
               <div className="flex items-center gap-1.5">
                 <select
                   aria-label="Vector mark geometry"
@@ -633,11 +648,12 @@ export function SiteBrandingCard({
               )}
             </div>
 
+            <details className="os-dna-advanced-logo"><summary>Preset logo comparison</summary><div className="pt-2">
             <button
-              type="button"
+              type="button" disabled={!logoText.trim()}
               onClick={() =>
                 onGenerateLogoPair({
-                  text: logoText.trim() || 'NORTHLINE',
+                  text: logoText.trim() || site.textOverrides.brand?.trim() || site.title?.trim() || '',
                   font: logoFont,
                   accent: logoAccent,
                   textColor: logoTextColor,
@@ -647,12 +663,13 @@ export function SiteBrandingCard({
             >
               Compare 2 preset logos in chat
             </button>
+            </div></details>
           </>
         )}
 
         {tab === 'colors' && (
           <>
-            <div className="space-y-1.5">
+            <details className="os-dna-advanced-logo os-dna-preset-palettes"><summary>Preset palettes</summary><div className="os-dna-palette-grid mt-2">
               {BRAND_PALETTES.map(palette => {
                 const active =
                   site.branding?.paletteId === palette.id ||
@@ -670,7 +687,7 @@ export function SiteBrandingCard({
                       onPreviewSite(null)
                       onCommitSite(next, `Palette: ${palette.name}`, palette.summary)
                     }}
-                    className={`flex w-full items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left transition-colors ${
+                    className={`os-dna-palette-card ${
                       active
                         ? 'bg-white/[0.12] text-white ring-1 ring-white/25'
                         : 'bg-white/[0.03] text-muted ring-1 ring-white/[0.06] hover:bg-white/[0.07] hover:text-white'
@@ -689,21 +706,17 @@ export function SiteBrandingCard({
                         <span className="block truncate text-[11px] font-medium text-white/95">
                           {palette.name}
                         </span>
-                        <span className="block truncate text-[10px] text-muted/65">
-                          {palette.summary}
-                        </span>
+
                       </span>
                     </div>
-                    <span className="shrink-0 text-[10px] font-medium text-muted/70">
-                      {active ? 'Active' : 'Apply'}
-                    </span>
+                    <span className="os-dna-palette-state">{active ? 'Active' : 'Apply'}</span>
                   </button>
                 )
               })}
-            </div>
+            </div></details>
 
-            <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5">
-              <div className="flex items-center gap-3">
+            <div className="os-dna-custom-colors">
+              <div className="flex min-w-0 flex-wrap items-center gap-3">
                 {[
                   {
                     label: 'Canvas',
@@ -1139,6 +1152,7 @@ export function SiteBrandingCard({
             </div>
           </div>
         )}
+        </div>
         </div>
       </div>
     </dialog>,
