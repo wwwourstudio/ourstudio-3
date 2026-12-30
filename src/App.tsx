@@ -114,6 +114,7 @@ import { DependencyMapView } from './DependencyMapView'
 import { EditInspector, type SavedElementStyle } from './EditInspector'
 import {materializeLegacyHeroRoles} from './previewHeroRoles'
 import { openOwnerDrafts, recoverDrafts, draftContent } from './ownerDrafts'
+import { saveOwnerPrimary,type OwnerSaveOutcome } from './ownerPrimarySave'
 import { auth, firebaseTarget, signOutUser } from './firebase'
 import { clearOtherVerificationRequest } from './emailVerificationFlow'
 import { compressImageDataUrl, formatBytes } from './imageCompression'
@@ -749,6 +750,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     if (!authUser || !verifiedAccountReady) return
     let active = true
     const sameOwner = () => active && auth.currentUser?.uid === authUser.uid
+    confirmed.current.clear();conflicts.current.clear();acknowledgedCloud.current.clear()
     setCloudStatus('syncing')
     void (async () => {
       try {
@@ -760,7 +762,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           const store = await openOwnerDrafts(scope,sameOwner)
           if (!sameOwner()) { store.close(); return }
           drafts.current = store
-          local = await store.load()
+          local = await store.load(true)
         } catch {
           drafts.current?.close()
           drafts.current = null
@@ -823,6 +825,37 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   // Serialize autosaves to avoid stale writes winning over newer local revisions.
   const cloudSnapshotRef=useRef({projects,versions,current,messages})
   cloudSnapshotRef.current={projects,versions,current,messages}
+  // The actual Firebase receipt is independent of encrypted browser availability.
+  // A stale work item may acknowledge its cloud revision, but never overwrite a newer local draft.
+  async function coordinateCurrentDraft(owner:User,snapshot:ProjectRecord,scope:()=>boolean,exact:()=>boolean){
+    const store=drafts.current
+    const current=()=>scope()&&auth.currentUser===owner&&drafts.current===store
+    const result=await saveOwnerPrimary(snapshot,{
+      current,online:()=>navigator.onLine,staging:firebaseTarget.mode==='staging',
+      saveCloud:p=>saveCloudProject(owner,p),
+      retainLocal:store?async(p,pending)=>{
+        if(!current()||drafts.current!==store||!exact())throw Error('Local checkpoint superseded.')
+        await store.save(p,pending)
+      }:undefined
+    })
+    if(result.state==='cloud-confirmed'&&current()){
+      confirmed.current.set(snapshot.id,draftContent(snapshot))
+      acknowledgedCloud.current.set(snapshot.id,result.revision)
+      setProjects(prev=>prev.map(p=>p.id===snapshot.id?{...p,cloudRevision:result.revision}:p))
+      if(store&&drafts.current===store){
+        try{await store.acknowledge(snapshot.id,await sha256(draftContent(snapshot)),result.revision)}
+        catch{if(current()&&exact())setNotice('Firebase save confirmed. Encrypted browser checkpoint not confirmed.')}
+      }
+    }
+    return result
+  }
+  function currentDraftSaveError(result:Exclude<OwnerSaveOutcome,{state:'cloud-confirmed'}>){
+    if(result.state==='scope-changed')return Error('Account changed.')
+    if(result.state==='invalid')return Error('Invalid private project.')
+    const fallback=result.state==='backup-failed'?result.fallback:result.state
+    const reason=fallback==='review-copy'?'changed on another session':fallback==='overflow-local'?'Firebase capacity exceeded':result.reason
+    return Error(reason+(result.localBackup==='confirmed'?'; encrypted browser checkpoint confirmed':'; encrypted browser checkpoint not confirmed'))
+  }
   // Explicit user action only. Uses the same private CAS-guarded save as
   // autosave, and never rehydrates/overwrites the current local editor.
   async function retryCloudSync(){
@@ -846,11 +879,12 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           if(!project)throw Error('Private project not found.')
           const snapshot={...project,versions:data.versions,current:data.current,messages:data.messages,cloudRevision:acknowledgedCloud.current.get(projectId)??project.cloudRevision}
           if(isEmptyPlanningProject(snapshot))throw Error('Private project not found.')
-          const result=await saveCloudProject(authUser,snapshot)
-          if(!scopeCurrent())return
-          confirmed.current.set(projectId,draftContent(snapshot))
-          acknowledgedCloud.current.set(projectId,result.revision)
-          setProjects(prev=>prev.map(p=>p.id===projectId?{...p,cloudRevision:result.revision}:p))
+          const exact=()=>{const latest=cloudSnapshotRef.current;return latest.versions===data.versions&&latest.current===data.current&&latest.messages===data.messages&&latest.projects.find(p=>p.id===projectId)?.name===project.name}
+          const result=await coordinateCurrentDraft(authUser,snapshot,scopeCurrent,exact)
+          if(result.state!=='cloud-confirmed'){
+            if(result.state==='review-copy'||result.state==='backup-failed'&&result.fallback==='review-copy')conflicts.current.add(projectId)
+            throw currentDraftSaveError(result)
+          }
         })
         if(!scopeCurrent())break
         if(result.kind==='failure'){settleCloudPhase(failure.phase,result.failure);setNotice(result.failure.reason);continue}
@@ -885,36 +919,36 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     const content=draftContent(snapshot)
     const pending=confirmed.current.get(snapshot.id)!==content
     const conflict=conflicts.current.has(snapshot.id)
-    void drafts.current?.save(snapshot,pending).catch(()=>{if(sameOwner())setNotice(localFailure)})
     if(conflict){
+      void drafts.current?.save(snapshot,true).catch(()=>{if(sameOwner())setNotice(localFailure)})
       recordCloudFailure('save',Error('changed on another session'),snapshot.id)
       setNotice('Recovered local edits. The cloud copy differs. Export a private backup before reviewing the other copy.')
       return
     }
+    // Keep the existing immediate encrypted checkpoint during the debounce.
+    // A checkpoint failure never prevents the actual Firebase save.
+    void drafts.current?.save({...snapshot,cloudRevision:acknowledgedCloud.current.get(snapshot.id)??snapshot.cloudRevision},pending).catch(()=>{if(sameOwner()&&!pending)setNotice(localFailure)})
     if(!pending) return
-    if(!navigator.onLine){
-      recordCloudFailure('save',Error('offline'),snapshot.id)
-      return
-    }
     setCloudStatus('syncing')
     cloudSaveTimerRef.current=window.setTimeout(() => {
       if(!sameOwner()) return
       cloudWrites.current=cloudWrites.current.catch(()=>{}).then(async()=>{
         if(!sameOwner()||deletingProjects.current.has(snapshot.id)||ownerNameSave.current?.owner.uid===authUser.uid&&ownerNameSave.current.project===snapshot.id) return
         try {
-          const result=await saveCloudProject(authUser,{...snapshot,cloudRevision:acknowledgedCloud.current.get(snapshot.id)??snapshot.cloudRevision})
-          if(auth.currentUser?.uid!==authUser.uid)return
-          confirmed.current.set(snapshot.id,content)
-          acknowledgedCloud.current.set(snapshot.id,result.revision)
-          setProjects(prev=>prev.map(p=>p.id===snapshot.id?{...p,cloudRevision:result.revision}:p))
-          if(sameOwner()) settleCloudPhase('save',undefined,snapshot.id)
+          const scope=()=>auth.currentUser?.uid===authUser.uid&&cloudHydratedRef.current&&!deletingProjects.current.has(snapshot.id)
+          const exact=()=>{const latest=cloudSnapshotRef.current;return sameOwner()&&activeProjectIdRef.current===snapshot.id&&latest.versions===versions&&latest.current===current&&latest.messages===messages}
+          const result=await coordinateCurrentDraft(authUser,{...snapshot,cloudRevision:acknowledgedCloud.current.get(snapshot.id)??snapshot.cloudRevision},scope,exact)
+          if(result.state==='cloud-confirmed'){if(sameOwner())settleCloudPhase('save',undefined,snapshot.id);return}
+          if(result.state==='scope-changed'||!sameOwner())return
+          if(result.state==='review-copy'||result.state==='backup-failed'&&result.fallback==='review-copy')conflicts.current.add(snapshot.id)
+          throw currentDraftSaveError(result)
         }catch(error){
           if(!sameOwner()) return
           const msg=recordCloudFailure('save',error,snapshot.id)
           setNotice(msg); addLog('error','Cloud Sync',msg,'leaf-account-session')
         }
       })
-    },1800)
+    },navigator.onLine?1800:0)
     return ()=>{
       active=false
       if(cloudSaveTimerRef.current)window.clearTimeout(cloudSaveTimerRef.current)

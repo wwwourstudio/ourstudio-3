@@ -48,5 +48,27 @@ try {
     await new Promise(resolve=>tx.oncomplete=resolve)
   })
   await assert.rejects(page.evaluate(()=>store.load()),/OperationError|decrypt|operation failed/i)
+  // Corrupt latest remains recoverable without overwriting its authenticated prior.
+  assert.deepEqual(await page.evaluate(async()=>{
+    const [d]=await store.load(true)
+    const conflict=api.recoverDrafts([{...d.project,name:'cloud'}],[d]).conflicts.has('p')
+    await store.save({...d.project,name:'review copy'},true)
+    const retained=await store.restorePrior('p')
+    return [d.project.name,d.recoveredFromPrior,conflict,retained.project.name]
+  }),['secret title',true,true,'secret title'])
+  // Exact cloud acknowledgement cannot clear a newer encrypted pending edit.
+  assert.deepEqual(await page.evaluate(async()=>{
+    const {sha256}=await import('/src/releaseProtocol.ts')
+    const [old]=await store.load()
+    const oldDigest=await sha256(api.draftContent(old.project))
+    await store.save({...old.project,name:'new edit'},true)
+    const stale=await store.acknowledge('p',oldDigest,'f'.repeat(64))
+    const [pending]=await store.load()
+    const pointer=(await store.readOutbox()).find(e=>e.id==='save:p')
+    const exact=await store.acknowledge('p',pending.contentDigest,'e'.repeat(64))
+    const [saved]=await store.load()
+    return [stale,pending.pending,!!pointer,exact,saved.pending,saved.project.cloudRevision,(await store.readOutbox()).length]
+  }),[false,true,true,true,false,'e'.repeat(64),0])
+
   console.log('PASS owner drafts: offline save, reopen, account isolation, conflict, stale tab and tamper rejection')
 } finally {await browser.close();await vite.close()}

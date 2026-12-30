@@ -27,3 +27,14 @@ test('explicit scoped retries: failed provider, success, stale scope, blocked co
  assert.equal((await runCloudRetry(conflict,()=>true,async()=>{calls++})).kind,'blocked')
  assert.equal(calls,2)
 })
+
+test('capacity, offline checkpoint and local quota distinguish Firebase confirmation',()=>{
+ const over=cloudFailureFor('save',Error('Firebase capacity exceeded; encrypted browser checkpoint confirmed'),'p')
+ assert(!over.retryable);assert.match(over.reason,/checkpoint retained/);assert.match(over.reason,/not confirmed/)
+ const missing=cloudFailureFor('save',Error('Firebase capacity exceeded; encrypted browser checkpoint not confirmed'),'p')
+ assert.match(missing.reason,/Export your private draft/)
+ const offline=cloudFailureFor('save',Error('offline; encrypted browser checkpoint confirmed'),'p')
+ assert(offline.retryable);assert.match(offline.reason,/checkpoint retained/)
+ const failed=cloudFailureFor('save',Error('offline; encrypted browser checkpoint not confirmed'),'p')
+ assert.match(failed.reason,/backup not confirmed/)
+})

@@ -8,10 +8,12 @@ export function cloudFailureFor(phase:CloudSyncPhase,error:unknown,projectId?:st
  const code=typeof error==='object'&&error&&'code' in error?String(error.code):''
  const detail=error instanceof Error?error.message:''
  const prefix=labels[phase]+': '
+ if(phase==='save'&&/Firebase capacity exceeded/i.test(detail))return {phase,projectId,reason:prefix+(/checkpoint confirmed/i.test(detail)?'Firebase storage limit reached. Encrypted browser checkpoint retained; new Firebase revision not confirmed.':'Firebase storage limit reached and encrypted browser checkpoint not confirmed. Export your private draft before closing.'),retryable:false}
+ if(phase==='save'&&/encrypted browser checkpoint not confirmed/i.test(detail)&&!/changed on another session/i.test(detail))return {phase,projectId,reason:prefix+'Firebase write and encrypted browser backup not confirmed. Export your private draft or retry.',retryable:true}
  if(phase==='save'&&/changed on another session|revision no longer exists|snapshot integrity/i.test(detail))return {phase,projectId,reason:prefix+'revision conflict or history mismatch. Preserve a private backup and reload/review before saving; no history was overwritten.',retryable:false}
  if(/account changed|account mismatch|project not found|Invalid private project ID/i.test(detail))return {phase,projectId,reason:prefix+'private account or project scope could not be confirmed. Open account settings before continuing.',retryable:false}
  if(/permission-denied|unauthenticated/i.test(code+' '+detail))return {phase,projectId,reason:prefix+'cloud access was not confirmed. Review your account permissions, then retry.',retryable:true}
- if(/unavailable|deadline-exceeded|network|offline/i.test(code+' '+detail))return {phase,projectId,reason:prefix+'the cloud connection did not complete. Retry when connected.',retryable:true}
+ if(/unavailable|deadline-exceeded|network|offline/i.test(code+' '+detail))return {phase,projectId,reason:prefix+(/encrypted browser checkpoint confirmed/i.test(detail)?'the cloud connection did not complete. Encrypted browser checkpoint retained; retry when connected.':'the cloud connection did not complete. Retry when connected.'),retryable:true}
  return {phase,projectId,reason:prefix+'the operation was not confirmed. Your current draft is not confirmed synced. Retry or open account settings.',retryable:true}
 }
 export function settleCloudFailure(previous:CloudFailures,phase:CloudSyncPhase,failure?:CloudFailure,projectId?:string):CloudFailures{
