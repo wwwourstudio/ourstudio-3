@@ -1,4 +1,5 @@
 import {mapLeafAction,type LeafAction} from './mapLeafAction'
+import {resolveTodoContext} from './todoContext'
 import type {NeoDagExecution,NeoDagMapRun} from './neoDagPresentation'
 import {neoDagSummary} from './neoDagPresentation'
 import type {SiteNeoMode} from './siteNeoDependencyDag'
@@ -316,10 +317,10 @@ export function DependencyMapView({
   const branchTodoCount=todo.open.filter(row=>getNodeAncestors(tree.parentMap,row.nodeId).includes((todoRoot??selectedNode).id)).length
   const requirements = (selectedNode.requirementIds ?? []).map(id => tree.nodeMap[id]).filter(Boolean)
   function shortAction(action:LeafAction){return action.kind==='restore'?'Restore':action.kind==='local'?'Fix':action.kind==='brand'?'Brand Kit':action.kind==='review'?'Ask Dojo':action.label}
-  function todoActionLabel(id:string){const n=tree.nodeMap[id],action=n&&actionFor(n);return n?.issues.length&&!neoDagRun?.running?(action&&action.kind!=='review'&&action.kind!=='element'&&action.kind!=='page'?shortAction(action):onAskDojoLeaf?'Ask Dojo':undefined):undefined}
+  function todoActionLabel(id:string){const n=tree.nodeMap[id];if(!n||neoDagRun?.running)return undefined;const action=actionFor(n);if(resolveTodoContext(site,elementGraph,n,action))return 'View in site';if(n.accountRoute&&action&&onOpenAccountView)return action.label;return n.issues.length&&onAskDojoLeaf?'Ask Dojo':undefined}
   function actualError(node:DepNode):boolean{return !node.accountRoute&&(node.issues.some(issue=>issue.severity==='error'&&!isOwnerAssumption(issue,node))||node.children.some(actualError))}
   function fixBranch(node:DepNode){const ids=Object.values(tree.nodeMap).filter(n=>n.issues.length&&!n.accountRoute&&getNodeAncestors(tree.parentMap,n.id).includes(node.id)).map(n=>n.id);if(onRunNeoDag)void runNeoTrace('repair',ids.length?ids:[node.id]);else handleFixLeaf(node)}
-  function todoAction(id:string){const n=tree.nodeMap[id],action=n&&actionFor(n);if(!n)return;if((!action||['review','element','page'].includes(action.kind))&&onAskDojoLeaf){onAskDojoLeaf(id);return}handleFixLeaf(n)}
+  function todoAction(id:string){const n=tree.nodeMap[id];if(!n||neoDagRun?.running)return;const action=actionFor(n),target=resolveTodoContext(site,elementGraph,n,action);if(target?.kind==='element'){onInspectElement(target.elementId,target.pageId,target.tab,target.mediaTab);return}if(target?.kind==='page'&&onReviewPage){onReviewPage(target.pageId);return}if(n.accountRoute&&action&&onOpenAccountView){handleFixLeaf(n);return}if(n.issues.length)onAskDojoLeaf?.(id)}
   function nodeNeoStatus(id:string){const n=neoDagRun?.nodes[id];return n?<span data-neo-node={id} data-neo-status={n.status} className={`inline-flex items-center gap-1 text-[9px] ${n.status==='failed'||n.status==='blocked'?'text-amber-200':n.status==='running'?'text-white':'text-muted'}`}>{n.status==='running'&&<Loader2 className="size-2.5 animate-spin"/>}Neo · {n.label??n.status}</span>:null}
   async function runNeoTrace(mode:SiteNeoMode,nodeIds?:readonly string[]){
     if(!onRunNeoDag||neoDagRun?.running||trace.running)return

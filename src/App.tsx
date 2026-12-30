@@ -59,6 +59,7 @@ import {PrivateChatMemoryCard,usePrivateChatMemory} from './components/PrivateCh
 import {BrandKitSummary} from './components/BrandKitSummary'
 import { buildElementGraph,elementGraphReference } from './elementGraph'
 import {selectedElementRole,graphSelectionShape} from './selectedElementRole'
+import {resolvePreviewDependency} from './todoContext'
 import {historicalProgress} from './chatProgressPresentation'
 import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, verifyResponsiveSite, type ResponsiveEvidence } from './responsiveVerification'
 import { createLocalBuildPlan, compileApprovedGraph, repairApprovedGraphLeaf, GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
@@ -548,6 +549,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const chat = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const iframeRef = useRef<HTMLIFrameElement>(null)
+  const mapPreviewFocusRef=useRef<{projectId:string;version:number;pageId:string;elementId:string}|null>(null)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; elementId: string } | null>(null)
   const [inspectorFocus, setInspectorFocus] = useState<{ tab?: ContextMenuTab; mediaTab?: ContextMenuMediaTab; token: number }>({ token: 0 })
   const rawSite=versions[Math.min(current,versions.length-1)]?.site??original
@@ -641,6 +643,8 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       },
       '*',
     )
+    const focus=mapPreviewFocusRef.current
+    if(focus&&focus.projectId===activeProjectIdRef.current&&focus.version===currentRef.current&&focus.pageId===getActivePage(siteRef.current).id&&selectedItemsRef.current.some(item=>item.id===focus.elementId)){win.postMessage({type:'os-focus-element',id:focus.elementId},'*');mapPreviewFocusRef.current=null}
     const pending = pendingWaveRef.current
     if (pending && Date.now() - pending.at < 5000) {
       pendingWaveRef.current = null
@@ -3614,18 +3618,20 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   }
 
   function handleInspectFromDepMap(elementId: string, pageId?: string, tab?:ContextMenuTab, mediaTab?:ContextMenuMediaTab) {
-    if (pageId && pageId !== activePage.id) {
-      switchSitePage(pageId)
-    }
+    let actualShape:ReturnType<typeof graphSelectionShape>=null;try{actualShape=graphSelectionShape(buildElementGraph(siteRef.current),elementId,pageId??getActivePage(siteRef.current).id)}catch{}
+    if(!actualShape||hoverPreviewSite||siteRef.current.hiddenElements?.[pageId??getActivePage(siteRef.current).id]?.includes(elementId)){setNotice('This exact element is unavailable in the current draft. Reopen the task.');return}
+    const exactPage=pageId??getActivePage(siteRef.current).id,pageChanged=exactPage!==getActivePage(siteRef.current).id
+    if(pageChanged)switchSitePage(exactPage)
+    const focus={projectId:activeProjectIdRef.current,version:currentRef.current,pageId:exactPage,elementId};mapPreviewFocusRef.current=focus
+    if(!pageChanged)requestAnimationFrame(()=>{if(mapPreviewFocusRef.current===focus&&focus.projectId===activeProjectIdRef.current&&focus.version===currentRef.current&&selectedItemsRef.current.some(item=>item.id===elementId)){iframeRef.current?.contentWindow?.postMessage({type:'os-focus-element',id:elementId},'*')}})
     setDrawerView('logs')
     setDrawerOpen(false)
     setEditMode(true);setToolsOpen(true);setLogoStudioOpen(false);setMobilePanel('chat');setInspectorFocus(prev=>({tab:tab??'content',mediaTab,token:prev.token+1}))
-    let actualShape:ReturnType<typeof graphSelectionShape>=null;try{actualShape=graphSelectionShape(buildElementGraph(siteRef.current),elementId,pageId??activePage.id)}catch{}
     setSelectedSingle({
       id: elementId,
-      tag:actualShape?.tag??'',
+      tag:actualShape.tag,
       label: getElementLabel(elementId),
-      kind:actualShape?.kind??'container',
+      kind:actualShape.kind,
       mediaKind:actualShape?.mediaKind,
       text: siteRef.current.textOverrides[elementId] ?? '',
       color: siteRef.current.styles[elementId]?.color ?? '',
@@ -5834,9 +5840,9 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
               neoDagRun={neoDagMapRun?.projectId===activeProjectId&&(neoDagMapRun.running&&neoDagMapRun.baseVersion===current||!neoDagMapRun.running&&neoDagMapRun.resultVersion===current)?neoDagMapRun:(()=>{const e=[...messages].reverse().find(m=>m.neoDagExecution?.scope.projectId===activeProjectId&&m.neoDagExecution.resultVersion===current)?.neoDagExecution;return e?{projectId:activeProjectId,baseVersion:e.scope.baseVersion,resultVersion:current,running:false,nodes:Object.fromEntries(e.nodes.map(n=>[n.nodeId,n])),summary:neoDagSummary(e),execution:e}:null})()}
               neoBindings={neoBindings?.projectId===activeProjectId&&neoBindings.owner===(authUser?.uid??null)?neoBindings.ids:undefined}
               onRunNeoDag={(mode,nodeIds)=>executeSiteNeoDag(mode,{source:'map',text:mode==='repair'?'Fix current dependencies':'Compile current dependencies',nodeIds})}
-              onAskDojoLeaf={id=>{const graph=buildDependencyMap(siteRef.current,undefined,responsiveEvidenceRef.current),node=graph.nodeMap[id];if(!node||node.accountRoute){setNotice('This dependency requires the current account or site context.');return}const ids=Object.values(graph.nodeMap).filter(n=>!n.accountRoute&&n.issues.length&&(n.id===id||getNodeAncestors(graph.parentMap,n.id).includes(id))).map(n=>n.id);if(!ids.length){setMessages(prev=>[...prev,{prompt:'Review '+node.label,reply:'No current direct issue was recorded on this branch. Rendered and service checks are separate.'}]);setMobilePanel('chat');return}const action=mapLeafAction(siteRef.current,node,{local:guest&&!auth.currentUser,approved:siteRef.current.sourceKind===GRAPH_RECIPE_VERSION});if(action?.kind==='answer'){openMapOwnerInput(id);return}if(action?.kind==='brand'){openMapBrandReview(id);return}void executeSiteNeoDag('repair',{source:'chat',text:'Fix '+node.label+' ['+id+']',nodeIds:ids,scopeLabel:node.label})}}
+              onAskDojoLeaf={id=>{setDrawerView('logs');setDrawerOpen(false);setMobilePanel('chat');const graph=buildDependencyMap(siteRef.current,undefined,responsiveEvidenceRef.current),node=graph.nodeMap[id];if(!node||node.accountRoute){setNotice('This dependency requires the current account or site context.');return}const ids=Object.values(graph.nodeMap).filter(n=>!n.accountRoute&&n.issues.length&&(n.id===id||getNodeAncestors(graph.parentMap,n.id).includes(id))).map(n=>n.id);if(!ids.length){setMessages(prev=>[...prev,{prompt:'Review '+node.label,reply:'No current direct issue was recorded on this branch. Rendered and service checks are separate.'}]);setMobilePanel('chat');return}const action=mapLeafAction(siteRef.current,node,{local:guest&&!auth.currentUser,approved:siteRef.current.sourceKind===GRAPH_RECIPE_VERSION});if(action?.kind==='answer'){openMapOwnerInput(id);return}if(action?.kind==='brand'){openMapBrandReview(id);return}void executeSiteNeoDag('repair',{source:'chat',text:'Fix '+node.label+' ['+id+']',nodeIds:ids,scopeLabel:node.label})}}
               humanWork={{automaticRepairEnabled:guest&&!auth.currentUser||Boolean(authUser&&verifiedAccountReady&&cloudStatus==='synced'),automaticRepairBlocked:automaticRepairBlocked?.projectId===activeProjectId&&automaticRepairBlocked.revision===current?automaticRepairBlocked.ids:[],responsiveUnavailable:responsiveEvidence?.key===layoutKey&&responsiveEvidence.state==='unknown',approved:site.sourceKind===GRAPH_RECIPE_VERSION&&messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)}}
-              onReviewPage={(pageId)=>{switchSitePage(pageId);setDrawerView('logs');setDrawerOpen(false);setMobilePanel('preview');setEditMode(true);setNotice('Review this page and provide its missing content or configuration. No default records were added.')}}
+              onReviewPage={(pageId)=>{switchSitePage(pageId);setDrawerView('logs');setDrawerOpen(false);setMobilePanel('preview');setEditMode(true);setNotice('Viewing the exact page. No content was changed.')}}
               onApplyVerifiedRepair={(next,label,ids)=>commitVerifiedLocalRepair(site,next,label,ids)}
               onRestoreApprovedLeaf={site.sourceKind===GRAPH_RECIPE_VERSION && messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)? (nodeId)=>handleQuickFixFromLog({id:0,level:'error',source:'Dependency Map',message:'Restore exact approved value',time:formatTime(),depNodeId:nodeId}) : undefined}
               initialFocusNodeId={isolatedDepNodeId} initialTodo={mapInitialTodo}
@@ -6085,6 +6091,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       const canHide = canHideElement(site,activePage.id,selected.id)
       const selStyle = site.styles[selected.id]
       const hasGeom = Boolean(selStyle?.width || selStyle?.height || selStyle?.transform)
+      const selectedDependency=(()=>{try{return hoverPreviewSite?null:resolvePreviewDependency(buildDependencyMap(site),selectionGraph??buildElementGraph(site),selected,activePage.id)}catch{return null}})()
       let pairDecision:GraphPairDecision;try{pairDecision=planGraphPair(site,[selected],selectionGraph??buildElementGraph(site))}catch{pairDecision={reason:'The exact renderer graph for '+selected.id+' could not be read.'}}
       return (
         <PreviewContextMenu
@@ -6111,6 +6118,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           }}
           aiPairAvailable={Boolean(pairDecision.plan&&!activeRun&&!localBuildBusy)}
           aiPairReason={pairDecision.reason??(activeRun||localBuildBusy?'Wait for the current Dojo task to complete.':undefined)}
+          onViewDependency={selectedDependency?()=>{if(currentRef.current!==current||activeProjectIdRef.current!==activeProjectId||getActivePage(siteRef.current).id!==activePage.id){setNotice('Selection changed. Reopen the current element menu.');return}let live=null;try{live=resolvePreviewDependency(buildDependencyMap(siteRef.current),buildElementGraph(siteRef.current),selected,activePage.id)}catch{}if(!live||live.id!==selectedDependency.id){setNotice('The selected dependency is no longer uniquely available.');return}openDepMapForNode({level:'info',depNodeId:live.id})}:undefined}
           onAskAiPair={() => void startGraphPair('Compare A/B styles for '+selected.label,[selected],false)}
           onDuplicate={
             cardMatch
