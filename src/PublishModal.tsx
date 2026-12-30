@@ -300,7 +300,7 @@ export function PublishModal({
                 {!slugValid&&<p className="text-[10px] text-white/55">{needsExistingLink?'Choose an existing published link below, or enter a new name.':'Use 1–64 lowercase letters, numbers, hyphens or underscores.'}</p>}
                 {prior?.url&&<a href={prior.url} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center gap-1.5 text-[11px] text-white/75"><ExternalLink size={12} className="shrink-0"/><span className="break-all">{prior.url}</span></a>}
               </div>
-              <DomainChoicePanel key={projectId+':'+versionIndex+':'+(authUser?.uid??'guest')} draft={domainDraft} onDraftChange={onDomainDraftChange} integration={domainIntegration}/>
+              <DomainChoicePanel key={projectId+':'+versionIndex+':'+(authUser?.uid??'guest')} draft={domainDraft} onDraftChange={onDomainDraftChange} integration={domainIntegration} authUser={authUser}/>
               <div className="flex min-w-0 items-center gap-2 border-t border-white/10 pt-3 text-xs text-white/65" role="status">
                 {authorityStatus==='checking'?<Loader2 className="size-3.5 shrink-0 animate-spin"/>:authorityStatus==='available'?<Check className="size-3.5 shrink-0"/>:<span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-white/50"/>}
                 {authorityStatus==='checking'?'Checking release connection…':authorityStatus==='available'?'Release authority available':'Release connection unavailable'}
