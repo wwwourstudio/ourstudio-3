@@ -3,8 +3,8 @@ import {Worker} from 'node:worker_threads'
 import {existsSync,readFileSync,renameSync,writeFileSync} from 'node:fs'
 import {allowedSystemSource,gitHash} from '../protectedSystemProject.ts'
 import type {ImportRepairJobRequest} from '../dojoImportRepairContract.ts'
-export type QueueScope='training'|'dojo'|'neo'|'publish'|'account'|'dashboard'|'public-pages'
-const queueScopes=['training','dojo','neo','publish','account','dashboard','public-pages']
+export type QueueScope='research'|'training'|'dojo'|'neo'|'publish'|'account'|'dashboard'|'public-pages'
+const queueScopes=['research','training','dojo','neo','publish','account','dashboard','public-pages']
 export type QueueNode={id:string;label:string;children:string[];dependsOn:string[];historical:'L'|'C'|'W'|'O'|null;status:'planned'|'blocked'|'working'|'verified'|'error';workerId:string;receipt:null|{kind:'graph-structure';digest:string;nodes:number;checks:number};sourceReceipt?:SourceQueueReceipt;sourceError?:string;sourceRevision?:string;sourcePath?:string;sourceStartedAt?:string;sourceDispatchedAt?:string;sourceErrorAt?:string;scope?:QueueScope}
 export type QueueView={schema:'ourstudio.admin-work-queue.v1';root:string;seedDigest:string;nodes:QueueNode[];sourceRunner:'not-configured'|'scoped-repair-receipts';planner:'deterministic-scaffold'}
 export type SourceQueueReceipt={kind:'neo-source-leaf'|'staged-source'|'compiler-checks'|'candidate-branch';digest:string;detail:string;workerId?:string;observedAt:string}
