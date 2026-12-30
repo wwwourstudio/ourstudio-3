@@ -27,7 +27,9 @@ import {PromptAssistActions} from './components/PromptAssistActions'
 import {makeQueuedPrompt,moveQueuedPrompt,editQueuedPrompt,queueQuestionBlock,queueStoppedByError,queueDispatchBlock,MAX_QUEUED_PROMPTS,type PromptQueueEntry} from './promptQueue'
 import {PrivateChatMemoryCard,usePrivateChatMemory} from './components/PrivateChatMemoryCard'
 import {BrandKitSummary} from './components/BrandKitSummary'
-import { elementGraphReference } from './elementGraph'
+import { buildElementGraph,elementGraphReference } from './elementGraph'
+import {selectedElementRole,graphSelectionShape} from './selectedElementRole'
+import {historicalProgress} from './chatProgressPresentation'
 import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, verifyResponsiveSite, type ResponsiveEvidence } from './responsiveVerification'
 import { createLocalBuildPlan, compileApprovedGraph, repairApprovedGraphLeaf, GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
 import { discoverPrivateDojoStage, executePrivateDojoStage } from './privateDojoStageClient'
@@ -65,6 +67,7 @@ import { PreviewToolbar } from './components/PreviewToolbar'
 import { SendStopButton } from './components/SendStopButton'
 import { ComposerAttachmentButton } from './components/ComposerAttachmentButton'
 import { HOME_MEDIA_ACCEPT, validateHomeAttachment, answerHomeContext, homeRevisionKey } from './homeComposerContext'
+import {mobilePlanningPanel} from './mobilePlanningPanel'
 import {PlanningWorkingMap} from './components/PlanningWorkingMap'
 import type {GraphNodeProgress} from './graphSiteCompiler'
 import {mapLeafAction} from './mapLeafAction'
@@ -333,12 +336,12 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const [requestedTodo,setRequestedTodo]=useState<{projectId:string;revision:number;owner:string|null}|null>(null)
   const [automaticRepairBlocked,setAutomaticRepairBlocked]=useState<{projectId:string;revision:number;ids:string[]}|null>(null)
   const [device, setDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop')
-  const [mobilePanel, setMobilePanel] = useState<'chat' | 'preview'>(() => activeProject.versions[activeProject.current]?.site.buildPhase === 'awaiting-clarification' ? 'chat' : 'preview')
+  const [mobilePanel, setMobilePanel] = useState<'chat' | 'preview'>(() => mobilePlanningPanel(activeProject.versions[activeProject.current]?.site,activeProject.messages,activeProject.id,activeProject.current))
   const [expanded, setExpanded] = useState(false)
   const mobileChatToggle = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const small = window.matchMedia('(max-width:1023px)')
-    const update = () => { if (small.matches) { setExpanded(false); if (siteRef.current.buildPhase !== 'awaiting-clarification') setMobilePanel('preview') } }
+    const update = () => { if (small.matches) { setExpanded(false); if(mobilePlanningPanel(siteRef.current,localMessagesRef.current,activeProjectIdRef.current,currentRef.current)==='chat')setMobilePanel('chat') } }
     update(); small.addEventListener('change', update)
     return () => small.removeEventListener('change', update)
   }, [])
@@ -474,7 +477,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     runTimersRef.current.forEach(id=>window.clearTimeout(id))
     if (runIntervalRef.current) window.clearInterval(runIntervalRef.current)
   }, [])
-  const activeRunMetaRef = useRef<{ prompt: string; target?: string; startedAt: number; retryAction?: RetryAction; steps: TodoStepItem[] } | null>(null)
+  const activeRunMetaRef = useRef<{ prompt: string; target?: string; startedAt: number; retryBaseVersion?:number; retryAction?: RetryAction; steps: TodoStepItem[] } | null>(null)
   const prevMsgCountRef = useRef(0)
   const prevRunningRef = useRef(false)
   const [logs, setLogs] = useState<LogEntry[]>(() => {
@@ -500,6 +503,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const site = normalizeSite(versions[Math.min(current, versions.length - 1)]?.site ?? original)
   const hasDraft = site.buildPhase !== 'awaiting-clarification'
   const activePage = getActivePage(site)
+  const selectionGraph=useMemo(()=>{if(!selected||selectedItems.length!==1)return null;try{return buildElementGraph(site)}catch{return null}},[versions,current,Boolean(selected),selectedItems.length===1,activePage.id])
+  const selectedRole=selected?selectedElementRole(selectionGraph,selected,activePage.id):'unknown'
   const sitePages = site.pages ?? []
 
   const siteRef = useRef(site)
@@ -716,7 +721,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         setCurrent(chosen.current)
         setMessages(chosen.messages)
         setPrompt(chosen.messages.length === 0 ? chosen.initialPrompt ?? '' : '')
-        setMobilePanel(chosen.versions[chosen.current]?.site.buildPhase === 'awaiting-clarification' ? 'chat' : 'preview')
+        setMobilePanel(mobilePlanningPanel(chosen.versions[chosen.current]?.site,chosen.messages,chosen.id,chosen.current))
         if (route.view === 'builder') navigateWorkspace(chosen.id, true)
         setRevision(r => r + 1)
         cloudHydratedRef.current = true
@@ -955,7 +960,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }
     cancelProjectRun()
     setPrompt(target.messages.length === 0 ? target.initialPrompt ?? '' : '')
-    setMobilePanel(target.versions[target.current]?.site.buildPhase === 'awaiting-clarification' ? 'chat' : 'preview')
+    setMobilePanel(mobilePlanningPanel(target.versions[target.current]?.site,target.messages,target.id,target.current))
     setPublishModalOpen(false)
     setPublishTarget(null)
     setDrawerView('logs')
@@ -989,6 +994,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     currentRef.current = 0
     setPrompt('')
     setMobilePanel('chat')
+    setExpanded(false)
+    setDrawerOpen(false)
     setPublishModalOpen(false)
     setPublishTarget(null)
     setDrawerView('logs')
@@ -1024,6 +1031,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const project = projects.find(p => p.id === projectId && !isEmptyPlanningProject(p))
     if (!project || (authUser ? auth.currentUser?.uid !== authUser.uid : !!auth.currentUser)) return
     switchProject(projectId)
+    // Resuming an existing unresolved initial questionnaire must reveal it,
+    // even when the chosen project is already active behind the home route.
+    if(mobilePlanningPanel(project.versions[project.current]?.site,project.messages,project.id,project.current)==='chat'){setMobilePanel('chat');setExpanded(false);setDrawerOpen(false);setDrawerView('logs')}
     if (text !== undefined) {
       setPrompt('')
       setMobilePanel('chat')
@@ -1892,11 +1902,13 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             : parentId.startsWith('card-')
               ? 'details'
               : parentId
+    const actualParent=graphSelectionShape(selectionGraph,parentId,activePage.id)
     const parentEl: SelectedElement = {
       id: parentId,
-      tag: parentTag,
+      tag: actualParent?.tag??parentTag,
       label: getElementLabel(parentId),
-      kind: isContainer ? 'container' : 'text',
+      kind:actualParent?.kind??(isContainer?'container':'text'),
+      mediaKind:actualParent?.mediaKind,
       text: '',
       color: siteRef.current.styles[parentId]?.color || '',
       backgroundColor: siteRef.current.styles[parentId]?.backgroundColor || '',
@@ -2490,6 +2502,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
 
       const startedAt = performance.now()
       let stepStartedAt = startedAt
+      const retryBaseVersion=currentRef.current
       const expandAbort = new AbortController()
       activeAbortRef.current?.abort()
       activeAbortRef.current = expandAbort
@@ -2503,6 +2516,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         prompt: `Build remaining pages for ${lockedPlan.brandName}`,
         target: `Based on Homepage ${choice}`,
         startedAt,
+        retryBaseVersion,
         retryAction: { kind: 'expand-graph', msgIndex, choice },
         steps: expandSteps,
       }
@@ -2629,6 +2643,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             {
               prompt: `Expand graph for Option ${choice}`,
               reply: errMsg,
+              retryBaseVersion,
               processingElapsedMs:measuredElapsedMs,
               todo: {
                 steps: expandSteps.map(s => s.label),
@@ -3162,11 +3177,13 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     setDrawerView('logs')
     setDrawerOpen(false)
     setEditMode(true);setToolsOpen(true);setLogoStudioOpen(false);setMobilePanel('chat');setInspectorFocus(prev=>({tab:tab??'content',mediaTab,token:prev.token+1}))
+    let actualShape:ReturnType<typeof graphSelectionShape>=null;try{actualShape=graphSelectionShape(buildElementGraph(siteRef.current),elementId,pageId??activePage.id)}catch{}
     setSelectedSingle({
       id: elementId,
-      tag: mediaTab||elementId.includes('img') ? 'img' : elementId.startsWith('section-') ? 'section' : 'div',
+      tag:actualShape?.tag??'',
       label: getElementLabel(elementId),
-      kind: mediaTab||elementId.includes('img') ? 'media' : elementId.startsWith('section-') ? 'container' : 'text',
+      kind:actualShape?.kind??'container',
+      mediaKind:actualShape?.mediaKind,
       text: siteRef.current.textOverrides[elementId] ?? '',
       color: siteRef.current.styles[elementId]?.color ?? '',
       backgroundColor: siteRef.current.styles[elementId]?.backgroundColor ?? '',
@@ -3185,6 +3202,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const startedAt = performance.now()
     let stepStartedAt = startedAt
     const snapshotSite = siteRef.current
+    const retryBaseVersion=currentRef.current
     setPrompt('')
     setLogoStudioOpen(false)
     setShowUpgradePills(false)
@@ -3239,6 +3257,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             : originalPrompt,
       target: intent === 'new-site' ? 'App architecture' : `Add ${targetModuleType ?? 'module'}`,
       startedAt,
+      retryBaseVersion,
       retryAction: { kind: 'plan', phase, intent, originalPrompt, targetModuleType, answeredAssumptions, clarifyMsgIndex },
       steps,
     }
@@ -3560,6 +3579,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                   ? 'Answers submitted'
                   : originalPrompt,
             reply: `Planning failed: ${errMsg}`,
+            retryBaseVersion,
             dependencyTimeline: graphTimelineBlocked(),
             processingElapsedMs:measuredElapsedMs,
             todo: {
@@ -3661,6 +3681,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       {
         prompt: promptLabel,
         reply: 'Stopped before finishing. No changes were applied.',
+        retryBaseVersion:meta?.retryBaseVersion,
         target: targetLabel,
         dependencyTimeline: meta?.retryAction?.kind === 'plan' ? graphTimelineBlocked('stopped') : undefined,
         processingElapsedMs:stopElapsed,
@@ -4317,8 +4338,12 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             commitSite(preview.site,'Initial local preview','Dojo / Neo','Independent provisional structural and scope check passed. Missing owner inputs and connections remain unresolved.')
             if(preview.intent.name)setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:preview.intent.name}:p))
             setMessages([{prompt:handoff.text,reply:'Your first local preview and general Dojo functional graph are ready. '+(preview.intent.visual?.status==='owner-input'?'Your requested colors are still pending palette review. ':preview.intent.visual?.status==='provisional'?'Your requested colors are represented in provisional brand roles. ':'')+'Add your business name, headline, approved content and public contact as needed. Open the dependency map for your private owner dashboard and requested application capabilities. This is a verified local provisional layout, not a qualified AI build or published website.'+(preview.site.dojoIntent&&followUpForScope(preview.site.dojoIntent)?' '+followUpForScope(preview.site.dojoIntent):''),versionIndex:currentRef.current,localPreviewExecution:run.execution}])
-            setMobilePanel('preview')
-            if(detectCategory(advisoryPromptFor(handoff.text))!=='unspecified')runPlanFlow('auto','new-site',handoff.text)
+            // Keep the provisional website visible, but expose the required
+            // questions in its mobile chat dock instead of hiding them after
+            // the initial preview commit. Generic drafts remain preview-first.
+            const needsQuestions=detectCategory(advisoryPromptFor(handoff.text))!=='unspecified'
+            setMobilePanel(needsQuestions?'chat':'preview')
+            if(needsQuestions){setDrawerOpen(false);setDrawerView('logs');runPlanFlow('auto','new-site',handoff.text)}
           }catch(e){
             if(activeProjectIdRef.current===project.id&&(auth.currentUser?.uid??null)===handoff.owner){setPrompt(handoff.text);setNotice(e instanceof Error?e.message:'Local preview unavailable; your brief is preserved.')}
           }finally{setLocalBuildBusy(false)}
@@ -4597,36 +4622,21 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 )}
                 <p className="rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 wrap-break-word">{message.prompt}</p>
               </div>}
-              {readSavedTimeline(message.dependencyTimeline) && (
-                <DependencyGraphTimeline snapshot={readSavedTimeline(message.dependencyTimeline)!} localBuildReady={Boolean(message.localBuildPlan&&!message.localBuildReceipt&&i===messages.length-1&&(!hasDraft||site.sourceKind==='axiom.local-preview.v2'))} />
-              )}
-              {message.todo && (
-                <ThinkingTodo
-                  retryDisabled={Boolean(activeRun)}
-                  onRetry={
-                    message.todo.retryAction
-                      ? () => handleRetryAction(message.todo!.retryAction!)
-                      : undefined
-                  }
-                  run={{
-                    phaseLabel: message.todo.stopped ? 'Stopped' : message.todo.failed ? 'Failed' : 'Done',
-                    elapsedMs: message.processingElapsedMs,
-                    running: false,
-                    failed: message.todo.failed,
-                    stopped: message.todo.stopped,
-                    steps:
-                      message.todo.stepItems && message.todo.stepItems.length > 0
-                        ? message.todo.stepItems.map(step=>({...step,durationMs:message.processingElapsedMs===undefined?undefined:step.durationMs}))
-                        : message.todo.steps.map(label => ({
-                            label,
-                            status: message.todo?.failed ? ('failed' as const) : ('done' as const),
-                          })),
-                    thoughts: message.todo.thoughts,
-                  }}
-                />
-              )}
-              <Assistant showLabel={!message.todo}>
-                <p className="leading-relaxed text-muted">{message.reply}</p>
+              <Assistant showLabel>
+                {(()=>{const progress=historicalProgress(message,i===messages.length-1,current)
+                  return <><p data-dependency-state={progress.timelineState} data-progress-kind="historical-reply" className="leading-relaxed text-muted">{progress.reply}</p>
+                    {progress.retry&&<button type="button" disabled={Boolean(activeRun||localBuildBusy)} onClick={()=>{
+                      if(activeProjectIdRef.current!==activeProjectId||currentRef.current!==current||(auth.currentUser?.uid??null)!==(authUser?.uid??null)||localMessagesRef.current.length!==i+1||localMessagesRef.current[i]!==message||activeRun||localBuildBusy)return
+                      if(prompt.trim()||input.current?.value.trim()||pendingAttachment||repairDraftRef.current){setNotice('Your unsent draft is preserved. Clear it before retrying.');return}
+                      handleRetryAction(progress.retry!)
+                    }} className="mt-2 min-h-9 rounded-lg border border-line px-3 text-xs font-medium text-white hover:bg-white/10 disabled:opacity-50">Retry</button>}
+                    {progress.retryDraft&&<button type="button" disabled={Boolean(activeRun||localBuildBusy)} onClick={()=>{
+                      if(activeProjectIdRef.current!==activeProjectId||currentRef.current!==current||(auth.currentUser?.uid??null)!==(authUser?.uid??null)||localMessagesRef.current.length!==i+1||localMessagesRef.current[i]!==message||activeRun||localBuildBusy)return
+                      if(prompt.trim()||input.current?.value.trim()||pendingAttachment||repairDraftRef.current){setNotice('Your unsent draft is preserved. Clear it before reviewing a retry.');return}
+                      setSelectedItems([]);setPrompt(progress.retryDraft!);setMobilePanel('chat');requestAnimationFrame(()=>input.current?.focus())
+                    }} className="mt-2 min-h-9 rounded-lg border border-line px-3 text-xs font-medium text-white hover:bg-white/10 disabled:opacity-50">Review retry draft</button>}
+                  </>
+                })()}
                 {message.footerSocialRequest?.status==='pending'&&<FooterSocialCard key={i+'-'+message.footerSocialRequest.versionIndex} initial={message.footerSocialRequest.links} disabled={Boolean(activeRun||localBuildBusy)||message.footerSocialRequest.projectId!==activeProjectId||message.footerSocialRequest.versionIndex!==current} onSave={links=>saveFooterSocialRequest(i,links)} onCancel={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.footerSocialRequest?{...m,footerSocialRequest:{...m.footerSocialRequest,status:'cancelled'},reply:'Questionnaire closed. Any saved requested links remain; reopen social links to complete or remove them.'}:m))}/>}
                 {message.capabilityInstall?.status==='pending' && <CapabilityInstallCard key={i+'-'+message.capabilityInstall.kind} initialKind={message.capabilityInstall.kind} disabled={Boolean(activeRun)} onInstall={answers=>finishCapabilityQuestionnaire(i,answers)} onCancel={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.capabilityInstall?{...m,capabilityInstall:{...m.capabilityInstall,status:'cancelled'},dependencyTimeline:undefined,reply:'Capability request cancelled. No site changes made.'}:m))}/>}
                 {message.capabilityRemove?.status==='pending' && <div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={()=>confirmCapabilityRemoval(i)} className="rounded bg-white px-3 py-2 text-xs font-semibold text-black">Confirm remove preview</button><button type="button" className="rounded border border-line px-3 py-2 text-xs" onClick={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.capabilityRemove?{...m,capabilityRemove:{...m.capabilityRemove,status:'cancelled'},reply:'Removal cancelled. No site changes made.'}:m))}>Cancel</button></div>}
@@ -5015,6 +5025,13 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             const applyStyleAll = (patch: Partial<ElementStyle>) => {
               selectedItems.forEach(item => updateElementStyle(item.id, patch, item.label))
             }
+            const selectedDraft=(label:string,idea:string):SuggestionChip=>({
+              icon:'sparkle',label:'Draft: '+label,prompt:'',detail:'Draft idea only. Review and send separately.',
+              onRun:()=>{
+                if(!selected||selectedItemsRef.current.length!==1||selectedRef.current?.id!==selected.id||selectedRef.current?.tag!==selected.tag||getActivePage(siteRef.current).id!==activePage.id||activeProjectIdRef.current!==activeProjectId||currentRef.current!==current||(auth.currentUser?.uid??null)!==(authUser?.uid??null)||activeRun||localBuildBusy||prompt.trim()||input.current?.value.trim())return
+                setPrompt('For the selected '+selected.label+' ['+selected.id+'] on '+activePage.name+', '+idea+' Preserve required content and functionality; propose for review only.');setMobilePanel('chat');requestAnimationFrame(()=>input.current?.focus())
+              }
+            })
             let activeSuggestions: SuggestionChip[]
 
             if (!selected) {
@@ -5051,7 +5068,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 { icon: 'layers', label: 'Roomier', prompt: '', onRun: () => applyStyleAll({ padding: '24px 32px' }) },
                 { icon: 'expand', label: 'Rounded', prompt: '', onRun: () => applyStyleAll({ borderRadius: '14px' }) },
               ]
-            } else if (selected.id === 'journeys-grid') {
+            } else if (selectedRole==='container'&&selected.id === 'journeys-grid') {
               const currentCols = site.styles['journeys-grid']?.gridColumns || '3'
               activeSuggestions = [
                 ...(currentCols !== '2' ? [{ icon: 'layers' as const, label: '2 columns', prompt: '', onRun: () => updateElementStyle('journeys-grid', { gridColumns: '2' }, selected.label) }] : []),
@@ -5061,19 +5078,21 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 { icon: 'collapse', label: 'Tighter', prompt: '', onRun: () => updateElementStyle('journeys-grid', { padding: '8px' }, selected.label) },
                 { icon: 'layers', label: '+ Add card', prompt: '', onRun: addJourneyCard },
               ]
-            } else if (selected.kind === 'media') {
+            } else if (selectedRole==='image'||selectedRole==='video') {
               const curFilter = site.styles[selected.id]?.filter
               const curRatio = site.styles[selected.id]?.aspectRatio
+              const curFit=site.styles[selected.id]?.objectFit
               activeSuggestions = [
                 { icon: 'sparkle', label: 'AI generate', prompt: '', onRun: () => focusTab('content', 'generate') },
                 { icon: 'sparkle', label: 'AI edit', prompt: '', onRun: () => focusTab('content', 'edit') },
                 { icon: 'layers', label: curRatio === '16 / 9' ? '4:3 ratio' : '16:9 ratio', prompt: '', onRun: () => updateElementStyle(selected.id, { aspectRatio: curRatio === '16 / 9' ? '4 / 3' : '16 / 9' }, selected.label) },
+                { icon:'image',label:curFit==='contain'?'Cover crop':'Fit whole',prompt:'',onRun:()=>updateElementStyle(selected.id,{objectFit:curFit==='contain'?'cover':'contain'},selected.label)},
                 { icon: 'palette', label: curFilter === 'brightness(0.84) contrast(1.18)' ? 'Clear filter' : 'Moody', prompt: '', onRun: () => updateElementStyle(selected.id, { filter: curFilter === 'brightness(0.84) contrast(1.18)' ? 'none' : 'brightness(0.84) contrast(1.18)' }, selected.label) },
                 { icon: 'expand', label: 'Rounded', prompt: '', onRun: () => updateElementStyle(selected.id, { borderRadius: '16px' }, selected.label) },
                 { icon: 'palette', label: 'Vivid', prompt: '', onRun: () => updateElementStyle(selected.id, { filter: 'contrast(1.12) saturate(1.25)' }, selected.label) },
                 { icon: 'layers', label: 'Motion', prompt: '', onRun: () => focusTab('content', 'video') },
               ]
-            } else if (selected.id.includes('cta')) {
+            } else if (selectedRole==='button') {
               const curRadius = site.styles[selected.id]?.borderRadius
               activeSuggestions = [
                 { icon: 'expand', label: curRadius === '999px' ? 'Rounded' : 'Pill shape', prompt: '', onRun: () => updateElementStyle(selected.id, { borderRadius: curRadius === '999px' ? '8px' : '999px' }, selected.label) },
@@ -5081,9 +5100,13 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 { icon: 'palette', label: 'Lavender fill', prompt: '', onRun: () => updateElementStyle(selected.id, { backgroundColor: '#dbc5ff', color: '#09090b' }, selected.label) },
                 { icon: 'palette', label: 'Dark fill', prompt: '', onRun: () => updateElementStyle(selected.id, { backgroundColor: '#141414', color: '#f5f5f5' }, selected.label) },
                 { icon: 'layers', label: 'Roomier', prompt: '', onRun: () => updateElementStyle(selected.id, { padding: '14px 28px' }, selected.label) },
+                { icon:'expand',label:'Larger text',prompt:'',onRun:()=>bumpFontSize(selected,2)},
+                { icon:'collapse',label:'Smaller text',prompt:'',onRun:()=>bumpFontSize(selected,-2)},
+                { icon:'text',label:'Change font',prompt:'',onRun:()=>focusTab('style')},
                 { icon: 'text', label: 'Edit label', prompt: '', onRun: () => focusTab('content') },
+                selectedDraft('Button icon','suggest a meaningful accessible icon without changing the destination or inventing functionality.'),
               ]
-            } else if (selected.kind === 'text') {
+            } else if (selectedRole==='text'||selectedRole==='link') {
               const curStyle = site.styles[selected.id] ?? {}
               const currentAlign = curStyle.textAlign
               const isItalic = curStyle.fontStyle === 'italic'
@@ -5097,19 +5120,22 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 { icon: 'palette', label: 'White text', prompt: '', onRun: () => updateElementStyle(selected.id, { color: '#f5f5f5' }, selected.label) },
                 { icon: 'text', label: 'Edit text', prompt: '', onRun: () => focusTab('content') },
               ]
-            } else {
+            } else if(selectedRole==='section'||selectedRole==='container') {
               const currentAlign = site.styles[selected.id]?.textAlign
               const cardMatch = site.journeys.find(t => `card-${t.id}` === selected.id)
               activeSuggestions = [
                 { icon: 'expand', label: 'Spacious', prompt: '', onRun: () => updateElementStyle(selected.id, { padding: '64px 48px' }, selected.label) },
                 { icon: 'collapse', label: 'Tighter', prompt: '', onRun: () => updateElementStyle(selected.id, { padding: '24px 20px' }, selected.label) },
                 { icon: 'layers', label: 'Inset rounded', prompt: '', onRun: () => updateElementStyle(selected.id, { margin: '20px', borderRadius: '20px' }, selected.label) },
-                { icon: 'text', label: currentAlign === 'center' ? 'Align left' : 'Center', prompt: '', onRun: () => updateElementStyle(selected.id, { textAlign: currentAlign === 'center' ? 'left' : 'center' }, selected.label) },
+                { icon: 'text', label: currentAlign === 'center' ? 'Align left' : 'Center text', prompt: '', onRun: () => updateElementStyle(selected.id, { textAlign: currentAlign === 'center' ? 'left' : 'center' }, selected.label) },
+                ...(selectedRole==='section'?[selectedDraft('Centered composition','propose a balanced centered composition for this section.'),selectedDraft('Card split','suggest a split layout using the existing content and responsive stacking.')]:[]),
                 { icon: 'palette', label: 'Dark bg', prompt: '', onRun: () => updateElementStyle(selected.id, { backgroundColor: '#141414', color: '#f5f5f5' }, selected.label) },
                 { icon: 'palette', label: 'Forest bg', prompt: '', onRun: () => updateElementStyle(selected.id, { backgroundColor: '#151a16', color: '#f5f5f5' }, selected.label) },
                 ...(cardMatch ? [{ icon: 'layers' as const, label: 'Duplicate', prompt: '', onRun: () => duplicateJourneyCard(cardMatch.id) }] : []),
                 ...(moveMeta.canMoveUp ? [{ icon: 'up' as const, label: 'Move up', prompt: '', onRun: () => moveSelectedElement(-1) }] : []),
               ]
+            } else {
+              activeSuggestions=[{icon:'layers',label:'Review element',prompt:'',onRun:()=>focusTab('content')}]
             }
 
             return (

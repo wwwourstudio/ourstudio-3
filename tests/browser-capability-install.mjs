@@ -42,7 +42,7 @@ try{
  await page.getByRole('button',{name:'Add Store module',exact:true}).click()
  await card().waitFor()
  assert.equal((await snapshot()).site.modules?.length??0,0)
- assert.equal(await page.locator('[data-dependency-state=waiting] svg').count(),1)
+ assert.equal(await page.locator('[data-dependency-state=waiting] svg').count(),0);assert.equal(await page.locator('[data-dependency-state=waiting][data-progress-kind=historical-reply]').count(),1)
  await form({name:'Test catalog',slug:'test-catalog',heading:'Explicit catalog',subtitle:'One real fixture item',currency:'$',shippingNote:'Pickup',productName:'Test item',productCategory:'General',productPrice:'25.50',description:'Fixture item description'},{checkoutMode:'cart',inStock:'yes',placeholder:'neutral'})
  await page.evaluate(()=>{window.__fixtureStorageSet=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new Error('fixture quota')}})
  await card().getByRole('button',{name:'Add store preview'}).click()

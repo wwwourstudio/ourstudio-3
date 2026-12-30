@@ -331,7 +331,8 @@ export function getBrandingPreviewCss(site: Site, ctaTextColor: string): string 
 
   const ctaOverride = `background:${cta.background};color:${cta.color};border:${cta.border}`
   const headerCtaOverride = `background:${headerCta.background};color:${headerCta.color};border:${headerCta.border}`
-  const headerCtaHover = b?.buttonStyle==='outline' ? '' : `.header-cta:hover{background:${headerCta.background};border:${headerCta.border};filter:brightness(.93)}`
+  const contextHeader = Boolean(site.styles.body?.contrastMode || site.styles.header?.contrastMode || site.styles['header-cta']?.contrastMode)
+  const headerCtaHover = b?.buttonStyle==='outline' ? '' : `.header-cta:hover{background:${headerCta.background};border:${headerCta.border};${contextHeader?'box-shadow:inset 0 0 0 1px currentColor':'filter:brightness(.93)'}}`
   return `
   ${Array.from(imports).join('\n  ')}
   :root{

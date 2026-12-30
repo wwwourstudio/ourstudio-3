@@ -1,3 +1,4 @@
+import { CONTEXT_CONTRAST_CSS, CONTEXT_CONTRAST_SCRIPT, type ContextContrastMode } from './contextContrast'
 import {previewArtCss} from './initialPreviewArt'
 import {renderFooterSocialLinks,type FooterSocialLink,type FooterSocialRequest} from './footerSocial'
 import { hiddenElementCss } from './elementVisibility'
@@ -83,6 +84,8 @@ export type ElementAnimation = {
 }
 
 export type ElementStyle = {
+  /** Explicit owner-selected context policy; absent means preserve existing styling. */
+  contrastMode?: ContextContrastMode
   color?: string
   backgroundColor?: string
   fontFamily?: string
@@ -205,6 +208,8 @@ export type RetryAction =
   | { kind: 'expand-graph'; msgIndex: number; choice: 'A' | 'B' }
 
 export type Message = {
+  /** Exact attempt starting revision, separate from successful rewind version. */
+  retryBaseVersion?: number
   /** Local time of the actually recorded assistant turn, never backfilled. */
   recordedAtMs?: number
   /** Actual elapsed monotonic runtime; legacy UI duration floors are not evidence. */
@@ -650,10 +655,10 @@ function hasNonZeroSpacing(value?: string): boolean {
   return matches.some(n => Number(n) !== 0)
 }
 
-function styleAttr(style?: ElementStyle, extra = ''): string {
+function renderStyleAttr(style?: ElementStyle, extra = '', contextual = false): string {
   const parts: string[] = []
   if (extra) parts.push(extra)
-  const resolvedColor = style?.color ?? (style?.backgroundColor ? getReadableTextColor(style.backgroundColor) : undefined)
+  const resolvedColor = style?.contrastMode ? undefined : style?.color ?? (style?.backgroundColor ? getReadableTextColor(style.backgroundColor) : undefined)
   if (resolvedColor) parts.push(`color:${resolvedColor}`)
   if (style?.backgroundColor) parts.push(`background:${style.backgroundColor}`)
   if (style?.fontFamily) parts.push(`font-family:${style.fontFamily}`)
@@ -695,7 +700,9 @@ function styleAttr(style?: ElementStyle, extra = ''): string {
     animParts.push(`data-anim-shader-intensity="${String(anim.shaderIntensity ?? 0.65)}"`)
     animParts.push(`data-anim-shader-speed="${escapeHtml(anim.shaderSpeed || 'medium')}"`)
   }
-  return styleText + insetAttr + (animParts.length ? ' ' + animParts.join(' ') : '')
+  const contrastAttr = contextual && style?.contrastMode && ['auto','light','dark'].includes(style.contrastMode)
+    ? ' data-os-contrast-mode="'+style.contrastMode+'"' : contextual && style?.color ? ' data-os-explicit-color=""' : ''
+  return styleText + insetAttr + contrastAttr + (animParts.length ? ' ' + animParts.join(' ') : '')
 }
 
 function editScript(selectedIdsInput: string[], initialEnabled = true) {
@@ -1747,8 +1754,13 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
       const target = document.querySelector('[data-el="' + CSS.escape(msg.id) + '"]');
       if (target) {
         if (msg.patch.backgroundColor !== undefined) target.style.background = msg.patch.backgroundColor;
+        if (msg.patch.contrastMode && ['auto','light','dark'].includes(msg.patch.contrastMode)) {
+          target.dataset.osContrastMode=msg.patch.contrastMode;
+          target.removeAttribute('data-os-explicit-color');target.style.color='';
+        }
         if (msg.patch.color !== undefined) {
           target.style.color = msg.patch.color;
+          target.removeAttribute('data-os-contrast-mode');target.setAttribute('data-os-explicit-color','');
           if (msg.id === 'header') {
             target.querySelectorAll('nav a').forEach(node => {
               if (!node.style.color) node.style.color = msg.patch.color;
@@ -1831,6 +1843,7 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
         if (msg.patch.borderRadius !== undefined) target.style.borderRadius = msg.patch.borderRadius;
         if (msg.patch.textAlign !== undefined) target.style.textAlign = msg.patch.textAlign;
         if (msg.patch.gridColumns !== undefined) target.style.setProperty('--os-grid-cols', msg.patch.gridColumns);
+        window.osRefreshContextContrast?.();
         schedulePos();
       }
     } else if (msg.type === 'os-preview-text' && msg.id && typeof msg.text === 'string') {
@@ -2202,6 +2215,8 @@ export function documentFor(
   },
 ) {
   const site = normalizeSite(rawSite)
+  const contextual = !options?.exportMultiPage || Object.values(site.styles).some(style => ['auto','light','dark'].includes(style?.contrastMode ?? ''))
+  const styleAttr = (style?: ElementStyle, extra = '') => renderStyleAttr(style, extra, contextual)
   const pages = site.pages ?? defaultPages
   const activePage = getActivePage(site)
   const localPreview = site.sourceKind==='axiom.local-preview.v2'
@@ -2334,7 +2349,7 @@ export function documentFor(
   }
 
   const colorFor = (style?: ElementStyle) =>
-    style?.color ?? (style?.backgroundColor ? getReadableTextColor(style.backgroundColor) : undefined)
+    style?.contrastMode ? undefined : style?.color ?? (style?.backgroundColor ? getReadableTextColor(style.backgroundColor) : undefined)
   const bodyColor = colorFor(site.styles.body)
   const mainColor = colorFor(site.styles.main)
   const headerColor = colorFor(site.styles.header)
@@ -2597,6 +2612,7 @@ export function documentFor(
   ${cascadeRules}
   ${hasModules ? getModulesPreviewCss(site.accent, ctaTextColor) : ''}
   ${getBrandingPreviewCss(site, ctaTextColor)}
+  ${contextual ? CONTEXT_CONTRAST_CSS : ''}
   ${baseTransitionCss}
   ${spotlightCss}
   ${GENIE_SCROLL_CSS}
@@ -2609,7 +2625,7 @@ export function documentFor(
   ${hiddenElementCss(site, pages, activePage.id, Boolean(options?.exportMultiPage))}
   </style></head><body data-el="body"${options?.editMode ? ' data-os-editing="true"' : ''}${hasSpotlight ? ' class="os-ab-focus"' : ''}${styleAttr(site.styles.body)}>
   <header data-el="header"${styleAttr(site.styles.header)}><div class="header-inner"><a data-el="brand" class="brand" ${linkAttrs('brand', `#page-${pages[0].slug}`, pages[0].id)}${styleAttr(site.styles.brand)}>${headerBrandInner}</a><nav id="os-site-nav" data-el="header-nav" aria-label="Website" data-mobile-open="false"${styleAttr(site.styles['header-nav'])}>${navLinksHtml}</nav><button type="button" class="mobile-nav-toggle" id="os-mobile-nav-toggle" aria-label="Website menu" aria-controls="os-site-nav" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button><a data-el="header-cta" class="header-cta" ${linkAttrs('header-cta', '#contact')}${styleAttr(site.styles['header-cta'])}>${escapeHtml(txt('header-cta', 'Find a trip'))} <span aria-hidden="true">&nbsp;↗</span></a></div></header>
-  <main data-el="main"${styleAttr(site.styles.main)}>${mainContentHtml}</main><footer data-el="footer" id="contact"${styleAttr(site.styles.footer)}><div class="footer-inner"><strong data-el="footer-brand"${styleAttr(site.styles['footer-brand'])}>${footerBrandInner}</strong><span data-el="footer-tagline"${styleAttr(site.styles['footer-tagline'])}>${escapeHtml(txt('footer-tagline', 'Small groups. Wild places.'))}</span>${renderFooterSocialLinks(site.footerSocialLinks,site.styles.footer?.backgroundColor)}<a data-el="footer-top" ${linkAttrs('footer-top', '#top')}${styleAttr(site.styles['footer-top'])}>${escapeHtml(txt('footer-top', 'Back to top ↑'))}</a></div></footer>${mobileNavScript}${navScript}${hasModules ? MODULES_PREVIEW_SCRIPT : ''}${scrollRestoreScript}${spotlightScript}${includeMotion ? MOTION_SCRIPT+GENIE_SCROLL_SCRIPT+SCROLL_VIDEO_SCRIPT : ''}${options?.exportMultiPage ? '' : pixelWaveScript(site.accent)}${options?.exportMultiPage ? '' : editScript(options?.selectedIds ?? (options?.selectedId ? [options.selectedId] : []), Boolean(options?.editMode))}</body></html>`
+  <main data-el="main"${styleAttr(site.styles.main)}>${mainContentHtml}</main><footer data-el="footer" id="contact"${styleAttr(site.styles.footer)}><div class="footer-inner"><strong data-el="footer-brand"${styleAttr(site.styles['footer-brand'])}>${footerBrandInner}</strong><span data-el="footer-tagline"${styleAttr(site.styles['footer-tagline'])}>${escapeHtml(txt('footer-tagline', 'Small groups. Wild places.'))}</span>${renderFooterSocialLinks(site.footerSocialLinks,site.styles.footer?.backgroundColor)}<a data-el="footer-top" ${linkAttrs('footer-top', '#top')}${styleAttr(site.styles['footer-top'])}>${escapeHtml(txt('footer-top', 'Back to top ↑'))}</a></div></footer>${mobileNavScript}${navScript}${hasModules ? MODULES_PREVIEW_SCRIPT : ''}${scrollRestoreScript}${spotlightScript}${includeMotion ? MOTION_SCRIPT+GENIE_SCROLL_SCRIPT+SCROLL_VIDEO_SCRIPT : ''}${options?.exportMultiPage ? '' : pixelWaveScript(site.accent)}${contextual ? CONTEXT_CONTRAST_SCRIPT : ''}${options?.exportMultiPage ? '' : editScript(options?.selectedIds ?? (options?.selectedId ? [options.selectedId] : []), Boolean(options?.editMode))}</body></html>`
 }
 
 export function reorderArray<T>(list: T[], fromIndex: number, toIndex: number, position: 'before' | 'after' = 'before'): T[] {
