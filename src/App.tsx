@@ -1,4 +1,4 @@
-import {classifyEvidenceQuestion,snapshotSiteEvidence,resolveEvidenceRepair,compoundRepairIntent} from './dojoEvidenceQuestion'
+import {classifyEvidenceQuestion,snapshotSiteEvidence,resolveEvidenceRepair,compoundRepairIntent,normalizeDojoAddress,isNextPillQuestion} from './dojoEvidenceQuestion'
 import {runDojoSiteEvidence} from './dojoSiteEvidenceClient'
 import {planDojoGraphEdit,graphEditReply} from './dojoGraphEdit'
 import {runDojoGraphEdit} from './dojoGraphEditClient'
@@ -4158,7 +4158,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       goalUndo.current={before:base,receipt:result.receipt,projectId:project,version:currentRef.current,owner}
       if(!appendGoalLedger(result.receipt,'pass'))addLog('warning','Dojo local history','The local digest ledger could not be retained; draft verification remains separate.')
       const installKind=owner===null&&plan.kind==='goal'?detectInstallRequest(text,false):null
-      setMessages(prev=>[...prev,{prompt:text,reply:(plan.kind==='goal'?'I prepared the requested site changes ('+result.receipt.graphNodeCount+' dependency checks). ':scopeLabel?'I checked '+scopeLabel+'. ':'I checked the current draft. ')+(result.receipt.attached.length?'Added draft features: '+result.receipt.attached.join(', ')+'. ':'')+'Repaired '+result.receipt.fixedNodeIds.length+' eligible issues and verified '+result.receipt.unchangedSiblingDigests.length+' unchanged parts of your draft. Remaining owner inputs and service connections are not qualified. No publish action occurred.'+needs,versionIndex:currentRef.current,goalPassReceipt:result.receipt,...(installKind?{capabilityInstall:{kind:installKind,projectId:project,versionIndex:currentRef.current,status:'pending' as const}}:{})}]);setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('chat')
+      setMessages(prev=>[...prev,{prompt:text,reply:(plan.kind==='goal'?'I prepared the requested site changes ('+result.receipt.graphNodeCount+' dependency checks). ':scopeLabel?'I checked '+scopeLabel+'. ':'I checked the current draft. ')+(result.receipt.attached.length?'Added draft features: '+result.receipt.attached.join(', ')+'. ':'')+'Repaired '+result.receipt.fixedNodeIds.length+' eligible issues and verified '+result.receipt.unchangedSiblingDigests.length+' unchanged parts of your draft. Remaining owner inputs and service connections are not qualified. No publish action occurred.'+needs,versionIndex:currentRef.current,goalPassReceipt:result.receipt,...(installKind?{capabilityInstall:{kind:installKind,projectId:project,versionIndex:currentRef.current,status:'pending' as const}}:{})}]);setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('chat')
     }catch(e){if(currentScope())setNotice(e instanceof Error?e.message:'Verified Dojo pass unavailable. Your draft is unchanged.')}
     finally{localBuildLock.current=false;setLocalBuildBusy(false)}
   }
@@ -4171,7 +4171,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     }catch(e){setNotice(e instanceof Error?e.message:'Undo could not be verified. Nothing changed.')}finally{localBuildLock.current=false;setLocalBuildBusy(false)}
   }
   function runPrompt(rawText: string, overrideItems?: SelectedElement[], options?: { autoApply?: boolean }) {
-    const text = rawText.trim()
+    const text = normalizeDojoAddress(rawText)
     if (!text) return
     if(activeRun||localBuildBusy||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the current request to finish. Your draft is unchanged.');return}
 
@@ -4192,6 +4192,11 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     if(compound&&!pendingAttachment&&!repairDraftRef.current&&!(overrideItems??selectedItems).length&&hasDraft){
       const notes=[...(compound.brand?[compound.brand===siteRef.current.title||compound.brand===activeProject.name?'The requested brand name is already present.':'Brand name requested: '+compound.brand+'. The exact rename is a separate verified leaf; no name was assumed or overwritten.']:[]),...compound.needs.map(goal=>goal.goal+' remains blocked at '+goal.leaf+'. No alternate model was used.')]
       void executeGoalPass(text,{kind:'repair',repair:'all'},undefined,notes.join(' '));setMobilePanel('chat');return
+    }
+    if(isNextPillQuestion(text)&&hasDraft&&!pendingAttachment&&!repairDraftRef.current){
+      const base=siteRef.current,page=getActivePage(base),graph=checklistGraph??buildDependencyMap(base),suggestions=builderComposerDrafts(base,checklist,overrideItems??selectedItems,'unknown',graph)
+      const labels=suggestions.filter(s=>s.key!=='features:catalog').slice(0,4).map(s=>s.label)
+      setMessages(prev=>[...prev,{prompt:text,reply:'For '+page.name+', I recommend '+(labels.length?labels.join('; '):'Add New Features')+'. These suggestions reflect the current graph and can prefill one exact next task. Add New Features stays last. Nothing is sent or changed until you choose and send a request.'}]);setPrompt('');setMobilePanel('chat');return
     }
     const evidenceQuestion=classifyEvidenceQuestion(text,siteRef.current,(overrideItems??selectedItems).length>0)
     if(evidenceQuestion.kind==='greeting'&&!pendingAttachment&&!repairDraftRef.current){
@@ -4378,7 +4383,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
             const nextSite=saved.versions[saved.current].site
             queuePixelWave(siteRef.current,nextSite);versionsRef.current=saved.versions;currentRef.current=saved.current;siteRef.current=nextSite
             setProjects(prev=>prev.map(p=>p.id===project?saved:p));setHoverPreviewSite(null);setVersions(saved.versions);setCurrent(saved.current);setMessages(saved.messages);setWavePulse(p=>p+1)
-            setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand · private save confirmed');settleCloudPhase('save',undefined,project);addLog('info','Dojo local name','Exact private site name and visible text brand saved; no release changed.','site-root')
+            setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand · private save confirmed');settleCloudPhase('save',undefined,project);addLog('info','Dojo local name','Exact private site name and visible text brand saved; no release changed.','site-root')
           }catch(error){if(auth.currentUser===user){if(attempted){conflicts.current.add(project);recordCloudFailure('save',error,project)}if(activeProjectIdRef.current===project)setNotice(error instanceof Error?error.message:'Private rename save could not be confirmed. Review the saved project before retrying.')}}
           finally{if(ownerNameSave.current===lock)ownerNameSave.current=null;localBuildLock.current=false;setLocalBuildBusy(false);if(auth.currentUser===user)reconnect(n=>n+1)}
         })();return
@@ -4402,7 +4407,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           if(readback.activeId!==project||JSON.stringify(saved)!==JSON.stringify(nextRecord))throw Error('Exact private rename save could not be confirmed. Review the saved project before retrying.')
           queuePixelWave(siteRef.current,nextSite);versionsRef.current=nextVersions;currentRef.current=nextVersions.length-1;siteRef.current=nextSite
           setProjects(readback.projects);setHoverPreviewSite(null);setVersions(nextVersions);setCurrent(nextVersions.length-1);setMessages(nextMessages);setWavePulse(p=>p+1)
-          setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand');addLog('info','Dojo local name','Exact site name and visible text brand saved; no release changed.','site-root')
+          setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand');addLog('info','Dojo local name','Exact site name and visible text brand saved; no release changed.','site-root')
         }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local name verification unavailable. Your prompt is unchanged.')}
         finally{localBuildLock.current=false;setLocalBuildBusy(false)}
       })();return
@@ -4419,7 +4424,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           const run=await runLocalStyleEdit(snapshotSite,snapshotItems,text,styleEdit,project,version,owner)
           if(!currentScope())return
           updateElementStyle(run.edit.id,{color:run.edit.value},getElementLabel(run.edit.id))
-          setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('preview')
+          setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('preview')
           setMessages(prev=>[...prev,{prompt:text,reply:`Updated the ${getElementLabel(run.edit.id).toLowerCase()} color in your draft. Local CPU Neo checked the exact color and Dojo verified its renderer. You can undo this change.`,versionIndex:currentRef.current,localStyleExecution:run.execution}])
         }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local color verification unavailable. Your prompt is unchanged.')}
         finally{localBuildLock.current=false;setLocalBuildBusy(false)}
@@ -4438,7 +4443,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           const run=await runLocalCopyEdit(snapshotSite,snapshotItems,text,copyEdit,project,version,owner)
           if(!currentScope())return
           updateElementText(run.edit.id,run.edit.text)
-          setPrompt(previous=>previous.trim()===text?'':previous)
+          setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous)
           setMobilePanel('preview')
           setMessages(prev=>[...prev,{prompt:text,reply:`Updated the ${getElementLabel(run.edit.id).toLowerCase()} in your draft. Local CPU Neo checked this exact text replacement; Dojo verified it. You can undo this change.`,versionIndex:currentRef.current,localCopyExecution:run.execution}])
         }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local text verification unavailable. Your prompt is unchanged.')}
@@ -4460,7 +4465,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       setActiveRun({prompt:text,run:{phaseLabel:'Checking the scoped graph…',elapsedMs:0,startedAt,running:true,steps:editSteps,thoughts:[]}})
       void(async()=>{try{const run=await runDojoGraphEdit(snapshotSite,plan,project,version,owner,abort.signal);if(!currentScope()||abort.signal.aborted)return
       if(JSON.stringify(run.site)!==basis){commitSite(run.site,'Dojo graph edit','Dojo / Neo','Exact typed leaf and renderer checked. No external service or release changed.');setNoticeUndoIndex(version);setEditMode(false);setEditDirty(false);setSelectedItems([]);setMobilePanel('preview')}
-      setPrompt(previous=>previous.trim()===text?'':previous);setMessages(prev=>[...prev,{prompt:text,reply:graphEditReply(plan)+' Local Neo executed the typed edit; Dojo checked the rendered graph. Nothing was published.',versionIndex:currentRef.current,graphEditExecution:run.execution}])
+      setPrompt(previous=>normalizeDojoAddress(previous)===text?'':previous);setMessages(prev=>[...prev,{prompt:text,reply:graphEditReply(plan)+' Local Neo executed the typed edit; Dojo checked the rendered graph. Nothing was published.',versionIndex:currentRef.current,graphEditExecution:run.execution}])
       }catch(e){if(currentScope()&&!abort.signal.aborted)setNotice(e instanceof Error?e.message:'The local graph edit could not be verified. Your prompt and draft are unchanged.')}finally{if(activeAbortRef.current===abort){activeAbortRef.current=null;activeRunMetaRef.current=null;setActiveRun(null)}document.removeEventListener('visibilitychange',onHide);localBuildLock.current=false;setLocalBuildBusy(false)}})();return
     }
     if(graphEdit?.question){setPrompt('');setMobilePanel('chat');setMessages(prev=>[...prev,{prompt:text,reply:graphEdit.question+' Your draft is unchanged.'}]);return}

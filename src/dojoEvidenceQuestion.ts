@@ -61,7 +61,7 @@ export function resolveEvidenceRepair(question:string,mode:'page'|'this',site:Si
 
 export function compoundRepairIntent(text:string){
  const raw=text.trim()
- if(!/^(?:please\s+)?(?:fix|repair)\s+all\s+(?:errors?|issues?|leaves)\b/i.test(raw))return null
+ if(!/^(?:please\s+)?(?:fix|repair)\s+(?:all|those|these|the)\s+(?:errors?|issues?|leaves)\b/i.test(raw))return null
  const brand=/\buse\s+([^.!?\n]{1,100}?)\s+as\s+(?:the\s+)?brand name\b/i.exec(raw)?.[1]?.trim().replace(/^[“"]|[”"]$/g,'')
  const needs:{leaf:string;goal:string}[]=[]
  if(/\b(?:logo|logo mark)\b/i.test(raw))needs.push({leaf:'axiom.text_to_vector_logo',goal:'distinctive new logo'})
@@ -70,3 +70,7 @@ export function compoundRepairIntent(text:string){
  if(/\b(?:headline|subtitle)\b/i.test(raw))needs.push({leaf:'axiom.website_copy',goal:'original headline and subtitle'})
  return {brand:brand??null,needs}
 }
+
+/** Preserve all quoted edit values; only remove a leading conversational address. */
+export function normalizeDojoAddress(text:string){return text.trim().replace(/^(?:(?:hey|hi|hello)\s+)?dojo\s*[,!:]\s*/i,'').trim()}
+export function isNextPillQuestion(text:string){return /^(?:(?:what|how|why).{0,80}\bprompt pills?\b|what do you think (?:i|we) should do next|what should (?:i|we) do next|what about the suggestions)/i.test(text.trim())}

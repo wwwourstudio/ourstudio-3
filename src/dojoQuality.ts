@@ -10,7 +10,7 @@ export const QUALITY_PROMPT='Review this site for incomplete content and layout 
 export const FEATURES_PROMPT='Add New Features'
 export const FIX_PROMPT='Fix all eligible issues'
 export const FIX_SELECTED_PROMPT='Fix the selected element'
-export const isQualityRequest=(p:string)=>/^(?:review this site for incomplete content and layout issues|(?:audit|review|check) (?:the |this |my )?(?:site|website)(?: quality)?|what(?:['’]s| is) wrong with (?:the |this |my )?(?:site|website)|why (?:does|is) (?:the |this |my )?(?:site|website) (?:look )?(?:bad|incomplete|poor))[?!.]*$/i.test(p.trim())
+export const isQualityRequest=(p:string)=>/^(?:review this site for incomplete content and layout issues|make (?:this|it|the site|my site|this page) better|improve (?:this|it|the site|my site|this page)|(?:audit|review|check) (?:the |this |my )?(?:site|website)(?: quality)?|what(?:['’]s| is) wrong with (?:the |this |my )?(?:site|website)|why (?:does|is) (?:the |this |my )?(?:site|website) (?:look )?(?:bad|incomplete|poor))[?!.]*$/i.test(p.trim())
 export const isFeaturesRequest=(p:string)=>/^add new features[?!.]*$/i.test(p.trim())
 export const isFixSelected=(p:string)=>/^fix (?:the )?selected element[.!]?$/i.test(p.trim())
 export type QualityLeaf={id:string;label:string;pageId?:string;codes:string[];kind:'repair'|'owner'|'unqualified';details:string[]}
