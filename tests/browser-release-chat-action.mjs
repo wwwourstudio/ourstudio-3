@@ -15,7 +15,7 @@ try{
  const context=await browser.newContext({viewport:{width,height:844},reducedMotion:'reduce'})
  const calls=[],errors=[]
  await context.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==origin)return r.abort();if(u.pathname.startsWith('/api/'))calls.push([u.pathname,r.request().method()]);return r.continue()})
- await context.addInitScript(site=>{if(window!==window.top||localStorage.getItem('ourstudio.guest.projects.v2'))return;localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([{id:'release-chat-test',name:'Release chat',updatedAt:'fixture',versions:[{site,label:'Original'}],current:0,messages:[]} ]));localStorage.setItem('ourstudio.guest.activeProject.v2','release-chat-test')},original)
+ await context.addInitScript(site=>{if(window!==window.top||localStorage.getItem('ourstudio.guest.projects.v2'))return;localStorage.setItem('ourstudio.onboarding-tour.v1',JSON.stringify({dismissed:true,completed:false,lastChapter:0}));localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([{id:'release-chat-test',name:'Release chat',updatedAt:'fixture',versions:[{site,label:'Original'}],current:0,messages:[]} ]));localStorage.setItem('ourstudio.guest.activeProject.v2','release-chat-test')},original)
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(12000)
  await page.goto(origin+'/builder?project=release-chat-test');await page.waitForFunction(()=>document.querySelector('.os-route-target')?.inert===false);await page.locator('[data-portal-phase]').waitFor({state:'detached'})
  const chat=page.getByRole('complementary',{name:'Studio chat'})
@@ -37,7 +37,7 @@ try{
  const domain=chat.getByRole('button',{name:/Domain options Review exact revision/})
  await domain.waitFor()
  const chatDomain=chat.getByRole('group',{name:'Domain'}).getByRole('textbox',{name:/Enter your domain/})
- await chatDomain.fill('example.com');await chat.getByText('Domain provider not connected. You can still publish a platform link.').waitFor()
+ await chatDomain.fill('example.com');await chat.getByText('Connect an existing domain manually; registration purchasing is not connected.').waitFor()
  await domain.click();await drawer.waitFor()
  const drawerDomain=drawer.getByRole('group',{name:'Domain'}).getByRole('textbox',{name:/Enter your domain/})
  assert.equal(await drawerDomain.inputValue(),'example.com');await drawerDomain.fill('example.net')

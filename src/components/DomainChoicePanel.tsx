@@ -1,5 +1,6 @@
 import {useId,useRef,useState} from 'react'
 import {Check,Copy,Search} from 'lucide-react'
+import {ExistingDomainSetup} from './ExistingDomainSetup'
 
 export type DomainMode='platform'|'existing'|'buy'
 export type DomainFormDraft={mode:DomainMode;hostname:string;consent:boolean;autoRenew:boolean}
@@ -58,7 +59,7 @@ export function DomainChoicePanel({integration,draft,onDraftChange}:{integration
    try{const url=new URL(state.url);if(url.protocol==='https:'&&url.hostname===state.hostname&&!url.username&&!url.password)readyUrl=url.href}catch{/* no unverified URL */}
  }
  const busy=!!state&&['searching','discovering','registration-pending','ownership-pending','dns-pending','certificate-pending','verifying'].includes(state.status)
- const status=!integration?'Domain provider not connected. You can still publish a platform link.':
+ const status=!integration?'Connect an existing domain manually; registration purchasing is not connected.':
    quote?'Available to register. Review registration and renewal before confirming.':offer?'Available at indicative pricing. Request the final price before buying.':
    state?.status==='unavailable'?(notMine===hostname?'This name is unavailable. Search for another name.':'This name is unavailable for registration. Do you already own it?'):
    registered?(notMine===hostname?'This domain is already registered. Search for another name.':'This domain is already registered. Is it yours?'):
@@ -67,6 +68,7 @@ export function DomainChoicePanel({integration,draft,onDraftChange}:{integration
  const reset=()=>{update(initialDomainDraft());setCopied('');setNotMine('');setTransferHelp('');setConsentedQuote('');integration?.chooseMode?.('platform')}
  const search=()=>{if(!integration||!valid||busy)return;update({mode:'buy',hostname,consent:false,autoRenew:false});setCopied('');setNotMine('');setTransferHelp('');setConsentedQuote('');integration.search(hostname)}
  const own=()=>{if(!integration||!registered)return;update({mode:'existing',consent:false,autoRenew:false});integration.connect(hostname)}
+ const directOwn=()=>{if(!valid||busy)return;update({mode:'existing',hostname,consent:false,autoRenew:false});integration?.connect(hostname)}
  const copy=async(record:DnsRecord)=>{try{await navigator.clipboard.writeText(record.value);setCopied(record.hostname+':'+record.type)}catch{setCopied('manual')}}
  return <fieldset aria-label="Domain" className="min-w-0 w-full space-y-2">
    <legend className="sr-only">Domain</legend>
@@ -75,9 +77,11 @@ export function DomainChoicePanel({integration,draft,onDraftChange}:{integration
      {mode!=='platform'&&<button type="button" onClick={reset} className="shrink-0 text-[10px] text-white/55 hover:text-white">Use platform link</button>}
    </div>
    <div className="flex gap-1.5">
-     <input id={field} autoComplete="off" spellCheck={false} type="text" value={host} disabled={busy} onChange={e=>{update({hostname:e.target.value,mode:'platform',consent:false,autoRenew:false});setCopied('');setNotMine('');setTransferHelp('')}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();search()}}} placeholder="example.com" className="min-w-0 flex-1 rounded-md bg-white/[.07] px-2 py-2 text-xs outline-none ring-1 ring-white/10"/>
-     <button type="button" disabled={!integration||!valid||busy} onClick={search} className="flex min-h-9 shrink-0 items-center gap-1 rounded-md bg-white px-2.5 text-[11px] font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40"><Search size={12}/>Search</button>
+     <input id={field} autoComplete="off" spellCheck={false} type="text" value={host} disabled={busy} onChange={e=>{update({hostname:e.target.value,mode:'platform',consent:false,autoRenew:false});setCopied('');setNotMine('');setTransferHelp('')}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();integration?search():directOwn()}}} placeholder="example.com" className="min-w-0 flex-1 rounded-md bg-white/[.07] px-2 py-2 text-xs outline-none ring-1 ring-white/10"/>
+     <button type="button" disabled={!valid||busy} onClick={integration?search:directOwn} className="flex min-h-9 shrink-0 items-center gap-1 rounded-md bg-white px-2.5 text-[11px] font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40"><Search size={12}/>{integration?'Search':'Connect'}</button>
    </div>
+   {integration&&valid&&mode!=='existing'&&<button type="button" disabled={busy} onClick={directOwn} className="min-h-9 w-full rounded-md bg-white/[.09] text-xs">I already own this domain</button>}
+   {valid&&mode==='existing'&&(!integration||!details&&state?.status!=='dns-instructions'&&state?.status!=='ready')&&<ExistingDomainSetup key={hostname} hostname={hostname}/>}
    {!!host&&!valid&&<p className="text-[10px] text-white/55">Enter a domain name, without a URL or path.</p>}
    {offer&&<div className="space-y-2 rounded-lg bg-black/20 p-2.5"><p className="break-all text-sm font-medium">{offer.hostname}</p><dl className="grid grid-cols-[1fr_auto] gap-y-1 text-[11px]"><dt>First year · estimate</dt><dd>{offer.indicativeRegistration}</dd><dt>Renewal · estimate</dt><dd>{offer.indicativeRenewal??'Not available'}</dd></dl><button type="button" disabled={!integration?.requestQuote} onClick={()=>integration?.requestQuote?.(hostname)} className="min-h-9 w-full rounded-md bg-white text-[11px] text-black disabled:opacity-40">Review final price</button></div>}
    {registered&&notMine!==hostname&&<div className="flex gap-2">
