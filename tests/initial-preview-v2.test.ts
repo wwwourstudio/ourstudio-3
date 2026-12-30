@@ -62,7 +62,7 @@ test('both explicit blue and green seeds map to distinct contrast-checked roles;
 
 test('distinct page roles follow actual declared intent and one-page exclusions',()=>{
  const gallery=composeInitialPreview('Build a photography website',true)!
- assert.deepEqual(gallery.site.pages?.map(p=>[p.id,p.sections]),[['home',['hero']],['gallery',['journeys']],['about',['about']],['contact',['contact']]])
+ assert.deepEqual(gallery.site.pages?.map(p=>[p.id,p.sections]),[['home',['hero','journeys','about','contact']],['gallery',['journeys']],['about',['about']],['contact',['contact']]])
  assert(verifyInitialPreview('Build a photography website',gallery,true))
  const services=composeInitialPreview('Build a website with services',true)!
  assert.deepEqual(services.site.pages?.map(p=>p.id),['home','services','contact'])
@@ -119,4 +119,36 @@ test('Firebase canonical object-key order preserves exact verified first draft p
  assert(!verifySavedPreviewPair(prompt,altered.a.site,altered.b.site))
  const invented=structuredClone(restored);invented.a.site.textOverrides['contact-body']='Invented contact'
  assert(!verifySavedPreviewPair(prompt,invented.a.site,invented.b.site))
+})
+
+test('complete photography composition has actual provisional gallery and generated aperture mark without invented client records',()=>{
+ const prompt='Build an editorial photography website named "Studio One"'
+ const pair=composeInitialPreviewPair(prompt)!
+ for(const item of [pair.a,pair.b]){
+  assert.equal(item.site.previewComposition,'complete-v1')
+  assert.equal(item.site.journeys.length,0)
+  assert.equal(item.site.logo,undefined) // provisional mark is generated, never represented as owner approval
+  assert.equal(item.site.textOverrides['about-body'],'')
+  assert.equal(item.site.textOverrides['contact-body'],'')
+  const map=buildDependencyMap(item.site)
+  assert.equal(map.compiled,false)
+  const html=documentFor(item.site,[],{exportMultiPage:true})
+  assert(html.includes('data-preview-generated-logo="aperture"'))
+  assert(html.includes('Original illustrations of the portfolio layout'))
+  assert.equal((html.match(/data-preview-frame=/g)||[]).length,9)
+  assert(html.includes('data-export-anchor="journeys"'))
+  assert(html.includes('Contact details are pending.'))
+  const routeIds=[...html.matchAll(/\sid="([^"]+)"/g)].map(x=>x[1])
+  assert.equal(new Set(routeIds).size,routeIds.length)
+ }
+ assert(verifyInitialPreviewPair(prompt,pair))
+ const forged=structuredClone(pair)
+ delete forged.a.site.previewComposition
+ assert(!verifyInitialPreviewPair(prompt,forged))
+ const legacy=composeInitialPreviewPair(prompt,true)!
+ assert(verifySavedPreviewPair(prompt,legacy.a.site,legacy.b.site))
+ assert(!verifyInitialPreviewPair(prompt,legacy))
+ const single=composeInitialPreview('Build a single-page photography website without an about page or contact page',true)!
+ assert.deepEqual(single.site.pages?.map(p=>p.sections),[['hero','journeys']])
+ assert(!single.site.previewGraph?.some(n=>n.id==='about'||n.id==='contact'))
 })

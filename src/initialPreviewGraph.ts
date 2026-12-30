@@ -12,7 +12,7 @@ export type PreviewIntent = { name:string; grid:PreviewGrid|null; dark:boolean; 
 export type PreviewGraphNode = {id:string; parents:string[]; state:'provisional'|'owner-input'|'unqualified'}
 export type InitialPreview = { intent:PreviewIntent; graph:PreviewGraphNode[]; site:Site }
 const kinds = /\b(blog|articles?|news posts?)\b/i
-export function composeInitialPreview(prompt:string, general=false):InitialPreview|null {
+export function composeInitialPreview(prompt:string, general=false, legacy=false):InitialPreview|null {
   const p=originalLocalPrompt(prompt.trim())
   const dojoIntent=general?generalNewSiteScope(p):null
   if(general&&!dojoIntent)return null
@@ -45,21 +45,35 @@ export function composeInitialPreview(prompt:string, general=false):InitialPrevi
   const includeContact=!/\bcontact(?:\s+page)?\b/i.test(excluded)
   const offerName=dojoIntent?.requested.includes('services')&&!grid?'Services':'About'
   const offerSlug=offerName.toLowerCase()
-  const singleSections:SectionId[]=grid==='Gallery'||grid==='Portfolio'?['hero','journeys','about']:grid?['hero','about','journeys']:['hero','about']
-  const sections:SectionId[]=single?singleSections:['hero']
+  const complete=general&&!legacy
+  const singleSections:SectionId[]=complete?(['hero',...(grid?['journeys']:[]),...(includeAbout?['about']:[]),...(includeContact?['contact']:[])] as SectionId[]):grid==='Gallery'||grid==='Portfolio'?['hero','journeys','about']:grid?['hero','about','journeys']:['hero','about']
+  // The Home page is a real overview, with separate dedicated pages for
+  // deeper navigation. Do not duplicate owner records or invent business data.
+  const sections:SectionId[]=complete||single?singleSections:['hero']
   const pages:SitePage[]=single?[{id:'home',name:'Home',slug:'home',sections}]:[
-    {id:'home',name:'Home',slug:'home',sections:['hero']},
+    {id:'home',name:'Home',slug:'home',sections},
     ...(grid?[{id:grid.toLowerCase(),name:grid,slug:grid.toLowerCase(),sections:['journeys'] as SectionId[]}]:[]),
     ...(includeAbout?[{id:offerSlug,name:offerName,slug:offerSlug,sections:['about'] as SectionId[]}]:[]),
     ...(includeContact?[{id:'contact',name:'Contact',slug:'contact',sections:['contact'] as SectionId[]}]:[])
   ]
-  const heroTarget=single?(grid?'#journeys':'#about'):grid?'page:'+grid.toLowerCase():includeAbout?'page:'+offerSlug:includeContact?'page:contact':'#top'
-  const textOverrides:Site['textOverrides']={'brand':name,'hero-kicker':'Local preview · not published','hero-title':name,'hero-subtitle':'','hero-cta':grid?'View '+grid.toLowerCase():'Learn more','header-cta':!single&&!includeContact?'Home':'Contact','nav-page-home':'Home','about-label':single?'About':offerName,'about-title':single?'About':offerName,'about-body':'','footer-brand':name,'footer-tagline':'','footer-top':'Back to top'}
+  const heroTarget=single?(grid?'#journeys':complete?includeAbout?'#about':includeContact?'#contact-details':'#top':'#about'):grid?'page:'+grid.toLowerCase():includeAbout?'page:'+offerSlug:includeContact?'page:contact':'#top'
+  const textOverrides:Site['textOverrides']={'brand':name,'hero-kicker':'Local preview · not published','hero-title':name,'hero-subtitle':'','hero-cta':grid?'View '+grid.toLowerCase():complete&&!includeAbout&&includeContact?'Contact':complete&&!includeAbout&&!includeContact?'Home':'Learn more','header-cta':(!single||complete)&&!includeContact?'Home':'Contact','nav-page-home':'Home','about-label':single?'About':offerName,'about-title':single?'About':offerName,'about-body':'','footer-brand':name,'footer-tagline':'','footer-top':'Back to top'}
   if(grid)Object.assign(textOverrides,{'journeys-label':'Overview','journeys-title':grid,'journeys-all':'View items'})
-  if(!single&&includeContact)Object.assign(textOverrides,{'contact-title':'Contact','contact-body':''})
+  if((!single||complete)&&includeContact)Object.assign(textOverrides,{'contact-title':'Contact','contact-body':''})
   const roleStyles=previewRoleStyles(dark,visual)
-  const site:Site={title:name,subtitle:'',accent:roleStyles.accent,compact:false,about:true,sections,heroOrder:['kicker','title','subtitle','cta'],journeys:[],pricing:[],testimonials:[],faq:[],pages,activePageId:'home',textOverrides,styles:roleStyles.styles,mediaOverrides:{},linkOverrides:{'hero-cta':heroTarget,...(!single?{'header-cta':includeContact?'page:contact':'page:home'}:{})},footerSocialLinks:[],branding:{wordmarkOnly:true},modules:[],buildPhase:'local-preview',sourceKind:'axiom.local-preview.v2',previewVisual:visual??undefined}
-  const graph:PreviewGraphNode[]=[{id:'intent',parents:[],state:'provisional'},...(visual?[{id:'visual-intent',parents:['intent'],state:visual.status}]:[]),{id:'identity',parents:['intent'],state:name?'provisional':'owner-input'},{id:'hero',parents:['identity'],state:'owner-input'},{id:'about',parents:['identity'],state:'owner-input'},...(grid?[{id:'grid',parents:['intent'],state:'owner-input' as const}]:[]),{id:'contact',parents:['identity'],state:'owner-input'},...connections.map(x=>({id:'connection:'+x,parents:['intent'],state:'unqualified' as const})),{id:'release',parents:['hero','about',...(visual?['visual-intent']:[]),...(grid?['grid']:[]),'contact',...connections.map(x=>'connection:'+x)],state:'unqualified'}]
+  const site:Site={title:name,subtitle:'',accent:roleStyles.accent,compact:false,about:complete?includeAbout:true,sections,heroOrder:['kicker','title','subtitle','cta'],journeys:[],pricing:[],testimonials:[],faq:[],pages,activePageId:'home',textOverrides,styles:roleStyles.styles,mediaOverrides:{},linkOverrides:{'hero-cta':heroTarget,...(!single?{'header-cta':includeContact?'page:contact':'page:home'}:complete?{'header-cta':includeContact?'#contact-details':'#top'}:{})},footerSocialLinks:[],branding:{wordmarkOnly:true},modules:[],buildPhase:'local-preview',sourceKind:'axiom.local-preview.v2',previewVisual:visual??undefined}
+  const graph:PreviewGraphNode[]=[{id:'intent',parents:[],state:'provisional'},...(visual?[{id:'visual-intent',parents:['intent'],state:visual.status}]:[]),{id:'identity',parents:['intent'],state:name?'provisional':'owner-input'},{id:'hero',parents:['identity'],state:'owner-input'},...(!complete||includeAbout?[{id:'about',parents:['identity'],state:'owner-input' as const}]:[]),...(grid?[{id:'grid',parents:['intent'],state:'owner-input' as const}]:[]),...(!complete||includeContact?[{id:'contact',parents:['identity'],state:'owner-input' as const}]:[]),...connections.map(x=>({id:'connection:'+x,parents:['intent'],state:'unqualified' as const})),{id:'release',parents:['hero',...(!complete||includeAbout?['about']:[]),...(visual?['visual-intent']:[]),...(grid?['grid']:[]),...(!complete||includeContact?['contact']:[]),...connections.map(x=>'connection:'+x)],state:'unqualified'}]
+  if(complete){
+    site.previewComposition='complete-v1'
+    // These are provisional rendering capabilities, not owner facts or completed requirements.
+    const layoutNodes:PreviewGraphNode[]=[
+      {id:'preview-mark',parents:['identity'],state:'provisional'},
+      ...(grid?[{id:'preview-grid-layout',parents:['grid'],state:'provisional' as const}]:[]),
+      ...pages.map(page=>({id:'page:'+page.id,parents:['hero',...(page.sections.includes('journeys')?['preview-grid-layout']:[]),...(page.sections.includes('about')?['about']:[]),...(page.sections.includes('contact')?['contact']:[])],state:'provisional' as const}))
+    ]
+    const release=graph.pop()!
+    graph.push(...layoutNodes,{...release,parents:[...release.parents,...layoutNodes.map(node=>node.id)]})
+  }
   site.previewCopyKind=previewCopyKind(scope)
   site.previewGraph=graph
   if(dojoIntent){site.dojoIntent=dojoIntent;site.previewArt=derivePreviewArt(scope)}
@@ -67,8 +81,8 @@ export function composeInitialPreview(prompt:string, general=false):InitialPrevi
 }
 
 export type InitialPreviewPair={a:InitialPreview;b:InitialPreview}
-export function composeInitialPreviewPair(prompt:string):InitialPreviewPair|null{
- const a=composeInitialPreview(prompt,true)
+export function composeInitialPreviewPair(prompt:string,legacy=false):InitialPreviewPair|null{
+ const a=composeInitialPreview(prompt,true,legacy)
  if(!a?.site.previewArt)return null
  const b:InitialPreview=structuredClone(a)
  b.site.previewArt=alternatePreviewArt(a.site.previewArt)
