@@ -26,3 +26,8 @@
  .os-super-admin .os-admin-queue [data-map-todo=true] summary{gap:6px;padding:10px}
  .os-super-admin .os-admin-chat header{padding:6px 10px}
 }
+
+/* Neutral healthy/working indicators. Warning and error colors remain factual. */
+.os-super-admin [data-map-todo=true] [aria-label="Verified complete"]{color:var(--color-ink)}
+.os-super-admin [data-map-todo=true] [class*="border-sky-400"]{border-color:var(--color-line);color:var(--color-ink)}
+.os-super-admin [data-map-todo=true] [class*="text-sky-200"]{color:var(--color-ink)}
