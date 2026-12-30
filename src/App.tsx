@@ -1,4 +1,4 @@
-import {classifyEvidenceQuestion,snapshotSiteEvidence,resolveEvidenceRepair} from './dojoEvidenceQuestion'
+import {classifyEvidenceQuestion,snapshotSiteEvidence,resolveEvidenceRepair,compoundRepairIntent} from './dojoEvidenceQuestion'
 import {runDojoSiteEvidence} from './dojoSiteEvidenceClient'
 import {planDojoGraphEdit,graphEditReply} from './dojoGraphEdit'
 import {runDojoGraphEdit} from './dojoGraphEditClient'
@@ -4139,7 +4139,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   useEffect(()=>{const u=goalUndo.current;if(u&&(u.projectId!==activeProjectId||u.owner!==(authUser?.uid??null)||u.version!==current))goalUndo.current=null},[activeProjectId,authUser?.uid,current])
 
   function goalPassOwnerReady(owner:string|null){return owner===(authUser?.uid??null)&&(owner===null?guest:verifiedAccountReady&&cloudHydratedRef.current&&acknowledgedCloud.current.has(activeProjectIdRef.current)&&!conflicts.current.has(activeProjectIdRef.current))}
-  async function executeGoalPass(text:string,plan:GoalPass){
+  async function executeGoalPass(text:string,plan:GoalPass,scopeLabel?:string,unresolvedNote?:string){
     const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,basis=canonicalJson(base)
     if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||!goalPassOwnerReady(owner)){setNotice('Verify the current draft and owner before running Dojo. Your prompt is unchanged.');return}
     if(plan.kind==='goal'){
@@ -4151,13 +4151,13 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     try{
       const result=await runLocalGoalPass(base,plan,project,version,owner)
       if(!currentScope())return
-      const needs=result.receipt.pendingModules.length?' Needs exact owner records: '+result.receipt.pendingModules.join(', ')+'.'+(result.receipt.pendingModules.includes('faq')?' For FAQ, enter Add FAQ with question “Your question” and answer “Your answer”.':''):''
-      if(result.receipt.beforeDigest===result.receipt.afterDigest){appendGoalLedger(result.receipt,'pass');setMessages(prev=>[...prev,{prompt:text,reply:'No eligible changes were needed. Any remaining inputs or service connections require actual owner information.'+needs,goalPassReceipt:result.receipt}]);setPrompt('');return}
+      const needs=(unresolvedNote?' '+unresolvedNote:'')+(result.receipt.pendingModules.length?' Needs exact owner records: '+result.receipt.pendingModules.join(', ')+'.'+(result.receipt.pendingModules.includes('faq')?' For FAQ, enter Add FAQ with question “Your question” and answer “Your answer”.':''):'')
+      if(result.receipt.beforeDigest===result.receipt.afterDigest){appendGoalLedger(result.receipt,'pass');setMessages(prev=>[...prev,{prompt:text,reply:(scopeLabel?'I checked '+scopeLabel+'. ':'')+'No eligible changes were needed. Any remaining inputs or service connections require actual owner information.'+needs,goalPassReceipt:result.receipt}]);setPrompt('');return}
       commitSite(result.site,plan.kind==='goal'?'Updated signed dependency graph':'Verified eligible leaf repairs','Dojo / Neo','Local CPU Neo completed the scoped pass; independent static checks passed. No external service was authorized.')
       goalUndo.current={before:base,receipt:result.receipt,projectId:project,version:currentRef.current,owner}
       if(!appendGoalLedger(result.receipt,'pass'))addLog('warning','Dojo local history','The local digest ledger could not be retained; draft verification remains separate.')
       const installKind=owner===null&&plan.kind==='goal'?detectInstallRequest(text,false):null
-      setMessages(prev=>[...prev,{prompt:text,reply:(plan.kind==='goal'?'I prepared the requested site changes ('+result.receipt.graphNodeCount+' dependency checks). ':'I checked the current draft. ')+(result.receipt.attached.length?'Added draft features: '+result.receipt.attached.join(', ')+'. ':'')+'Repaired '+result.receipt.fixedNodeIds.length+' eligible issues and verified '+result.receipt.unchangedSiblingDigests.length+' unchanged parts of your draft. Remaining owner inputs and service connections are not qualified. No publish action occurred.'+needs,versionIndex:currentRef.current,goalPassReceipt:result.receipt,...(installKind?{capabilityInstall:{kind:installKind,projectId:project,versionIndex:currentRef.current,status:'pending' as const}}:{})}]);setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('chat')
+      setMessages(prev=>[...prev,{prompt:text,reply:(plan.kind==='goal'?'I prepared the requested site changes ('+result.receipt.graphNodeCount+' dependency checks). ':scopeLabel?'I checked '+scopeLabel+'. ':'I checked the current draft. ')+(result.receipt.attached.length?'Added draft features: '+result.receipt.attached.join(', ')+'. ':'')+'Repaired '+result.receipt.fixedNodeIds.length+' eligible issues and verified '+result.receipt.unchangedSiblingDigests.length+' unchanged parts of your draft. Remaining owner inputs and service connections are not qualified. No publish action occurred.'+needs,versionIndex:currentRef.current,goalPassReceipt:result.receipt,...(installKind?{capabilityInstall:{kind:installKind,projectId:project,versionIndex:currentRef.current,status:'pending' as const}}:{})}]);setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('chat')
     }catch(e){if(currentScope())setNotice(e instanceof Error?e.message:'Verified Dojo pass unavailable. Your draft is unchanged.')}
     finally{localBuildLock.current=false;setLocalBuildBusy(false)}
   }
@@ -4187,12 +4187,17 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       void (async()=>{try{const receipt=await runAxiomChat(request,currentScope);if(currentScope())setMessages(prev=>[...prev,{prompt:text,reply:axiomChatReply(receipt),axiomChatReceipt:receipt}])}catch(e){if(currentScope())setMessages(prev=>[...prev,{prompt:text,reply:e instanceof Error?e.message:'Local model execution did not finish. Your draft is unchanged.'}])}finally{document.removeEventListener('visibilitychange',cancelIfHidden);localBuildLock.current=false;setLocalBuildBusy(false)}})();return
     }
 
+    const compound=compoundRepairIntent(text)
+    if(compound&&!pendingAttachment&&!repairDraftRef.current&&!(overrideItems??selectedItems).length&&hasDraft){
+      const notes=[...(compound.brand?[compound.brand===siteRef.current.title||compound.brand===activeProject.name?'The requested brand name is already present.':'Brand name requested: '+compound.brand+'. The exact rename is a separate verified leaf; no name was assumed or overwritten.']:[]),...compound.needs.map(goal=>goal.goal+' remains blocked at '+goal.leaf+'. No alternate model was used.')]
+      void executeGoalPass(text,{kind:'repair',repair:'all'},undefined,notes.join(' '));setMobilePanel('chat');return
+    }
     const evidenceQuestion=classifyEvidenceQuestion(text,siteRef.current,(overrideItems??selectedItems).length>0)
     if(evidenceQuestion.kind==='greeting'&&!pendingAttachment&&!repairDraftRef.current){
       const graph=buildDependencyMap(siteRef.current,undefined,responsiveEvidenceRef.current)
       setMessages(prev=>[...prev,{prompt:text,reply:'Hi, I’m Dojo. '+(hasDraft?'I’m looking at your '+getActivePage(siteRef.current).name+' page. The current draft has '+graph.errorCount+' errors and '+graph.warningCount+' warnings.':'Tell me what you want to build.')+' Ask me about this draft or a public topic.'}]);setPrompt('');setMobilePanel('chat');return
     }
-    if(evidenceQuestion.kind!=='none'&&evidenceQuestion.kind!=='greeting'&&!pendingAttachment&&!repairDraftRef.current&&!isTodoListRequest(text)){
+    if(evidenceQuestion.kind!=='none'&&evidenceQuestion.kind!=='greeting'&&!pendingAttachment&&!repairDraftRef.current&&!isTodoListRequest(text)&&!isQualityRequest(text)){
       if(evidenceQuestion.kind==='blocked'){setMessages(prev=>[...prev,{prompt:text,reply:evidenceQuestion.reason}]);setPrompt('');return}
       const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current
       if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('Verify your current workspace first. Your prompt is unchanged.');return}
@@ -4203,6 +4208,13 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       const localGraph=evidenceQuestion.kind==='site'?buildDependencyMap(basis,undefined,responsiveEvidenceRef.current):null
       const requestedRepair=evidenceQuestion.kind==='site'&&evidenceQuestion.repair&&localGraph?resolveEvidenceRepair(text,evidenceQuestion.repair,basis,localGraph,selection):null
       if(requestedRepair?.ambiguous){setMessages(prev=>[...prev,{prompt:text,reply:'I could not find one matching page in this draft. Available pages: '+(basis.pages??[]).map(p=>p.name).join(', ')+'. Which one needs repair? No change made.'}]);setPrompt('');return}
+      if(requestedRepair&&localGraph){
+        const nodeIds=requestedRepair.nodeIds.filter(id=>{
+          const node=localGraph.nodeMap[id]
+          return /^leaf-[a-z0-9-]{1,150}$/.test(id)&&!!node?.elementId&&node.issues.length>0&&node.issues.every(i=>['FONT_SIZE_BOUNDS','CONTRAST_FAIL','CONTRAST_LOW'].includes(i.code))
+        }).slice(0,16)
+        if(nodeIds.length){void executeGoalPass(text,{kind:'repair',repair:'all',nodeIds},requestedRepair.pageName??'selected elements');setMobilePanel('chat');return}
+      }
       if(requestedRepair&&!requestedRepair.nodeIds.length){setMessages(prev=>[...prev,{prompt:text,reply:'I inspected '+(requestedRepair.pageName??'the selected elements')+'. The current dependency graph shows no failing leaf in that scope. Tell me what looks wrong and I can check that exact behavior; no change was made.'}]);setPrompt('');return}
       localBuildLock.current=true;setLocalBuildBusy(true);setNotice(evidenceQuestion.kind==='site'?'Dojo is checking the current site graph…':'Dojo is researching public sources…');setMobilePanel('chat');setPrompt('')
       void (async()=>{try{

@@ -58,3 +58,15 @@ export function resolveEvidenceRepair(question:string,mode:'page'|'this',site:Si
  const isInside=(id:string)=>{const seen=new Set<string>();let key:string|null=id;while(key&&!seen.has(key)){seen.add(key);const n=graph.nodeMap[key];if(n?.pageId===page.id||n?.id===page.id)return true;key=graph.parentMap[key]??null}return false}
  return {pageName:page.name,nodeIds:Object.values(graph.nodeMap).filter(n=>!n.accountRoute&&n.issues.length&&isInside(n.id)).map(n=>n.id),ambiguous:false}
 }
+
+export function compoundRepairIntent(text:string){
+ const raw=text.trim()
+ if(!/^(?:please\s+)?(?:fix|repair)\s+all\s+(?:errors?|issues?|leaves)\b/i.test(raw))return null
+ const brand=/\buse\s+([^.!?\n]{1,100}?)\s+as\s+(?:the\s+)?brand name\b/i.exec(raw)?.[1]?.trim().replace(/^[“"]|[”"]$/g,'')
+ const needs:{leaf:string;goal:string}[]=[]
+ if(/\b(?:logo|logo mark)\b/i.test(raw))needs.push({leaf:'axiom.text_to_vector_logo',goal:'distinctive new logo'})
+ if(/\bgallery\b/i.test(raw))needs.push({leaf:'axiom.text_to_image',goal:'new gallery imagery'})
+ if(/\babout\b/i.test(raw))needs.push({leaf:'axiom.website_copy',goal:'new About copy'})
+ if(/\b(?:headline|subtitle)\b/i.test(raw))needs.push({leaf:'axiom.website_copy',goal:'original headline and subtitle'})
+ return {brand:brand??null,needs}
+}
