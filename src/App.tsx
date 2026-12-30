@@ -1,3 +1,4 @@
+import {parseTutorialSkillCommand,techniqueScope,intakeTutorialReference,applyVerifiedHeroTrace,requestedHeroTraceInBrief} from './neoTechniqueClient'
 import {classifyEvidenceQuestion,snapshotSiteEvidence,resolveEvidenceRepair,compoundRepairIntent,normalizeDojoAddress,isNextPillQuestion} from './dojoEvidenceQuestion'
 import {runDojoSiteEvidence} from './dojoSiteEvidenceClient'
 import {planDojoGraphEdit,graphEditReply} from './dojoGraphEdit'
@@ -2885,6 +2886,18 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       setMessages(prev=>prev.map((m,idx)=>idx===msgIndex&&m.abChoices?{...m,abChoices:{...m.abChoices,selected:choice,locked:true},versionIndex:currentRef.current}:m))
       const needsQuestions=detectCategory(advisoryPromptFor(msg.prompt))!=='unspecified'
       setMobilePanel(needsQuestions?'chat':'preview')
+      if(requestedHeroTraceInBrief(msg.prompt)){
+        const base=siteRef.current,project=activeProjectIdRef.current,version=currentRef.current,user=auth.currentUser,owner=user?.uid??null,target=base.pages?.find(p=>p.sections.includes('hero')),basis=canonicalJson(base)
+        if(target){
+         localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Applying the requested verified Neo technique…')
+         const currentScope=()=>auth.currentUser===user&&activeProjectIdRef.current===project&&currentRef.current===version&&canonicalJson(siteRef.current)===basis
+         void(async()=>{try{
+          const scope=await techniqueScope(owner,project),result=await applyVerifiedHeroTrace(base,target.id,scope)
+          if(currentScope()){commitSite(result.site,'Applied requested original hero trace','Dojo / Neo','Verified original numeric technique rendered after exact A/B choice.','leaf-neo-hero-trace');setMessages(prev=>[...prev,{prompt:'',reply:'The requested original hero trace has been applied to your selected composition. Its verified Neo receipt is retained.',versionIndex:currentRef.current,tutorialStudy:{reference:'OurStudio original',logicalInstanceId:result.jobId,graph:result.graph.map(n=>({...n,state:'verified' as const}))}}])}
+         }catch(e){if(currentScope())setMessages(prev=>[...prev,{prompt:'',reply:e instanceof Error?e.message:'Requested Neo technique dependency unavailable. Your selected draft was preserved.'}])}
+         finally{localBuildLock.current=false;setLocalBuildBusy(false)}})();return
+        }
+      }
       if(needsQuestions){setDrawerOpen(false);setDrawerView('logs');runPlanFlow('auto','new-site',msg.prompt)}
       else {
         // For untyped briefs retain the exact current requirement pills.
@@ -4170,6 +4183,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
             const reply = [
               isApp ? 'Compare two layout drafts. The app features still need to be built and tested.' : 'Compare two complete draft layouts before deciding. Neither has been published.',
               'Choose A or B, then we can fill the remaining public details.',
+              requestedHeroTraceInBrief(text)?'After you choose, Dojo will run the verified original Neo ghost-trail technique on that composition.':'',
               preview.intent.visual?.status === 'owner-input' ? 'Your colors still need review.' : '',
               preview.site.dojoIntent ? followUpForScope(preview.site.dojoIntent) : '',
             ].filter(Boolean).join(' ')
@@ -4225,6 +4239,30 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     if (!text) return
     if(activeRun||localBuildBusy||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the current request to finish. Your draft is unchanged.');return}
     if(hasDraft&&!pendingAttachment&&!repairDraftRef.current&&isGraphPairRequest(text)){void startGraphPair(text,[...(overrideItems??selectedItems)],true,incoming);return}
+
+    const tutorialCommand=parseTutorialSkillCommand(text)
+    if(tutorialCommand&&!pendingAttachment&&!repairDraftRef.current&&!(overrideItems??selectedItems).length&&hasDraft){
+      const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,basis=canonicalJson(base)
+      if(!goalPassOwnerReady(owner)){setNotice('Verify the current draft first. Your prompt is unchanged.');return}
+      const controller=new AbortController(),hidden=()=>{if(document.visibilityState!=='visible')controller.abort()};document.addEventListener('visibilitychange',hidden)
+      const currentScope=()=>!controller.signal.aborted&&auth.currentUser===user&&activeProjectIdRef.current===project&&currentRef.current===version&&canonicalJson(siteRef.current)===basis
+      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Dojo is assigning Neo tutorial skill work…');setPrompt('');setMobilePanel('chat')
+      void(async()=>{try{
+       const scope=await techniqueScope(owner,project)
+       if(tutorialCommand.kind==='reference'){
+        const study=await intakeTutorialReference(scope,tutorialCommand.url,controller.signal)
+        if(currentScope())setMessages(prev=>[...prev,{prompt:text,reply:'I retained '+study.job.title+' as an individual Neo study graph. Public reference metadata only; source rights and executable reconstruction are not verified.',tutorialStudy:{reference:study.job.reference,logicalInstanceId:study.job.logicalInstanceId,graph:study.graph}}])
+       }else{
+        const page=getActivePage(base),target=page.sections.includes('hero')?page:base.pages?.find(p=>p.sections.includes('hero'))
+        if(!target)throw Error('Technique hero target unavailable.')
+        const result=await applyVerifiedHeroTrace(base,target.id,scope,controller.signal)
+        if(currentScope()){
+         commitSite(result.site,'Applied verified original hero trace','Dojo / Neo','Independent numeric and exact rendered composition passed. No tutorial completion or release claimed.','leaf-neo-hero-trace')
+         setMessages(prev=>[...prev,{prompt:text,reply:'Neo’s verified original sampled-path technique is now rendered on '+target.name+'. The decorative trace uses local numeric output with reduced-motion support. Existing content was preserved. This is not a completed tutorial reconstruction.',versionIndex:currentRef.current,tutorialStudy:{reference:'OurStudio original',logicalInstanceId:result.jobId,graph:result.graph.map(n=>({...n,state:'verified' as const}))}}])
+        }
+       }
+      }catch(e){if(currentScope())setMessages(prev=>[...prev,{prompt:text,reply:e instanceof Error?e.message:'Tutorial dependency unavailable. Your draft is unchanged.'}])}finally{document.removeEventListener('visibilitychange',hidden);localBuildLock.current=false;setLocalBuildBusy(false)}})();return
+    }
 
     if(isAxiomChatCommand(text)&&!pendingAttachment&&!(overrideItems??selectedItems).length&&!repairDraftRef.current){
       const request=parseAxiomChatCommand(text)
@@ -4982,6 +5020,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
                 {message.footerSocialRequest?.status==='pending'&&<FooterSocialCard key={i+'-'+message.footerSocialRequest.versionIndex} initial={message.footerSocialRequest.links} disabled={Boolean(activeRun||localBuildBusy)||message.footerSocialRequest.projectId!==activeProjectId||message.footerSocialRequest.versionIndex!==current} onSave={links=>saveFooterSocialRequest(i,links)} onCancel={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.footerSocialRequest?{...m,footerSocialRequest:{...m.footerSocialRequest,status:'cancelled'},reply:'Questionnaire closed. Any saved requested links remain; reopen social links to complete or remove them.'}:m))}/>}
                 {validAxiomChatReceipt(message.axiomChatReceipt)&&<details aria-label="Canonical Axiom inference receipt" className="mt-2 rounded-lg border border-line p-2 text-xs text-muted"><summary className="cursor-pointer text-white">Canonical Axiom · {message.axiomChatReceipt.backend}</summary><p>Source {message.axiomChatReceipt.sourceCommit}</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap wrap-break-word">{JSON.stringify(message.axiomChatReceipt.result,null,2)}</pre></details>}
                 {message.siteEvidenceReceipt&&<div aria-label="Current site evidence" className="mt-2 space-y-2 text-xs text-muted">{message.siteEvidenceReceipt.missingLeaf&&<p>{message.siteEvidenceReceipt.missingLeaf} unavailable</p>}{message.siteEvidenceReceipt.nodes.map(node=><div key={node.id} className="rounded border border-line p-2"><strong className="text-white">{node.label}</strong> · {node.status}<p>{node.id}</p>{node.issues.map((issue,i)=><p key={i}>{issue.code}: {issue.message}</p>)}<button type="button" className="text-white underline" onClick={()=>openDepMapForNode({level:'info',depNodeId:node.id})}>Inspect dependency</button></div>)}</div>}
+                {message.tutorialStudy&&<details className="mt-2 text-xs text-muted" aria-label="Neo tutorial dependency graph"><summary>Neo study graph · {message.tutorialStudy.logicalInstanceId.slice(0,12)}</summary>{message.tutorialStudy.graph.map(node=><p key={node.id}>{node.id.split(':').at(-1)} · {node.state}</p>)}</details>}
                 {message.researchReceipt&&verifyResearchReceipt({topic:message.researchReceipt.topic,providers:message.researchReceipt.providers},message.researchReceipt)&&<div className="mt-2 space-y-2 text-xs" aria-label="Public research sources">{message.researchReceipt.notes.filter(validResearchSource).map(source=><a key={source.provider+':'+source.id} href={source.url} target="_blank" rel="noopener noreferrer" className="block rounded-lg border border-line p-3 hover:bg-white/5"><span className="block text-muted">{researchProviderLabel(source.provider)}</span><strong className="block text-white wrap-break-word">{source.title}</strong>{source.detail&&<span className="block text-muted wrap-break-word">{source.detail}</span>}</a>)}<details className="text-muted"><summary>Research dependencies</summary><p>Dojo request → Neo public source retrieval → source metadata check → Dojo response</p>{message.researchReceipt.outcomes.map(outcome=><p key={outcome.provider}>{researchProviderLabel(outcome.provider)}: {outcome.status==='complete'?outcome.sources.length+' results':'unavailable'}</p>)}</details></div>}
                 {message.qualityAudit&&<details className="mt-2 text-xs text-muted"><summary className="cursor-pointer">Current dependency findings</summary>{message.qualityAudit.leaves.map(leaf=><div key={leaf.id} className="mt-2 border-l border-line pl-2"><strong className="text-white">{leaf.label} · {leaf.kind==='repair'?'Eligible repair':leaf.kind==='owner'?'Owner input':'Unqualified'}</strong><p className="break-all">{leaf.id}</p>{leaf.details.map((detail,index)=><p key={index}>{leaf.codes[index]}: {detail}</p>)}</div>)}</details>}
                 {message.featureSuggestions&&message.versionIndex===current&&i===messages.length-1&&<div className="mt-2 flex flex-wrap gap-1">{message.featureSuggestions.map(feature=><button key={feature.prompt} type="button" disabled={Boolean(activeRun||localBuildBusy)} onClick={()=>prefillBuilderDraft(feature.prompt)} className="rounded-lg border border-line px-2 py-1 text-xs">{feature.name}</button>)}</div>}

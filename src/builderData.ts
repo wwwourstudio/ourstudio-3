@@ -1,3 +1,4 @@
+import {renderNeoTechnique,NEO_TECHNIQUE_CSS,type NeoTechnique} from './neoTechnique'
 import {pageTextOverride} from './pageTextOverrides'
 import { renderLocalPreviewMark, renderDraftCollection, renderDraftAboutArtwork, DRAFT_DETAIL_CSS } from './initialPreviewDetails'
 import {OWNER_LOCAL_ONLY} from './localOnlyMode'
@@ -160,6 +161,7 @@ export type Site = {
   previewComposition?: 'complete-v1'
   dojoIntent?: import('./generalDojoGraph').GoalScope
   previewGraph?: import('./initialPreviewGraph').PreviewGraphNode[]
+  neoTechnique?:NeoTechnique
   previewVisual?: import('./initialPreviewVisual').PreviewVisual
 }
 
@@ -242,6 +244,7 @@ export type Message = {
   goalPassReceipt?: import('./localGoalPass').GoalPassReceipt
   axiomChatReceipt?: import('./axiomBrowserRuntime/chat').AxiomChatReceipt
   siteEvidenceReceipt?: import('./dojoEvidenceQuestion').SiteEvidenceResult
+  tutorialStudy?:{reference:string;logicalInstanceId:string;graph:{id:string;deps:string[];state:string}[]}
   researchReceipt?: import('./neoResearch').ResearchReceipt
   localExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalGraph>>['execution']
   localBuildReceipt?: import('./graphSiteCompiler').LocalBuildReceipt
@@ -2338,7 +2341,7 @@ export function documentFor(
     const txt=(id:string,fallback:string)=>textFor(id,fallback,pageId)
     let sectionIndex = 0
     const blocks: Record<SectionId, () => string> = {
-      hero: () => `<div data-el="section-hero" data-section-id="hero" class="hero" id="top"${styleAttr(site.styles['section-hero'])}${autoHero?' data-os-contrast-mode="auto"':''}${heroMotif?' data-os-generated-hero="'+heroMotif+'"':''}${site.previewLayout?.cinematic?' data-preview-cinematic="true"':''}>${media('hero-img', images[0], usesOwnerContent(site)?'Website cover image':'Mountain peaks reflected in a dark alpine lake', 'hero-media')}${usesOwnerContent(site)&&!site.mediaOverrides['hero-img']?.src?(site.previewLayout?.cinematic?renderPreviewArtwork(visualArt).replace('viewBox=','preserveAspectRatio="xMidYMid slice" viewBox='):renderPreviewArtwork(visualArt)) :''}<div data-el="hero-copy" class="hero-copy"${styleAttr(site.styles['hero-copy'])}>${site.heroOrder.map(id => heroRowHtml[id]()).join('')}</div></div>`,
+      hero: () => `<div data-el="section-hero" data-section-id="hero" class="hero" id="top"${styleAttr(site.styles['section-hero'])}${autoHero?' data-os-contrast-mode="auto"':''}${heroMotif?' data-os-generated-hero="'+heroMotif+'"':''}${site.previewLayout?.cinematic?' data-preview-cinematic="true"':''}>${media('hero-img', images[0], usesOwnerContent(site)?'Website cover image':'Mountain peaks reflected in a dark alpine lake', 'hero-media')}${usesOwnerContent(site)&&!site.mediaOverrides['hero-img']?.src?(site.previewLayout?.cinematic?renderPreviewArtwork(visualArt).replace('viewBox=','preserveAspectRatio="xMidYMid slice" viewBox='):renderPreviewArtwork(visualArt)) :''}${renderNeoTechnique(site,pageId)}<div data-el="hero-copy" class="hero-copy"${styleAttr(site.styles['hero-copy'])}>${site.heroOrder.map(id => heroRowHtml[id]()).join('')}</div></div>`,
       journeys: () => {
         sectionIndex += 1
         const num = String(sectionIndex).padStart(2, '0')
@@ -2700,6 +2703,7 @@ export function documentFor(
   @media(max-width:680px){.hero{min-height:390px}.section-head{align-items:flex-start}}
   ${usesOwnerContent(site)&&visualArt?previewArtCss(visualArt,Boolean(site.mediaOverrides['hero-img']),artTypography):''}
   ${localPreview?DRAFT_DETAIL_CSS:''}
+  ${NEO_TECHNIQUE_CSS}
   ${localMotion?LOCAL_MOTION_CSS:''}
   ${localPeel?LOCAL_PEEL_CSS:''}
   ${RESPONSIVE_SITE_CSS}
