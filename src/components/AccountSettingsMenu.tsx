@@ -64,11 +64,11 @@ export function AccountSettingsMenu({accountRef,authUser,accountOpen,dialogOpen=
     setVerifiedAdminOwner(null)
     if(!accountOpen||!authUser||!getAdminToken||(!onOpenPrivateAdmin&&!superAdmin))return
     const controller=new AbortController()
-    void checkAdminAccess(getAdminToken,controller.signal).then(allowed=>{
+    void (platformClaimOwner===authUser.uid?import('../firebaseOwnerAdminGraph').then(m=>m.checkOwnerAdminGraphAccess(authUser)):checkAdminAccess(getAdminToken,controller.signal)).then(allowed=>{
       if(!controller.signal.aborted&&allowed)setVerifiedAdminOwner(authUser.uid)
     })
     return()=>controller.abort()
-  },[accountOpen,authUser?.uid,getAdminToken,onOpenPrivateAdmin,bridgeVersion,superAdmin])
+  },[accountOpen,authUser?.uid,getAdminToken,onOpenPrivateAdmin,bridgeVersion,superAdmin,platformClaimOwner])
 
   const close=()=>{setAccountOpen(false);trigger.current?.focus()}
   useEffect(()=>{
@@ -94,7 +94,7 @@ export function AccountSettingsMenu({accountRef,authUser,accountOpen,dialogOpen=
       
       {!authUser.emailVerified&&<button type="button" role="menuitem" onClick={()=>action('verify')} className={item}><Icon name="check" size={15}/>Verify email</button>}
       <button type="button" role="menuitem" onClick={()=>action('security')} className={item}><Icon name="settings" size={15}/>Security &amp; password</button></>}
-      {localBridgeAvailable()&&platformClaimOwner===authUser.uid&&<><button type="button" role="menuitem" onClick={()=>{if(localBridgeConnected()){disconnectLocalAdmin();setBridgeVersion(v=>v+1)}else setBridgePairing(v=>!v)}} className={item}><Icon name="monitor" size={15}/>{localBridgeConnected()?'Disconnect local runner':'Connect local runner'}</button>{bridgePairing&&<div className="space-y-2 p-2"><a href="http://127.0.0.1:8795/local-private-admin-pair" target="_blank" rel="noopener noreferrer" className="text-xs underline">Open local pairing code</a><input aria-label="Local pairing code" type="password" value={bridgeCode} onChange={e=>setBridgeCode(e.target.value)} autoComplete="off" className="w-full rounded bg-white/10 p-2 text-xs"/><button type="button" className={item} disabled={!bridgeCode} onClick={()=>void pair()}>Connect</button>{bridgeError&&<p role="alert" className="text-xs text-amber-200">{bridgeError}</p>}</div>}</>}
+      {localBridgeAvailable()&&platformClaimOwner===authUser.uid&&<><button type="button" role="menuitem" onClick={()=>{if(localBridgeConnected()){disconnectLocalAdmin();setBridgeVersion(v=>v+1)}else setBridgePairing(v=>!v)}} className={item}><Icon name="monitor" size={15}/>{localBridgeConnected()?'Disconnect source device':'Connect source device'}</button>{bridgePairing&&<div className="space-y-2 p-2"><a href="http://127.0.0.1:8795/local-private-admin-pair" target="_blank" rel="noopener noreferrer" className="text-xs underline">Open local pairing code</a><input aria-label="Local pairing code" type="password" value={bridgeCode} onChange={e=>setBridgeCode(e.target.value)} autoComplete="off" className="w-full rounded bg-white/10 p-2 text-xs"/><button type="button" className={item} disabled={!bridgeCode} onClick={()=>void pair()}>Connect</button>{bridgeError&&<p role="alert" className="text-xs text-amber-200">{bridgeError}</p>}</div>}</>}
 
       {!superAdmin&&<><div className="my-1 h-px bg-line"/>
       {onOpenHistory&&<button type="button" role="menuitem" onClick={()=>{close();onOpenHistory()}} className={item}><Icon name="history" size={15}/>History changelog</button>}
