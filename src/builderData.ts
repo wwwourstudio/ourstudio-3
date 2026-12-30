@@ -234,6 +234,7 @@ export type Message = {
   localCapabilityPlan?: boolean
   goalPassReceipt?: import('./localGoalPass').GoalPassReceipt
   researchReceipt?: import('./neoResearch').ResearchReceipt
+  githubAuditReceipt?: import('./neoGithubAudit').GithubAuditReceipt
   localExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalGraph>>['execution']
   localBuildReceipt?: import('./graphSiteCompiler').LocalBuildReceipt
   capabilityInstall?: import('./capabilityInstallFlow').InstallRequest
