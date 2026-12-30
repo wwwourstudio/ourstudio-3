@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { getSharedRafScheduler } from './rafScheduler'
 
 export type WaveMode = 'ambient' | 'active' | 'success'
 export const WAVEGRID_SPACING = 22
@@ -68,7 +69,7 @@ export function WaveguideBackground({
     const baseRadius = 1.05
     let width = 0
     let height = 0
-    let rafId = 0
+    let stopScheduler: (() => void) | null = null
     let lastPointerSpawn = 0
 
     const resize = () => {
@@ -107,7 +108,10 @@ export function WaveguideBackground({
       const envelope = Math.min(1, progress / .10) * Math.min(1, (1-progress)/.2)
       const schedule = () => {
         if (oneShot) frameCallback.current?.(progress, ctx && !canvasLost ? 'canvas2d' : 'fallback')
-        if (!reducedMotion && (!oneShot || progress < 1)) rafId = window.requestAnimationFrame(drawFrame)
+        if (reducedMotion || (oneShot && progress >= 1)) {
+          stopScheduler?.()
+          stopScheduler = null
+        }
       }
       if (!ctx || canvasLost) { schedule(); return }
       ctx.fillStyle = background
@@ -273,14 +277,20 @@ export function WaveguideBackground({
     window.addEventListener('pointermove', onPointerMove, { passive: true })
 
     drawFrame(performance.now())
+    if (!reducedMotion) {
+      stopScheduler = getSharedRafScheduler().register(
+        oneShot ? 'settle' : 'idle',
+        ({ now }) => drawFrame(now),
+        { continuous: true, respectReducedMotion: true },
+      )
+    }
 
     return () => {
       observer.disconnect()
       canvas.removeEventListener('contextlost', onLost)
       window.removeEventListener('pointermove', onPointerMove)
-      if (rafId) {
-        window.cancelAnimationFrame(rafId)
-      }
+      stopScheduler?.()
+      stopScheduler = null
     }
   }, [active,background,oneShotMs])
 

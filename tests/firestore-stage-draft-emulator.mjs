@@ -82,3 +82,110 @@ test('official local Firestore emulator + actual web SDK: exact owner draft pers
   console.log('PASS actual loopback Firebase Firestore emulator and web SDK; dedicated Google verified synthetic owner only, first create/readback/update, stale and tampered refusal, all authority namespaces denied. No real auth or provider.')
  }finally{await close(em)}
 })
+
+test('official local emulator: guest recovery copy keeps source, fresh destination, idempotent readback, no overwrite',async()=>{
+ const {prepareGuestRecovery,currentDeviceDraft,recoveryDisposition,assertGuestRecoveryCapacity}=await import('../src/guestDraftRecovery.ts')
+ const {GUEST_ACTIVE_KEY,GUEST_STORAGE_KEY}=await import('../src/projectStorage.ts')
+ const em=await start(renderStageDraftRules(template,uid));let current=user
+ try{
+  const direct=createDirectStageDraftClient(dbFor(em.port,'recovery-owner',claims(uid)),()=>current)
+  const denied=createDirectStageDraftClient(dbFor(em.port,'recovery-foreign',claims(foreign)),()=>({...user,uid:foreign}))
+  const source={...createBlankProject('Synthetic device photo draft'),messages:[{prompt:'synthetic user prompt',reply:'synthetic reply'}]}
+  source.versions.push({...source.versions[0],site:{...source.versions[0].site,title:'synthetic updated title'},label:'Second version'});source.current=1
+  const guestBytes=JSON.stringify([source]),storage={getItem:key=>key===GUEST_ACTIVE_KEY?source.id:key===GUEST_STORAGE_KEY?guestBytes:null}
+  const prepared=await prepareGuestRecovery(currentDeviceDraft(storage),uid)
+  assert.notEqual(prepared.project.id,source.id);assert.equal(recoveryDisposition(undefined,prepared.revision),'create')
+  await assertGuestRecoveryCapacity(await direct.list(user),prepared.project)
+  await blocked(()=>denied.save({...user,uid:foreign},prepared.project))
+  assert.deepEqual(await direct.list(user),[])
+  const save=await direct.save(user,prepared.project);assert.equal(save.revision,prepared.revision)
+  let projects=await direct.list(user);assert.equal(projects.length,1);assert.equal(projects[0].id,prepared.project.id);assert.equal(projects[0].current,source.current)
+  assert.equal(canonicalJson(projects[0].versions.map(v=>v.site)),canonicalJson(source.versions.map(v=>v.site)));assert.equal(canonicalJson(projects[0].messages),canonicalJson(source.messages))
+  assert.equal(recoveryDisposition(projects[0],prepared.revision),'open')
+  await assert.rejects(direct.save(user,prepared.project),/revision changed/)
+  await direct.save(user,{...projects[0],name:'Edited recovered draft'});projects=await direct.list(user)
+  assert.equal(projects.length,1);assert.equal(recoveryDisposition(projects[0],prepared.revision),'conflict');assert.equal(storage.getItem(GUEST_STORAGE_KEY),guestBytes)
+  console.log('PASS actual official emulator and SDK guest recovery: exact fresh owner scope, full version/chat readback, retry idempotent, changed copy protected, original intact.')
+ }finally{await close(em)}
+})
+
+test('official local emulator: exact owner tombstone, retained history, no resurrection, stale revision and foreign owner denied',async()=>{
+ const em=await start(renderStageDraftRules(template,uid));let current=user
+ try {
+  const own=dbFor(em.port,'delete-owner',claims(uid)),foreignDb=dbFor(em.port,'delete-foreign',claims(foreign))
+  const direct=createDirectStageDraftClient(own,()=>current)
+  const foreignClient=createDirectStageDraftClient(foreignDb,()=>({...user,uid:foreign}))
+  const project={...createBlankProject('Synthetic owner deletion'),id:'proj-delete-fixture',messages:[{prompt:'safe fixture',reply:'history retained'}]}
+  const first=await direct.save(user,project)
+  const second=await direct.save(user,{...project,name:'Latest synthetic revision',cloudRevision:first.revision})
+  await direct.profile(user,project.id)
+  const ref=doc(own,'stageDrafts',project.id)
+  const before=(await getDocFromServer(ref)).data()
+  await assert.rejects(direct.archive(user,project.id,first.revision),/revision changed/)
+  await assert.rejects(foreignClient.archive({...user,uid:foreign},project.id,second.revision))
+  await blocked(()=>updateDoc(ref,{schema:'stage-owner-draft-deleted-v1',name:'Tampered',updatedAt:serverTimestamp()}))
+  assert.equal((await direct.list(user)).length,1)
+  assert.equal((await direct.archive(user,project.id,second.revision)).revision,second.revision)
+  const after=(await getDocFromServer(ref)).data()
+  assert.equal(after.schema,'stage-owner-draft-deleted-v1')
+  for(const k of ['manifest','name','revision','previousRevision','ownerId'])assert.equal(before[k],after[k])
+  assert.deepEqual(await direct.list(user),[])
+  assert.equal((await getDocFromServer(doc(own,'stageDraftProfiles',uid))).data().activeProjectId,'')
+  const oldBundle=await preparePrivateProject(project)
+  const snap=doc(own,'stageDrafts',project.id,'snapshots',oldBundle.snapshots[0].digest)
+  assert.equal((await getDocFromServer(snap)).data().body,oldBundle.snapshots[0].body)
+  await blocked(()=>deleteDoc(ref))
+  await blocked(()=>deleteDoc(snap))
+  await blocked(()=>updateDoc(ref,{schema:'stage-owner-draft-v1',updatedAt:serverTimestamp()}))
+  await assert.rejects(direct.save(user,{...project,cloudRevision:second.revision}),/revision changed/)
+  await assert.rejects(direct.save(user,project),/revision changed/)
+  assert.equal((await direct.archive(user,project.id,second.revision)).revision,second.revision)
+  // Two independently connected exact-owner sessions cannot both advance the
+  // same acknowledged revision into incompatible live/update vs tombstone states.
+  const race={...project,id:'proj-delete-race'}
+  const raceFirst=await direct.save(user,race)
+  const peer=createDirectStageDraftClient(dbFor(em.port,'delete-peer',claims(uid)),()=>user)
+  const outcomes=await Promise.allSettled([direct.archive(user,race.id,raceFirst.revision),peer.save(user,{...race,name:'Concurrent edit',cloudRevision:raceFirst.revision})])
+  assert.equal(outcomes.filter(x=>x.status==='fulfilled').length,1)
+  const raceRow=(await getDocFromServer(doc(own,'stageDrafts',race.id))).data()
+  if(outcomes[0].status==='fulfilled'){assert.equal(raceRow.schema,'stage-owner-draft-deleted-v1');assert.equal(raceRow.revision,raceFirst.revision)}
+  else{assert.equal(raceRow.schema,'stage-owner-draft-v1');assert.notEqual(raceRow.revision,raceFirst.revision)}
+  current=null;await assert.rejects(direct.archive(user,project.id,second.revision),/owner changed/)
+  console.log('PASS owner-only logical removal exact latest revision, archived snapshots retained, terminal no resurrection, foreign/stale denied; no real account')
+ }finally{await close(em)}
+})
+
+test('official local emulator: exact signed-owner name and brand combined manifest save, no stale overwrite',async()=>{
+ const {composeInitialPreview}=await import('../src/initialPreviewGraph.ts')
+ const {copyScope,copyDigest}=await import('../src/localCopyEdit.ts')
+ const {proposeLocalName,verifyLocalName,literalNameProposal}=await import('../src/localNameEdit.ts')
+ const {runScopedLeafGraph}=await import('../src/localCopyGraph.ts')
+ const {saveVerifiedOwnerName}=await import('../src/ownerNameCommit.ts')
+ const em=await start(renderStageDraftRules(template,uid));let current=user,scopeCurrent=true
+ try{
+  const o=dbFor(em.port,'rename-owner',claims(uid)),f=dbFor(em.port,'rename-foreign',claims(foreign)),direct=createDirectStageDraftClient(o,()=>current)
+  const site=composeInitialPreview('Build a custom app',true).site,id='proj-name-fixture'
+  const project={...createBlankProject('Original site'),id,versions:[{site,label:'Existing website'}]}
+  const first=await direct.save(user,project),record={...(await direct.list(user))[0]}
+  assert.equal(first.revision,record.cloudRevision)
+  const actualSite=record.versions[0].site,scope=await copyScope(actualSite,id,0,uid),prompt='Rename the site to "Cedar Studio"',edit={oldName:record.name,name:'Cedar Studio'},action={op:'name',scope,site:actualSite,projectName:record.name,selection:[],prompt}
+  const nodes=[{id:'scope',deps:[]},{id:'literal-name',deps:['scope']},{id:'neo-name',deps:['literal-name']},{id:'independent-render-check',deps:['scope','literal-name','neo-name']}]
+  // Node cannot render DOM: real browser renderer was checked separately in guest suite.
+  // This test checks actual typed proposal and the official owner-direct transaction.
+  const {result,evidence}=await runScopedLeafGraph(action,edit,uid,'ourstudio.dojo.name-graph.v1',nodes,(a,e)=>canonicalJson(literalNameProposal(a.site,a.projectName,a.selection,a.prompt))===canonicalJson(e),proposeLocalName,verifyLocalName)
+  const execution={policy:'matrix.local-admission.v1',device:'local-cpu',leaseScope:'tab-only',operation:'name',requestId:'synthetic-emulator-name-fixture',...scope,resultDigest:result.resultDigest,elapsedMs:0,verified:true,graph:evidence}
+  let saves=0;const save=async next=>{saves++;return direct.save(user,next)}
+  scopeCurrent=false;await assert.rejects(saveVerifiedOwnerName(record,uid,edit,execution,prompt,()=>scopeCurrent,save));assert.equal(saves,0)
+  scopeCurrent=true;await assert.rejects(saveVerifiedOwnerName(record,foreign,edit,execution,prompt,()=>scopeCurrent,save));assert.equal(saves,0)
+  const result2=await saveVerifiedOwnerName(record,uid,edit,execution,prompt,()=>scopeCurrent,save);assert.equal(saves,1);assert.equal(result2.scopeCurrent,true)
+  const read=(await direct.list(user))[0];assert.equal(read.cloudRevision,result2.record.cloudRevision);assert.equal(read.name,'Cedar Studio');assert.equal(read.id,id);assert.equal(read.current,1);assert.deepEqual(read.versions[0],record.versions[0]);assert.deepEqual(read.versions[1].site,{...actualSite,textOverrides:{...actualSite.textOverrides,brand:'Cedar Studio','footer-brand':'Cedar Studio'}});assert.equal(read.messages.at(-1).localNameExecution.resultDigest,execution.resultDigest)
+  await assert.rejects(saveVerifiedOwnerName(record,uid,edit,execution,prompt,()=>scopeCurrent,save),/revision changed/);assert.equal((await direct.list(user))[0].cloudRevision,read.cloudRevision)
+  const laterSite=read.versions[read.current].site,scope2=await copyScope(laterSite,id,read.current,uid),prompt2='Rename the site to "Juniper Studio"',edit2={oldName:read.name,name:'Juniper Studio'},action2={op:'name',scope:scope2,site:laterSite,projectName:read.name,selection:[],prompt:prompt2}
+  const graph2=await runScopedLeafGraph(action2,edit2,uid,'ourstudio.dojo.name-graph.v1',nodes,(a,e)=>canonicalJson(literalNameProposal(a.site,a.projectName,a.selection,a.prompt))===canonicalJson(e),proposeLocalName,verifyLocalName)
+  const execution2={...execution,...scope2,resultDigest:graph2.result.resultDigest,graph:graph2.evidence}
+  scopeCurrent=true;const later=await saveVerifiedOwnerName(read,uid,edit2,execution2,prompt2,()=>scopeCurrent,async next=>{const saved=await direct.save(user,next);scopeCurrent=false;return saved});assert.equal(later.scopeCurrent,false);assert.equal((await direct.list(user))[0].name,'Juniper Studio')
+  // A scope change after authorized CAS never becomes an instruction to display or overwrite the current editor.
+  await blocked(()=>getDocFromServer(doc(f,'stageDrafts',id)));await blocked(()=>getDocFromServer(doc(o,'published','fixture')))
+  console.log('PASS actual official local Firestore SDK owner-direct atomic name/version/receipt manifest, exact readback, stale revision and foreign read denial; no actual auth or renderer in this fixture.')
+ }finally{await close(em)}
+})

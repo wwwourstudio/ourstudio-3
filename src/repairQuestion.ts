@@ -20,12 +20,20 @@ export function draftRepairQuestion(site:Site,projectId:string,versionIndex:numb
 export function resolveRepairQuestion(site:Site,projectId:string,versionIndex:number,binding:RepairQuestionBinding){
  if(binding.projectId!==projectId||binding.versionIndex!==versionIndex)return null
  const current=draftRepairQuestion(site,projectId,versionIndex,binding.nodeId)
- if(!current||JSON.stringify(current)!==JSON.stringify(binding))return null
+ if(!current)return null
  const node=buildDependencyMap(site).nodeMap[binding.nodeId]
- return {node,question:repairQuestionForNode(node)}
+ if(JSON.stringify(current)===JSON.stringify(binding))return {node,question:repairQuestionForNode(node)}
+ // Existing exact pending questions survive the newer, clearer public wording.
+ // All original revision, issue, and node fields must still match.
+ const former=buildAssumptionFromNode(node)
+ const legacy={...current,prompt:'Resolve required input for '+node.label+' ['+node.id+']: '+former.question}
+ return JSON.stringify(legacy)===JSON.stringify(binding)?{node,question:former}:null
 }
 function repairQuestionForNode(node:DepNode){
  const base=buildAssumptionFromNode(node),kind=typedRepairQuestionKind(node)
+ if(kind==='text'&&node.elementId==='brand')return {...base,question:'What public name should appear in the header?',detail:'Enter the exact public name. No logo or other page content will be invented.'}
+ if(kind==='text'&&node.elementId==='hero-title')return {...base,question:'What headline should this page display?',detail:'Enter the exact headline to show on this page.'}
+ if(kind==='text'&&node.elementId==='contact-body')return {...base,question:'What exact public contact details may appear on this page?',detail:'Use only details you approve for public display.'}
  if(kind==='slug')return {...base,question:'What unique URL slug should this page use?',detail:'Enter the exact lowercase path segment using letters, numbers and hyphens. No route will be guessed.'}
  if(kind==='price')return {...base,question:'What is the exact positive product price in the existing currency?',detail:'Enter the amount without a currency symbol. No price or currency is guessed.'}
  return base

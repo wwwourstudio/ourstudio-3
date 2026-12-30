@@ -4,7 +4,7 @@ import type {User} from 'firebase/auth'
 import type {ProjectRecord} from './projectStorage'
 import {preparePrivateProject,restorePrivateProject} from './privateProjectManifest'
 import {checkedStageBundle,checkedStageManifest,sameStageBundle,STAGE_PROJECT,STAGE_HASH,type StageBundle} from './stageOwnerProtocol'
-const namespace='stageDrafts',profiles='stageDraftProfiles',schema='stage-owner-draft-v1'
+const namespace='stageDrafts',profiles='stageDraftProfiles',schema='stage-owner-draft-v1',deletedSchema='stage-owner-draft-deleted-v1'
 const conflict=()=>Error('Private draft revision changed or could not be verified. Reload and review; no save acknowledgement was issued.')
 export function createDirectStageDraftClient(db:Firestore,current:()=>User|null){
  const still=(user:User)=>{if(current()?.uid!==user.uid||!user.emailVerified||!user.providerData.some(p=>p.providerId==='google.com'))throw Error('Verified Google owner changed. Reopen the workspace.')}
@@ -61,14 +61,38 @@ export function createDirectStageDraftClient(db:Firestore,current:()=>User|null)
    if(!sameStageBundle(actual,bundle))throw conflict()
    return {revision:actual.revision,compressedCount:0,savedBytes:0}
   },
+  // Logical deletion retains the exact acknowledged manifest and immutable snapshots.
+  // The terminal schema cannot be reused by a stale tab or a recovered guest.
+  async archive(user:User,id:string,expected:string){
+   still(user);if(!STAGE_HASH.test(expected))throw conflict()
+   const ref=refFor(id),profileRef=doc(db,profiles,user.uid)
+   let archived:DocumentData|undefined
+   await runTransaction(db,async tx=>{
+    still(user);const before=await tx.get(ref),data=before.data()
+    if(!data||data.revision!==expected||data.ownerId!==user.uid)throw conflict()
+    if(data.schema===deletedSchema){parent({...data,schema},user);archived=data;return}
+    parent(data,user)
+    const profile=(await tx.get(profileRef)).data();still(user)
+    // Existing content remains exact. Only the active-list discriminator changes.
+    archived={...data,schema:deletedSchema}
+    tx.update(ref,{schema:deletedSchema,updatedAt:serverTimestamp()})
+    if(profile?.uid===user.uid&&profile.activeProjectId===id)tx.update(profileRef,{activeProjectId:'',updatedAt:serverTimestamp()})
+   })
+   still(user);const actual=(await getDocFromServer(ref)).data();still(user)
+   if(!actual||!archived||actual.schema!==deletedSchema||actual.ownerId!==user.uid||actual.revision!==expected||
+      ['manifest','name','previousRevision'].some(k=>actual[k]!==archived![k]))throw conflict()
+   parent({...actual,schema},user)
+   return {revision:expected}
+  },
   async profile(user:User,activeProjectId?:string){
    still(user);const ref=doc(db,profiles,user.uid);let expected:{uid:string;displayName:string;photoURL:string;activeProjectId:string}|null=null
    await runTransaction(db,async tx=>{
     still(user);const before=await tx.get(ref),data=before.data()
     if(data&&data.uid!==user.uid)throw conflict()
     const p=activeProjectId?await tx.get(refFor(activeProjectId)):null
-    if(p?.exists())parent(p.data(),user)
-    expected={uid:user.uid,displayName:(user.displayName||'Builder User').slice(0,100),photoURL:(user.photoURL||'').slice(0,500),activeProjectId:p?.exists()?activeProjectId!:''}
+    const live=p?.exists()&&p.data()?.schema===schema
+    if(p?.exists())parent({...p.data(),schema:p.data()?.schema===deletedSchema?schema:p.data()?.schema},user)
+    expected={uid:user.uid,displayName:(user.displayName||'Builder User').slice(0,100),photoURL:(user.photoURL||'').slice(0,500),activeProjectId:live?activeProjectId!:''}
     still(user);tx.set(ref,{...expected,createdAt:data?.createdAt??serverTimestamp(),updatedAt:serverTimestamp()})
    })
    still(user);const actual=(await getDocFromServer(ref)).data();still(user)

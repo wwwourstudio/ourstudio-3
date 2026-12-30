@@ -1,3 +1,4 @@
+import {responsiveGeometryCandidates,verifyGeometryRepair} from './responsiveGeometryRepair'
 import {planLocalCapabilityBrief} from './localCapabilityPlan'
 import {verifyOwnerLocalSession} from './localMotionClient'
 import {OWNER_LOCAL_ONLY} from './localOnlyMode'
@@ -9,7 +10,9 @@ import {originalLocalPrompt,advisoryPromptFor} from './promptBrief'
 import {detectCategory} from './plannerContract'
 import {startBlog} from './localBlog'
 import {BlogEditor} from './components/BlogEditor'
-import { runLocalGraph, runLocalRepair, runLocalInitialPreview } from './localCompute'
+import {verifySavedPreviewPair} from './initialPreviewVerifier'
+import {canonicalJson} from './releaseProtocol'
+import { runLocalGraph, runLocalRepair, runLocalInitialPreview, runLocalCopyEdit, runLocalStyleEdit, runLocalNameEdit } from './localCompute'
 import { assistantPlainText, exactRewindVersion, messageTiming, reuseMessagePrompt, timestampAppendedMessages } from './chatMessageActions'
 import {checkBrandParameters,type BrandParameterDraft} from './brandKitParameters'
 import {BrandKitWorkflowCard} from './components/BrandKitWorkflowCard'
@@ -22,8 +25,8 @@ import {canRequestOwnerAnswer} from './dependencyMap'
 import {deriveProjectChecklist} from './projectChecklist'
 import {ProjectChecklistCard} from './components/ProjectChecklistCard'
 import {StudioSidebarDivider} from './components/StudioSidebarDivider'
-import {isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
-import {builderComposerDrafts} from './builderComposerDrafts'
+import {builderNextActions,isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
+import {builderComposerDrafts,matchRequirementReview} from './builderComposerDrafts'
 import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './components/DomainChoicePanel'
 import {detectReleaseChatAction,validReleaseChatAction} from './releaseChatAction'
 import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
@@ -76,6 +79,15 @@ import { HOME_MEDIA_ACCEPT, validateHomeAttachment, answerHomeContext, homeRevis
 import {mobilePlanningPanel} from './mobilePlanningPanel'
 import {PlanningWorkingMap} from './components/PlanningWorkingMap'
 import type {GraphNodeProgress} from './graphSiteCompiler'
+import {previewNameEdit} from './previewNameEdit'
+import {applyNameProposal} from './localNameEdit'
+import {saveVerifiedOwnerName} from './ownerNameCommit'
+import {saveVerifiedOwnerBrandKit,saveVerifiedOwnerBrandParameters} from './ownerBrandKitCommit'
+import {resolveNewerBuiltVersion,planningStarterSuggestions} from './revisionCoherence'
+import {bindAxiomInstancePair,type AxiomInstancePair} from './axiomSiteInstance'
+import {OnboardingTour,readTourPersistence} from './components/OnboardingTour'
+import {previewStyleEdit} from './previewStyleEdit'
+import {previewCopyEdit} from './previewCopy'
 import {mapLeafAction} from './mapLeafAction'
 import { DependencyMapView } from './DependencyMapView'
 import { EditInspector, type SavedElementStyle } from './EditInspector'
@@ -94,6 +106,8 @@ import { LogoABCard } from './LogoABCard'
 import { type CustomLogoSpec, type LogoPairRequest } from './logoStudio'
 import { SiteBrandingCard, type BrandingTabId } from './SiteBrandingCard'
 import { attachModuleToSite, cascadeDeleteModule, classifyChatIntent, countModuleDependencies, type ModuleType } from './modules'
+import { currentDeviceDraft, prepareGuestRecovery, recoveryDisposition, assertGuestRecoveryCapacity, bindGuestHandoff, readGuestHandoff, handoffSource, finishGuestHandoff, type GuestHandoff } from './guestDraftRecovery'
+import {projectDisplayName,projectNameAfterBuild,isPlaceholderProjectName} from './projectDisplayName'
 import { createBlankProject, isEmptyPlanningProject, loadProjectsState, saveProjectsState, freshProjectsState, exportProjectBackup, importProjectBackup, type ProjectRecord } from './projectStorage'
 import { PlanReviewCard } from './PlanReviewCard'
 import { CapabilityInstallCard } from './components/CapabilityInstallCard'
@@ -226,14 +240,20 @@ function Assistant({ children, working = false, showLabel = false }: { children:
 export default function App() {
   const [identity, setIdentity] = useState<User | null | undefined>(OWNER_LOCAL_ONLY?null:undefined)
   const [authError, setAuthError] = useState(false)
+  const [guestHandoff,setGuestHandoff]=useState<GuestHandoff|null>(null)
+  const [guestHandoffError,setGuestHandoffError]=useState<{owner:string;message:string}|null>(null)
   useEffect(() => OWNER_LOCAL_ONLY?undefined:onAuthStateChanged(auth, user => { clearOtherVerificationRequest(user?.uid); setAuthError(false); setIdentity(user) }, () => setAuthError(true)), [])
   if (authError) return <main className="grid min-h-dvh place-items-center bg-shell text-sm text-ink" role="alert">Account identity could not be confirmed. Reload to retry.</main>
   if (identity === undefined) return <StudioLoader />
-  return <WorkspaceApp key={identity ? 'owner:'+identity.uid : 'guest'} authUser={identity} />
+  return <WorkspaceApp key={identity ? 'owner:'+identity.uid : 'guest'} authUser={identity} guestHandoff={identity?(guestHandoff?.owner===identity.uid?guestHandoff:readGuestHandoff(window.sessionStorage,identity.uid)):null} onGuestHandoff={h=>{setGuestHandoff(h);setGuestHandoffError(null)}} guestHandoffError={identity&&guestHandoffError?.owner===identity.uid?guestHandoffError.message:null} onGuestHandoffError={setGuestHandoffError} />
 }
 
-function WorkspaceApp({ authUser }: { authUser: User | null }) {
+function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,onGuestHandoffError }: { authUser: User | null;guestHandoff:GuestHandoff|null;onGuestHandoff:(h:GuestHandoff|null)=>void;guestHandoffError:string|null;onGuestHandoffError:(e:{owner:string;message:string})=>void }) {
   const guest = authUser === null
+  const recoveryAttempt=useRef('')
+  const [recoveryBusy,setRecoveryBusy]=useState(false)
+  const [recoveryMessage,setRecoveryMessage]=useState('')
+  const recoveryLock=useRef(false)
   const [initialStore] = useState(() => guest ? loadProjectsState() : freshProjectsState())
   const [projects, setProjects] = useState<ProjectRecord[]>(initialStore.projects)
   const [initialLocation] = useState(() => readWorkspaceLocation(window.location))
@@ -499,12 +519,33 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; elementId: string } | null>(null)
   const [inspectorFocus, setInspectorFocus] = useState<{ tab?: ContextMenuTab; mediaTab?: ContextMenuMediaTab; token: number }>({ token: 0 })
-  const site = normalizeSite(versions[Math.min(current, versions.length - 1)]?.site ?? original)
+  const rawSite=versions[Math.min(current,versions.length-1)]?.site??original
+  const site=useMemo(()=>normalizeSite(rawSite),[rawSite])
   const hasDraft = site.buildPhase !== 'awaiting-clarification'
   const activePage = getActivePage(site)
   const selectionGraph=useMemo(()=>{if(!selected||selectedItems.length!==1)return null;try{return buildElementGraph(site)}catch{return null}},[versions,current,Boolean(selected),selectedItems.length===1,activePage.id])
   const selectedRole=selected?selectedElementRole(selectionGraph,selected,activePage.id):'unknown'
   const sitePages = site.pages ?? []
+  const [hostInstancePair,setHostInstancePair]=useState<AxiomInstancePair|null>(null)
+  const [siteInstancePair,setSiteInstancePair]=useState<AxiomInstancePair|null>(null)
+  const [tourOpen,setTourOpen]=useState(false)
+  useEffect(()=>{
+    let alive=true
+    const scope=authUser?`private:${authUser.uid}`:'guest'
+    void bindAxiomInstancePair('ourstudio-host',scope,'ourstudio-shell').then(pair=>{if(alive)setHostInstancePair(pair)}).catch(()=>{})
+    return()=>{alive=false}
+  },[authUser?.uid])
+  useEffect(()=>{
+    let alive=true
+    const scope=authUser?`private:${authUser.uid}`:'guest'
+    void bindAxiomInstancePair('site',scope,activeProjectId).then(pair=>{if(alive)setSiteInstancePair(pair)}).catch(()=>{})
+    return()=>{alive=false}
+  },[authUser?.uid,activeProjectId])
+  useEffect(()=>{
+    if(workspaceView==='builder'&&!readTourPersistence().dismissed){
+      setTourOpen(true)
+    }
+  },[workspaceView])
 
   const siteRef = useRef(site)
   siteRef.current = site
@@ -522,6 +563,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const pendingWaveRef = useRef<{ ids: string[]; accent: string; key: number; at: number } | null>(null)
   const aiSkeletonRef = useRef<{ ids: string[]; accent: string } | null>(null)
   const lastScrollYRef = useRef(0)
+  const liveManualPreviewSite=useRef<Site|null>(null)
 
   function setAiSkeleton(ids: string[], accent?: string) {
     const clean = Array.from(new Set(ids.filter(id => /^[a-z0-9_-]+$/i.test(id))))
@@ -750,7 +792,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   // autosave, and never rehydrates/overwrites the current local editor.
   async function retryCloudSync(){
     if(!authUser||!verifiedAccountReady||!cloudHydratedRef.current||auth.currentUser?.uid!==authUser.uid){openAuthModal(authUser?'profile':'signin');return}
-    if(cloudRetryInFlight.current||cloudStatus==='syncing')return
+    if(cloudRetryInFlight.current||cloudStatus==='syncing'||ownerNameSave.current?.owner.uid===authUser.uid&&ownerNameSave.current.project===activeProjectIdRef.current)return
     const owner=authUser.uid,projectId=activeProjectIdRef.current
     if(conflicts.current.has(projectId)){setNotice('Export your local changes and review the newer cloud revision before retrying.');return}
     const scopeCurrent=()=>auth.currentUser?.uid===owner&&activeProjectIdRef.current===projectId&&cloudHydratedRef.current
@@ -795,13 +837,14 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
 
   const cloudWrites = useRef<Promise<unknown>>(Promise.resolve())
+  const ownerNameSave=useRef<{owner:User;project:string}|null>(null)
   const acknowledgedCloud = useRef(new Map<string,string>())
   useEffect(() => {
     if (!authUser || !verifiedAccountReady || !cloudHydratedRef.current) return
     let active=true
     const sameOwner=()=>active && auth.currentUser?.uid===authUser.uid
     const proj=projects.find(p=>p.id===activeProjectId)
-    if(!proj || !sameOwner()) return
+    if(!proj || !sameOwner() || deletingProjects.current.has(proj.id)||ownerNameSave.current?.owner.uid===authUser.uid&&ownerNameSave.current.project===proj.id) return
     const snapshot={...proj,versions,current,messages}
     if(isEmptyPlanningProject(snapshot)) return
     const content=draftContent(snapshot)
@@ -822,7 +865,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     cloudSaveTimerRef.current=window.setTimeout(() => {
       if(!sameOwner()) return
       cloudWrites.current=cloudWrites.current.catch(()=>{}).then(async()=>{
-        if(!sameOwner()) return
+        if(!sameOwner()||deletingProjects.current.has(snapshot.id)||ownerNameSave.current?.owner.uid===authUser.uid&&ownerNameSave.current.project===snapshot.id) return
         try {
           const result=await saveCloudProject(authUser,{...snapshot,cloudRevision:acknowledgedCloud.current.get(snapshot.id)??snapshot.cloudRevision})
           if(auth.currentUser?.uid!==authUser.uid)return
@@ -1051,6 +1094,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     return token
   }
 
+  const directHosting = firebaseTarget.mode === 'staging' && firebaseTarget.draftStorage === 'firebase-owner-direct'
+
   async function approveLocalGraphPlan(messageIndex: number) {
     if(localBuildLock.current || activeRun || (siteRef.current.buildPhase !== 'awaiting-clarification'&&siteRef.current.sourceKind!=='axiom.local-preview.v2')) return
     const plan=messages[messageIndex]?.localBuildPlan
@@ -1067,7 +1112,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }
     try {
       // Remote private execution is optional and only discovered for a verified owner. No graph or prompt is uploaded.
-      const stage=authUser&&verifiedAccountReady&&cloudHydratedRef.current?await discoverPrivateDojoStage(projectId,ownerStageToken):null
+      const stage=!directHosting&&authUser&&verifiedAccountReady&&cloudHydratedRef.current?await discoverPrivateDojoStage(projectId,ownerStageToken):null
       let approved
       let localExecution: Message['localExecution']
       if(stage){
@@ -1081,16 +1126,16 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         approved=run.result
         localExecution=run.execution
       }
-      if(activeProjectIdRef.current!==projectId || currentRef.current!==version || JSON.stringify(siteRef.current)!==JSON.stringify(baseSite) || localMessagesRef.current.at(-1)?.localBuildPlan?.seal!==plan.seal) return
+      if((auth.currentUser?.uid??null)!==(authUser?.uid??null) || activeProjectIdRef.current!==projectId || currentRef.current!==version || JSON.stringify(siteRef.current)!==JSON.stringify(baseSite) || localMessagesRef.current.at(-1)?.localBuildPlan?.seal!==plan.seal) return
       // Confirm the actual rendered editor dependency tree without invoking default-fill auto-repair.
       const compiled=buildDependencyMap(approved.site)
       // Browser geometry is checked only after this draft is mounted; any other error blocks the preview.
       const structuralErrors = Object.values(compiled.nodeMap).some(node=>node.id!==RESPONSIVE_LEAF_ID && node.issues.some(issue=>issue.severity==='error'))
       if(structuralErrors) throw new Error('The generated draft still has unresolved dependency errors.')
-      commitSite({...approved.site,...(baseSite.dojoIntent?{dojoIntent:baseSite.dojoIntent}:{})},'Built approved website draft','Dojo','Verified bounded text-only dependency graph. No external generation or publication.')
+      commitSite({...approved.site,...(baseSite.dojoIntent?{dojoIntent:baseSite.dojoIntent}:{}),...(localExecution&&baseSite.previewArt?{previewArt:baseSite.previewArt}:{})},'Built approved website draft','Dojo','Verified bounded text-only dependency graph. No external generation or publication.')
       const measuredElapsedMs=Math.max(0,Math.round(performance.now()-buildStartedAt))
       setMessages(prev=>[...prev,{prompt:'Approve & Build',processingElapsedMs:measuredElapsedMs,reply:'Your approved website draft is built and editable. It uses only the public details and visual direction you supplied; no stock media, bookings, payments or publication implied.'+(localExecution?' Dojo verified all eight text-only Neo outputs on this device. The broader application plan and owner dashboard remain separate, unqualified requirements.':''),localBuildPlan:plan,localExecution,localBuildReceipt:approved.receipt,versionIndex:versionsRef.current.length-1,dependencyTimeline:{state:'draft-ready',steps:['complete','complete','complete','complete']}}])
-      setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name:approved.site.title,homePlanning:false}:p))
+      setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name:projectNameAfterBuild(p.name,approved.site.title),homePlanning:false}:p))
       setMobilePanel('preview');setSelectedItems([]);setEditMode(false)
       navigateWorkspace(projectId,false,true)
     } catch(e) {
@@ -1113,7 +1158,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
 
   function renameActiveProject(rawName: string) {
     const trimmed = rawName.trim()
-    if (!trimmed) {
+    if (isPlaceholderProjectName(trimmed)||trimmed.length>100) {
+      setNotice('Enter a distinct site name up to 100 characters.')
       setRenamingActiveProject(false)
       setEditingProjectName('')
       return
@@ -1133,7 +1179,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   // record; signed-in inactive projects must be saved explicitly, not by the active autosave.
   async function renameHomeProject(projectId: string, rawName: string): Promise<void> {
     const name=rawName.trim()
-    if(!name||name.length>100)throw new Error('Enter a site name up to 100 characters.')
+    if(isPlaceholderProjectName(name)||name.length>100)throw new Error('Enter a distinct site name up to 100 characters.')
     if(activeRun||localBuildBusy)throw new Error('Wait for the current project action to finish.')
     const project=projects.find(p=>p.id===projectId&&!isEmptyPlanningProject(p))
     if(!project)throw new Error('This site is no longer in your workspace.')
@@ -1170,6 +1216,87 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     window.setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
 
+  // Explicit Google sign-in from the current guest editor initiates transfer.
+  // A restored signed-in session, unrelated guest history, or another account does not.
+  function beginGuestSignIn(){
+    if(!guest||workspaceView!=='builder'||auth.currentUser||firebaseTarget.mode!=='staging'||firebaseTarget.draftStorage!=='firebase-owner-direct')return
+    const fail=(message:string)=>(user:User)=>{if(auth.currentUser?.uid===user.uid)onGuestHandoffError({owner:user.uid,message})}
+    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current)return fail('The current edit was still running. Sign out to review your original device draft.')
+    const next=projects.map(p=>p.id===activeProjectId?{...p,versions,current,messages}:p)
+    if(!saveProjectsState(next,activeProjectId))return fail('The device draft could not be saved. Sign out to review local recovery.')
+    const source=currentDeviceDraft(window.localStorage,activeProjectId)
+    if(!source)return
+    return (user:User)=>{
+      if(auth.currentUser?.uid!==user.uid||!user.emailVerified||!user.providerData.some(p=>p.providerId==='google.com'))return
+      void bindGuestHandoff(source,user.uid,window.localStorage,window.sessionStorage).then(h=>{if(auth.currentUser?.uid===user.uid)onGuestHandoff(h)}).catch(()=>fail('The device draft could not be safely assigned to this account. Your original remains intact.')(user))
+    }
+  }
+
+  useEffect(()=>{
+    if(!guestHandoff||!authUser||guestHandoff.owner!==authUser.uid||!verifiedAccountReady||!cloudHydratedRef.current)return
+    const key=guestHandoff.owner+':'+guestHandoff.digest
+    if(recoveryAttempt.current===key)return
+    recoveryAttempt.current=key
+    void recoverDeviceDraft()
+  },[guestHandoff,authUser,verifiedAccountReady,revision])
+
+  // Exact copy and readback; automatic only for an explicitly bound handoff.
+  async function recoverDeviceDraft(){
+    if(!authUser||!verifiedAccountReady||!cloudHydratedRef.current||auth.currentUser?.uid!==authUser.uid||!guestHandoff||guestHandoff.owner!==authUser.uid||recoveryLock.current)return
+    if(!drafts.current){setRecoveryMessage('Local account recovery is unavailable. Your device draft remains intact.');return}
+    if(firebaseTarget.mode!=='staging'||firebaseTarget.draftStorage!=='firebase-owner-direct'){setRecoveryMessage('Device recovery is not qualified for this connection. Your local draft remains intact.');return}
+    const source=await handoffSource(guestHandoff,window.localStorage).catch(()=>null)
+    if(!source){setRecoveryMessage('The device draft changed or belongs to another account. The original remains intact.');return}
+    if(auth.currentUser?.uid!==authUser.uid||recoveryLock.current)return
+    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setRecoveryMessage('Wait for the current edit to finish.');return}
+    const owner=authUser.uid,initialId=activeProjectIdRef.current,initialRevision=currentRef.current
+    const scopeCurrent=()=>auth.currentUser?.uid===owner&&cloudHydratedRef.current
+    const editorCurrent=()=>scopeCurrent()&&activeProjectIdRef.current===initialId&&currentRef.current===initialRevision&&!activeRunMetaRef.current&&!localBuildLock.current&&!mediaTurnRef.current
+    const destination=drafts.current
+    recoveryLock.current=true;setRecoveryBusy(true);setRecoveryMessage('')
+    try{
+      const prepared=await prepareGuestRecovery(source,owner)
+      if(!scopeCurrent())return
+      const work=cloudWrites.current.catch(()=>{}).then(async()=>{
+        if(!scopeCurrent())return
+        // Use a fresh server list after any previous save or interrupted transfer.
+        // Only the chosen destination is copied; no unrelated owner draft is modified.
+        const remote=await loadCloudProjects(authUser)
+        if(!scopeCurrent())return
+        const existing=remote.find(p=>p.id===prepared.project.id)
+        const local=cloudSnapshotRef.current.projects.find(p=>p.id===prepared.project.id)
+        if(conflicts.current.has(prepared.project.id)||local&&(!existing||draftContent(local)!==draftContent(existing)))throw Error('A recovered account copy already has local changes. Open it from your sites. Nothing was overwritten.')
+        const disposition=recoveryDisposition(existing,prepared.revision)
+        if(disposition==='conflict')throw Error('A recovered account copy already has changes. Open it from your sites. Nothing was overwritten.')
+        let recovered:ProjectRecord
+        if(disposition==='open'&&existing)recovered=existing
+        else {
+          await assertGuestRecoveryCapacity(remote,prepared.project)
+          if(!scopeCurrent())return
+          const saved=await saveCloudProject(authUser,prepared.project)
+          if(saved.revision!==prepared.revision)throw Error('The exact copy could not be verified.')
+          recovered={...prepared.project,cloudRevision:saved.revision}
+        }
+        if(!scopeCurrent())return
+        // The direct client reads every saved snapshot and checks the fresh manifest
+        // before acknowledgement. The original guest storage is never removed.
+        await destination.save(recovered,false)
+        if(!scopeCurrent())return
+        confirmed.current.set(recovered.id,draftContent(recovered));acknowledgedCloud.current.set(recovered.id,recovered.cloudRevision!)
+        finishGuestHandoff(guestHandoff,window.sessionStorage);onGuestHandoff(null);setRecoveryMessage('')
+        setProjects(prev=>[recovered,...prev.filter(p=>p.id!==recovered.id&&(!editorCurrent()||!isEmptyPlanningProject(p)))])
+        if(!editorCurrent())return
+        cancelProjectRun()
+        setActiveProjectId(recovered.id);setVersions(recovered.versions);setCurrent(recovered.current);setMessages(recovered.messages)
+        setPrompt(recovered.messages.length===0?recovered.initialPrompt??'':'');setMobilePanel(mobilePlanningPanel(recovered.versions[recovered.current]?.site,recovered.messages,recovered.id,recovered.current))
+        setSelectedItems([]);setEditMode(false);setEditDirty(false);setHoverPreviewSite(null);setRevision(r=>r+1)
+        navigateWorkspace(recovered.id)
+      })
+      cloudWrites.current=work;await work
+    }catch(error){if(scopeCurrent())setRecoveryMessage(error instanceof Error&&/^(A recovered account copy|The staging (site|workspace) limit)/.test(error.message)?error.message:'Could not verify the account copy. Your original device draft remains intact. Try again or sign out to use it locally.')}
+    finally{recoveryLock.current=false;setRecoveryBusy(false)}
+  }
+
   async function importPrivateBackup(file: File) {
     if (!authUser || auth.currentUser?.uid!==authUser.uid || !cloudHydratedRef.current) return
     setBackupError('')
@@ -1189,8 +1316,53 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     }catch(error){if(auth.currentUser?.uid===authUser.uid){const message=error instanceof Error?error.message:'Project import failed.';setNotice(message);setBackupError(message)}}
   }
 
-  function deleteProject(projectId: string) {
-    if (authUser && import.meta.env.MODE==='staging') {setNotice('Private stage deletion is unavailable; no project was deleted.');return}
+  const deletingProjects=useRef(new Set<string>())
+  async function deleteProject(projectId: string) {
+    if(authUser&&firebaseTarget.mode==='staging'){
+      if(firebaseTarget.draftStorage!=='firebase-owner-direct'||!verifiedAccountReady||!cloudHydratedRef.current||auth.currentUser?.uid!==authUser.uid||privateAdminOwner===authUser.uid){setNotice('Private deletion requires the verified owner workspace. No site was deleted.');return}
+      if(deletingProjects.current.has(projectId))return
+      const latest=()=>{const snap=cloudSnapshotRef.current,p=snap.projects.find(p=>p.id===projectId);return p&&activeProjectIdRef.current===projectId?{...p,versions:snap.versions,current:snap.current,messages:snap.messages}:p}
+      const before=latest(),expected=acknowledgedCloud.current.get(projectId)
+      if(!before||!expected||conflicts.current.has(projectId)||confirmed.current.get(projectId)!==draftContent(before)||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the exact site to finish saving before deleting it. No site was deleted.');return}
+      if(!window.confirm(`Delete ${projectDisplayName(before)} from My Sites? The saved history will be retained in private recovery.`))return
+      const sameOwner=()=>auth.currentUser?.uid===authUser.uid&&cloudHydratedRef.current
+      deletingProjects.current.add(projectId)
+      const store=drafts.current
+      try{
+        const work=cloudWrites.current.catch(()=>{}).then(async()=>{
+          const target=latest()
+          if(!sameOwner()||!target||draftContent(target)!==draftContent(before)||acknowledgedCloud.current.get(projectId)!==expected)throw Error('Site changed before deletion.')
+          await deleteCloudProject(authUser,projectId,expected)
+          if(!sameOwner())return
+          const retainConcurrentEdit=async()=>{
+            const after=latest()
+            if(after&&draftContent(after)===draftContent(before))return false
+            conflicts.current.add(projectId)
+            if(after)try{await store?.save(after,true)}catch{}
+            if(sameOwner())setNotice('The saved site was deleted, but an unsaved edit remains on this device. Export it before leaving.')
+            return true
+          }
+          if(await retainConcurrentEdit()||!sameOwner())return
+          // Keep the exact encrypted local checkpoint as nonpending, so normal
+          // hydration hides it with the tombstoned remote record, not as unsent work.
+          // Never physically remove local recovery bytes during this operation.
+          let checkpointConfirmed=true
+          try{if(!store)throw Error('Local recovery unavailable');await store.save({...before,cloudRevision:expected},false)}catch{checkpointConfirmed=false}
+          if(!sameOwner()||await retainConcurrentEdit()||!sameOwner())return
+          confirmed.current.delete(projectId);acknowledgedCloud.current.delete(projectId)
+          const remaining=cloudSnapshotRef.current.projects.filter(p=>p.id!==projectId)
+          if(!remaining.length)remaining.push(createBlankProject())
+          setProjects(remaining)
+          if(activeProjectIdRef.current===projectId){
+            const next=remaining[0];cancelProjectRun();setActiveProjectId(next.id);setVersions(next.versions);setCurrent(next.current);setMessages(next.messages);setPrompt(next.initialPrompt??'');setSelectedItems([]);setEditMode(false);setEditDirty(false);setHoverPreviewSite(null);navigateWorkspace(next.id,true);setRevision(r=>r+1)
+          }
+          setNotice('Deleted '+before.name+'.'+(!checkpointConfirmed?' Local recovery checkpoint could not be confirmed.':''));settleCloudPhase('save',undefined,projectId)
+        })
+        cloudWrites.current=work;await work
+      }catch{if(sameOwner())setNotice('Could not verify site deletion. No local project was removed; reload your sites to check.')}
+      finally{deletingProjects.current.delete(projectId)}
+      return
+    }
     if (projects.length <= 1) return
     const target = projects.find(p => p.id === projectId)
     const remaining = projects.filter(p => p.id !== projectId)
@@ -1216,6 +1388,11 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   }
 
   function switchSitePage(pageId: string) {
+    if(hoverPreviewSite&&messages.some(m=>m.abChoices?.kind==='local-preview'&&!m.abChoices.locked&&m.versionIndex===currentRef.current)){
+      const target=hoverPreviewSite.pages?.find(p=>p.id===pageId)
+      if(target){setHoverPreviewSite({...hoverPreviewSite,activePageId:target.id,sections:[...target.sections]});setPagesOpen(false)}
+      return
+    }
     const currentSite = normalizeSite(siteRef.current)
     const target = (currentSite.pages ?? []).find(p => p.id === pageId)
     if (!target || target.id === currentSite.activePageId) {
@@ -1505,7 +1682,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
 
   const [editDirty, setEditDirty] = useState(false)
 
-  function commitSite(nextSite: Site, label: string, source = 'Editor', logMessage?: string, depNodeId?: string, capabilityBindings?: CapabilityBindings) {
+  function commitSite(nextSite: Site, label: string, source = 'Editor', logMessage?: string, depNodeId?: string, capabilityBindings?: CapabilityBindings, keepLivePreview=false) {
     const previousBindings = versionsRef.current[currentRef.current]?.capabilityBindings
     const nextVersions = [...versionsRef.current, { site: nextSite, label, time: formatTime(), elementGraph: elementGraphReference(), ...((capabilityBindings ?? previousBindings) ? { capabilityBindings: capabilityBindings ?? previousBindings } : {}) }]
     if(capabilityBindings){
@@ -1514,22 +1691,23 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       const persisted=saveProjectsState(projects.map(p=>p.id===activeProjectIdRef.current?{...p,versions:nextVersions,current:nextVersions.length-1,messages,updatedAt:new Date().toISOString()}:p),activeProjectIdRef.current)
       if(!persisted)throw new Error('Local storage is full or unavailable. The capability has not changed; preserve the existing configuration before retrying.')
     }
-    queuePixelWave(siteRef.current,nextSite)
+    liveManualPreviewSite.current=keepLivePreview?nextSite:null
+    if(keepLivePreview){pendingWaveRef.current=null;clearAiSkeleton()}else queuePixelWave(siteRef.current,nextSite)
     versionsRef.current = nextVersions
     currentRef.current = nextVersions.length - 1
     siteRef.current = nextSite
     setHoverPreviewSite(null)
     setVersions(nextVersions)
     setCurrent(nextVersions.length - 1)
-    setWavePulse(p => p + 1)
+    if(!keepLivePreview)setWavePulse(p => p + 1)
     setNotice(label)
     if (editModeRef.current) setEditDirty(true)
     addLog('info', source, logMessage || `${label} (V${nextVersions.length}).`, depNodeId)
   }
 
-  function commitVerifiedLocalRepair(base:Site,next:Site,label:string,nodeIds:string[]):boolean{
+  function commitVerifiedLocalRepair(base:Site,next:Site,label:string,nodeIds:string[],layoutEvidence?:ResponsiveEvidence):boolean{
     if(!guest||auth.currentUser||activeProjectIdRef.current!==activeProjectId||JSON.stringify(siteRef.current)!==JSON.stringify(base)){setNotice('Private repair storage or revision is unavailable. No change applied.');return false}
-    const after=buildDependencyMap(next)
+    const after=buildDependencyMap(next,undefined,layoutEvidence)
     if(nodeIds.some(id=>after.nodeMap[id]?.issues.length!==0)){setNotice('The exact leaf is still unresolved. No change applied.');return false}
     const previous=versionsRef.current[currentRef.current]?.capabilityBindings
     const nextVersions=[...versionsRef.current,{site:next,label,time:formatTime(),elementGraph:elementGraphReference(),...(previous?{capabilityBindings:previous}:{})}]
@@ -1537,7 +1715,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     if(!saveProjectsState(pending,activeProjectId)){setNotice('Private storage unavailable. No verified repair was committed.');return false}
     const saved=loadProjectsState().projects.find(p=>p.id===activeProjectId)
     if(saved?.current!==nextVersions.length-1||JSON.stringify(saved.versions[saved.current]?.site)!==JSON.stringify(next)){setNotice('Exact private repair readback unavailable. Review the saved project.');return false}
-    commitSite(next,label,'Dojo local repair','Exact local leaf checks and private revision readback passed; browser and service evidence remain separate.',nodeIds[0])
+    commitSite(next,label,'Dojo local repair',layoutEvidence?'Exact rendered layout at all required widths and private revision readback passed; service evidence remains separate.':'Exact local leaf checks and private revision readback passed; browser and service evidence remain separate.',nodeIds[0])
     setLogs(prev=>prev.filter(l=>!(l.depNodeId&&nodeIds.includes(l.depNodeId)&&(l.level==='error'||l.level==='warning'))))
     return true
   }
@@ -1546,76 +1724,179 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     if(authUser)return auth.currentUser?.uid===authUser.uid?'private:'+authUser.uid:null
     return auth.currentUser?null:'guest'
   }
-  async function openGuidedBrandKit(legacyIndex?:number){
-    if(activeRun||localBuildBusy||brandKitApprovalLock.current){setNotice('Wait for the current request before reviewing this kit.');return}
-    if(siteRef.current.buildPhase==='awaiting-clarification'){setNotice('Complete the plan before reviewing the website brand kit.');return}
-    const owner=brandOwnerScope(),projectId=activeProjectIdRef.current,index=currentRef.current,base=siteRef.current,serial=++brandKitReviewSerial.current
-    if(!owner){setNotice('Account scope could not be confirmed. No brand kit changed.');return}
-    try{
-      const binding=await bindBrandKit(base,projectId,index,owner)
-      if(serial!==brandKitReviewSerial.current||brandOwnerScope()!==owner||activeProjectIdRef.current!==projectId||currentRef.current!==index||JSON.stringify(siteRef.current)!==JSON.stringify(base))return
-      const currentMessages=localMessagesRef.current
-      const existing=currentMessages.findIndex(m=>m.brandKitWorkflow?.status==='pending'&&m.brandKitWorkflow.revision===binding.revision&&m.brandKitWorkflow.projectId===projectId)
-      if(existing>=0){revealMapQuestion(existing);return}
-      const last=currentMessages.at(-1),lastIndex=currentMessages.length-1
-      const replacingLegacy=legacyIndex===lastIndex&&last?.repairQuestion?.nodeId===BRAND_KIT_LEAF
-      if(composerQuestionBlock(currentMessages)&&!replacingLegacy){revealMapQuestion(lastIndex);setNotice('Finish or cancel the current required questions before opening another repair.');return}
-      const repair=draftRepairQuestion(base,projectId,index,BRAND_KIT_LEAF)
-      if(repairDraftRef.current){const former=repairDraftRef.current.prompt;setPrompt(value=>value===former?'':value)}
-      repairDraftRef.current=null;setHoverPreviewSite(null);setLogoStudioOpen(false);setSelectedItems([]);setDrawerView('logs');setDrawerOpen(false);setMobilePanel('chat');setMemoryExpanded(true)
-      setMessages(prev=>{
-        const same=prev.findIndex(m=>m.brandKitWorkflow?.status==='pending'&&m.brandKitWorkflow.revision===binding.revision&&m.brandKitWorkflow.projectId===projectId)
-        if(same>=0)return prev
-        const old=typeof legacyIndex==='number'?prev[legacyIndex]:undefined
-        const reusable=old&&(old.repairQuestion?.nodeId===BRAND_KIT_LEAF||old.brandKitWorkflow)&&(!old.repairQuestion||old.repairQuestion.projectId===projectId)
-        const card:Message={prompt:'',reply:'Choose the shared style and confirm your exact owner mark before saving. Nothing has been assumed.',brandKitWorkflow:binding,...(repair?{repairQuestion:repair}:{}),clarifyingQuestions:[{question:'Review the exact Brand Kit',options:[],depNodeId:BRAND_KIT_LEAF}],clarifySubmitted:false}
-        return reusable?prev.map((m,i)=>i===legacyIndex?card:m):[...prev,card]
-      })
-      revealMapQuestion(replacingLegacy?lastIndex:currentMessages.length)
-    }catch{setNotice('Exact Brand Kit revision could not be opened. No change applied.')}
+  async function openGuidedBrandKit(_legacyIndex?:number){
+    if(activeRun||localBuildBusy||brandKitApprovalLock.current){setNotice('Wait for the current request before updating Site DNA.');return}
+    if(siteRef.current.buildPhase==='awaiting-clarification'){setNotice('Complete the plan before editing Site DNA.');return}
+    if(repairDraftRef.current){const former=repairDraftRef.current.prompt;setPrompt(value=>value===former?'':value)}
+    repairDraftRef.current=null
+    setHoverPreviewSite(null)
+    setBrandingTab('colors')
+    setLogoStudioOpen(true)
+    setSelectedItems([])
+    setDrawerView('logs')
+    setDrawerOpen(false)
+    setMobilePanel('chat')
+    setNotice('Swatches, typography, button corners, and mark controls now live directly inside Site DNA.')
   }
   async function approveGuidedBrandKit(msgIndex:number,binding:BrandKitWorkflowBinding,choice:BrandKitChoices|'existing'):Promise<boolean>{
     if(brandKitApprovalLock.current||activeRun||localBuildBusy)return false
     const owner=brandOwnerScope(),projectId=activeProjectIdRef.current,index=currentRef.current,base=siteRef.current
-    // The existing verified local repair receipt is guest-only. Never copy a private owner kit into guest storage.
-    if(owner!=='guest'||!guest||auth.currentUser||binding.projectId!==projectId||binding.versionIndex!==index)return false
-    brandKitApprovalLock.current=true
+    if(!owner||binding.projectId!==projectId||binding.versionIndex!==index)return false
+    if(owner==='guest'){
+      if(!guest||auth.currentUser)return false
+      brandKitApprovalLock.current=true
+      try{
+        if(!await exactBrandKitBinding(base,projectId,index,owner,binding))return false
+        const latest=localMessagesRef.current[msgIndex]?.brandKitWorkflow
+        if(!latest||latest.status!=='pending'||latest.revision!==binding.revision||brandOwnerScope()!==owner||activeProjectIdRef.current!==projectId||currentRef.current!==index||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
+        const checked=choice==='existing'?null:checkBrandKitCandidate(base,choice)
+        if(choice==='existing'?!validExistingBrandKit(base):!checked?.ready)return false
+        if(checked&&JSON.stringify(checked.candidate)!==JSON.stringify(base)&&!commitVerifiedLocalRepair(base,checked.candidate,'Approved Brand Kit',[BRAND_KIT_LEAF]))return false
+        setMessages(prev=>prev.map((m,i)=>i===msgIndex&&m.brandKitWorkflow?.revision===binding.revision?{...m,brandKitWorkflow:{...binding,status:'approved'},clarifySubmitted:true,reply:checked?'Brand Kit approved. Exact local checks passed; rendered browser checks remain separate.':'Existing Brand Kit confirmed. No new version was needed.'}:m))
+        return true
+      }catch{setNotice('Brand Kit could not be verified. No confirmation recorded.');return false}
+      finally{brandKitApprovalLock.current=false}
+    }
+    const user=auth.currentUser
+    if(!user||!authUser||authUser.uid!==user.uid||owner!==`private:${user.uid}`||!verifiedAccountReady||!cloudHydratedRef.current||ownerNameSave.current){
+      setNotice('Verify your private account session before saving this Brand Kit. Your draft remains unchanged.')
+      return false
+    }
+    const latestRecord=()=>{const data=cloudSnapshotRef.current,p=data.projects.find(item=>item.id===projectId);return p&&activeProjectIdRef.current===projectId?{...p,versions:data.versions,current:data.current,messages:data.messages}:null}
+    const original=latestRecord(),expected=acknowledgedCloud.current.get(projectId)
+    if(!original||!expected||conflicts.current.has(projectId)||confirmed.current.get(projectId)!==draftContent(original)){
+      setNotice('Wait for the current private draft to finish syncing before saving this Brand Kit. Your draft remains unchanged.')
+      return false
+    }
+    const originalContent=draftContent(original),basis=JSON.stringify(base),lock={owner:user,project:projectId}
+    const currentScope=()=>{const latest=latestRecord();return auth.currentUser===user&&cloudHydratedRef.current&&activeProjectIdRef.current===projectId&&currentRef.current===index&&JSON.stringify(siteRef.current)===basis&&!!latest&&draftContent(latest)===originalContent&&!conflicts.current.has(projectId)}
+    brandKitApprovalLock.current=true;ownerNameSave.current=lock
+    let attempted=false
     try{
-      if(!await exactBrandKitBinding(base,projectId,index,owner,binding))return false
-      const latest=localMessagesRef.current[msgIndex]?.brandKitWorkflow
-      if(!latest||latest.status!=='pending'||latest.revision!==binding.revision||brandOwnerScope()!==owner||activeProjectIdRef.current!==projectId||currentRef.current!==index||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
-      const checked=choice==='existing'?null:checkBrandKitCandidate(base,choice)
-      if(choice==='existing'?!validExistingBrandKit(base):!checked?.ready)return false
-      if(checked&&JSON.stringify(checked.candidate)!==JSON.stringify(base)&&!commitVerifiedLocalRepair(base,checked.candidate,'Approved Brand Kit',[BRAND_KIT_LEAF]))return false
-      setMessages(prev=>prev.map((m,i)=>i===msgIndex&&m.brandKitWorkflow?.revision===binding.revision?{...m,brandKitWorkflow:{...binding,status:'approved'},clarifySubmitted:true,reply:checked?'Brand Kit approved. Exact local checks passed; rendered browser checks remain separate.':'Existing Brand Kit confirmed. No new version was needed.'}:m))
+      const work=cloudWrites.current.catch(()=>{}).then(async()=>{
+        if(!currentScope()||confirmed.current.get(projectId)!==originalContent||acknowledgedCloud.current.get(projectId)!==expected){
+          throw Error('The confirmed private revision changed. Your draft remains unchanged.')
+        }
+        return saveVerifiedOwnerBrandKit({...original,cloudRevision:expected},user.uid,binding,msgIndex,choice,currentScope,async next=>{
+          attempted=true;setCloudStatus('syncing')
+          return saveCloudProject(user,next)
+        })
+      })
+      cloudWrites.current=work
+      const result=await work
+      if(auth.currentUser!==user)return false
+      const saved=result.record
+      confirmed.current.set(projectId,draftContent(saved))
+      acknowledgedCloud.current.set(projectId,saved.cloudRevision!)
+      if(!result.scopeCurrent||!currentScope()){
+        conflicts.current.add(projectId)
+        recordCloudFailure('save',Error('Private draft changed during Brand Kit save; reopen the saved workspace.'),projectId)
+        if(activeProjectIdRef.current===projectId)setNotice('Brand Kit was saved, but this editor changed. Reopen your saved site before editing.')
+        return true
+      }
+      const nextSite=saved.versions[saved.current].site
+      queuePixelWave(siteRef.current,nextSite)
+      versionsRef.current=saved.versions;currentRef.current=saved.current;siteRef.current=nextSite
+      setProjects(prev=>prev.map(p=>p.id===projectId?saved:p))
+      setHoverPreviewSite(null);setVersions(saved.versions);setCurrent(saved.current);setMessages(saved.messages);setWavePulse(p=>p+1)
+      settleCloudPhase('save',undefined,projectId)
+      setNotice(result.changed?'Brand Kit approved and saved to your private account.':'Existing Brand Kit confirmed in your private account.')
+      addLog('info','Brand Kit','Exact private owner Brand Kit saved with revision readback.',BRAND_KIT_LEAF)
       return true
-    }catch{setNotice('Brand Kit could not be verified. No confirmation recorded.');return false}
-    finally{brandKitApprovalLock.current=false}
+    }catch(error){
+      if(auth.currentUser===user){
+        if(attempted){conflicts.current.add(projectId);recordCloudFailure('save',error,projectId)}
+        if(activeProjectIdRef.current===projectId)setNotice(error instanceof Error?error.message:'Brand Kit save could not be confirmed. Your draft remains unchanged.')
+      }
+      return false
+    }finally{
+      if(ownerNameSave.current===lock)ownerNameSave.current=null
+      brandKitApprovalLock.current=false
+    }
   }
   async function approveBrandParameters(base:Site,draft:BrandParameterDraft,projectId:string,index:number):Promise<boolean>{
     const owner=brandOwnerScope()
-    if(owner!=='guest'||!guest||auth.currentUser||activeRun||localBuildBusy||brandKitApprovalLock.current||activeProjectIdRef.current!==projectId||currentRef.current!==index||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
-    brandKitApprovalLock.current=true
+    if(!owner||activeRun||localBuildBusy||brandKitApprovalLock.current||activeProjectIdRef.current!==projectId||currentRef.current!==index||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
+    if(owner==='guest'){
+      if(!guest||auth.currentUser)return false
+      brandKitApprovalLock.current=true
+      try{
+        const binding=await bindBrandKit(base,projectId,index,owner)
+        if(!await exactBrandKitBinding(siteRef.current,activeProjectIdRef.current,currentRef.current,brandOwnerScope()??'unavailable',binding)||activeProjectIdRef.current!==projectId||currentRef.current!==index||brandOwnerScope()!==owner||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
+        const result=checkBrandParameters(base,draft)
+        if(!result.ready)return false
+        const next=result.candidate
+        const leaf=buildDependencyMap(next).nodeMap[BRAND_KIT_LEAF]
+        if(leaf?.issues.length===0)return commitVerifiedLocalRepair(base,next,'Updated Site DNA parameters',[BRAND_KIT_LEAF])
+        const previous=versionsRef.current[currentRef.current]?.capabilityBindings
+        const nextVersions=[...versionsRef.current,{site:next,label:'Updated Site DNA parameters',time:formatTime(),elementGraph:elementGraphReference(),...(previous?{capabilityBindings:previous}:{})}]
+        const pending=projects.map(p=>p.id===projectId?{...p,versions:nextVersions,current:nextVersions.length-1,messages,updatedAt:new Date().toISOString()}:p)
+        if(!saveProjectsState(pending,projectId))return false
+        const saved=loadProjectsState().projects.find(p=>p.id===projectId)
+        if(saved?.current!==nextVersions.length-1||JSON.stringify(saved.versions[saved.current]?.site)!==JSON.stringify(next))return false
+        commitSite(next,'Updated Site DNA parameters','Site DNA','Exact local Site DNA parameter values saved; remaining issues stay open.',BRAND_KIT_LEAF)
+        return true
+      }catch{setNotice('Exact Site DNA save was not confirmed.');return false}
+      finally{brandKitApprovalLock.current=false}
+    }
+    const user=auth.currentUser
+    if(!user||!authUser||authUser.uid!==user.uid||owner!==`private:${user.uid}`||!verifiedAccountReady||!cloudHydratedRef.current||ownerNameSave.current){
+      setNotice('Verify your private account session before saving Site DNA. Your draft remains unchanged.')
+      return false
+    }
+    const latestRecord=()=>{const data=cloudSnapshotRef.current,p=data.projects.find(item=>item.id===projectId);return p&&activeProjectIdRef.current===projectId?{...p,versions:data.versions,current:data.current,messages:data.messages}:null}
+    const original=latestRecord(),expected=acknowledgedCloud.current.get(projectId)
+    if(!original||!expected||conflicts.current.has(projectId)||confirmed.current.get(projectId)!==draftContent(original)){
+      setNotice('Wait for the current private draft to finish syncing before saving Site DNA. Your draft remains unchanged.')
+      return false
+    }
+    const originalContent=draftContent(original),basis=JSON.stringify(base),lock={owner:user,project:projectId}
+    const currentScope=()=>{const latest=latestRecord();return auth.currentUser===user&&cloudHydratedRef.current&&activeProjectIdRef.current===projectId&&currentRef.current===index&&JSON.stringify(siteRef.current)===basis&&!!latest&&draftContent(latest)===originalContent&&!conflicts.current.has(projectId)}
+    brandKitApprovalLock.current=true;ownerNameSave.current=lock
+    let attempted=false
     try{
       const binding=await bindBrandKit(base,projectId,index,owner)
-      if(!await exactBrandKitBinding(siteRef.current,activeProjectIdRef.current,currentRef.current,brandOwnerScope()??'unavailable',binding)||activeProjectIdRef.current!==projectId||currentRef.current!==index||brandOwnerScope()!==owner||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
-      const result=checkBrandParameters(base,draft)
-      if(!result.ready)return false
-      const next=result.candidate
-      const leaf=buildDependencyMap(next).nodeMap[BRAND_KIT_LEAF]
-      if(leaf?.issues.length===0)return commitVerifiedLocalRepair(base,next,'Approved Brand Kit parameters',[BRAND_KIT_LEAF])
-      // A mark can remain unresolved while the explicitly edited shared values are qualified.
-      // Do not clear its warning, claim the kit resolved, or permit new static errors.
-      const previous=versionsRef.current[currentRef.current]?.capabilityBindings
-      const nextVersions=[...versionsRef.current,{site:next,label:'Approved Brand Kit parameters',time:formatTime(),elementGraph:elementGraphReference(),...(previous?{capabilityBindings:previous}:{})}]
-      const pending=projects.map(p=>p.id===projectId?{...p,versions:nextVersions,current:nextVersions.length-1,messages,updatedAt:new Date().toISOString()}:p)
-      if(!saveProjectsState(pending,projectId))return false
-      const saved=loadProjectsState().projects.find(p=>p.id===projectId)
-      if(saved?.current!==nextVersions.length-1||JSON.stringify(saved.versions[saved.current]?.site)!==JSON.stringify(next))return false
-      commitSite(next,'Approved Brand Kit parameters','Brand Kit','Exact local parameter values saved; remaining Brand Kit issues stay open.',BRAND_KIT_LEAF)
+      const work=cloudWrites.current.catch(()=>{}).then(async()=>{
+        if(!currentScope()||confirmed.current.get(projectId)!==originalContent||acknowledgedCloud.current.get(projectId)!==expected){
+          throw Error('The confirmed private revision changed. Your draft remains unchanged.')
+        }
+        return saveVerifiedOwnerBrandParameters({...original,cloudRevision:expected},user.uid,binding,draft,currentScope,async next=>{
+          attempted=true;setCloudStatus('syncing')
+          return saveCloudProject(user,next)
+        })
+      })
+      cloudWrites.current=work
+      const result=await work
+      if(auth.currentUser!==user)return false
+      const saved=result.record
+      confirmed.current.set(projectId,draftContent(saved))
+      acknowledgedCloud.current.set(projectId,saved.cloudRevision!)
+      if(!result.scopeCurrent||!currentScope()){
+        conflicts.current.add(projectId)
+        recordCloudFailure('save',Error('Private draft changed during Site DNA save; reopen the saved workspace.'),projectId)
+        if(activeProjectIdRef.current===projectId)setNotice('Site DNA was saved, but this editor changed. Reopen your saved site before editing.')
+        return true
+      }
+      if(!result.changed)return true
+      const nextSite=saved.versions[saved.current].site
+      queuePixelWave(siteRef.current,nextSite)
+      versionsRef.current=saved.versions;currentRef.current=saved.current;siteRef.current=nextSite
+      setProjects(prev=>prev.map(p=>p.id===projectId?saved:p))
+      setHoverPreviewSite(null);setVersions(saved.versions);setCurrent(saved.current);setWavePulse(p=>p+1)
+      settleCloudPhase('save',undefined,projectId)
+      setNotice('Site DNA updated and saved to your private account.')
+      addLog('info','Site DNA','Exact private owner Site DNA parameters saved with revision readback.',BRAND_KIT_LEAF)
       return true
-    }catch{setNotice('Exact Brand Kit parameter save was not confirmed.');return false}
-    finally{brandKitApprovalLock.current=false}
+    }catch(error){
+      if(auth.currentUser===user){
+        if(attempted){conflicts.current.add(projectId);recordCloudFailure('save',error,projectId)}
+        if(activeProjectIdRef.current===projectId)setNotice(error instanceof Error?error.message:'Site DNA save could not be confirmed. Your draft remains unchanged.')
+      }
+      return false
+    }finally{
+      if(ownerNameSave.current===lock)ownerNameSave.current=null
+      brandKitApprovalLock.current=false
+    }
   }
 
   function closeGuidedBrandKit(msgIndex:number,binding:BrandKitWorkflowBinding){
@@ -1673,11 +1954,14 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   function updateElementStyle(id: string, patch: Partial<ElementStyle>, label: string) {
     const currentSite = siteRef.current
     const nextStyle = { ...(currentSite.styles[id] ?? {}), ...patch }
+    const geometryOnly=Object.keys(patch).length>0&&Object.keys(patch).every(key=>['width','height','transform'].includes(key))
+    const keepLive=geometryOnly&&editModeRef.current&&!hoverPreviewSite&&Boolean(iframeRef.current?.contentWindow)
+    if(keepLive)previewElementStyle(id,patch)
     commitSite(
       { ...currentSite, styles: { ...currentSite.styles, [id]: nextStyle } },
       `Styled ${label}`,
       'Style',
-      `Updated style on ${label}.`,
+      `Updated style on ${label}.`, undefined, undefined, keepLive,
     )
     if (selectedItemsRef.current.some(item => item.id === id)) {
       patchSelectedItem(id, prev => ({
@@ -1703,11 +1987,18 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       nextOverrides[id] = text
     }
     const label = getElementLabel(id)
+    const nextSite={ ...currentSite, title: nextTitle, subtitle: nextSubtitle, textOverrides: nextOverrides }
+    if(JSON.stringify(nextSite)===JSON.stringify(currentSite))return
+    // The text preview already updates the exact live node. Keep its document
+    // intact through intermediate commits; full renderer still runs on exit,
+    // structural edits, project changes and other normal render boundaries.
+    const keepLive=editModeRef.current&&!hoverPreviewSite&&Boolean(iframeRef.current?.contentWindow)&&text.trim().length>0&&!['brand','footer-brand'].includes(id)
+    if(keepLive)previewElementText(id,text)
     commitSite(
-      { ...currentSite, title: nextTitle, subtitle: nextSubtitle, textOverrides: nextOverrides },
+      nextSite,
       `Edited ${label}`,
       'Editor',
-      `Updated text for ${label}.`,
+      `Updated text for ${label}.`, undefined, undefined, keepLive,
     )
     if (selectedItemsRef.current.some(item => item.id === id)) {
       patchSelectedItem(id, prev => ({ ...prev, text }))
@@ -2244,6 +2535,24 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const responsiveEvidenceRef = useRef(responsiveEvidence)
   responsiveEvidenceRef.current = responsiveEvidence
   const layoutVerified = useMemo(() => validResponsiveEvidence(site, responsiveEvidence), [layoutKey, responsiveEvidence])
+  const responsiveRepairLock=useRef(false)
+  async function repairExactResponsiveLayout(){
+    if(responsiveRepairLock.current||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||editModeRef.current||hoverPreviewSite)return
+    const base=siteRef.current,project=activeProjectIdRef.current,revision=currentRef.current,ownerUser=auth.currentUser,owner=ownerUser?.uid??null,proof=responsiveEvidenceRef.current
+    if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))||(!owner&&!guest)||!responsiveGeometryCandidates(base,proof).length){setNotice('No qualified exact layout repair for these diagnostics. No geometry changed.');return}
+    const original=JSON.stringify(base),abort=new AbortController();responsiveRepairLock.current=true
+    setNotice('Checking only the affected geometry against all required browser widths…')
+    try{const result=await verifyGeometryRepair(base,imageUrls,proof,abort.signal)
+      if(!result){setNotice('No candidate passed every rendered layout check. Original geometry retained.');return}
+      if(activeProjectIdRef.current!==project||currentRef.current!==revision||JSON.stringify(siteRef.current)!==original||auth.currentUser!==ownerUser||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||editModeRef.current)return
+      const old=buildDependencyMap(base),after=buildDependencyMap(result.site),oldIssues=new Set(Object.values(old.nodeMap).flatMap(n=>n.issues.map(i=>n.id+':'+i.id+':'+i.code)))
+      if(Object.values(after.nodeMap).some(n=>n.issues.some(i=>!oldIssues.has(n.id+':'+i.id+':'+i.code)))){setNotice('Candidate introduced another dependency issue; original retained.');return}
+      if(owner){if(!cloudHydratedRef.current||auth.currentUser?.uid!==owner)return;commitSite(result.site,'Repaired verified about-text layout','Layout','All required rendered widths passed. Owner draft sync remains separate.',RESPONSIVE_LEAF_ID)}
+      else if(!commitVerifiedLocalRepair(base,result.site,'Repaired verified about-text layout',[RESPONSIVE_LEAF_ID],result.evidence))return
+      setResponsiveEvidence(result.evidence)
+    }finally{responsiveRepairLock.current=false}
+  }
+
   useEffect(() => {
     if (!hasDraft || workspaceView !== 'builder' || routeLoading !== null) return
     const abort = new AbortController()
@@ -2309,7 +2618,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     if(report.fixedNodeIds.length&&!commitVerifiedLocalRepair(base,report.site,'Verified local repair ('+report.fixedNodeIds.length+' leaves)',report.fixedNodeIds))setAutomaticRepairBlocked({projectId:activeProjectId,revision:current,ids:report.fixedNodeIds})
   },[activeProjectId,current,hasDraft,workspaceView,routeLoading,activeRun,localBuildBusy,editMode,hoverPreviewSite,messages])
   useEffect(()=>{
-    if(!hasDraft)return
+    if(!hasDraft){
+      setLogs(prev=>prev.filter(l=>l.source!=='Dependency validation'))
+      return
+    }
     const currentGraph=buildDependencyMap(site)
     const staticRows=Object.values(currentGraph.nodeMap).filter(n=>n.id!==RESPONSIVE_LEAF_ID&&!n.accountRoute).flatMap(n=>n.issues.map(issue=>({level:issue.severity,depNodeId:n.id,message:issue.message})))
     setLogs(prev=>{
@@ -2322,22 +2634,27 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   const motionActive=Boolean(localMotionPreview&&localMotionPreview.projectId===activeProjectId&&localMotionPreview.version===current&&localMotionPreview.site===JSON.stringify(site)&&!hoverPreviewSite&&!editMode)
   useEffect(()=>{if(!motionActive||!localMotionPreview)return;let active=true;const check=()=>void verifyOwnerLocalSession({projectId:localMotionPreview.projectId,version:localMotionPreview.version,serializedSite:localMotionPreview.site}).then(ok=>{if(active&&!ok)setLocalMotionPreview(null)});const timer=window.setInterval(check,5000);window.addEventListener('focus',check);return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',check)}},[motionActive,localMotionPreview])
   const previewSite = hoverPreviewSite ?? site
-  const previewSrcDoc = useMemo(
-    () =>
-      hasDraft ? documentFor(previewSite, imageUrls, {
-        editMode: editModeRef.current,
-        selectedIds: selectedItemsRef.current.map(item => item.id),
-        abSpotlightIds: [],
-        initialScrollY: lastScrollYRef.current,
-        localMotionPreview:motionActive&&localMotionPreview?.capabilities.includes(MOTION),
-        localPeelPreview:motionActive&&localMotionPreview?.capabilities.includes(PEEL),
-      }) : '',
-    [hasDraft, previewSite, imageUrls,motionActive,localMotionPreview?.capabilities],
-  )
+  const renderedPreview=useRef<{html:string;project:string;revision:number;images:typeof imageUrls}|null>(null)
+  const previewSrcDoc = useMemo(()=>{
+    const prior=renderedPreview.current
+    if(hasDraft&&editMode&&!hoverPreviewSite&&liveManualPreviewSite.current===rawSite&&prior?.project===activeProjectId&&prior.revision===revision&&prior.images===imageUrls)return prior.html
+    const html=hasDraft?documentFor(previewSite,imageUrls,{
+      editMode:editModeRef.current,
+      selectedIds:selectedItemsRef.current.map(item=>item.id),
+      abSpotlightIds:[],
+      initialScrollY:lastScrollYRef.current,
+      localMotionPreview:motionActive&&localMotionPreview?.capabilities.includes(MOTION),
+      localPeelPreview:motionActive&&localMotionPreview?.capabilities.includes(PEEL),
+    }):''
+    renderedPreview.current={html,project:activeProjectId,revision,images:imageUrls}
+    return html
+  },[hasDraft,previewSite,imageUrls,motionActive,localMotionPreview?.capabilities,editMode,hoverPreviewSite,activeProjectId,revision,rawSite])
+
 
   function toggleEditMode() {
     if (siteRef.current.buildPhase === 'awaiting-clarification') return
     if (editMode) {
+      liveManualPreviewSite.current=null
       setEditMode(false)
       setSelectedItems([])
       if (editDirty) {
@@ -2484,6 +2801,27 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     const other = choice === 'A' ? msg.abChoices.b : msg.abChoices.a
     const baseForDiff = msg.abChoices.selected === choice ? other.site : siteRef.current
     setHoverPreviewSite(null)
+
+    // First-draft local A/B is a design choice, not the historical remote
+    // homepage expansion path. Exact current scope is required before saving.
+    if(msg.abChoices.kind==='local-preview'){
+      const receipt=msg.localPreviewExecution
+      const stable=(candidate:Site)=>{const {activePageId,sections,...content}=candidate;return canonicalJson(content)}
+      if(msg.abChoices.locked||!receipt||receipt.projectId!==activeProjectIdRef.current||msg.versionIndex!==currentRef.current||
+        activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||(auth.currentUser?.uid??null)!==(authUser?.uid??null)||(authUser!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))||
+        stable(siteRef.current)!==stable(msg.abChoices.a.site)||!verifySavedPreviewPair(msg.prompt,msg.abChoices.a.site,msg.abChoices.b.site)){setNotice('This design choice belongs to an older draft. Your current edits were preserved.');return}
+      if(choice!=='A')commitSite(chosen.site,`Selected draft ${choice}: ${chosen.title}`,'Dojo / Neo','Selected the independently checked visual composition.')
+      setMessages(prev=>prev.map((m,idx)=>idx===msgIndex&&m.abChoices?{...m,abChoices:{...m.abChoices,selected:choice,locked:true},versionIndex:currentRef.current}:m))
+      const needsQuestions=detectCategory(advisoryPromptFor(msg.prompt))!=='unspecified'
+      setMobilePanel(needsQuestions?'chat':'preview')
+      if(needsQuestions){setDrawerOpen(false);setDrawerView('logs');runPlanFlow('auto','new-site',msg.prompt)}
+      else {
+        // For untyped briefs retain the exact current requirement pills.
+        // A direction choice alone must not start a different text edit.
+        setMobilePanel('chat');setNotice('Direction selected. Review the remaining exact required details in chat.')
+      }
+      return
+    }
 
     // Phase B: Choosing A or B on an unlocked Homepage A/B card triggers full graph expansion
     if (msg.abChoices.kind === 'homepage' && !msg.abChoices.locked && msg.abChoices.plan) {
@@ -3143,7 +3481,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       const p=message.localBuildPlan,base=siteRef.current,version=currentRef.current
       try{
         let result
-        if(authUser){
+        if(authUser&&!directHosting){
           const stage=await discoverPrivateDojoStage(activeProjectId,ownerStageToken)
           if(!stage||stage.index!==version||stage.planSeal!==p.seal||stage.revision!==acknowledgedCloud.current.get(activeProjectId))throw Error('This owner repair requires a saved current graph and qualified private staging. No change applied.')
           result=await executePrivateDojoStage(stage,ownerStageToken,'repair',leaf,true)
@@ -3153,7 +3491,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         if(activeProjectIdRef.current!==activeProjectId||currentRef.current!==version||JSON.stringify(siteRef.current)!==JSON.stringify(base))return
         const after=buildDependencyMap(result.site)
         if(after.nodeMap[targetNode.id]?.issues.length)throw new Error('The exact leaf remains unresolved.')
-        if(authUser){commitSite(result.site,'Restored approved '+targetNode.label,'Dojo staging repair','Verified private staging result; account sync is separate.',targetNode.id)}
+        if ((auth.currentUser?.uid ?? null) !== (authUser?.uid ?? null)) return
+        if(authUser){commitSite(result.site,'Restored approved '+targetNode.label,'Dojo repair',directHosting?'Verified on this device. Account sync is separate.':'Verified private staging result; account sync is separate.',targetNode.id)}
         else commitVerifiedLocalRepair(base,result.site,'Restored approved '+targetNode.label,[targetNode.id])
       }catch(e){setNotice(e instanceof Error?e.message:'The graph leaf remains blocked.')}
       return
@@ -3781,12 +4120,46 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     setPublishTarget({site:siteRef.current,versionIndex:currentRef.current});setPublishModalOpen(true)
   }
 
+  function startFirstDraftPair(text:string,projectId:string,owner:string|null){
+    const ownerUser=auth.currentUser
+    if(localBuildLock.current||activeProjectIdRef.current!==projectId||(ownerUser?.uid??null)!==owner||(authUser?.uid??null)!==owner||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setPrompt(text);setNotice('Wait for your current private workspace before preparing the draft.');return}
+        // User submission authorizes only a local draft, not release or external
+        // tools. Retain current owner/revision while the bounded Neo returns.
+        const baseVersion=currentRef.current,baseSite=JSON.stringify(siteRef.current)
+        localBuildLock.current=true;setLocalBuildBusy(true);setPrompt('')
+        void (async()=>{
+          try{
+            const run=await runLocalInitialPreview(text,projectId,baseVersion)
+            if(activeProjectIdRef.current!==projectId||currentRef.current!==baseVersion||JSON.stringify(siteRef.current)!==baseSite||auth.currentUser!==ownerUser||(owner!==null&&!cloudHydratedRef.current))return
+            if(!run)throw Error('No qualified provisional preview for this request.')
+            const preview=run.result.a,alternate=run.result.b
+            commitSite(preview.site,'Initial local preview A','Dojo / Neo','Two independently checked draft compositions. Missing owner inputs and connections remain unresolved.')
+            if(preview.intent.name)setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name:projectNameAfterBuild(p.name,preview.intent.name)}:p))
+            const isApp = preview.site.dojoIntent?.kind === 'app'
+            const reply = [
+              isApp ? 'Compare two layout drafts. The app features still need to be built and tested.' : 'Compare two complete draft layouts before deciding. Neither has been published.',
+              'Choose A or B, then we can fill the remaining public details.',
+              preview.intent.visual?.status === 'owner-input' ? 'Your colors still need review.' : '',
+              preview.site.dojoIntent ? followUpForScope(preview.site.dojoIntent) : '',
+            ].filter(Boolean).join(' ')
+            const option=(draft:typeof preview)=>({title:draft.site.previewArt?.composition==='stacked'?'Artwork-first stacked composition':'Split artwork and copy',summary:'Same brief and page roles; original vector art, not a photo.',site:draft.site})
+            setMessages([{prompt:text,reply,versionIndex:currentRef.current,localPreviewExecution:run.execution,abChoices:{kind:'local-preview',selected:'A',locked:false,a:option(preview),b:option(alternate)}}])
+            // No factual questionnaire runs until the exact current direction is chosen.
+            setMobilePanel('chat')
+
+          }catch(e){
+            if(activeProjectIdRef.current===projectId&&currentRef.current===baseVersion&&auth.currentUser===ownerUser&&(owner===null||cloudHydratedRef.current)){setPrompt(text);setNotice(e instanceof Error?e.message:'Local preview unavailable; your brief is preserved.')}
+          }finally{localBuildLock.current=false;setLocalBuildBusy(false)}
+        })()
+  }
+
   function runPrompt(rawText: string, overrideItems?: SelectedElement[], options?: { autoApply?: boolean }) {
     const text = rawText.trim()
     if (!text) return
     if(activeRun||localBuildBusy||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the current request to finish. Your draft is unchanged.');return}
 
-    if(OWNER_LOCAL_ONLY&&guest&&!auth.currentUser&&siteRef.current.sourceKind==='axiom.local-preview.v2'&&!pendingAttachment&&!(overrideItems??selectedItems).length){
+    const requirementReview=matchRequirementReview(text,siteRef.current,checklist,checklistGraph)
+    if(!requirementReview&&OWNER_LOCAL_ONLY&&guest&&!auth.currentUser&&siteRef.current.sourceKind==='axiom.local-preview.v2'&&!pendingAttachment&&!(overrideItems??selectedItems).length){
       const plan=planLocalCapabilityBrief(text)
       if(plan.requested.length||plan.excluded.length||plan.uncertain.length||plan.blocked.length){
         const unresolved=plan.uncertain.length||plan.blocked.length
@@ -3826,9 +4199,164 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       setMessages(prev=>[...prev,{prompt:text,reply:'Review the exact current revision and publishing requirements. No purchase or publication has been requested from a provider.',releaseChatAction:{kind:releaseAction,projectId:activeProjectIdRef.current,versionIndex:currentRef.current}}]);return
     }
 
-    // A project without a homepage always uses the planning/assumption flow.
+    // A generated review prompt is an explicit request to inspect the exact current
+    // missing dependency, not an instruction to invent copy or call a remote model.
+    if(requirementReview){
+      const node=requirementReview.node,owner=auth.currentUser?.uid??null
+      if(snapshotItems.length||pendingAttachment||!hasDraft||!node||activeProjectIdRef.current!==checklist.projectId||currentRef.current!==checklist.revision||owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){
+        setNotice('The exact current requirement could not be confirmed. Reopen its current suggestion; your draft is unchanged.');return
+      }
+      if(node.id===BRAND_KIT_LEAF||node.id==='leaf-brand-logo'){setPrompt('');void openGuidedBrandKit();return}
+      if(guest&&!auth.currentUser&&typedRepairQuestionKind(node)){setPrompt('');openMapOwnerInput(node.id);return}
+      const pageId=node.pageId??getActivePage(snapshotSite).id
+      if(node.elementId&&['hero-title','hero-subtitle','footer-brand','about-body','footer-tagline'].includes(node.elementId)&&node.issues.some(i=>i.code==='EMPTY_COPY')&&graphSelectionShape(buildElementGraph(snapshotSite),node.elementId,pageId)?.kind==='text'){
+        setMessages(prev=>[...prev,{prompt:text,reply:'What exact text should be used for '+node.label+'? Enter it in the existing text editor. Nothing has been changed.'}]);setPrompt('');handleInspectFromDepMap(node.elementId,pageId,'content');return
+      }
+      setMessages(prev=>[...prev,{prompt:text,reply:node.label+' needs your exact input. '+node.issues[0].message+' The current workspace does not have a qualified answer adapter for this requirement. No change was made; review the existing dependency map.'}]);setPrompt('');setMobilePanel('chat');return
+    }
+
+    // Use the same exact preview-first workflow from an empty builder composer.
     if (snapshotSite.buildPhase === 'awaiting-clarification') {
+      if(!localMessagesRef.current.length&&!pendingAttachment&&!snapshotItems.length&&generalNewSiteScope(originalLocalPrompt(text))){
+        startFirstDraftPair(text,activeProjectIdRef.current,auth.currentUser?.uid??null);return
+      }
       runPlanFlow('auto', 'new-site', text)
+      return
+    }
+
+    // Only an unchanged, still-current draft can open a requirement on Send.
+    // Clicking the suggestion itself only fills the composer.
+    if (!snapshotItems.length && !pendingAttachment && !overrideItems && hasDraft) {
+      const suggestion = builderDraftOptions.find(d => d.prompt === text)
+      const action = suggestion && builderNextActions(checklist).find(a => a.key === suggestion.key)
+      if (action && action.item.action?.kind === 'map') {
+        const node = checklistGraph?.nodeMap[action.item.action.nodeId]
+        if (!node?.issues.length || activeProjectIdRef.current !== checklist.projectId ||
+            currentRef.current !== checklist.revision || (auth.currentUser?.uid ?? null) !== (authUser?.uid ?? null)) return
+        if (node.id === BRAND_KIT_LEAF || node.id === 'leaf-brand-logo') {
+          setPrompt('')
+          void openGuidedBrandKit()
+          return
+        }
+        if (node.elementId && ['hero-title','hero-subtitle','footer-brand','about-body','footer-tagline'].includes(node.elementId)) {
+          const pageId = node.pageId ?? getActivePage(snapshotSite).id
+          if (graphSelectionShape(buildElementGraph(snapshotSite),node.elementId,pageId)?.kind === 'text') {
+            setPrompt('')
+            handleInspectFromDepMap(node.elementId,pageId,'content')
+            return
+          }
+        }
+        if (guest && typedRepairQuestionKind(node)) {
+          setPrompt('')
+          openMapOwnerInput(node.id)
+          return
+        }
+      }
+    }
+
+    if(!pendingAttachment&&snapshotSite.logo&&!snapshotItems.length&&/^(?:please )?rename (?:the )?site to (?:"[^"\n]+"|“[^”\n]+”)[.!]?$/i.test(text)){
+      setNotice('This site has a custom logo. Review its brand kit before changing the public text name. Nothing was changed.');return
+    }
+    const nameEdit=!pendingAttachment&&previewNameEdit(snapshotSite,activeProject.name,snapshotItems,text)
+    if(nameEdit){
+      // The authenticated branch uses only the existing owner-direct CAS and
+      // verified readback. It cannot write guest storage or release namespaces.
+      if(!guest||authUser||auth.currentUser){
+        const user=auth.currentUser,project=activeProjectIdRef.current,version=currentRef.current,basis=JSON.stringify(snapshotSite)
+        if(!user||authUser?.uid!==user.uid||!verifiedAccountReady||!cloudHydratedRef.current||firebaseTarget.mode!=='staging'||firebaseTarget.draftStorage!=='firebase-owner-direct'||ownerNameSave.current){setNotice('Verify the exact private owner workspace before renaming. No name changed.');return}
+        const latestRecord=()=>{const data=cloudSnapshotRef.current,p=data.projects.find(p=>p.id===project);return p&&activeProjectIdRef.current===project?{...p,versions:data.versions,current:data.current,messages:data.messages}:null}
+        const original=latestRecord(),expected=acknowledgedCloud.current.get(project)
+        if(!original||original.name!==nameEdit.oldName||!expected||conflicts.current.has(project)||confirmed.current.get(project)!==draftContent(original)){setNotice('Wait for the current private site to finish saving before renaming. Your prompt is unchanged.');return}
+        const originalContent=draftContent(original),lock={owner:user,project}
+        const currentScope=()=>{const latest=latestRecord();return auth.currentUser===user&&cloudHydratedRef.current&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis&&!!latest&&draftContent(latest)===originalContent&&!conflicts.current.has(project)}
+        localBuildLock.current=true;setLocalBuildBusy(true);ownerNameSave.current=lock;setNotice('Checking the exact site name on this device…')
+        void(async()=>{
+          let attempted=false
+          try{
+            const run=await runLocalNameEdit(snapshotSite,original.name,snapshotItems,text,nameEdit,project,version,user.uid)
+            if(!currentScope())return
+            const work=cloudWrites.current.catch(()=>{}).then(async()=>{
+              if(!currentScope()||confirmed.current.get(project)!==originalContent||acknowledgedCloud.current.get(project)!==expected)throw Error('The confirmed private revision changed. Your prompt is unchanged.')
+              return saveVerifiedOwnerName({...original,cloudRevision:expected},user.uid,run.edit,run.execution,text,currentScope,async next=>{attempted=true;setCloudStatus('syncing');return saveCloudProject(user,next)})
+            })
+            cloudWrites.current=work
+            const result=await work
+            if(auth.currentUser!==user)return
+            const saved=result.record
+            confirmed.current.set(project,draftContent(saved));acknowledgedCloud.current.set(project,saved.cloudRevision!)
+            if(!result.scopeCurrent||!currentScope()){
+              conflicts.current.add(project);recordCloudFailure('save',Error('Private draft changed during the confirmed rename; reopen the saved workspace.'),project)
+              if(activeProjectIdRef.current===project)setNotice('The private rename was saved, but this editor changed. Reopen your saved site before another edit.');return
+            }
+            const nextSite=saved.versions[saved.current].site
+            queuePixelWave(siteRef.current,nextSite);versionsRef.current=saved.versions;currentRef.current=saved.current;siteRef.current=nextSite
+            setProjects(prev=>prev.map(p=>p.id===project?saved:p));setHoverPreviewSite(null);setVersions(saved.versions);setCurrent(saved.current);setMessages(saved.messages);setWavePulse(p=>p+1)
+            setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand · private save confirmed');settleCloudPhase('save',undefined,project);addLog('info','Dojo local name','Exact private site name and visible text brand saved; no release changed.','site-root')
+          }catch(error){if(auth.currentUser===user){if(attempted){conflicts.current.add(project);recordCloudFailure('save',error,project)}if(activeProjectIdRef.current===project)setNotice(error instanceof Error?error.message:'Private rename save could not be confirmed. Review the saved project before retrying.')}}
+          finally{if(ownerNameSave.current===lock)ownerNameSave.current=null;localBuildLock.current=false;setLocalBuildBusy(false);if(auth.currentUser===user)reconnect(n=>n+1)}
+        })();return
+      }
+      const project=activeProjectIdRef.current,version=currentRef.current,basis=JSON.stringify(snapshotSite),oldName=activeProject.name
+      const currentScope=()=>!auth.currentUser&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis
+      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Checking the exact site name on this device…')
+      void(async()=>{
+        try{
+          const run=await runLocalNameEdit(snapshotSite,oldName,snapshotItems,text,nameEdit,project,version,null)
+          if(!currentScope())return
+          const stored=loadProjectsState(),record=stored.projects.find(p=>p.id===project)
+          if(stored.activeId!==project||!record||record.name!==oldName||record.current!==version||JSON.stringify(record.versions[version]?.site)!==basis||JSON.stringify(record.versions)!==JSON.stringify(versionsRef.current)||JSON.stringify(record.messages)!==JSON.stringify(localMessagesRef.current))throw Error('The saved project changed. Your prompt is unchanged; reopen the current draft.')
+          const nextSite=applyNameProposal(snapshotSite,run.edit),previous=versionsRef.current[version]?.capabilityBindings
+          const nextVersions=[...versionsRef.current,{site:nextSite,label:'Renamed site and brand',time:formatTime(),elementGraph:elementGraphReference(),...(previous?{capabilityBindings:previous}:{})}]
+          const priorMessages=localMessagesRef.current,nextMessages=timestampAppendedMessages(priorMessages,[...priorMessages,{prompt:text,reply:`Renamed this draft and its text brand to ${run.edit.name}. The headline, page paths and any published link are unchanged. Local CPU Neo checked the name and Dojo verified its renderer.`,versionIndex:nextVersions.length-1,localNameExecution:run.execution}],Date.now())
+          const nextRecord={...record,name:run.edit.name,versions:nextVersions,current:nextVersions.length-1,messages:nextMessages,updatedAt:new Date().toISOString()}
+          const nextRecords=stored.projects.map(p=>p.id===project?nextRecord:p)
+          saveProjectsState(nextRecords,project)
+          const readback=loadProjectsState(),saved=readback.projects.find(p=>p.id===project)
+          if(readback.activeId!==project||JSON.stringify(saved)!==JSON.stringify(nextRecord))throw Error('Exact private rename save could not be confirmed. Review the saved project before retrying.')
+          queuePixelWave(siteRef.current,nextSite);versionsRef.current=nextVersions;currentRef.current=nextVersions.length-1;siteRef.current=nextSite
+          setProjects(readback.projects);setHoverPreviewSite(null);setVersions(nextVersions);setCurrent(nextVersions.length-1);setMessages(nextMessages);setWavePulse(p=>p+1)
+          setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand');addLog('info','Dojo local name','Exact site name and visible text brand saved; no release changed.','site-root')
+        }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local name verification unavailable. Your prompt is unchanged.')}
+        finally{localBuildLock.current=false;setLocalBuildBusy(false)}
+      })();return
+    }
+
+    const styleEdit = !pendingAttachment && previewStyleEdit(snapshotSite,snapshotItems,text)
+    if(styleEdit){
+      const ownerUser=auth.currentUser,owner=ownerUser?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,basis=JSON.stringify(snapshotSite)
+      if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('Verify the current owner workspace before editing. Your prompt is unchanged.');return}
+      const currentScope=()=>auth.currentUser===ownerUser&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis&&(!owner||cloudHydratedRef.current)
+      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Checking the exact color edit on this device…')
+      void (async()=>{
+        try{
+          const run=await runLocalStyleEdit(snapshotSite,snapshotItems,text,styleEdit,project,version,owner)
+          if(!currentScope())return
+          updateElementStyle(run.edit.id,{color:run.edit.value},getElementLabel(run.edit.id))
+          setPrompt(previous=>previous.trim()===text?'':previous);setMobilePanel('preview')
+          setMessages(prev=>[...prev,{prompt:text,reply:`Updated the ${getElementLabel(run.edit.id).toLowerCase()} color in your draft. Local CPU Neo checked the exact color and Dojo verified its renderer. You can undo this change.`,versionIndex:currentRef.current,localStyleExecution:run.execution}])
+        }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local color verification unavailable. Your prompt is unchanged.')}
+        finally{localBuildLock.current=false;setLocalBuildBusy(false)}
+      })()
+      return
+    }
+
+    const copyEdit = !pendingAttachment && previewCopyEdit(snapshotSite, snapshotItems, text)
+    if (copyEdit) {
+      const ownerUser=auth.currentUser,owner=ownerUser?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,basis=JSON.stringify(snapshotSite)
+      if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('Verify the current owner workspace before editing. Your prompt is unchanged.');return}
+      const currentScope=()=>auth.currentUser===ownerUser&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis&&(!owner||cloudHydratedRef.current)
+      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Checking the literal text edit on this device…')
+      void (async()=>{
+        try{
+          const run=await runLocalCopyEdit(snapshotSite,snapshotItems,text,copyEdit,project,version,owner)
+          if(!currentScope())return
+          updateElementText(run.edit.id,run.edit.text)
+          setPrompt(previous=>previous.trim()===text?'':previous)
+          setMobilePanel('preview')
+          setMessages(prev=>[...prev,{prompt:text,reply:`Updated the ${getElementLabel(run.edit.id).toLowerCase()} in your draft. Local CPU Neo checked this exact text replacement; Dojo verified it. You can undo this change.`,versionIndex:currentRef.current,localCopyExecution:run.execution}])
+        }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local text verification unavailable. Your prompt is unchanged.')}
+        finally{localBuildLock.current=false;setLocalBuildBusy(false)}
+      })()
       return
     }
 
@@ -4275,13 +4803,16 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         }
         clearAiSkeleton()
         setActiveRun(null)
-        setNotice(`AI edit failed: ${errMsg}`)
+        const editNotice = errMsg === DOJO_UNAVAILABLE
+          ? 'AI editing is offline. Select text in the preview to edit it, or type Set the headline to “Your new headline”.'
+          : `AI edit failed: ${errMsg}`
+        setNotice(editNotice)
         const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
         setMessages(prev => [
           ...prev,
           {
             prompt: text,
-            reply: `AI edit failed: ${errMsg}`,
+            reply: editNotice,
             target: targetSummary,
             processingElapsedMs:measuredElapsedMs,
             todo: {
@@ -4321,37 +4852,12 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       const blog=startBlog(siteRef.current,handoff.text)
       if(blog){
         commitSite({...blog,dojoIntent:generalNewSiteScope(originalLocalPrompt(handoff.text))??{kind:'website',requested:['blog'],installed:[],reviewIntent:true}},'Created blog draft','Local editor')
-        setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:blog.title}:p))
+        setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:projectNameAfterBuild(p.name,blog.title)}:p))
         setMessages([{prompt:handoff.text,reply:'Your blog draft is ready. Open Blog posts to write or edit articles. Search and the reader work in preview. Subscriptions and publishing are disconnected.',versionIndex:currentRef.current}])
         setMobilePanel('preview')
         return
       }
-      if(generalNewSiteScope(originalLocalPrompt(handoff.text))){
-        // User submission authorizes only a local draft, not release or external
-        // tools. Retain current owner/revision while the bounded Neo returns.
-        const baseVersion=currentRef.current,baseSite=JSON.stringify(siteRef.current)
-        setLocalBuildBusy(true)
-        void (async()=>{
-          try{
-            const run=await runLocalInitialPreview(handoff.text,project.id,baseVersion)
-            if(activeProjectIdRef.current!==project.id||currentRef.current!==baseVersion||JSON.stringify(siteRef.current)!==baseSite||(auth.currentUser?.uid??null)!==handoff.owner)return
-            if(!run)throw Error('No qualified provisional preview for this request.')
-            const preview=run.result
-            commitSite(preview.site,'Initial local preview','Dojo / Neo','Independent provisional structural and scope check passed. Missing owner inputs and connections remain unresolved.')
-            if(preview.intent.name)setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:preview.intent.name}:p))
-            setMessages([{prompt:handoff.text,reply:'Your first local preview and general Dojo functional graph are ready. '+(preview.intent.visual?.status==='owner-input'?'Your requested colors are still pending palette review. ':preview.intent.visual?.status==='provisional'?'Your requested colors are represented in provisional brand roles. ':'')+'Add your business name, headline, approved content and public contact as needed. Open the dependency map for your private owner dashboard and requested application capabilities. This is a verified local provisional layout, not a qualified AI build or published website.'+(preview.site.dojoIntent&&followUpForScope(preview.site.dojoIntent)?' '+followUpForScope(preview.site.dojoIntent):''),versionIndex:currentRef.current,localPreviewExecution:run.execution}])
-            // Keep the provisional website visible, but expose the required
-            // questions in its mobile chat dock instead of hiding them after
-            // the initial preview commit. Generic drafts remain preview-first.
-            const needsQuestions=detectCategory(advisoryPromptFor(handoff.text))!=='unspecified'
-            setMobilePanel(needsQuestions?'chat':'preview')
-            if(needsQuestions){setDrawerOpen(false);setDrawerView('logs');runPlanFlow('auto','new-site',handoff.text)}
-          }catch(e){
-            if(activeProjectIdRef.current===project.id&&(auth.currentUser?.uid??null)===handoff.owner){setPrompt(handoff.text);setNotice(e instanceof Error?e.message:'Local preview unavailable; your brief is preserved.')}
-          }finally{setLocalBuildBusy(false)}
-        })()
-        return
-      }
+      if(generalNewSiteScope(originalLocalPrompt(handoff.text))){startFirstDraftPair(handoff.text,project.id,handoff.owner);return}
       runPlanFlow('auto','new-site',handoff.text);return
     }
     const reply=answerHomeContext(scoped,handoff.text)
@@ -4366,17 +4872,17 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
   },[workspaceView,activeProjectId,routeScene,activeRun])
 
   const builderComposerLocked=Boolean(activeRun||localBuildBusy||mediaTurn)
-  const builderComposerDialog=Boolean(authModalOpen||accountOpen||publishModalOpen||publishConnectionsOpen||contextMenu||logoStudioOpen||(selected&&toolsOpen)||builderAttachmentOpen||requestedTodo||composerQuestionBlock(messages))
+  const builderComposerDialog=Boolean(authModalOpen||accountOpen||publishModalOpen||publishConnectionsOpen||contextMenu||logoStudioOpen||(selected&&toolsOpen)||builderAttachmentOpen||(requestedTodo?.projectId===activeProjectId&&requestedTodo.revision===current&&requestedTodo.owner===(authUser?.uid??null))||composerQuestionBlock(messages))
   const builderComposerExpanded=Boolean(builderComposerFocused||prompt.trim()||pendingAttachment||builderAttachmentOpen||builderComposerLocked)
-  const builderComposerSuggestionsVisible=Boolean(hasDraft&&builderComposerFocused&&!builderComposerLocked&&!builderComposerDialog&&!prompt.trim()&&!repairDraftRef.current&&!pendingAttachment)
-  const builderDraftOptions=hasDraft?builderComposerDrafts(site,checklist,selectedItems,selectedRole):[]
+  const builderDraftOptions=hasDraft?builderComposerDrafts(site,checklist,selectedItems,selectedRole):planningStarterSuggestions()
+  const builderComposerSuggestionsVisible=Boolean(!builderComposerLocked&&!builderComposerDialog&&!prompt.trim()&&!repairDraftRef.current&&!pendingAttachment)
   const builderDrafts=builderComposerSuggestionsVisible?builderDraftOptions:[]
   const builderIdlePhrases=builderDraftOptions.map(suggestion=>suggestion.label)
   const builderShowTyping=!builderComposerExpanded&&!builderComposerDialog&&!prompt&&builderIdlePhrases.length>0
   function prefillBuilderDraft(text:string){
-    if(!builderComposerSuggestionsVisible||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||input.current?.value.trim()||
-      activeProjectIdRef.current!==activeProjectId||currentRef.current!==current||(auth.currentUser?.uid??null)!==(authUser?.uid??null)||
-      getActivePage(siteRef.current).id!==activePage.id||JSON.stringify(selectedItemsRef.current.map(item=>item.id))!==JSON.stringify(selectedItems.map(item=>item.id)))return
+    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||input.current?.value.trim()||
+      activeProjectIdRef.current!==activeProjectId||currentRef.current!==current||(auth.currentUser?.uid??null)!==(authUser?.uid??null))return
+    if(hasDraft&&(getActivePage(siteRef.current).id!==activePage.id||JSON.stringify(selectedItemsRef.current.map(item=>item.id))!==JSON.stringify(selectedItems.map(item=>item.id))))return
     setPrompt(text);setMobilePanel('chat');setBuilderComposerFocused(true);requestAnimationFrame(()=>input.current?.focus())
   }
   function submit(event: FormEvent) {
@@ -4504,6 +5010,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       </div>
     </main>
   }
+  const guestHandoffStatus=authUser&&(guestHandoffError||guestHandoff&&recoveryMessage)?<div role="status" className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-muted"><span className="flex-1">{guestHandoffError||recoveryMessage}</span>{guestHandoff&&!guestHandoffError&&<button type="button" disabled={recoveryBusy} onClick={()=>void recoverDeviceDraft()} className="rounded-md bg-white/10 px-3 py-2">Retry save</button>}</div>:null
   const privateAdminActive=Boolean(authUser&&privateAdminOwner===authUser.uid)
   const routeOverlay=routeLoading ? <PortalTransition key={routeLoading.id} entrance={routeLoading} ready={!routeLoading.waitForPreview||privateAdminActive||workspaceView==='home'||!hasDraft||routePreviewReady===routeLoading.id} target={routeTargetRef} onDone={()=>finishRouteLoader(routeLoading)} /> : null
   if(authUser&&privateAdminActive)return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="admin" className="os-route-target min-h-dvh"><AdminDojoChat key={authUser.uid} getToken={privateAdminToken} onClose={closePrivateAdmin}/></div>{routeOverlay}</>
@@ -4533,7 +5040,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       onImport={authUser ? file=>void importPrivateBackup(file) : undefined}
       importError={backupError}
     />
-    <AuthModal open={authModalOpen} homeAlignedClose initialView={authModalView} authUser={authUser} cloudStatus={cloudStatus} projects={projects}
+    <AuthModal onGuestSignIn={beginGuestSignIn} guestHandoffStatus={guestHandoffStatus} open={authModalOpen} homeAlignedClose initialView={authModalView} authUser={authUser} cloudStatus={cloudStatus} projects={projects}
       onOpenProject={switchProject} onCreateNew={()=>finishHomePlanning(false)}
       onClose={()=>setAuthModalOpen(false)} onAuthenticated={provider=>{setAuthTick(t=>t+1);setNotice(`Signed in with ${provider}. Syncing projects…`)}}
       onProfileUpdated={message=>{setAuthTick(t=>t+1);setNotice(message)}}/>
@@ -4579,6 +5086,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         setDrawerView('map')
         setMobilePanel('preview')
       }}
+      onReplayTour={() => setTourOpen(true)}
       onSignIn={() => openAuthModal('signin')}
       onSignOut={() => {
         void signOutUser().then(() => setNotice('Signed out. Local drafts remain saved.'))
@@ -4599,7 +5107,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               </Assistant>
             )}
             {hasDraft&&!logoStudioOpen&&<BlogEditor key={activeProjectId+':'+current} site={site} save={next=>commitSite(next,'Article added to draft')}/>}
-            {hasDraft&&!logoStudioOpen&&<BrandKitSummary site={site} scopeKey={activeProjectId+':'+current} onApplyParameters={guest&&!authUser?(base,draft)=>approveBrandParameters(base,draft,activeProjectId,current):undefined} onOpen={()=>{if(checklistGraph?.nodeMap[BRAND_KIT_LEAF]?.issues.some(issue=>issue.severity==='error')){void openGuidedBrandKit();return}setBrandingTab('colors');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
+            {hasDraft&&!logoStudioOpen&&<BrandKitSummary site={site} scopeKey={activeProjectId+':'+current} onApplyParameters={((guest&&!authUser)||Boolean(authUser&&verifiedAccountReady&&cloudHydratedRef.current&&auth.currentUser?.uid===authUser.uid&&acknowledgedCloud.current.has(activeProjectId)&&!conflicts.current.has(activeProjectId)))?(base,draft)=>approveBrandParameters(base,draft,activeProjectId,current):undefined} onOpen={()=>{setBrandingTab('colors');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
             {guest&&hasDraft&&!isEmptyPlanningProject(activeProject)&&<div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] px-2.5 py-2 text-[11px] text-muted" role="note"><span className="min-w-0 flex-1">{OWNER_LOCAL_ONLY?'Local draft stays on this device.':'Guest draft stays on this device.'}</span>{!OWNER_LOCAL_ONLY&&<button type="button" className="rounded-md px-1.5 py-1 font-medium text-white/80 hover:bg-white/5 hover:text-white " onClick={()=>openAuthModal('signin')}>Sign in to save your work</button>}</div>}
             {conversationMemory && <PrivateChatMemoryCard memory={conversationMemory} open={memoryExpanded} onToggle={()=>setMemoryExpanded(v=>!v)}/> }
             {messages.map((message, i) => conversationMemory&&!memoryExpanded&&i<conversationMemory.artifact.recent.start?null:<div key={i} id={'studio-chat-message-'+i} className="space-y-4">
@@ -4698,7 +5206,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 {message.abChoices && (
                   <ChangeABCard
                     selected={message.abChoices.selected}
-                    mode={message.abChoices.kind === 'homepage' ? 'homepage' : 'edit'}
+                    mode={message.abChoices.kind === 'local-preview' ? 'local-preview' : message.abChoices.kind === 'homepage' ? 'homepage' : 'edit'}
                     locked={Boolean(message.abChoices.locked)}
                     scopeLabel={
                       message.abChoices.scope?.sectionLabel ||
@@ -4714,6 +5222,12 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                       diff: computeVariantDiff(message.abChoices.b.site, message.abChoices.a.site),
                       visual: extractVariantVisualPreview(message.abChoices.b.site, message.abChoices.scope),
                     }}
+                    onPreview={message.abChoices.kind==='local-preview'&&!message.abChoices.locked&&message.versionIndex===current?choice=>{
+                      if(message.localPreviewExecution?.projectId===activeProjectIdRef.current&&message.versionIndex===currentRef.current&&message.abChoices&&verifySavedPreviewPair(message.prompt,message.abChoices.a.site,message.abChoices.b.site)){
+                        setHoverPreviewSite(choice?(choice==='A'?message.abChoices.a.site:message.abChoices.b.site):null)
+                        if(choice)setMobilePanel('preview')
+                      }
+                    }:undefined}
                     onSelect={choice => handleChooseAB(i, choice)}
                   />
                 )}
@@ -4750,7 +5264,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                     onDismiss={() => handleDismissPlan(i)}
                   />
                 )}
-                {message.brandKitWorkflow?.status==='pending'&&<BrandKitWorkflowCard key={message.brandKitWorkflow.revision} site={site} available={message.brandKitWorkflow.projectId===activeProjectId&&message.brandKitWorkflow.versionIndex===current} canApprove={guest&&!authUser} onApprove={choice=>approveGuidedBrandKit(i,message.brandKitWorkflow!,choice)} onCancel={()=>closeGuidedBrandKit(i,message.brandKitWorkflow!)} onReopen={()=>void openGuidedBrandKit(i)}/>}
+                {message.brandKitWorkflow?.status==='pending'&&<BrandKitWorkflowCard key={message.brandKitWorkflow.revision} site={site} available={message.brandKitWorkflow.projectId===activeProjectId&&message.brandKitWorkflow.versionIndex===current} canApprove={(guest&&!authUser)||Boolean(authUser&&verifiedAccountReady&&cloudHydratedRef.current&&auth.currentUser?.uid===authUser.uid&&acknowledgedCloud.current.has(activeProjectId)&&!conflicts.current.has(activeProjectId))} onApprove={choice=>approveGuidedBrandKit(i,message.brandKitWorkflow!,choice)} onCancel={()=>closeGuidedBrandKit(i,message.brandKitWorkflow!)} onReopen={()=>void openGuidedBrandKit(i)}/>}
                 {!message.brandKitWorkflow&&message.repairQuestion?.nodeId===BRAND_KIT_LEAF&&<button type="button" onClick={()=>void openGuidedBrandKit(i)} className="mt-2 min-h-10 rounded-lg border border-line px-3 text-xs font-medium text-white hover:bg-white/10">Review current Brand Kit</button>}
                 {!message.brandKitWorkflow&&message.repairQuestion?.nodeId!==BRAND_KIT_LEAF&&message.clarifyingQuestions && message.clarifyingQuestions.length > 0 && (
                   <AssumptionChecklist
@@ -4984,6 +5498,10 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               requestedTab={inspectorFocus.tab}
               requestedMediaTab={inspectorFocus.mediaTab}
               requestedTabToken={inspectorFocus.token}
+              motionScope={(() => {
+                const ownerScope = brandOwnerScope()
+                return ownerScope ? { ownerScope, projectId: activeProjectId, revision: current } : undefined
+              })()}
                   />
                 </div>
               </div>
@@ -4994,6 +5512,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             onSubmit={submit}
             data-builder-composer="true"
             data-composer-expanded={builderComposerExpanded?'true':'false'}
+            data-pills-visible={builderDrafts.length?'true':'false'}
             data-composer-locked={builderComposerLocked?'true':'false'}
             data-composer-focused={builderComposerFocused?'true':'false'}
             aria-busy={builderComposerLocked||undefined}
@@ -5026,7 +5545,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             <div className="os-builder-pill-fold" data-pills-visible={builderDrafts.length?'true':'false'} inert={!builderDrafts.length} aria-hidden={!builderDrafts.length}>
               <div className="min-h-0 overflow-hidden">
                 {builderDrafts.length>0&&<ComposerSuggestionRail label={selected?'Suggestions for '+selected.label:'Suggested next actions'} className="px-2.5 pt-2.5 pb-1.5">
-                  {builderDrafts.map(suggestion=><button key={suggestion.key} type="button" data-next-action-key={suggestion.key} title="Draft only. Review and send separately." onClick={()=>prefillBuilderDraft(suggestion.prompt)} className="os-composer-suggestion min-h-8 max-w-full rounded-full border border-white/10 bg-white/[0.025] px-2.5 text-left text-[11px] text-white/75 transition-colors hover:bg-white/[0.08] hover:text-white">{suggestion.label}</button>)}
+                  {builderDrafts.map(suggestion=><button key={suggestion.key} type="button" data-next-action-key={suggestion.key} title="Draft only. Review and send separately." onMouseDown={e=>e.preventDefault()} onClick={()=>prefillBuilderDraft(suggestion.prompt)} className="os-composer-suggestion min-h-8 max-w-full rounded-full border border-white/10 bg-white/[0.025] px-2.5 text-left text-[11px] text-white/75 transition-colors hover:bg-white/[0.08] hover:text-white">{suggestion.label}</button>)}
                 </ComposerSuggestionRail>}
               </div>
             </div>
@@ -5173,7 +5692,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                       ? `Describe a change to ${selected.label}`
                       : 'Describe a website change'
                 }
-                placeholder={builderComposerFocused||builderComposerLocked?'':
+                placeholder={builderShowTyping||builderComposerFocused||builderComposerLocked?'':
                   selectedItems.length > 1
                     ? `Change ${selectedItems.length} selected items…`
                     : selected
@@ -5271,12 +5790,29 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
         />}
         <div className="relative flex min-h-0 flex-1 justify-center overflow-clip bg-panel p-2 sm:p-4 xl:p-5">
           <WaveguideBackground pulseKey={wavePulse+routeParticleKey} active={routeScene!=='loading'} interactive={routeScene==='settled'} background="#101012" />
-          {!hasDraft ? (
-            <PlanningWorkingMap projectId={activeProjectId} revision={current}
-              plan={messages.at(-1)?.localBuildReceipt?undefined:messages.at(-1)?.localBuildPlan}
-              timeline={activeRun?.dependencyTimeline??readSavedTimeline([...messages].reverse().find(m=>m.dependencyTimeline)?.dependencyTimeline)}
-              busy={localBuildBusy} error={localBuildError} progress={planningProgress}/>
-          ) : (() => {
+          {!hasDraft ? (() => {
+            const newerBuilt = resolveNewerBuiltVersion(versions, current, messages)
+            return (
+              <div className="relative z-10 flex min-h-0 w-full min-w-0 flex-col gap-2">
+                {newerBuilt && (
+                  <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 bg-shell/95 px-3 py-2 text-xs text-ink">
+                    <span className="min-w-0">Viewing planning seed V{current + 1}. A newer built draft (V{newerBuilt.versionNumber}) is saved in this project.</span>
+                    <button
+                      type="button"
+                      onClick={() => rollbackToVersion(newerBuilt.index)}
+                      className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-[11px] font-semibold text-black hover:bg-white/90"
+                    >
+                      Switch to Draft V{newerBuilt.versionNumber}
+                    </button>
+                  </div>
+                )}
+                <PlanningWorkingMap projectId={activeProjectId} revision={current}
+                  plan={messages.at(-1)?.localBuildReceipt?undefined:messages.at(-1)?.localBuildPlan}
+                  timeline={activeRun?.dependencyTimeline??readSavedTimeline([...messages].reverse().find(m=>m.dependencyTimeline)?.dependencyTimeline)}
+                  busy={localBuildBusy} error={localBuildError} progress={planningProgress}/>
+              </div>
+            )
+          })() : (() => {
             const spotlightIds = abClickSpotlight?.ids ?? []
             const activeBadge = abClickSpotlight ? abClickSpotlight.label : null
             const badgeCount = abClickSpotlight ? spotlightIds.length : 0
@@ -5286,7 +5822,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                   ref={iframeRef}
                   key={revision}
                   onLoad={handleIframeLoad}
-                  title={`${activeProject.name} website preview`}
+                  title={`${projectDisplayName(activeProject)} website preview`}
                   sandbox={OWNER_LOCAL_ONLY?"allow-scripts":"allow-scripts allow-popups allow-popups-to-escape-sandbox"}
                   srcDoc={previewSrcDoc}
                   className="min-h-0 w-full flex-1 bg-shell transition-opacity duration-200"
@@ -5332,6 +5868,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               accountContext={accountDepContext}
               responsiveEvidence={responsiveEvidence}
               onRecheckResponsive={() => { setResponsiveEvidence(null); setResponsiveRecheck(n => n+1) }}
+              onRepairResponsive={responsiveGeometryCandidates(site,responsiveEvidence).length?repairExactResponsiveLayout:undefined}
               onRetryCloudSync={retryCloudSync}
               onRequestOwnerInput={openMapOwnerInput}
               onReviewBrand={openMapBrandReview}
@@ -5378,6 +5915,9 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
           currentVersionNumber={current + 1}
           responsiveStatus={hasDraft ? layoutVerified ? 'verified' : responsiveEvidence?.key === layoutKey && responsiveEvidence.state === 'failed' ? 'failed' : 'pending' : undefined}
           onShowResponsive={() => openDepMapForNode({level:layoutVerified ? 'info' : 'error',depNodeId:RESPONSIVE_LEAF_ID})}
+          hostInstancePair={hostInstancePair}
+          siteInstancePair={siteInstancePair}
+          onReplayTour={() => setTourOpen(true)}
         />
       </section>
       {!expanded && <button ref={mobileChatToggle} type="button" aria-controls="studio-chat-dock" aria-expanded={mobilePanel === 'chat'} className="os-studio-chat-toggle lg:hidden" onClick={() => setMobilePanel(mobilePanel === 'chat' ? 'preview' : 'chat')}>
@@ -5487,6 +6027,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       returnFocus={()=>projectsRef.current?.querySelector<HTMLElement>('button[aria-label$="site switcher"]')??null}
       projectName={activeProject.name}
       projectId={activeProject.id}
+      hasPublishedRevision={versions.some(v=>v.published===true)}
       versionIndex={publishTarget?.versionIndex ?? current}
       versionLabel={`V${(publishTarget?.versionIndex ?? current) + 1}`}
       versionSnapshot={versions[publishTarget?.versionIndex??current]}
@@ -5542,6 +6083,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       }}
     />
     <AuthModal
+      onGuestSignIn={beginGuestSignIn} guestHandoffStatus={guestHandoffStatus}
       open={authModalOpen}
       initialView={authModalView}
       authUser={authUser}
@@ -5641,5 +6183,6 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
       )}
       {notice && <button type="button" aria-label="Dismiss notification" onClick={()=>{setNotice('');setNoticeUndoIndex(null)}} className="grid size-7 shrink-0 place-items-center rounded-md text-white/65 hover:bg-white/10 hover:text-white "><Icon name="close" size={13}/></button>}
     </div>
+    <OnboardingTour open={tourOpen} onClose={() => setTourOpen(false)} />
   </div>{routeOverlay}</>
 }

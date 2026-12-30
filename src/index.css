@@ -876,29 +876,52 @@ body:has(#root > .os-builder-viewport) #root {
 .os-builder-composer textarea{transition:min-height .22s cubic-bezier(.22,1,.36,1)}
 @media(prefers-reduced-motion:reduce){.os-builder-composer::after{animation:none!important}.os-builder-composer:not(.os-thinking-composer):is(:hover,[data-composer-focused="true"])::after{opacity:.45}.os-builder-pill-fold,.os-builder-composer textarea{transition:none}}
 
-/* Shared composer targets: identical to Send's 40px hit area and 32px radius-8 tile. */
-.os-composer-suggestions{display:flex;flex-wrap:nowrap;max-width:100%;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;scroll-padding-inline:12px;-webkit-overflow-scrolling:touch;--os-pill-fade-left:0px;--os-pill-fade-right:0px}
-.os-composer-suggestions::-webkit-scrollbar{display:none}
-.os-composer-suggestions[data-overflow-left="true"]{--os-pill-fade-left:12px}
-.os-composer-suggestions[data-overflow-right="true"]{--os-pill-fade-right:12px}
-.os-composer-suggestions:is([data-overflow-left="true"],[data-overflow-right="true"]){mask-image:linear-gradient(to right,transparent 0,#000 var(--os-pill-fade-left),#000 calc(100% - var(--os-pill-fade-right)),transparent 100%)}
-.os-composer-suggestions>.os-composer-suggestion{flex:0 0 auto;max-width:none;white-space:nowrap}
-.os-composer-suggestion{position:relative;isolation:isolate}
+/* Reveal the composer surface at clipped ends only. Keep the outer 4px
+   solid so even a partially visible letter never hits a hard crop. */
+.os-composer-suggestions {
+  --fade: 22px;
+  --left: 0px;
+  --right: 0px;
+  display: flex;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  scroll-padding-inline: var(--fade);
+}
+.os-composer-suggestions::-webkit-scrollbar { display: none; }
+.os-composer-suggestions[data-overflow-left="true"] { --left: var(--fade); }
+.os-composer-suggestions[data-overflow-right="true"] { --right: var(--fade); }
+.os-composer-suggestions:is([data-overflow-left="true"], [data-overflow-right="true"]) {
+  mask-image: linear-gradient(to right,
+    transparent 0px, black var(--left),
+    black calc(100% - var(--right)), transparent 100%);
+}
+.os-composer-suggestion {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  white-space: nowrap;
+}
 .os-composer-suggestion::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;padding:1px;opacity:0;background:conic-gradient(from var(--os-thinking-angle),#555,#fff 27%,#666 49%,#555);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
 .os-composer-suggestion:hover::after,.os-composer-suggestion:focus-visible::after{animation:os-home-metallic-open .78s ease-out both}
 .os-builder-composer .os-home-placeholder{font-size:13px;top:8px}
-.os-builder-composer[data-composer-expanded="false"] .os-builder-pill-fold{display:none}
+.os-builder-composer[data-composer-expanded="false"]:not([data-pills-visible="true"]) .os-builder-pill-fold{display:none}
 :is(.os-home-composer,.os-builder-composer) :is(.os-prompt-assist,button[aria-label="Add attachment"],button[aria-label="Close attachment options"]){position:relative;width:40px;height:40px;flex:0 0 40px;border-radius:12px;background:transparent;transform:none;isolation:isolate}
 :is(.os-home-composer,.os-builder-composer) :is(button[aria-label="Add attachment"],button[aria-label="Close attachment options"])::before{content:"";position:absolute;inset:4px;border-radius:8px;background:rgba(255,255,255,.06);z-index:-1;pointer-events:none}
 :is(.os-home-composer,.os-builder-composer) :is(button[aria-label="Add attachment"],button[aria-label="Close attachment options"]):is(:hover,:focus-visible)::before{background:rgba(255,255,255,.11)}
 /* The sparkle icon has no filled backing, even on hover. Keep its full hit
    target, and use a restrained keyboard-only outline. The occasional sheen
    belongs to the icon stroke, not the button or a processing state. */
-:is(.os-home-composer,.os-builder-composer) .os-prompt-assist:is(:hover,:focus-visible){background:transparent}
-:is(.os-home-composer,.os-builder-composer) .os-prompt-assist:focus-visible{outline:1px solid #ffffff55;outline-offset:-4px}
+:is(.os-home-composer,.os-builder-composer) .os-prompt-assist[data-prompt-active="true"]:is(:hover,:focus-visible){background:transparent}
+:is(.os-home-composer,.os-builder-composer) .os-prompt-assist[data-prompt-active="true"]:focus-visible{outline:1px solid #ffffff55;outline-offset:-4px}
 .os-assist-sheen-stop{stop-color:#dce9ff;stop-opacity:0}
-:is(.os-home-composer,.os-builder-composer) .os-assist-sheen-stop{animation:os-assist-sheen 7s ease-in-out infinite}
-@keyframes os-assist-sheen{0%,79%,96%,100%{stop-opacity:0}86%{stop-opacity:.75}92%{stop-opacity:.18}}
+:is(.os-home-composer,.os-builder-composer) .os-prompt-assist[data-prompt-active="true"] .os-assist-sheen-stop{animation:os-assist-sheen 900ms ease-in-out both}
+:is(.os-home-composer,.os-builder-composer) .os-prompt-assist[data-prompt-active="true"]:is(:hover,:focus-visible) .os-assist-sheen-stop{animation-name:os-assist-sheen-hover}
+@keyframes os-assist-sheen-hover{0%,100%{stop-opacity:0}45%{stop-opacity:.65}70%{stop-opacity:.18}}
+@keyframes os-assist-sheen{0%,100%{stop-opacity:0}45%{stop-opacity:.75}70%{stop-opacity:.18}}
 @media(prefers-reduced-motion:reduce){.os-assist-sheen-stop{animation:none!important;stop-opacity:0}}
 @media(prefers-reduced-motion:reduce){.os-composer-suggestion::after{animation:none!important}.os-composer-suggestion:hover::after,.os-composer-suggestion:focus-visible::after{opacity:.8}}
 

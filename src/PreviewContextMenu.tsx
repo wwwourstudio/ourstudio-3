@@ -10,6 +10,8 @@ type Props = {
   hasOverrides: boolean; hasGeometryOverrides?: boolean
   canMoveUp: boolean; canMoveDown: boolean; canDuplicate: boolean; canDelete: boolean
   canHide: boolean; hidden: boolean; deleteLabel?: string; deleteDetail?: string
+  hideReason?: string | null; deleteReason?: string | null
+  parentDelete?: { label: string; detail: string; onDelete: () => void } | null
   aiPairAvailable?: boolean
   onClose: () => void
   onOpenTab: (tab: ContextMenuTab, mediaTab?: ContextMenuMediaTab) => void
@@ -24,7 +26,7 @@ export function PreviewContextMenu(p: Props) {
   closeRef.current = p.onClose
   const previous = useRef<HTMLElement | null>(null)
   const placed=useRef(false)
-  const [confirm,setConfirm] = useState(false)
+  const [confirm,setConfirm] = useState<'self' | 'parent' | null>(null)
   const [help,setHelp] = useState(false)
   const isMedia=p.selected.kind==='media'||p.selected.id==='section-hero'
   const isText=p.selected.kind==='text'
@@ -84,10 +86,10 @@ export function PreviewContextMenu(p: Props) {
       <span className="min-w-0 truncate text-[11px] font-semibold text-white">{p.selected.label}</span><span className="shrink-0 font-mono text-[9px] text-white/45">&lt;{p.selected.tag}&gt;</span>
     </div>
     {confirm?<div className="space-y-2 px-2 py-2">
-      <p className="text-xs font-medium text-white">Delete {p.selected.label}?</p>
-      <p className="text-[11px] leading-relaxed text-white/65">{p.deleteDetail ?? 'Remove this element from the current draft. Undo is available.'}</p>
-      <button type="button" role="menuitem" tabIndex={-1} className={row} onClick={()=>setConfirm(false)}>Cancel</button>
-      <button type="button" role="menuitem" tabIndex={-1} className={row+' bg-white/10'} onClick={()=>{if(p.onDelete)action(p.onDelete)}}><Trash2 className={ico}/>Confirm delete</button>
+      <p className="text-xs font-medium text-white">{confirm==='parent'&&p.parentDelete?`${p.parentDelete.label}?`:`Delete ${p.selected.label}?`}</p>
+      <p className="text-[11px] leading-relaxed text-white/65">{confirm==='parent'&&p.parentDelete?p.parentDelete.detail:(p.deleteDetail ?? 'Remove this element from the current draft. Undo is available.')}</p>
+      <button type="button" role="menuitem" tabIndex={-1} className={row} onClick={()=>setConfirm(null)}>Cancel</button>
+      <button type="button" role="menuitem" tabIndex={-1} className={row+' bg-white/10'} onClick={()=>{if(confirm==='parent'&&p.parentDelete)action(p.parentDelete.onDelete);else if(p.onDelete)action(p.onDelete)}}><Trash2 className={ico}/>Confirm delete</button>
     </div>:<>
       <button type="button" role="menuitem" tabIndex={-1} disabled={!p.aiPairAvailable} onClick={()=>action(p.onAskAiPair)} className={`${row} bg-white/10`} title={!p.aiPairAvailable?'Dojo A/B generation not qualified. Manual editing is available.':undefined}>
         <Sparkles className={ico}/><span className="min-w-0 flex-1">A/B AI Builder</span>{!p.aiPairAvailable&&<span className="text-[9px] text-white/65">Unavailable</span>}
@@ -98,8 +100,12 @@ export function PreviewContextMenu(p: Props) {
       {item(<LayoutGrid className={ico}/>,'Layout & spacing',()=>p.onOpenTab('layout'))}
       {item(<Move className={ico}/>,'Motion & shader',()=>p.onOpenTab('motion'))}
       <div className="my-1 border-t border-white/[0.06]"/>
-      {item(p.hidden?<Eye className={ico}/>:<EyeOff className={ico}/>,p.hidden?'Show':'Hide',()=>p.onVisibility?.(),!p.canHide,'Visibility is available for supported page-owned elements only. Hidden content stays in the draft.')}
-      <button type="button" role="menuitem" tabIndex={-1} disabled={!p.canDelete} title={!p.canDelete?'Cannot safely delete a shared, linked, required or unsupported element. Hide if available.':undefined} onClick={()=>setConfirm(true)} className={row}><Trash2 className={ico}/><span>{p.deleteLabel??'Delete'}</span></button>
+      {item(p.hidden?<Eye className={ico}/>:<EyeOff className={ico}/>,p.hidden?'Show':'Hide',()=>p.onVisibility?.(),!p.canHide,!p.canHide?(p.hideReason??'Visibility is available for supported page-owned elements only.'):'Hidden content stays in the draft and can be restored anytime.')}
+      {p.canDelete
+        ?<button type="button" role="menuitem" tabIndex={-1} onClick={()=>setConfirm('self')} className={row}><Trash2 className={ico}/><span>{p.deleteLabel??'Delete'}</span></button>
+        :p.parentDelete
+          ?<button type="button" role="menuitem" tabIndex={-1} title={p.deleteReason??undefined} onClick={()=>setConfirm('parent')} className={row}><Trash2 className={ico}/><span>{p.parentDelete.label}</span></button>
+          :<button type="button" role="menuitem" tabIndex={-1} disabled title={p.deleteReason??'Cannot safely delete this element. Hide if available.'} className={row}><Trash2 className={ico}/><span>{p.deleteLabel??'Delete'}</span></button>}
       {p.parentLabel&&item(<ArrowUpRight className={ico}/>,`Select ${p.parentLabel}`,p.onSelectParent)}
       {p.canDuplicate&&p.onDuplicate&&item(<Copy className={ico}/>,'Duplicate',p.onDuplicate)}
       {(p.canMoveUp||p.canMoveDown)&&<>{item(<ArrowUp className={ico}/>,'Move earlier',()=>p.onMove(-1),!p.canMoveUp)}{item(<ArrowDown className={ico}/>,'Move later',()=>p.onMove(1),!p.canMoveDown)}</>}

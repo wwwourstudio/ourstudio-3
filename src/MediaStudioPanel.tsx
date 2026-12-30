@@ -528,6 +528,9 @@ export function MediaStudioPanel({
               </button>
             )}
           </div>
+          <p className="text-[10.5px] leading-snug text-muted/75">
+            AI image generation requires a qualified local model. Upload or choose an image in Library in the meantime.
+          </p>
         </div>
       )}
 
@@ -585,6 +588,9 @@ export function MediaStudioPanel({
             {busy === 'edit' ? <Loader2 className="size-3.5 animate-spin" /> : <Wand2 className="size-3.5" />}
             <span>{busy === 'edit' ? 'Editing image…' : 'Apply AI edit'}</span>
           </button>
+          <p className="text-[10.5px] leading-snug text-muted/75">
+            AI image editing requires a qualified local model. Existing media remains unchanged.
+          </p>
         </div>
       )}
 

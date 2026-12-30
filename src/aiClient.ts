@@ -171,7 +171,7 @@ export function applyAiPatch(rawSite: Site, patch: AiSitePatch): Site {
     const slug = slugifyPage(patch.addPage.slug || patch.addPage.name)
     const existing = pages.find(p => p.slug === slug)
     const validSections = (Array.isArray(patch.addPage.sections) ? patch.addPage.sections : ['about']).filter(
-      (s): s is SectionId => ['hero', 'journeys', 'about', 'pricing', 'testimonials', 'faq'].includes(s),
+      (s): s is SectionId => ['hero', 'journeys', 'about', 'pricing', 'testimonials', 'faq', 'contact'].includes(s),
     )
     if (existing) {
       activePageId = existing.id

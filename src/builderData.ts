@@ -2,7 +2,7 @@ import {OWNER_LOCAL_ONLY} from './localOnlyMode'
 import {LOCAL_PEEL_CSS,LOCAL_PEEL_SCRIPT} from './localPeelPreview'
 import {LOCAL_MOTION_CSS,LOCAL_MOTION_SCRIPT} from './localMotionPreview'
 import { CONTEXT_CONTRAST_CSS, CONTEXT_CONTRAST_SCRIPT, type ContextContrastMode } from './contextContrast'
-import {previewArtCss} from './initialPreviewArt'
+import {previewArtCss,renderPreviewArtwork,derivePreviewArt} from './initialPreviewArt'
 import {renderFooterSocialLinks,type FooterSocialLink,type FooterSocialRequest} from './footerSocial'
 import { hiddenElementCss } from './elementVisibility'
 import { RESPONSIVE_SITE_CSS } from './responsiveCss'
@@ -24,7 +24,7 @@ import { MOTION_CSS, MOTION_SCRIPT } from './motionRuntime'
 import { GENIE_SCROLL_CSS, GENIE_SCROLL_SCRIPT } from './genieScrollEffect'
 import { SCROLL_VIDEO_SCRIPT } from './scrollVideoEffect'
 
-export type SectionId = 'hero' | 'journeys' | 'about' | 'pricing' | 'testimonials' | 'faq'
+export type SectionId = 'hero' | 'journeys' | 'about' | 'pricing' | 'testimonials' | 'faq' | 'contact'
 export type HeroBlockId = 'kicker' | 'title' | 'subtitle' | 'cta'
 
 export type TripItem = {
@@ -222,6 +222,9 @@ export type Message = {
   brandKitWorkflow?: import('./brandKitWorkflow').BrandKitWorkflowBinding
   releaseChatAction?: import('./releaseChatAction').ReleaseChatAction
   localBuildPlan?: import('./graphSiteCompiler').LocalBuildPlan
+  localNameExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalNameEdit>>['execution']
+  localStyleExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalStyleEdit>>['execution']
+  localCopyExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalCopyEdit>>['execution']
   localPreviewExecution?: import('./localCompute').LocalPreviewExecution
   localCapabilityPlan?: boolean
   localExecution?: Awaited<ReturnType<typeof import('./localCompute').runLocalGraph>>['execution']
@@ -291,7 +294,7 @@ export type Message = {
   }>
   abChoices?: {
     selected: 'A' | 'B'
-    kind?: 'edit' | 'homepage'
+    kind?: 'edit' | 'homepage' | 'local-preview'
     locked?: boolean
     scope?: AbTargetScope
     plan?: PendingBuildPlan
@@ -344,6 +347,9 @@ export const elementLabels: Record<string, string> = {
   'journeys-all': 'All trips link',
   'journeys-grid': 'Journeys container',
   'section-about': 'Our story section',
+  'section-contact': 'Contact section',
+  'contact-title': 'Contact heading',
+  'contact-body': 'Public contact details',
   'about-label': 'Our story eyebrow',
   'about-title': 'Our story heading',
   'about-body': 'Our story body',
@@ -499,7 +505,7 @@ export const original: Site = {
 
 // Local projects must never inherit business facts or imagery from the demo.
 function usesOwnerContent(site: Site) {
-  return site.sourceKind === 'axiom.local-text-site.v1' || site.sourceKind === 'ourstudio.blog.v1' || site.sourceKind === 'axiom.local-preview.v2'
+  return site.sourceKind === 'axiom.local-text-site.v1' || site.sourceKind === 'ourstudio.blog.v1' || site.sourceKind === 'axiom.local-preview.v2' || site.buildPhase==='awaiting-homepage-ab' || Boolean(site.buildPlan)
 }
 
 export function normalizeSite(site: Site): Site {
@@ -558,6 +564,7 @@ export const sectionLabels: Record<SectionId, string> = {
   hero: 'Hero',
   journeys: 'Journeys',
   about: 'Our story',
+  contact: 'Contact',
   pricing: 'Pricing',
   testimonials: 'Testimonials',
   faq: 'FAQ',
@@ -596,6 +603,7 @@ export function getParentElementId(id: string): string | null {
     id === 'section-hero' ||
     id === 'section-journeys' ||
     id === 'section-about' ||
+    id === 'section-contact' ||
     id === 'section-pricing' ||
     id === 'section-testimonials' ||
     id === 'section-faq'
@@ -607,6 +615,7 @@ export function getParentElementId(id: string): string | null {
   if (id === 'journeys-head' || id === 'journeys-grid') return 'section-journeys'
   if (id === 'journeys-label' || id === 'journeys-title' || id === 'journeys-all') return 'journeys-head'
   if (id === 'about-label' || id === 'about-title' || id === 'about-body') return 'section-about'
+  if (id === 'contact-title' || id === 'contact-body') return 'section-contact'
   if (id === 'pricing-label' || id === 'pricing-title' || id === 'pricing-subtitle' || id === 'pricing-grid') return 'section-pricing'
   if (id.startsWith('plan-')) return 'pricing-grid'
   if (id === 'testimonials-label' || id === 'testimonials-title' || id === 'testimonials-grid') return 'section-testimonials'
@@ -684,11 +693,11 @@ function renderStyleAttr(style?: ElementStyle, extra = '', contextual = false): 
   if (style?.gridColumns) {
     parts.push(`--os-grid-cols:${style.gridColumns}`)
   }
-  if (style?.width) parts.push(`width:${style.width}`)
+  if (style?.width) parts.push(`width:${style.width};max-width:100%;flex-shrink:0`)
   if (style?.height) parts.push(`height:${style.height}`)
   if (style?.transform) parts.push(`transform:${style.transform}`)
   const styleText = parts.length ? ` style="${escapeHtml(parts.join(';'))}"` : ''
-  const insetAttr = hasNonZeroSpacing(style?.margin) ? ' data-inset="1"' : ''
+  const insetAttr = (hasNonZeroSpacing(style?.margin) ? ' data-inset="1"' : '') + ((style?.width||style?.height)?' data-os-sized="1"':'')
   const anim = style?.animation
   const animParts: string[] = []
   if (anim?.scroll && anim.scroll !== 'none') {
@@ -733,13 +742,13 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
   body.os-edit .os-hover-overlay.is-visible{opacity:1}
   body.os-edit .os-corner-layer{position:fixed;inset:0;z-index:9997;pointer-events:none;display:none}
   body.os-edit .os-corner-layer.is-visible{display:block}
-  body.os-edit .os-corner{position:fixed;width:16px;height:16px;margin:-8px 0 0 -8px;padding:0;border:none;background:transparent;pointer-events:auto;display:flex;align-items:center;justify-content:center;touch-action:none}
-  body.os-edit .os-corner::after{content:'';width:6px;height:6px;border-radius:999px;background:rgba(255,255,255,.55);transition:transform .12s ease,background-color .12s ease,opacity .12s ease;opacity:.75}
-  body.os-edit .os-corner.is-dark-tint::after{background:rgba(15,17,20,.48)}
+  body.os-edit .os-corner{position:fixed;width:28px;height:28px;margin:-14px 0 0 -14px;padding:0;border:none;background:transparent;pointer-events:auto;display:flex;align-items:center;justify-content:center;touch-action:none}
+  body.os-edit .os-corner::after{content:'';width:10px;height:10px;border-radius:2px;border:1px solid #252525;background:#fff;transition:transform .12s ease,background-color .12s ease,opacity .12s ease;opacity:.75}
+  body.os-edit .os-corner.is-dark-tint::after{background:#252525;border-color:#fff}
   body.os-edit .os-corner:hover::after,body.os-edit .os-corner.is-active::after{transform:scale(1.45);opacity:1;background:rgba(255,255,255,.95)}
   body.os-edit .os-corner.is-dark-tint:hover::after,body.os-edit .os-corner.is-dark-tint.is-active::after{background:rgba(15,17,20,.88)}
   body.os-edit .os-corner[data-corner="move"]{cursor:move}
-  body.os-edit .os-corner[data-corner="move"]::after{width:7px;height:7px}
+  body.os-edit .os-corner[data-corner="move"]::after{content:"✥";display:grid;place-items:center;width:20px;height:20px;font:700 15px/1 system-ui;color:#111;background:#fff;border-radius:5px;opacity:1} body.os-edit .os-corner[data-corner="move"].is-dark-tint::after{color:#fff;background:#252525}
   body.os-edit .os-corner[data-corner="ne"]{cursor:nesw-resize}
   body.os-edit .os-corner[data-corner="sw"]{cursor:nesw-resize}
   body.os-edit .os-corner[data-corner="se"]{cursor:nwse-resize}
@@ -778,11 +787,11 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
   body.os-edit .hero-media-wrap{pointer-events:auto}
 </style>
 <div id="os-hover-overlay" class="os-hover-overlay"></div>
-<div id="os-corner-layer" class="os-corner-layer" aria-hidden="true">
-  <button type="button" class="os-corner" data-corner="move" draggable="false" title="Drag to move"></button>
-  <button type="button" class="os-corner" data-corner="ne" draggable="false" title="Drag to resize"></button>
-  <button type="button" class="os-corner" data-corner="sw" draggable="false" title="Drag to resize"></button>
-  <button type="button" class="os-corner" data-corner="se" draggable="false" title="Drag to resize"></button>
+<div id="os-corner-layer" class="os-corner-layer" aria-label="Element geometry controls">
+  <button type="button" class="os-corner" data-corner="move" draggable="false" title="Drag to move element" aria-label="Drag to move element" tabindex="-1"></button>
+  <button type="button" class="os-corner" data-corner="ne" draggable="false" title="Drag to resize element" aria-label="Drag to resize element" tabindex="-1"></button>
+  <button type="button" class="os-corner" data-corner="sw" draggable="false" title="Drag to resize element" aria-label="Drag to resize element" tabindex="-1"></button>
+  <button type="button" class="os-corner" data-corner="se" draggable="false" title="Drag to resize element" aria-label="Drag to resize element" tabindex="-1"></button>
 </div>
 <div id="os-snap-v" class="os-snap-guide os-snap-v" aria-hidden="true"></div>
 <div id="os-snap-h" class="os-snap-guide os-snap-h" aria-hidden="true"></div>
@@ -806,12 +815,13 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
   let hoveredEl = null;
   let activeCorner = null;
   let cornerDrag = null;
-  const containerIds = new Set(['body','main','header','header-nav','footer','journeys-grid','hero-copy','journeys-head','pricing-grid','testimonials-grid','faq-list','section-about','section-pricing','section-testimonials','section-faq']);
+  const containerIds = new Set(['body','main','header','header-nav','footer','journeys-grid','hero-copy','journeys-head','pricing-grid','testimonials-grid','faq-list','section-about','section-contact','section-pricing','section-testimonials','section-faq']);
   const shortNames = {
     body:'body', main:'main', header:'header', 'header-nav':'nav', brand:'brand', 'header-cta':'btn',
     'section-hero':'hero', 'hero-img':'img', 'hero-copy':'copy', 'hero-kicker':'kicker', 'hero-title':'h1', 'hero-subtitle':'sub', 'hero-cta':'btn',
     'section-journeys':'journeys', 'journeys-head':'head', 'journeys-label':'label', 'journeys-title':'h2', 'journeys-all':'link', 'journeys-grid':'grid',
     'section-about':'about', 'about-label':'label', 'about-title':'h2', 'about-body':'p',
+    'section-contact':'contact', 'contact-title':'h2', 'contact-body':'p',
     'section-pricing':'pricing', 'pricing-label':'label', 'pricing-title':'h2', 'pricing-subtitle':'sub', 'pricing-grid':'grid',
     'section-testimonials':'quotes', 'testimonials-label':'label', 'testimonials-title':'h2', 'testimonials-grid':'grid',
     'section-faq':'faq', 'faq-label':'label', 'faq-title':'h2', 'faq-list':'list',
@@ -1162,7 +1172,8 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
   }
 
   function positionOverlay(){
-    const target = cornerDrag ? cornerDrag.el : hoveredEl;
+    const selectedId=selectedIds[selectedIds.length-1];
+    const target = cornerDrag ? cornerDrag.el : hoveredEl || (selectedId?document.querySelector('[data-el="'+CSS.escape(selectedId)+'"]'):null);
     if (!overlayEl || !target || !target.isConnected) {
       if (overlayEl) overlayEl.classList.remove('is-visible');
       hideCorners();
@@ -1175,7 +1186,7 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
       return;
     }
     const r = target.getBoundingClientRect();
-    if (r.width < 2 || r.height < 2) {
+    if (r.width < 2 || r.height < 2 || r.bottom<=0 || r.right<=0 || r.top>=innerHeight || r.left>=innerWidth) {
       overlayEl.classList.remove('is-visible');
       hideCorners();
       return;
@@ -1211,8 +1222,8 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
         [x + w, y + h],
       ];
       cornerBtns.forEach((btn, idx) => {
-        btn.style.left = coords[idx][0] + 'px';
-        btn.style.top = coords[idx][1] + 'px';
+        btn.style.left = Math.min(innerWidth-14,Math.max(14,coords[idx][0])) + 'px';
+        btn.style.top = Math.min(innerHeight-14,Math.max(14,coords[idx][1])) + 'px';
         btn.classList.toggle('is-dark-tint', light);
       });
       cornerLayer.classList.add('is-visible');
@@ -1261,6 +1272,7 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
     if (cornerDrag) return;
     hoveredEl = null;
     if (tagEl) tagEl.style.display = 'none';
+    if(editEnabled&&selectedIds.length){positionOverlay();return;}
     if (overlayEl) overlayEl.classList.remove('is-visible');
     hideCorners();
   }
@@ -1359,7 +1371,9 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
           const ratio = cornerDrag.startW / cornerDrag.startH;
           nextH = Math.max(20, Math.round(nextW / ratio));
         }
+        el.setAttribute('data-os-sized','1');
         el.style.width = nextW + 'px';
+        el.style.maxWidth='100%';el.style.flexShrink='0';
         el.style.height = nextH + 'px';
         cornerDrag.lastW = nextW;
         cornerDrag.lastH = nextH;
@@ -1773,7 +1787,7 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
             target.querySelectorAll('.section-label, h2, .all').forEach(node => {
               if (!node.style.color) node.style.color = msg.patch.color;
             });
-          } else if (msg.id === 'section-about') {
+          } else if ((msg.id === 'section-about' || msg.id === 'section-contact')) {
             target.querySelectorAll('.section-label, h2, p').forEach(node => {
               if (!node.style.color) node.style.color = msg.patch.color;
             });
@@ -1794,7 +1808,7 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
               if (!node.style.color) node.style.color = msg.patch.color;
             });
           } else if (msg.id === 'body' || msg.id === 'main') {
-            target.querySelectorAll('#journeys .section-label, #journeys h2, #journeys .all, #about .section-label, #about h2, #about p, #pricing .section-label, #pricing h2, #pricing .sub, #testimonials .section-label, #testimonials h2, #faq .section-label, #faq h2').forEach(node => {
+            target.querySelectorAll('#journeys .section-label, #journeys h2, #journeys .all, #about .section-label, #about h2, #about p, #contact-details h2, #contact-details p, #pricing .section-label, #pricing h2, #pricing .sub, #testimonials .section-label, #testimonials h2, #faq .section-label, #faq h2').forEach(node => {
               const sec = node.closest('[data-section-id]');
               if (!sec || !sec.style.color) {
                 if (!node.style.color) node.style.color = msg.patch.color;
@@ -1847,6 +1861,9 @@ function editScript(selectedIdsInput: string[], initialEnabled = true) {
         if (msg.patch.borderRadius !== undefined) target.style.borderRadius = msg.patch.borderRadius;
         if (msg.patch.textAlign !== undefined) target.style.textAlign = msg.patch.textAlign;
         if (msg.patch.gridColumns !== undefined) target.style.setProperty('--os-grid-cols', msg.patch.gridColumns);
+        if (msg.patch.width !== undefined){target.style.width=msg.patch.width;target.style.maxWidth='100%';target.style.flexShrink='0';target.setAttribute('data-os-sized','1');}
+        if (msg.patch.height !== undefined){target.style.height=msg.patch.height;target.setAttribute('data-os-sized','1');}
+        if (msg.patch.transform !== undefined)target.style.transform=msg.patch.transform;
         window.osRefreshContextContrast?.();
         schedulePos();
       }
@@ -2226,11 +2243,16 @@ export function documentFor(
   const pages = site.pages ?? defaultPages
   const activePage = getActivePage(site)
   const localPreview = site.sourceKind==='axiom.local-preview.v2'
+  const visualArt=site.previewArt??(site.buildPhase==='awaiting-homepage-ab'&&site.buildPlan?derivePreviewArt(site.buildPlan.originalPrompt):undefined)
   const localMotion=localPreview&&options?.localMotionPreview===true&&!options.exportMultiPage
   const localPeel=localPreview&&options?.localPeelPreview===true&&!options.exportMultiPage
-  const previewPlaceholders:Record<string,string>={brand:'[Business name]','hero-title':'[Add your headline]','hero-subtitle':'[Describe what you offer]','about-body':'[Add your story]','footer-brand':'[Business name]','footer-tagline':'[Add your public contact]'}
+  // Unknown business facts stay empty in SiteState and remain exact chat questions.
+  // Only neutral, intent-derived navigation copy is shown while they are unanswered.
+  const previewHeading=(site.textOverrides['journeys-title']|| (visualArt?.graphic==='health'?'Healthcare':site.dojoIntent?.kind==='app'?'Workspace':site.dojoIntent?.requested.includes('services')?'Services':'Welcome'))
+  const previewPlaceholders:Record<string,string>={brand:'Website','hero-title':previewHeading,'footer-brand':'Website'}
   const txt = (id: string, fallback: string) => {
-    const value=site.textOverrides[id] ?? (usesOwnerContent(site) ? id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
+    const value=site.textOverrides[id] ?? (usesOwnerContent(site) ? id.startsWith('nav-page-')?fallback:id==='hero-title'?site.title:id==='hero-subtitle'?site.subtitle:'' : fallback)
+    if(localPreview&&id==='journeys-label'&&value==='Add approved content')return 'Overview'
     return localPreview && !value ? previewPlaceholders[id]??'' : value
   }
   const media = (id: string, fallbackSrc: string, alt: string, className = '') => {
@@ -2290,7 +2312,7 @@ export function documentFor(
   const renderPageSections = (ordered: SectionId[]) => {
     let sectionIndex = 0
     const blocks: Record<SectionId, () => string> = {
-      hero: () => `<div data-el="section-hero" data-section-id="hero" class="hero" id="top"${styleAttr(site.styles['section-hero'])}>${media('hero-img', images[0], 'Mountain peaks reflected in a dark alpine lake', 'hero-media')}<div data-el="hero-copy" class="hero-copy"${styleAttr(site.styles['hero-copy'])}>${site.heroOrder.map(id => heroRowHtml[id]()).join('')}</div></div>`,
+      hero: () => `<div data-el="section-hero" data-section-id="hero" class="hero" id="top"${styleAttr(site.styles['section-hero'])}>${media('hero-img', images[0], usesOwnerContent(site)?'Website cover image':'Mountain peaks reflected in a dark alpine lake', 'hero-media')}${usesOwnerContent(site)&&!site.mediaOverrides['hero-img']?.src?renderPreviewArtwork(visualArt):''}<div data-el="hero-copy" class="hero-copy"${styleAttr(site.styles['hero-copy'])}>${site.heroOrder.map(id => heroRowHtml[id]()).join('')}</div></div>`,
       journeys: () => {
         sectionIndex += 1
         const num = String(sectionIndex).padStart(2, '0')
@@ -2302,13 +2324,14 @@ export function documentFor(
             return `<details data-el="${cardId}" data-card-index="${i}"${styleAttr(site.styles[cardId])}${options?.editMode ? ' open' : ''}><summary>${media(`${cardId}-img`, imgSrc, trip.alt)}<span class="card-copy"><small data-el="${cardId}-place"${styleAttr(site.styles[`${cardId}-place`])}>${escapeHtml(txt(`${cardId}-place`, trip.place))}</small><strong data-el="${cardId}-name"${styleAttr(site.styles[`${cardId}-name`])}>${escapeHtml(txt(`${cardId}-name`, trip.name))}</strong><span data-el="${cardId}-details"${styleAttr(site.styles[`${cardId}-details`])}>${escapeHtml(txt(`${cardId}-details`, trip.details))}</span> <span aria-hidden="true">+</span></span></summary><p data-el="${cardId}-body" class="details"${styleAttr(site.styles[`${cardId}-body`])}>${escapeHtml(txt(`${cardId}-body`, trip.body))}</p></details>`
           })
           .join('')
-        return `<section data-el="section-journeys" data-section-id="journeys" id="journeys"${styleAttr(site.styles['section-journeys'])}><div data-el="journeys-head" class="section-head"${styleAttr(site.styles['journeys-head'])}><div><div data-el="journeys-label" class="section-label"${styleAttr(site.styles['journeys-label'])}>${escapeHtml(txt('journeys-label', `${num} / THE JOURNEYS`))}</div><h2 data-el="journeys-title"${styleAttr(site.styles['journeys-title'])}>${escapeHtml(txt('journeys-title', 'Out of the ordinary.'))}</h2></div><a data-el="journeys-all" class="all" ${linkAttrs('journeys-all', '#trip-list')}${styleAttr(site.styles['journeys-all'])}>${escapeHtml(txt('journeys-all', 'All trips'))} <span aria-hidden="true">↗</span></a></div><div data-el="journeys-grid" class="cards" id="trip-list"${styleAttr(gridStyle)}>${cardsHtml || (localPreview ? Array.from({length:3},()=>'<div class="os-preview-slot">Add approved content</div>').join('') : '')}</div></section>`
+        return `<section data-el="section-journeys" data-section-id="journeys" id="journeys"${styleAttr(site.styles['section-journeys'])}><div data-el="journeys-head" class="section-head"${styleAttr(site.styles['journeys-head'])}><div><div data-el="journeys-label" class="section-label"${styleAttr(site.styles['journeys-label'])}>${escapeHtml(txt('journeys-label', `${num} / THE JOURNEYS`))}</div><h2 data-el="journeys-title"${styleAttr(site.styles['journeys-title'])}>${escapeHtml(txt('journeys-title', 'Out of the ordinary.'))}</h2></div>${localPreview&&!site.journeys.length?'':`<a data-el="journeys-all" class="all" ${linkAttrs('journeys-all', '#trip-list')}${styleAttr(site.styles['journeys-all'])}>${escapeHtml(txt('journeys-all', 'All trips'))} <span aria-hidden="true">↗</span></a>`}</div><div data-el="journeys-grid" class="cards" id="trip-list"${styleAttr(gridStyle)}>${cardsHtml}</div></section>`
       },
       about: () => {
         sectionIndex += 1
         const num = String(sectionIndex).padStart(2, '0')
         return `<section data-el="section-about" data-section-id="about" id="about"${styleAttr(site.styles['section-about'])}><div data-el="about-label" class="section-label"${styleAttr(site.styles['about-label'])}>${escapeHtml(txt('about-label', `${num} / OUR STORY`))}</div><h2 data-el="about-title"${styleAttr(site.styles['about-title'])}>${escapeHtml(txt('about-title', 'Made for the long way home.'))}</h2><p data-el="about-body"${styleAttr(site.styles['about-body'])}>${escapeHtml(txt('about-body', 'Northline brings curious people together for small-group journeys led by local guides. Expect good company, wild landscapes, and time to take it all in.'))}</p></section>`
       },
+      contact: () => `<section data-el="section-contact" data-section-id="contact" id="contact-details"${styleAttr(site.styles['section-contact'])}><h2 data-el="contact-title"${styleAttr(site.styles['contact-title'])}>${escapeHtml(txt('contact-title','Contact'))}</h2><p data-el="contact-body"${styleAttr(site.styles['contact-body'],'overflow-wrap:anywhere;')}>${escapeHtml(txt('contact-body',''))}</p></section>`,
       pricing: () => {
         sectionIndex += 1
         const num = String(sectionIndex).padStart(2, '0')
@@ -2362,6 +2385,7 @@ export function documentFor(
   const mainColor = colorFor(site.styles.main)
   const headerColor = colorFor(site.styles.header)
   const journeysColor = colorFor(site.styles['section-journeys']) ?? mainColor ?? bodyColor
+  const contactColor = colorFor(site.styles['section-contact']) ?? mainColor ?? bodyColor
   const aboutColor = colorFor(site.styles['section-about']) ?? mainColor ?? bodyColor
   const pricingColor = colorFor(site.styles['section-pricing']) ?? mainColor ?? bodyColor
   const testimonialsColor = colorFor(site.styles['section-testimonials']) ?? mainColor ?? bodyColor
@@ -2372,6 +2396,7 @@ export function documentFor(
     headerColor ? `header nav a{color:${headerColor}}` : '',
     journeysColor ? `#journeys .section-label,#journeys h2,#journeys .all{color:${journeysColor}}` : '',
     aboutColor ? `#about .section-label,#about h2,#about p{color:${aboutColor}}` : '',
+    contactColor ? `#contact-details h2,#contact-details p{color:${contactColor}}` : '',
     pricingColor ? `#pricing .section-label,#pricing h2,#pricing .sub{color:${pricingColor}}` : '',
     testimonialsColor ? `#testimonials .section-label,#testimonials h2{color:${testimonialsColor}}` : '',
     faqColor ? `#faq .section-label,#faq h2{color:${faqColor}}` : '',
@@ -2426,7 +2451,7 @@ export function documentFor(
   const hasModules = siteModules.length > 0
 
   const navScript = options?.exportMultiPage
-    ? `<script>(function(){const pages=Array.from(document.querySelectorAll('[data-export-page]'));const links=Array.from(document.querySelectorAll('[data-page-link]'));function show(id,hash){pages.forEach(p=>p.style.display=p.dataset.exportPage===id?'block':'none');links.forEach(a=>{const active=a.dataset.pageLink===id;a.classList.toggle('active-nav',active);if(a.closest('nav')){if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}});if(hash){const target=document.getElementById(hash);if(target){target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});return;}}window.scrollTo(0,0);}document.addEventListener('click',e=>{const pl=e.target&&e.target.closest?e.target.closest('[data-page-link]'):null;if(pl){e.preventDefault();show(pl.dataset.pageLink);history.replaceState(null,'',pl.getAttribute('href'));return;}const al=e.target&&e.target.closest?e.target.closest('[data-anchor-link],a[href^="#"]'):null;if(al){const href=al.getAttribute('href')||'';if(!href.startsWith('#')||href.startsWith('#page-'))return;const id=href.slice(1);const el=document.getElementById(id);if(el){e.preventDefault();el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}}});const init=location.hash.replace(/^#page-/,'');const hit=pages.find(p=>p.dataset.exportSlug===init);if(hit)show(hit.dataset.exportPage);})();</script>`
+    ? `<script>(function(){const pages=Array.from(document.querySelectorAll('[data-export-page]'));const links=Array.from(document.querySelectorAll('[data-page-link]'));function show(id,hash){pages.forEach(p=>p.style.display=p.dataset.exportPage===id?'block':'none');links.forEach(a=>{const active=a.dataset.pageLink===id;a.classList.toggle('active-nav',active);if(a.closest('nav')){if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}});if(hash){const target=document.getElementById(hash);if(target){target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});return;}}window.scrollTo(0,0);}document.addEventListener('click',e=>{const pl=e.target&&e.target.closest?e.target.closest('[data-page-link]'):null;if(pl){e.preventDefault();show(pl.dataset.pageLink);history.replaceState(null,'',pl.getAttribute('href'));return;}const al=e.target&&e.target.closest?e.target.closest('[data-anchor-link],a[href^="#"]'):null;if(al){const href=al.getAttribute('href')||'';if(!href.startsWith('#')||href.startsWith('#page-'))return;const id=href.slice(1);if(id==='top'){e.preventDefault();window.scrollTo(0,0);return;}const el=document.getElementById(id);if(el){e.preventDefault();el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}}});const init=location.hash.replace(/^#page-/,'');const hit=pages.find(p=>p.dataset.exportSlug===init);if(hit)show(hit.dataset.exportPage);})();</script>`
     : `<script>(function(){document.addEventListener('click',function(e){if(document.body.dataset.osEditing==='true')return;var raw=e.target;var node=raw&&raw.nodeType===1?raw:(raw&&raw.parentElement?raw.parentElement:null);if(!node||!node.closest)return;var pl=node.closest('[data-page-link]');if(pl){e.preventDefault();var pid=pl.getAttribute('data-page-link');if(pid)parent.postMessage({type:'os-navigate-page',pageId:pid},'*');return;}var a=node.closest('a[href]');if(!a)return;var href=a.getAttribute('href')||'';var lower=href.toLowerCase();if(${OWNER_LOCAL_ONLY}&&!href.startsWith('#')){e.preventDefault();return;}if(a.hasAttribute('data-ext-link')||lower.indexOf('http://')===0||lower.indexOf('https://')===0||lower.indexOf('mailto:')===0||lower.indexOf('tel:')===0){return;}if(href.startsWith('#page-')){e.preventDefault();parent.postMessage({type:'os-navigate-page-slug',slug:href.slice(6)},'*');return;}if(href.startsWith('#')){var id=href.slice(1);if(id==='top'){e.preventDefault();window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});return;}var target=document.getElementById(id);if(target){e.preventDefault();target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});return;}e.preventDefault();parent.postMessage({type:'os-navigate-section',sectionId:id},'*');}},true);document.addEventListener('contextmenu',function(e){if(document.body.dataset.osEditing==='true')return;var raw=e.target;var node=raw&&raw.nodeType===1?raw:(raw&&raw.parentElement?raw.parentElement:null);var el=node&&node.closest?node.closest('[data-el]'):null;if(!el)return;var id=el.getAttribute('data-el');if(!id)return;e.preventDefault();parent.postMessage({type:'os-context-menu-browse',id:id,tag:(el.tagName||'div').toLowerCase(),label:el.getAttribute('data-label')||id,kind:(el.tagName==='IMG'||el.tagName==='VIDEO')?'media':(/^(H1|H2|H3|H4|P|A|BUTTON|SPAN|SMALL|STRONG|BLOCKQUOTE|SUMMARY)$/.test(el.tagName)?'text':'container'),text:(el.innerText||'').trim().slice(0,220),src:(el.getAttribute&&el.getAttribute('src'))||'',mediaKind:el.tagName==='VIDEO'?'video':(el.tagName==='IMG'?'image':undefined),clientX:e.clientX,clientY:e.clientY},'*');});})();</script>`
 
   // One canonical nav: the mobile control reveals the same links used on desktop.
@@ -2459,6 +2484,7 @@ export function documentFor(
   a:focus-visible,summary:focus-visible,button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
   h1,h2,h3,p,blockquote{margin:0}
   svg{vertical-align:middle;flex-shrink:0}
+  span[data-os-sized],strong[data-os-sized],em[data-os-sized]{display:inline-block}
   header{position:relative;z-index:50;min-height:${BRAND_LAYOUT.headerHeight};background:#111512;color:#f6f7f2;padding:0 ${BRAND_LAYOUT.pageGutter};border-bottom:1px solid rgba(255,255,255,.08)}
   .header-inner{max-width:${BRAND_LAYOUT.contentMax};margin:0 auto;min-height:${BRAND_LAYOUT.headerHeight};display:flex;align-items:center;justify-content:space-between;gap:24px}
   header a,nav a{min-height:40px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
@@ -2628,7 +2654,7 @@ export function documentFor(
   @media(max-width:920px){.faq-layout{grid-template-columns:1fr;gap:28px}.faq-head{position:static}.plans,.quotes{grid-template-columns:1fr 1fr}}
   @media(max-width:920px){.header-inner{gap:8px;flex-wrap:wrap;padding:10px 0}.header-inner>.brand{margin-right:auto;min-width:0;max-width:100%;flex-shrink:1;white-space:normal;overflow-wrap:anywhere}.header-inner>.header-cta{order:1;padding:0 10px;font-size:12px;min-height:44px;white-space:normal;text-align:center}.mobile-nav-toggle{display:inline-flex;order:2}.header-inner>nav{display:none!important;order:3;flex-basis:100%;flex-direction:column;align-items:stretch;gap:4px;padding:8px 0 4px;border-top:1px solid color-mix(in srgb,currentColor 18%,transparent)}.header-inner>nav[data-mobile-open="true"]{display:flex!important}.header-inner>nav a{justify-content:flex-start;min-height:44px;padding:0 8px;white-space:normal}.header-inner{min-height:64px}header{min-height:64px}}
   @media(max-width:680px){.hero{min-height:390px}.section-head{align-items:flex-start}}
-  ${localPreview?previewArtCss(site.previewArt,Boolean(site.mediaOverrides['hero-img'])):''}
+  ${usesOwnerContent(site)&&visualArt?previewArtCss(visualArt,Boolean(site.mediaOverrides['hero-img'])):''}
   ${localMotion?LOCAL_MOTION_CSS:''}
   ${localPeel?LOCAL_PEEL_CSS:''}
   ${RESPONSIVE_SITE_CSS}

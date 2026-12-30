@@ -141,9 +141,13 @@ export async function loadCloudProjects(user:User):Promise<ProjectRecord[]>{
   return results
 }
 
-export async function deleteCloudProject(user:User,projectId:string):Promise<void>{
+export async function deleteCloudProject(user:User,projectId:string,expectedRevision?:string):Promise<void>{
   assertCurrentOwner(user)
-  if(firebaseTarget.mode==='staging')throw Error('Private stage deletion is unavailable; no project was deleted.')
+  if(firebaseTarget.mode==='staging'){
+    if(firebaseTarget.draftStorage!=='firebase-owner-direct'||!expectedRevision)throw Error('The exact owner draft must be confirmed before deletion. No site was deleted.')
+    await directStageOwner.archive(user,projectId,expectedRevision)
+    return
+  }
   const ref=doc(db,'projects',safeId(projectId))
   const parent=await getDocFromServer(ref)
   if(!parent.exists()||parent.data()?.ownerId!==user.uid)throw new Error('Private project not found.')

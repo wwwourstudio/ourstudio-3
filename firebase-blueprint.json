@@ -36,11 +36,15 @@
       },
       "required": ["uid", "displayName", "photoURL", "activeProjectId", "createdAt", "updatedAt"]
     },
-    "Project": {
-      "title": "Project",
-      "description": "Owner-scoped website builder project document holding metadata and the active site state map.",
+    "ProjectV2": {
+      "title": "ProjectV2",
+      "description": "Owner-scoped private-project-v2 manifest pointer referencing immutable content-addressed snapshots.",
       "type": "object",
       "properties": {
+        "schema": {
+          "type": "string",
+          "enum": ["private-project-v2"]
+        },
         "ownerId": {
           "type": "string",
           "minLength": 1,
@@ -52,22 +56,15 @@
           "minLength": 1,
           "maxLength": 100
         },
-        "activePageId": {
+        "manifest": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 64
+          "maxLength": 120000
         },
-        "currentVersion": {
-          "type": "integer"
-        },
-        "versionCount": {
-          "type": "integer"
-        },
-        "messageCount": {
-          "type": "integer"
-        },
-        "siteState": {
-          "type": "object"
+        "revision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
         },
         "createdAt": {
           "type": "string",
@@ -78,11 +75,43 @@
           "format": "date-time"
         }
       },
-      "required": ["ownerId", "name", "activePageId", "currentVersion", "versionCount", "messageCount", "siteState", "createdAt", "updatedAt"]
+      "required": ["schema", "ownerId", "name", "manifest", "revision", "createdAt", "updatedAt"]
+    },
+    "ProjectSnapshot": {
+      "title": "ProjectSnapshot",
+      "description": "Immutable content-addressed version or message snapshot belonging to a private-project-v2 parent project.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["version", "message"]
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 800000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "digest", "kind", "body", "createdAt"]
     },
     "ProjectVersion": {
       "title": "ProjectVersion",
-      "description": "Saved version snapshot subcollection document owned by the parent project owner.",
+      "description": "Legacy read/delete-only version snapshot subcollection document (direct client create/update denied).",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -118,7 +147,7 @@
     },
     "ProjectMessage": {
       "title": "ProjectMessage",
-      "description": "Chat turn record subcollection document owned by the parent project owner.",
+      "description": "Legacy read/delete-only conversation message subcollection document (direct client create/update denied).",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -154,7 +183,7 @@
     },
     "PublishedSite": {
       "title": "PublishedSite",
-      "description": "Publicly readable published website snapshot with owner-restricted writes and no PII.",
+      "description": "Legacy collection denied for all direct client read/write. Public releases are served by a separate qualified release authority.",
       "type": "object",
       "properties": {
         "slug": {
@@ -199,20 +228,24 @@
       "description": "Private owner-only user profile document."
     },
     "/projects/{projectId}": {
-      "schema": { "$ref": "#/entities/Project" },
-      "description": "Owner-scoped website builder projects."
+      "schema": { "$ref": "#/entities/ProjectV2" },
+      "description": "Owner-scoped private-project-v2 manifest pointer (verified email required for writes)."
+    },
+    "/projects/{projectId}/snapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/ProjectSnapshot" },
+      "description": "Immutable content-addressed version and message snapshots scoped to the parent project owner."
     },
     "/projects/{projectId}/versions/{versionId}": {
       "schema": { "$ref": "#/entities/ProjectVersion" },
-      "description": "Version snapshots scoped to the parent project owner."
+      "description": "Legacy version snapshots (read/delete-only for owner; direct client create/update denied)."
     },
     "/projects/{projectId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/ProjectMessage" },
-      "description": "Conversation messages scoped to the parent project owner."
+      "description": "Legacy conversation messages (read/delete-only for owner; direct client create/update denied)."
     },
     "/published/{slug}": {
       "schema": { "$ref": "#/entities/PublishedSite" },
-      "description": "Public read-by-slug live preview snapshots owned by their publisher (owner-scoped list enabled)."
+      "description": "Default-deny legacy collection; no direct client read or write."
     }
   }
 }

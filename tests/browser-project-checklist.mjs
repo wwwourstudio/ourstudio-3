@@ -34,7 +34,7 @@ try{
   assert.equal(await page.getByRole('button',{name:'Add Testimonials',exact:true}).count(),0)
   await page.getByRole('button',{name:'OurStudio home'}).click()
   const home=page.getByRole('textbox',{name:'What would you like to build?'})
-  await home.waitFor();await home.fill('I want to build a website for a doctor');await home.press('Enter')
+  await home.waitFor();await home.fill('I want to build a website for a doctor');await home.press('Enter');await page.getByRole('button',{name:'Use A',exact:true}).click()
   await page.waitForURL('**/builder?project=*')
   assert(!page.url().endsWith('checklist-store'))
   await chat.getByText('Doctor or clinic website: What is the exact public business or practice name?',{exact:true}).last().waitFor()

@@ -28,6 +28,11 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/stageDrafts/$(id)).data.schema == 'stage-owner-draft-v1'
         && owns(get(/databases/$(database)/documents/stageDrafts/$(id)).data);
     }
+    function archivedOrOwned(id) {
+      return exists(/databases/$(database)/documents/stageDrafts/$(id))
+        && get(/databases/$(database)/documents/stageDrafts/$(id)).data.schema in ['stage-owner-draft-v1','stage-owner-draft-deleted-v1']
+        && owns(get(/databases/$(database)/documents/stageDrafts/$(id)).data);
+    }
     function parentOwnedAfter(id) {
       return getAfter(/databases/$(database)/documents/stageDrafts/$(id)).data.schema == 'stage-owner-draft-v1'
         && owns(getAfter(/databases/$(database)/documents/stageDrafts/$(id)).data);
@@ -41,15 +46,19 @@ service cloud.firestore {
       allow create: if verifiedOwner() && projectId(id) && draft(request.resource.data)
         && request.resource.data.previousRevision == null && request.resource.data.createdAt == request.time;
       allow update: if verifiedOwner() && projectId(id) && owns(resource.data)
-        && resource.data.schema == 'stage-owner-draft-v1' && draft(request.resource.data)
+        && resource.data.schema == 'stage-owner-draft-v1'
+        && ((draft(request.resource.data)
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.previousRevision == resource.data.revision
-        && request.resource.data.revision != resource.data.revision;
+        && request.resource.data.revision != resource.data.revision)
+        || (request.resource.data.schema == 'stage-owner-draft-deleted-v1'
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['schema','updatedAt'])));
       allow delete: if false;
       match /snapshots/{hash} {
         // Missing exact snapshot reads are safe before the parent is created.
         allow get: if verifiedOwner() && projectId(id) && digest(hash)
-          && (resource == null || (parentOwned(id) && owns(resource.data)));
+          && (resource == null || (archivedOrOwned(id) && owns(resource.data)));
         allow list: if false;
         allow create: if verifiedOwner() && projectId(id) && digest(hash) && parentOwnedAfter(id)
           && request.resource.data.keys().hasAll(['ownerId','digest','kind','body','createdAt'])

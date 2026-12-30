@@ -14,6 +14,7 @@ import {
 } from './builderData'
 import { GoogleFontPicker } from './GoogleFontPicker'
 import { MediaStudioPanel, type MediaStudioTab } from './MediaStudioPanel'
+import { ReviewedMotionPanel } from './components/ReviewedMotionPanel'
 
 const SWATCHES = [
   '#ffffff',
@@ -554,6 +555,7 @@ type EditInspectorProps = {
   requestedTab?: Tab
   requestedMediaTab?: MediaStudioTab
   requestedTabToken?: number
+  motionScope?: { ownerScope: string; projectId: string; revision: number }
 }
 
 type Tab = 'style' | 'layout' | 'content' | 'motion'
@@ -608,6 +610,7 @@ export function EditInspector({
   requestedTab,
   requestedMediaTab,
   requestedTabToken,
+  motionScope,
 }: EditInspectorProps) {
   const isMedia = selected.kind === 'media'
   const isContainer = selected.kind === 'container'
@@ -2005,6 +2008,15 @@ export function EditInspector({
                 </>
               )}
             </div>
+            {motionScope && (
+              <ReviewedMotionPanel
+                ownerScope={motionScope.ownerScope}
+                projectId={motionScope.projectId}
+                revision={motionScope.revision}
+                accent={site.accent}
+                title={site.title}
+              />
+            )}
           </div>
         )}
       </div>

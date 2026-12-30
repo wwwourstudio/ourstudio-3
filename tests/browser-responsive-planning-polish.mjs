@@ -23,7 +23,7 @@ try{
    await home.waitFor();await page.locator('[data-portal-phase]').waitFor({state:'detached'})
    assert.equal(await page.getByRole('button',{name:'Choose site'}).count(),1);assert.equal(await page.getByRole('button',{name:'Send prompt'}).isDisabled(),true)
    await snap(page,'polish-idle-'+width)
-   await home.fill('I want to build a website for a doctor');await home.press('Enter')
+   await home.fill('I want to build a website for a doctor');await home.press('Enter');await page.getByRole('button',{name:'Use A',exact:true}).click()
    await page.waitForURL('**/builder?project=*');await page.locator('[data-portal-phase]').waitFor({state:'detached'})
    const chat=page.getByRole('complementary',{name:'Studio chat'})
    await chat.locator('[data-dependency-state=waiting]').waitFor()
