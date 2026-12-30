@@ -1,4 +1,4 @@
-import {useRef} from 'react'
+import {useRef,type ReactNode} from 'react'
 import {AlertTriangle,CheckCircle2,ChevronRight,Wrench,XCircle} from 'lucide-react'
 import {MindMapConnectors} from './MindMapConnectors'
 import type {DepNode,DepStatus} from '../dependencyMap'
@@ -42,7 +42,7 @@ export function StatusIcon({ status, className = 'size-3.5' }: { status: DepStat
   return <CheckCircle2 className={`${className} text-white/65 shrink-0`} />
 }
 
-export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=false,inspectorMode='properties',traceIds=[],traceStatus,inspectNode,drillInto,actionFor=()=>null,handleFixLeaf,shortAction=a=>a.label,customStatus}:{focusNode:DepNode;selectedNodeId:string;inspectorOpen?:boolean;inspectorMode?:'todo'|'properties';traceIds?:string[];traceStatus?:'error'|'warning';inspectNode:(node:DepNode)=>void;drillInto:(node:DepNode)=>void;actionFor?:(node:DepNode)=>LeafAction|null|undefined;handleFixLeaf?:(node:DepNode)=>void;shortAction?:(a:LeafAction)=>string;customStatus?:(node:DepNode)=>string}){
+export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=false,inspectorMode='properties',traceIds=[],traceStatus,inspectNode,drillInto,actionFor=()=>null,handleFixLeaf,shortAction=a=>a.label,customStatus,renderNodeStatus}:{focusNode:DepNode;selectedNodeId:string;inspectorOpen?:boolean;inspectorMode?:'todo'|'properties';traceIds?:string[];traceStatus?:'error'|'warning';inspectNode:(node:DepNode)=>void;drillInto:(node:DepNode)=>void;actionFor?:(node:DepNode)=>LeafAction|null|undefined;handleFixLeaf?:(node:DepNode)=>void;shortAction?:(a:LeafAction)=>string;customStatus?:(node:DepNode)=>string;renderNodeStatus?:(id:string)=>ReactNode}){
  const rootTone=statusTone(focusNode.status),visibleChildren=focusNode.children,mapLayoutRef=useRef<HTMLDivElement>(null)
  return (          <div ref={mapLayoutRef} className="relative isolate mx-auto flex w-full max-w-4xl flex-col items-center">
             <MindMapConnectors container={mapLayoutRef} layoutId={focusNode.id + ':' + visibleChildren.map(child=>child.id).join('|')} traceIds={traceIds} traceStatus={traceStatus}/>
@@ -60,7 +60,7 @@ export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=fa
                   {focusNode.kind} map
                 </span>
               </div>
-              <div className="mt-1 text-sm font-bold text-white">{focusNode.label}</div>
+              <div className="mt-1 text-sm font-bold text-white">{focusNode.label}</div>{renderNodeStatus?.(focusNode.id)}
               <div className="mt-0.5 text-[11px] text-muted/80">{focusNode.sublabel}</div>
               <div className="mt-2 flex items-center gap-2 text-[10px]">
                 <span className="rounded-full bg-black/35 px-2 py-0.5 text-white/75 tabular-nums">
@@ -107,7 +107,7 @@ export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=fa
 
                           </button>
                           <div className="px-2.5 pb-1.5 text-[10px]">
-                            {customStatus&&<p className="break-all text-muted">{child.sublabel}</p>}{hasSubMap&&<p className="mb-1 text-muted">{child.children.length} dependencies</p>}
+                            {renderNodeStatus?.(child.id)}{customStatus&&<p className="break-all text-muted">{child.sublabel}</p>}{hasSubMap&&<p className="mb-1 text-muted">{child.children.length} dependencies</p>}
                             {customStatus?<p className={tone.text}>{customStatus(child)}</p>:child.status!=='ok'?<p className={`font-medium ${tone.text}`}>{[child.errorCount?`${child.errorCount} ${child.errorCount===1?'error':'errors'}`:null,child.warningCount?`${child.warningCount} ${child.warningCount===1?'warning':'warnings'}`:null].filter(Boolean).join(' · ')||tone.label}</p>:!hasSubMap&&<p className={tone.text}>Static checks clear</p>}
                           </div>
                           <div data-map-card-actions="true" className="flex min-w-0 flex-wrap items-center justify-end gap-1 border-t border-white/[0.06] px-2 py-1">

@@ -1,4 +1,3 @@
-import {SYSTEM_GRAPH_HREF,SYSTEM_TODO_HREF} from '../workspaceRoute'
 import {disconnectLocalAdmin,localBridgeAvailable,localBridgeConnected,pairLocalAdmin} from '../adminLocalBridge'
 import {OWNER_LOCAL_ONLY} from '../localOnlyMode'
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
@@ -86,14 +85,15 @@ export function AccountSettingsMenu({accountRef,authUser,accountOpen,dialogOpen=
       <div className="my-1 h-px bg-line"/>
       <button type="button" role="menuitem" onClick={()=>action('profile')} className={item}><Icon name="user" size={15}/>Profile</button>
       <button type="button" role="menuitem" onClick={()=>action('my-sites')} className={item}><Icon name="layers" size={15}/>My sites</button>
+      
       {!authUser.emailVerified&&<button type="button" role="menuitem" onClick={()=>action('verify')} className={item}><Icon name="check" size={15}/>Verify email</button>}
       <button type="button" role="menuitem" onClick={()=>action('security')} className={item}><Icon name="settings" size={15}/>Security &amp; password</button>
       {localBridgeAvailable()&&<><button type="button" role="menuitem" onClick={()=>{if(localBridgeConnected()){disconnectLocalAdmin();setBridgeVersion(v=>v+1)}else setBridgePairing(v=>!v)}} className={item}><Icon name="monitor" size={15}/>{localBridgeConnected()?'Disconnect local runner':'Connect local runner'}</button>{bridgePairing&&<div className="space-y-2 p-2"><a href="http://127.0.0.1:8795/local-private-admin-pair" target="_blank" rel="noopener noreferrer" className="text-xs underline">Open local pairing code</a><input aria-label="Local pairing code" type="password" value={bridgeCode} onChange={e=>setBridgeCode(e.target.value)} autoComplete="off" className="w-full rounded bg-white/10 p-2 text-xs"/><button type="button" className={item} disabled={!bridgeCode} onClick={()=>void pair()}>Connect</button>{bridgeError&&<p role="alert" className="text-xs text-amber-200">{bridgeError}</p>}</div>}</>}
-      {verifiedAdminOwner===authUser.uid&&onOpenPrivateAdmin&&<button type="button" role="menuitem" onClick={()=>{close();onOpenPrivateAdmin()}} className={item}><Icon name="map" size={15}/>Private Dojo</button>}{verifiedAdminOwner===authUser.uid&&<a role="menuitem" href={SYSTEM_GRAPH_HREF} onClick={e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();window.history.pushState(null,'',SYSTEM_GRAPH_HREF);action('my-sites')}} className={item}><Icon name="map" size={15}/>OurStudio dependency graph</a>}{verifiedAdminOwner===authUser.uid&&<a role="menuitem" href={SYSTEM_TODO_HREF} onClick={e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();window.history.pushState(null,'',SYSTEM_TODO_HREF);action('my-sites')}} className={item}><Icon name="check" size={15}/>OurStudio To-do</a>}
-      {(onOpenHistory||onOpenPublish||onOpenDepMapAccount)&&<><div className="my-1 h-px bg-line"/>
+      {verifiedAdminOwner===authUser.uid&&onOpenPrivateAdmin&&<button type="button" role="menuitem" onClick={()=>{close();onOpenPrivateAdmin()}} className={item}><Icon name="map" size={15}/>Site Admin</button>}
+      {<><div className="my-1 h-px bg-line"/>
       {onOpenHistory&&<button type="button" role="menuitem" onClick={()=>{close();onOpenHistory()}} className={item}><Icon name="history" size={15}/>History changelog</button>}
       {onOpenPublish&&<button type="button" role="menuitem" onClick={()=>{close();onOpenPublish()}} className={item}><Icon name="globe" size={15}/>Publish{versionLabel?` ${versionLabel}`:''}</button>}
-      {onOpenDepMapAccount&&<button type="button" role="menuitem" onClick={()=>{close();onOpenDepMapAccount()}} className={item}><Icon name="map" size={15}/>Auth dependency graph</button>}
+      <button type="button" role="menuitem" onClick={()=>{close();if(onOpenDepMapAccount)onOpenDepMapAccount();else onOpenAccount('my-sites')}} className={item}><Icon name="check" size={15}/>To-do list</button>
       {onReplayTour&&<button type="button" role="menuitem" onClick={()=>{close();onReplayTour()}} className={item}><Icon name="sparkle" size={15}/>Replay tour</button>}</>}
       {showMacInstall&&<><button type="button" role="menuitem" onClick={()=>void installApp()} disabled={installPending} className={item}><Icon name="download" size={15}/>Install OurStudio</button>{installHelp&&<p role="status" className="px-2.5 pb-2 text-[11px] leading-relaxed text-muted">{installHelp}</p>}</>}
       <div className="my-1 h-px bg-line"/><button type="button" role="menuitem" onClick={()=>{close();onSignOut()}} className={item}><Icon name="logout" size={15}/>Sign out</button>

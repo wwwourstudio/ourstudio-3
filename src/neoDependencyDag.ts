@@ -94,7 +94,7 @@ export async function runNeoDependencyDag<Input,Note>(untrustedPlan:NeoDagPlan<I
    if(!validCurrent())abort.abort()
    for(const [id,node] of pending){
     if(abort.signal.aborted){pending.delete(id);finish({nodeId:id,neoId:ids.get(id)!,status:'cancelled',code:'scope-or-run-cancelled',blockedBy:[],startedAtMs:now(),elapsedMs:0,workerObserved:false});continue}
-    const roots=blockedRoots(node.deps);if(roots.length){pending.delete(id);finish({nodeId:id,neoId:ids.get(id)!,status:'blocked',code:'prerequisite-failed',blockedBy:roots,startedAtMs:now(),elapsedMs:0,workerObserved:false});continue}
+    const roots=blockedRoots(node.deps);if(roots.length&&!node.deps.every(dep=>finished.has(dep)))continue;if(roots.length){pending.delete(id);finish({nodeId:id,neoId:ids.get(id)!,status:'blocked',code:'prerequisite-failed',blockedBy:roots,startedAtMs:now(),elapsedMs:0,workerObserved:false});continue}
     if(active.size>=concurrency||!node.deps.every(dep=>{const o=finished.get(dep);return o?.status==='verified'||o?.status==='reused'}))continue
     pending.delete(id);const work=execute(node).finally(()=>active.delete(id));active.set(id,work);peakAdmitted=Math.max(peakAdmitted,active.size)
    }

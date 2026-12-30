@@ -241,6 +241,7 @@ export type Message = {
   localCapabilityPlan?: boolean
   qualityAudit?: import('./dojoQuality').QualityAudit
   featureSuggestions?: {name:string;prompt:string}[]
+  neoDagExecution?: import('./neoDagPresentation').NeoDagExecution
   goalPassReceipt?: import('./localGoalPass').GoalPassReceipt
   axiomChatReceipt?: import('./axiomBrowserRuntime/chat').AxiomChatReceipt
   siteEvidenceReceipt?: import('./dojoEvidenceQuestion').SiteEvidenceResult
