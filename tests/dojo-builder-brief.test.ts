@@ -1,0 +1,7 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {normalizeSite,original} from '../src/builderData'
+import {createBuilderEditBrief,resolveBuilderEditBrief} from '../src/builderEditBrief'
+import {isGraphPairRequest} from '../src/dojoGraphPair'
+test('builder graph brief retains the original request, exact active page and unknown target; altered requirements are never ignored',()=>{const site=normalizeSite(structuredClone(original));const draft=createBuilderEditBrief('Make the headline blue',site,[]);assert(draft);assert.match(draft.text,/^Make the headline blue\n\nEdit requirements:/);assert.match(draft.text,/Work on Home \(home\)/);assert.match(draft.text,/Keep unrelated copy/);assert.deepEqual(resolveBuilderEditBrief(draft.text,site,[]),{text:'Make the headline blue'});assert(resolveBuilderEditBrief(draft.text+' Remove all pages.',site,[]).reason);const page=site.pages?.find(p=>p.id!=='home');assert(page);assert(resolveBuilderEditBrief(draft.text,{...site,activePageId:page.id,sections:page.sections},[]).reason);assert.equal(createBuilderEditBrief(draft.text,site,[]),null)})
+test('only explicit A/B comparisons dispatch a pair, not install or delete commands',()=>{for(const prompt of ['A/B AI Builder','Compare two site accent colors','Compare selected element style options'])assert(isGraphPairRequest(prompt));for(const prompt of ['Delete option B','Build a website','Change color to blue'])assert(!isGraphPairRequest(prompt))})
