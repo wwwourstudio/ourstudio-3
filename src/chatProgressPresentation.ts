@@ -6,6 +6,7 @@ import {readSavedTimeline} from './dependencyTimeline'
 export function historicalProgress(message:Message,latest:boolean,currentRevision:number):{
  reply:string; timelineState?:string; retry?:RetryAction; retryDraft?:string
 }{
+ if(message.reply?.startsWith('AI editing is offline. Select text in the preview to edit it, or type Set the headline to'))return {reply:'Previous edit failed: the legacy editor route was unavailable. Retry with the connected Dojo graph.',retryDraft:latest?message.prompt:undefined}
  const timeline=readSavedTimeline(message.dependencyTimeline)
  const failed=Boolean(message.todo?.failed||message.todo?.stopped||message.todo?.stepItems?.some(s=>s.status==='failed')||timeline&&['blocked','stopped','unverified'].includes(timeline.state))
  const candidate=latest&&failed?(message.todo?.retryAction??message.retryAction):undefined

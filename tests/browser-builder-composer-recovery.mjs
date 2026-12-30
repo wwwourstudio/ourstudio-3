@@ -11,7 +11,7 @@ const base='http://127.0.0.1:'+server.address().port
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE,args:['--no-sandbox']})
 const screens=process.env.SCREENSHOT_DIR;if(screens)await mkdir(screens,{recursive:true})
 const fixture=(id,name,platform)=>({id,name,updatedAt:'fixture',versions:[{site:{...structuredClone(original),footerSocialLinks:[{platform,url:''}]},label:'Initial'}],current:0,messages:[]})
-const projects=[fixture('draft-alpha','Alpha site','instagram'),fixture('draft-beta','Beta site','youtube')]
+const projects=[fixture('proj-draft-alpha','Alpha site','instagram'),fixture('proj-draft-beta','Beta site','youtube')]
 try{
  for(const [width,height] of [[1440,900],[390,844],[320,568]]){
   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:width===1440?'no-preference':'reduce'})
@@ -21,6 +21,7 @@ try{
   await ctx.route('**/*',async r=>{
    const req=r.request(),u=new URL(req.url());if(u.origin!==base)return r.abort()
    if(req.method()==='POST'){posts.push(u.pathname);return r.fulfill({status:503,contentType:'application/json',body:'{}'})}
+   if(u.pathname.includes('dojoGraphEdit.worker-')&&hold){await wait;return r.continue().catch(()=>{})}
    if(u.pathname==='/api/ai/status'&&hold){statuses.push(u.pathname);await wait;return r.fulfill({status:503,contentType:'application/json',body:'{}'}).catch(()=>{})}
    return r.continue()
   })
@@ -30,7 +31,7 @@ try{
   const settle=async()=>{await page.locator('iframe[title$="website preview"]').waitFor();await page.locator('[data-portal-phase]').waitFor({state:'detached'});if(width<1024&&!await chat.isVisible())await page.getByRole('button',{name:'Open chat',exact:true}).click();await form.waitFor()}
   const sparkle=async()=>{const e=form.locator('[data-prompt-enhance]'),s=form.getByRole('button',{name:'Send prompt'}),a=await e.boundingBox(),b=await s.boundingBox();assert.equal(a.width,40);assert.equal(a.height,40);assert(Math.abs(a.x+a.width-b.x)<=1&&Math.abs(a.y-b.y)<=1);assert.equal(await e.evaluate(x=>getComputedStyle(x).backgroundColor),'rgba(0, 0, 0, 0)');await e.hover();assert.equal(await e.evaluate(x=>getComputedStyle(x).backgroundColor),'rgba(0, 0, 0, 0)');assert.equal(await e.evaluate(x=>getComputedStyle(x,'::before').content),'none');const names=await e.locator('stop').evaluateAll(xs=>xs.map(x=>getComputedStyle(x).animationName));assert.deepEqual(names,Array(5).fill('none'));await page.mouse.move(0,0)}
   const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')))
-  await page.goto(base+'/builder?project=draft-alpha');await settle()
+  await page.goto(base+'/builder?project=proj-draft-alpha');await settle()
   const initial=await stored()
   await input.evaluate(e=>e.blur())
   await page.waitForFunction(()=>document.querySelector('[data-builder-composer]')?.dataset.composerExpanded==='false')
@@ -62,7 +63,7 @@ try{
   await group.waitFor({state:'detached'})
   await page.keyboard.press('Escape');await page.getByRole('region',{name:'Attachment options'}).waitFor({state:'detached'})
   await input.click();await group.waitFor()
-  await input.fill('Redesign the existing website with bespoke layout ideas')
+  await input.fill('Make the headline blue')
   hold=true
   await input.press('Enter')
   await form.getByRole('button',{name:'Stop generation'}).waitFor()
