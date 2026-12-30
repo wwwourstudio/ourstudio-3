@@ -3,6 +3,7 @@ import { BrandLogo } from './BrandLogo'
 import { LoaderPointerLens } from './LoaderPointerLens'
 import { WaveguideBackground, WAVEGRID_SPACING } from '../WaveguideBackground'
 import {ROUTE_MARK_MS,readInitialMark,resetInitialMark} from '../routeMarkClock'
+import './PortalTransitionExit.css'
 
 export type RouteEntrance = { id: number; portal: boolean; verifiedBuild?: boolean; opening?: 'new'|'saved'; waitForPreview?: boolean; restoreAccount?: boolean }
 const MIN_MARK_MS = ROUTE_MARK_MS

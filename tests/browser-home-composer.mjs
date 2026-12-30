@@ -113,6 +113,8 @@ try{
   const builderLogo=await logoStyle(page.getByRole('button',{name:'OurStudio home'}).getByText('OurStudio',{exact:true}))
   assert.equal(indexLogo.family,builderLogo.family);assert.equal(indexLogo.weight,builderLogo.weight);assert(Math.abs(indexLogo.tracking-builderLogo.tracking)<.002)
   // Same menu and acceptance check in real builder, no project mutation on attach.
+  // Revised UX requires the builder attachment control to stay hidden until focus.
+  assert.equal(await plus.count(),0);await chat.locator("[data-builder-composer] textarea").focus();await plus.waitFor();
   await plus.click();await menu.waitFor();assert(await menu.getByRole('button',{name:'Sign in with GitHub'}).isVisible());await snap('builder-plus-menu');await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'})
   await attachFile({name:'builder-local.png',mimeType:'image/png',buffer:png});await stamp.waitFor();assert(await page.getByText('builder-local.png',{exact:true}).isVisible());assert.equal((await record()).find(p=>p.id==='site-a').versions.length,1)
   await page.getByRole('button',{name:'Remove builder-local.png',exact:true}).click();await stamp.waitFor({state:'hidden'})
