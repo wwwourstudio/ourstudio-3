@@ -7,6 +7,8 @@ import { fileURLToPath } from 'url';
 import { aiRouter } from './src/server/aiRoutes.ts';
 import { createPrivateDojoStagingRouter } from './src/server/privateDojoStaging.ts';
 import { createGithubRepositoryRouter } from './src/server/githubRepositoryRoutes.ts';
+import {createDomainRegistrarRouter} from './src/server/domainRegistrarRoutes.ts';
+import {configuredDomainRegistrar} from './src/server/configuredDomainRegistrar.ts';
 import { createReleaseRouter } from './src/server/releaseRoutes.ts';
 import {createAccountSecurityRouter} from './src/server/accountSecurityRoutes.ts';
 import { createAdminRouter } from './src/server/adminRoutes.ts';
@@ -36,6 +38,7 @@ async function startServer() {
   app.use('/api/account-security',createAccountSecurityRouter());
   app.use('/api/admin', createAdminRouter()); // deny-only until dedicated verified authority is installed
   app.use('/api/github-connection', createGithubRepositoryRouter());
+  app.use('/api/domains',createDomainRegistrarRouter(configuredDomainRegistrar(process.env))); // explicit read-only provider; customer checkout external
   }
   app.use('/api', express.json({ limit: '15mb' }));
   app.use('/api/*', (_req, res) => {
