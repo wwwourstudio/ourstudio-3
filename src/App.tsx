@@ -1,3 +1,4 @@
+import {responsiveGeometryCandidates,verifyGeometryRepair} from './responsiveGeometryRepair'
 import {planLocalCapabilityBrief} from './localCapabilityPlan'
 import {verifyOwnerLocalSession} from './localMotionClient'
 import {OWNER_LOCAL_ONLY} from './localOnlyMode'
@@ -1669,9 +1670,9 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     addLog('info', source, logMessage || `${label} (V${nextVersions.length}).`, depNodeId)
   }
 
-  function commitVerifiedLocalRepair(base:Site,next:Site,label:string,nodeIds:string[]):boolean{
+  function commitVerifiedLocalRepair(base:Site,next:Site,label:string,nodeIds:string[],layoutEvidence?:ResponsiveEvidence):boolean{
     if(!guest||auth.currentUser||activeProjectIdRef.current!==activeProjectId||JSON.stringify(siteRef.current)!==JSON.stringify(base)){setNotice('Private repair storage or revision is unavailable. No change applied.');return false}
-    const after=buildDependencyMap(next)
+    const after=buildDependencyMap(next,undefined,layoutEvidence)
     if(nodeIds.some(id=>after.nodeMap[id]?.issues.length!==0)){setNotice('The exact leaf is still unresolved. No change applied.');return false}
     const previous=versionsRef.current[currentRef.current]?.capabilityBindings
     const nextVersions=[...versionsRef.current,{site:next,label,time:formatTime(),elementGraph:elementGraphReference(),...(previous?{capabilityBindings:previous}:{})}]
@@ -1679,7 +1680,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     if(!saveProjectsState(pending,activeProjectId)){setNotice('Private storage unavailable. No verified repair was committed.');return false}
     const saved=loadProjectsState().projects.find(p=>p.id===activeProjectId)
     if(saved?.current!==nextVersions.length-1||JSON.stringify(saved.versions[saved.current]?.site)!==JSON.stringify(next)){setNotice('Exact private repair readback unavailable. Review the saved project.');return false}
-    commitSite(next,label,'Dojo local repair','Exact local leaf checks and private revision readback passed; browser and service evidence remain separate.',nodeIds[0])
+    commitSite(next,label,'Dojo local repair',layoutEvidence?'Exact rendered layout at all required widths and private revision readback passed; service evidence remains separate.':'Exact local leaf checks and private revision readback passed; browser and service evidence remain separate.',nodeIds[0])
     setLogs(prev=>prev.filter(l=>!(l.depNodeId&&nodeIds.includes(l.depNodeId)&&(l.level==='error'||l.level==='warning'))))
     return true
   }
@@ -2396,6 +2397,24 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const responsiveEvidenceRef = useRef(responsiveEvidence)
   responsiveEvidenceRef.current = responsiveEvidence
   const layoutVerified = useMemo(() => validResponsiveEvidence(site, responsiveEvidence), [layoutKey, responsiveEvidence])
+  const responsiveRepairLock=useRef(false)
+  async function repairExactResponsiveLayout(){
+    if(responsiveRepairLock.current||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||editModeRef.current||hoverPreviewSite)return
+    const base=siteRef.current,project=activeProjectIdRef.current,revision=currentRef.current,ownerUser=auth.currentUser,owner=ownerUser?.uid??null,proof=responsiveEvidenceRef.current
+    if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))||(!owner&&!guest)||!responsiveGeometryCandidates(base,proof).length){setNotice('No qualified exact layout repair for these diagnostics. No geometry changed.');return}
+    const original=JSON.stringify(base),abort=new AbortController();responsiveRepairLock.current=true
+    setNotice('Checking only the affected geometry against all required browser widths…')
+    try{const result=await verifyGeometryRepair(base,imageUrls,proof,abort.signal)
+      if(!result){setNotice('No candidate passed every rendered layout check. Original geometry retained.');return}
+      if(activeProjectIdRef.current!==project||currentRef.current!==revision||JSON.stringify(siteRef.current)!==original||auth.currentUser!==ownerUser||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||editModeRef.current)return
+      const old=buildDependencyMap(base),after=buildDependencyMap(result.site),oldIssues=new Set(Object.values(old.nodeMap).flatMap(n=>n.issues.map(i=>n.id+':'+i.id+':'+i.code)))
+      if(Object.values(after.nodeMap).some(n=>n.issues.some(i=>!oldIssues.has(n.id+':'+i.id+':'+i.code)))){setNotice('Candidate introduced another dependency issue; original retained.');return}
+      if(owner){if(!cloudHydratedRef.current||auth.currentUser?.uid!==owner)return;commitSite(result.site,'Repaired verified about-text layout','Layout','All required rendered widths passed. Owner draft sync remains separate.',RESPONSIVE_LEAF_ID)}
+      else if(!commitVerifiedLocalRepair(base,result.site,'Repaired verified about-text layout',[RESPONSIVE_LEAF_ID],result.evidence))return
+      setResponsiveEvidence(result.evidence)
+    }finally{responsiveRepairLock.current=false}
+  }
+
   useEffect(() => {
     if (!hasDraft || workspaceView !== 'builder' || routeLoading !== null) return
     const abort = new AbortController()
@@ -5570,6 +5589,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
               accountContext={accountDepContext}
               responsiveEvidence={responsiveEvidence}
               onRecheckResponsive={() => { setResponsiveEvidence(null); setResponsiveRecheck(n => n+1) }}
+              onRepairResponsive={responsiveGeometryCandidates(site,responsiveEvidence).length?repairExactResponsiveLayout:undefined}
               onRetryCloudSync={retryCloudSync}
               onRequestOwnerInput={openMapOwnerInput}
               onReviewBrand={openMapBrandReview}
