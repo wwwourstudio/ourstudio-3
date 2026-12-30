@@ -21,3 +21,8 @@ export async function publishOwnerGraphSnapshot(store:OwnerGraphOperatorStore,ui
 /** First migration is create-only; never overwrite an existing primary graph or task state.
  * Calling this requires an independently authorized, exact server-only store. */
 export async function createOwnerGraphMigration(store:OwnerGraphOperatorStore,plan:ReturnType<typeof migrateOwnerAdminGraph>){return store.transaction(async tx=>{const docs=[plan.manifestDoc,plan.taskState,...plan.chunks];const existing=await Promise.all(docs.map(d=>tx.get(d.path)));if(existing.some(x=>x!==null))throw Error('Primary graph already exists or migration was partially provisioned; inspect and reconcile, never overwrite.');for(const d of docs)tx.create(d.path,d.data);return true})}
+/** Project-scoped privileged operator port. Exact owner graph paths only. */
+export function ownerAdminGraphFirestore(db:import('firebase-admin/firestore').Firestore,uid:string):OwnerGraphOperatorStore{
+ if(!validOwnerGraphUid(uid))throw Error('Exact owner UID required.');const root=ADMIN_GRAPH_COLLECTION+'/'+uid,checked=(path:string)=>{if(path!==root&&path!==root+'/taskState/current'&&!(path.startsWith(root+'/snapshots/')&&/^snapshots\/[a-f0-9]{64}\/chunks\/[0-9]{1,2}$/.test(path.slice(root.length+1))))throw Error('Private graph path denied.');return db.doc(path)}
+ return {async get(path){const s=await checked(path).get();return s.exists?s.data() as Record<string,unknown>:null},transaction:fn=>db.runTransaction(tx=>fn({async get(path){const s=await tx.get(checked(path));return s.exists?s.data() as Record<string,unknown>:null},create:(path,data)=>{tx.create(checked(path),data)},set:(path,data)=>{tx.set(checked(path),data)}}),{maxAttempts:3})}
+}
