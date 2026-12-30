@@ -1,0 +1,19 @@
+/* Leave the authentic four-path logo intact while the existing destination
+   prepaint / cover fade runs. This finite departure overlaps the cover fade,
+   instead of disappearing into a second blank loading screen. */
+.os-portal-cover .os-portal-mark-departure {
+  transform-origin: center;
+  animation: os-portal-mark-spin-out 1450ms cubic-bezier(.36,.06,.35,1) 1 both;
+}
+.os-portal-cover .os-portal-mark-departure path {
+  stroke-dashoffset: 0;
+}
+@keyframes os-portal-mark-spin-out {
+  0% { transform: rotate(0deg) scale(1); opacity: 1; filter: blur(0); }
+  27% { transform: rotate(42deg) scale(1.045); opacity: .97; filter: blur(0); }
+  74% { transform: rotate(258deg) scale(.81); opacity: .39; filter: blur(.55px); }
+  100% { transform: rotate(360deg) scale(.58); opacity: 0; filter: blur(1px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .os-portal-cover .os-portal-mark-departure { animation: none !important; }
+}

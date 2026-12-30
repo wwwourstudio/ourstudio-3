@@ -104,6 +104,7 @@ import { ThinkingTodo, type TodoRunState } from './ThinkingTodo'
 import { VisualABCard, type VisualPreset } from './VisualABCard'
 import { WaveguideBackground } from './WaveguideBackground'
 import { StudioHome } from './components/StudioHome'
+import { HomeTypingPlaceholder } from './components/HomeTypingPlaceholder'
 import { ImplementationPlanCard } from './components/ImplementationPlanCard'
 import { artifactFromAdvisoryResponse } from './implementationPlanArtifact'
 import { DependencyGraphTimeline } from './components/DependencyGraphTimeline'
@@ -4365,9 +4366,12 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
 
   const builderComposerLocked=Boolean(activeRun||localBuildBusy||mediaTurn)
   const builderComposerDialog=Boolean(authModalOpen||accountOpen||publishModalOpen||publishConnectionsOpen||contextMenu||logoStudioOpen||(selected&&toolsOpen)||builderAttachmentOpen||requestedTodo||composerQuestionBlock(messages))
-  const builderComposerExpanded=Boolean(builderComposerFocused||prompt.trim()||pendingAttachment||builderComposerLocked)
+  const builderComposerExpanded=Boolean(builderComposerFocused||prompt.trim()||pendingAttachment||builderAttachmentOpen||builderComposerLocked)
   const builderComposerSuggestionsVisible=Boolean(hasDraft&&builderComposerFocused&&!builderComposerLocked&&!builderComposerDialog&&!prompt.trim()&&!repairDraftRef.current&&!pendingAttachment)
-  const builderDrafts=builderComposerSuggestionsVisible?builderComposerDrafts(site,checklist,selectedItems,selectedRole):[]
+  const builderDraftOptions=hasDraft?builderComposerDrafts(site,checklist,selectedItems,selectedRole):[]
+  const builderDrafts=builderComposerSuggestionsVisible?builderDraftOptions:[]
+  const builderIdlePhrases=builderDraftOptions.map(suggestion=>suggestion.label)
+  const builderShowTyping=!builderComposerExpanded&&!builderComposerDialog&&!prompt&&builderIdlePhrases.length>0
   function prefillBuilderDraft(text:string){
     if(!builderComposerSuggestionsVisible||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||input.current?.value.trim()||
       activeProjectIdRef.current!==activeProjectId||currentRef.current!==current||(auth.currentUser?.uid??null)!==(authUser?.uid??null)||
@@ -5021,7 +5025,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
             <div className="os-builder-pill-fold" data-pills-visible={builderDrafts.length?'true':'false'} inert={!builderDrafts.length} aria-hidden={!builderDrafts.length}>
               <div className="min-h-0 overflow-hidden">
                 {builderDrafts.length>0&&<div role="group" aria-label={selected?'Suggestions for '+selected.label:'Suggested next actions'} className="flex min-w-0 flex-wrap gap-1.5 px-2.5 pt-2.5 pb-1.5">
-                  {builderDrafts.map(suggestion=><button key={suggestion.key} type="button" data-next-action-key={suggestion.key} title="Draft only. Review and send separately." onClick={()=>prefillBuilderDraft(suggestion.prompt)} className="min-h-8 max-w-full rounded-full border border-white/10 bg-white/[0.025] px-2.5 text-left text-[11px] text-white/75 transition-colors hover:bg-white/[0.08] hover:text-white">{suggestion.label}</button>)}
+                  {builderDrafts.map(suggestion=><button key={suggestion.key} type="button" data-next-action-key={suggestion.key} title="Draft only. Review and send separately." onClick={()=>prefillBuilderDraft(suggestion.prompt)} className="os-composer-suggestion min-h-8 max-w-full rounded-full border border-white/10 bg-white/[0.025] px-2.5 text-left text-[11px] text-white/75 transition-colors hover:bg-white/[0.08] hover:text-white">{suggestion.label}</button>)}
                 </div>}
               </div>
             </div>
@@ -5157,9 +5161,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
               </div>
             )}
             </fieldset>
-            <div className="flex min-w-0 items-end gap-1 p-1.5">
-              <fieldset disabled={builderComposerLocked} className="contents">
-              <ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={handleAttachFile} label={selected?.kind === 'media' ? `Replace ${selected.label}` : 'Attach image or video'} signedIn={Boolean(authUser)} onSignIn={OWNER_LOCAL_ONLY?undefined:()=>openAuthModal('signin')} disabled={builderComposerLocked} onMenuOpenChange={setBuilderAttachmentOpen} />
+            <div className={`flex min-w-0 gap-1 p-1.5 ${builderComposerExpanded?'flex-col':'items-center'}`}>
+              <div className="relative min-w-0 flex-1">
               <textarea
                 ref={input}
                 aria-label={
@@ -5169,7 +5172,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                       ? `Describe a change to ${selected.label}`
                       : 'Describe a website change'
                 }
-                placeholder={builderComposerFocused||builderComposerLocked?'':
+                placeholder={builderComposerLocked?'':
                   selectedItems.length > 1
                     ? `Change ${selectedItems.length} selected items…`
                     : selected
@@ -5178,7 +5181,7 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                         : selected.kind === 'container'
                           ? `Restyle ${selected.label} colors, spacing, or layout…`
                           : `Change only ${selected.label} text, color, or spacing…`
-                      : 'Describe a change to your page…'
+                      : 'What would you like to change?'
                 }
                 value={prompt}
                 disabled={builderComposerLocked}
@@ -5197,8 +5200,16 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                   }
                 }}
                 rows={1}
-                className="field-sizing-content max-h-32 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-[13px] leading-5 text-white placeholder:text-muted/50 "
+                className={`block min-w-0 w-full resize-none bg-transparent px-2 py-2.5 text-[13px] leading-5 text-white outline-none ${builderShowTyping?'placeholder:text-transparent':'placeholder:text-muted/50'} ${builderComposerExpanded?'field-sizing-content max-h-32':'[field-sizing:fixed] h-10 overflow-hidden'}`}
               />
+              {builderShowTyping&&<HomeTypingPlaceholder phrases={builderIdlePhrases}/>}
+              </div>
+              <div className={`flex min-w-0 items-center gap-1 ${builderComposerExpanded?'justify-between':'shrink-0 justify-end'}`}>
+              <fieldset disabled={builderComposerLocked} className="contents">
+              {builderComposerExpanded&&<ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={handleAttachFile} label={selected?.kind === 'media' ? `Replace ${selected.label}` : 'Attach image or video'} signedIn={Boolean(authUser)} onSignIn={OWNER_LOCAL_ONLY?undefined:()=>openAuthModal('signin')} disabled={builderComposerLocked} onMenuOpenChange={setBuilderAttachmentOpen} />}
+              </fieldset>
+              <div className="flex shrink-0 items-center gap-1 ml-auto">
+              <fieldset disabled={builderComposerLocked} className="contents">
               <PromptAssistActions draft={prompt} alwaysVisible scope={JSON.stringify([authUser?.uid??null,activeProjectId,current])} onApply={site.buildPhase==='awaiting-clarification'&&!messages.length&&!selectedItems.length&&!repairDraftRef.current&&!activeRun&&!localBuildBusy?text=>{if(activeProjectIdRef.current===activeProjectId&&currentRef.current===current&&(auth.currentUser?.uid??null)===(authUser?.uid??null))setPrompt(text)}:undefined}/>
               </fieldset>
               <SendStopButton
@@ -5206,6 +5217,8 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
                 canSend={!builderComposerLocked&&Boolean(prompt.trim())}
                 onStop={stopActiveRun}
               />
+              </div>
+              </div>
             </div>
             {repairDraftRef.current&&!builderComposerLocked?<div className="px-2 pb-1"><button type="button" onClick={()=>{repairDraftRef.current=null;setPrompt('');setNotice('Scoped repair canceled. No dependency changed.')}} className="min-h-8 rounded-md px-2 text-xs text-muted hover:text-white ">Cancel scoped repair</button></div>:null}
           </form>
