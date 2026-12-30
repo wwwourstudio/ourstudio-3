@@ -3,7 +3,8 @@ import {execFileSync} from 'node:child_process'
 import {lstatSync,openSync,closeSync,writeFileSync,readFileSync,realpathSync,fsyncSync,constants} from 'node:fs'
 import {join,sep} from 'node:path'
 import {SYSTEM_PROJECT_ID,SYSTEM_PROJECT_REPO,MAX_SYSTEM_SOURCE_BYTES,allowedSystemSource,applyScopedSourceChange,gitHash,type SourceChange,type SystemProject,type SourceFile,type SourceProposal} from '../protectedSystemProject.ts'
-export type ProtectedSourcePort={project():SystemProject;file(revision:string,path:string):SourceFile|null;stage(uid:string,change:SourceChange):SourceProposal|null}
+export type StagedSourceRecord={receipt:SourceProposal;change:SourceChange;candidate:string}
+export type ProtectedSourcePort={project():SystemProject;file(revision:string,path:string):SourceFile|null;stage(uid:string,change:SourceChange):SourceProposal|null;readStaged?(uid:string,id:string):StagedSourceRecord|null}
 const digest=(content:string|Buffer)=>createHash('sha256').update(content).digest('hex')
 const sourceBlob=(content:Buffer)=>createHash('sha1').update(`blob ${content.byteLength}\0`).update(content).digest('hex')
 const canonicalRemotes=new Set(['https://github.com/wwwourstudio/ourstudio-3','https://github.com/wwwourstudio/ourstudio-3.git','git@github.com:wwwourstudio/ourstudio-3.git','ssh://git@github.com/wwwourstudio/ourstudio-3.git'])
@@ -46,5 +47,14 @@ export function createProtectedGitSource(config:{checkout:string;revision:string
   if(sources().tree!==base.tree)throw Error('Source pin changed.')
   return receipt
  }
- return {project:sources,file,stage}
+ function readStaged(uid:string,id:string):StagedSourceRecord|null{
+  if(!/^[a-f0-9]{64}$/.test(id))return null
+  try{const raw=JSON.parse(readProposal(join(dir,id+'.json'))),ownerKey=digest(uid),change=raw.change as SourceChange;if(raw.ownerKey!==ownerKey||raw.receipt?.id!==id)return null
+   const base=file(change.revision,change.path);if(!base||base.tree!==change.tree||base.blob!==change.blob)return null
+   const candidate=applyScopedSourceChange(base.text,change);if(candidate===null||raw.candidate!==candidate||digest(candidate)!==raw.receipt.candidateSha256||digest(JSON.stringify({ownerKey,change,candidateSha256:digest(candidate)}))!==id)return null
+   const expected=stage(uid,change);if(!expected||JSON.stringify(expected)!==JSON.stringify(raw.receipt))return null
+   return {receipt:expected,change,candidate}
+  }catch{return null}
+ }
+ return {project:sources,file,stage,readStaged}
 }
