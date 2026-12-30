@@ -2259,6 +2259,7 @@ export function documentFor(
   const pages = site.pages ?? defaultPages
   const activePage = getActivePage(site)
   const localPreview = site.sourceKind==='axiom.local-preview.v2'
+  const generatedPreviewMark=localPreview&&(site.previewComposition!=='complete-v1'||site.previewGraph?.some(node=>node.id==='preview-mark'))
   const typography=resolveBrandTokens(site,'#000000')
   const artTypography={family:site.branding?.displayFont||site.branding?.displayFontName?'var(--brand-display-font)':undefined,weight:validBrandWeight(site.branding?.displayWeight)||site.branding?.displayFont||site.branding?.displayFontName?typography.displayWeight:undefined,scale:site.branding?.displayScale}
   const renderedBody=site.sourceKind==='axiom.local-preview.v2'&&(site.branding?.displayFont||site.branding?.bodyFontName)&&site.styles.body?.fontFamily==='Arial, sans-serif'?{...site.styles.body,fontFamily:undefined}:site.styles.body
@@ -2455,10 +2456,10 @@ export function documentFor(
   ).join('\n  ')
   const headerBrandInner = site.logo
     ? renderSiteLogoHtml(site.logo, 'header')
-    : usesOwnerContent(site) || site.branding?.wordmarkOnly ? localPreview?renderLocalPreviewMark(site)+escapeHtml(txt('brand','')):escapeHtml(site.textOverrides.brand??'') : `<svg width="25" height="21" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 21 10-16 6 9 4-6 8 13H1Zm6-9 4 2 3-3"/></svg>${escapeHtml(txt('brand', 'NORTHLINE'))}`
+    : usesOwnerContent(site) || site.branding?.wordmarkOnly ? localPreview?(generatedPreviewMark?renderLocalPreviewMark(site):'')+escapeHtml(txt('brand','')):escapeHtml(site.textOverrides.brand??'') : `<svg width="25" height="21" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 21 10-16 6 9 4-6 8 13H1Zm6-9 4 2 3-3"/></svg>${escapeHtml(txt('brand', 'NORTHLINE'))}`
   const footerBrandInner = site.logo
     ? renderSiteLogoHtml(site.logo, 'footer')
-    : localPreview?renderLocalPreviewMark(site)+escapeHtml(txt('footer-brand','')):escapeHtml(txt('footer-brand', 'NORTHLINE'))
+    : localPreview?(generatedPreviewMark?renderLocalPreviewMark(site):'')+escapeHtml(txt('footer-brand','')):escapeHtml(txt('footer-brand', 'NORTHLINE'))
 
   const navLinksHtml = pages
     .map(p => {
