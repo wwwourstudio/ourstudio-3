@@ -8,7 +8,11 @@ export function builderComposerDrafts(site:Site,checklist:ProjectChecklist,items
  if(!items.length){
   const pending=builderNextActions(checklist).map(action=>({
    key:action.key,label:action.label,
-   prompt:'Review the outstanding requirement "'+action.label+'" for '+page.name+'. Ask me for the exact missing information before changing anything. Preserve confirmed content and functionality.',
+   prompt:action.key.endsWith('-hero-subtitle')?'Let me edit the subtitle under the headline.':
+     action.key==='node:leaf-footer-brand'?'Let me edit the name in the footer.':
+     action.key==='node:leaf-brand-logo'?'Open the Brand Kit so I can choose my logo.':
+     action.key==='node:leaf-brand-kit'?'Open the Brand Kit so I can review my logo, colors and fonts.':
+     'Review the outstanding requirement "'+action.label+'" for '+page.name+'. Ask me for the exact missing information before changing anything. Preserve confirmed content and functionality.',
   }))
   const optional=builderDraftSuggestions(site,Math.max(0,4-pending.length)).map(d=>({...d,label:d.label.replace(/^Draft: /,'')}))
   return [...pending,...optional].slice(0,4)

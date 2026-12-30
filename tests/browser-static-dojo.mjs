@@ -42,6 +42,41 @@ try {
  assert.equal(await dialog.locator('input').count(),0)
  assert.equal(await dialog.getByText(/GitHub/).count(),0)
  await page.keyboard.press('Escape')
+ if (prompt==='Build a custom app') {
+   await home.fill(prompt)
+   await home.press('Enter')
+   await frame.locator('[data-el="hero-title"]').waitFor()
+   const input=chat.getByRole('textbox',{name:'Describe a website change'})
+   await input.click()
+   const rail=chat.locator('.os-composer-suggestions')
+   await rail.waitFor()
+   const pills=rail.getByRole('button')
+   const labels=await pills.allTextContents()
+   assert.deepEqual(labels,['Add Hero Subtitle','Complete Brand Kit','Add Brand Mark','Add Footer Brand'])
+   assert.equal(new Set(await pills.evaluateAll(buttons=>buttons.map(b=>b.offsetTop))).size,1)
+   await rail.hover()
+   await page.mouse.wheel(0,50)
+   await chat.locator('[data-overflow-left="true"][data-overflow-right="true"]').waitFor()
+   if(name==='Add Hero Subtitle' && process.env.SCREENSHOT_DIR) await chat.locator('[data-builder-composer]').screenshot({path:process.env.SCREENSHOT_DIR+'/custom-app-composer.png'})
+   const previous=(await project()).current
+   await rail.getByRole('button',{name,exact:true}).click()
+   assert.match(await input.inputValue(),/subtitle|logo|footer/i)
+   assert.equal((await project()).current,previous)
+   await input.press('Enter')
+   if(name==='Add Hero Subtitle' || name==='Add Footer Brand'){
+     const subtitle=name==='Add Hero Subtitle'
+     const editor=page.getByRole('textbox',{name:subtitle?/Edit text for Hero subtitle/i:/Edit text for Footer brand/i})
+     await editor.fill('New owner copy')
+     await editor.press('Enter')
+     await frame.locator(subtitle?'[data-el="hero-subtitle"]':'[data-el="footer-brand"]').filter({hasText:'New owner copy'}).waitFor()
+   } else {
+     await chat.getByRole('region',{name:'Brand Kit workflow'}).waitFor()
+     assert.equal((await project()).current,previous)
+   }
+   assert.deepEqual(errors,[])
+   console.log('PASS custom app pill scroll, prefill and editor',name)
+   return
+ }
  await home.fill(prompt)
  await home.press('Enter')
  await chat.getByText(/What is the exact public business/).last().waitFor()
@@ -86,6 +121,7 @@ try {
 } finally {await ctx.close()}
 }
 try {
+ for (const label of ['Add Hero Subtitle','Add Footer Brand','Add Brand Mark','Complete Brand Kit']) await check('Build a custom app',label)
  await check('Build a doctor website','Example Clinic Synthetic','Synthetic public wellness services')
  await check('Build a service website','Example Garden','Garden maintenance')
  await check('Build a product catalog website','Example Stationery','Handmade journals')

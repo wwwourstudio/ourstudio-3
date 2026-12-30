@@ -1,0 +1,42 @@
+# OurStudio staging checklist
+
+The OurStudio design and dependency audit defines the priorities. Checked items below were verified in Chromium against local builds. [Firebase staging](https://ourstudio-dojo-staging.web.app/) needs a separate deployment and readback.
+
+## P0 · Composer and builder
+
+- [x] Keep suggestions on one line in both composers. Fade only the edges with more content. Check horizontal scrolling and keyboard access at 320, 390 and 1440 pixels.
+- [x] Hide the placeholder on focus. Keep the prompt editable after Enhance and require Send before building.
+- [x] Check the four custom app suggestions. Sending Add Hero Subtitle or Add Footer Brand opens the matching editor. Sending Add Brand Mark or Complete Brand Kit opens the Brand Kit workflow.
+- [x] Show the current draft’s publishing requirements with links to the corresponding checks.
+- [ ] Deploy the reviewed build to Firebase Hosting and verify the served files, homepage, builder and loader on desktop and mobile.
+- [ ] Recheck media drag and drop, hover, focus, account transitions, project switching and long chat scrolling on staging.
+
+## P0 · Account and storage
+
+- [x] Offer only Google sign-in on staging while GitHub and password sign-in are unavailable.
+- [x] Test guest draft recovery with a simulated Google owner, including failed save, retry, reload and repeated sign-in.
+- [ ] Verify recovery and owner save, readback and reload with the authorized Google account. Confirm account isolation and device backup restoration.
+- [ ] Verify separate GitHub identity linking and repository grants. Add device enrollment and recovery before requiring biometric authentication.
+- [ ] Finish the Profile and My Sites layout and verify connection-specific errors.
+
+## P0 · Dojo and protected source
+
+- [x] Run the pinned planner on the device for clinic, service and product catalog sites. Verify the plan against the server implementation, then approve, build, edit and reload with the network blocked.
+- [x] Support exact quoted headline and subtitle replacements on the active page.
+- [ ] Connect and verify the private companion for open-ended edits. Require the correct owner, current revision, consent, expiry and independent result checks.
+- [ ] Add the protected OurStudio source project only after server-verified admin identity and device authorization. Test source review, rollback and recovery.
+- [ ] Verify CPU and GPU routing, capability checks and the repair workflow on the actual owner device.
+
+## P1 · Design and publishing
+
+- [ ] Verify the four-part first-run tour, skip, replay and returning-user behavior.
+- [ ] Replace generic draft placeholders with relevant content, and implement functional custom app workflows beyond the layout preview.
+- [ ] Finish the Brand Kit dialog and reusable component editing with preview, contrast checks and undo.
+- [ ] Connect customer-owned hosting, data and domain services. Verify live functionality, DNS, TLS and rollback before allowing publication.
+- [ ] Continue the motion and design studies in the master audit.
+
+## P2 · After the builder works end to end
+
+- [ ] Verify distributed execution and encrypted backup restoration.
+- [ ] Add owner-approved image, audio and video workflows.
+- [ ] Qualify production access, builds, repairs and rollback before retiring the existing deployment.

@@ -22,7 +22,7 @@ import {canRequestOwnerAnswer} from './dependencyMap'
 import {deriveProjectChecklist} from './projectChecklist'
 import {ProjectChecklistCard} from './components/ProjectChecklistCard'
 import {StudioSidebarDivider} from './components/StudioSidebarDivider'
-import {isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
+import {builderNextActions,isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
 import {builderComposerDrafts} from './builderComposerDrafts'
 import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './components/DomainChoicePanel'
 import {detectReleaseChatAction,validReleaseChatAction} from './releaseChatAction'
@@ -3895,6 +3895,36 @@ function WorkspaceApp({ authUser }: { authUser: User | null }) {
     if (snapshotSite.buildPhase === 'awaiting-clarification') {
       runPlanFlow('auto', 'new-site', text)
       return
+    }
+
+    // Only an unchanged, still-current draft can open a requirement on Send.
+    // Clicking the suggestion itself only fills the composer.
+    if (!snapshotItems.length && !pendingAttachment && !overrideItems && hasDraft) {
+      const suggestion = builderDraftOptions.find(d => d.prompt === text)
+      const action = suggestion && builderNextActions(checklist).find(a => a.key === suggestion.key)
+      if (action && action.item.action?.kind === 'map') {
+        const node = checklistGraph?.nodeMap[action.item.action.nodeId]
+        if (!node?.issues.length || activeProjectIdRef.current !== checklist.projectId ||
+            currentRef.current !== checklist.revision || (auth.currentUser?.uid ?? null) !== (authUser?.uid ?? null)) return
+        if (node.id === BRAND_KIT_LEAF || node.id === 'leaf-brand-logo') {
+          setPrompt('')
+          void openGuidedBrandKit()
+          return
+        }
+        if (node.elementId && ['hero-title','hero-subtitle','footer-brand','about-body','footer-tagline'].includes(node.elementId)) {
+          const pageId = node.pageId ?? getActivePage(snapshotSite).id
+          if (graphSelectionShape(buildElementGraph(snapshotSite),node.elementId,pageId)?.kind === 'text') {
+            setPrompt('')
+            handleInspectFromDepMap(node.elementId,pageId,'content')
+            return
+          }
+        }
+        if (guest && typedRepairQuestionKind(node)) {
+          setPrompt('')
+          openMapOwnerInput(node.id)
+          return
+        }
+      }
     }
 
     const copyEdit = !pendingAttachment && previewCopyEdit(snapshotSite, snapshotItems, text)
