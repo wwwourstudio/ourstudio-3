@@ -1,0 +1,19 @@
+{
+  "name": "ourstudio-private-admin-functions",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.mjs",
+  "engines": {
+    "node": "22"
+  },
+  "dependencies": {
+    "firebase-functions": "7.4.1",
+    "firebase-admin": "13.10.0",
+    "express": "4.21.2",
+    "esbuild": "0.28.0"
+  },
+  "overrides": {
+    "@firebase/util": "1.15.3"
+  }
+}

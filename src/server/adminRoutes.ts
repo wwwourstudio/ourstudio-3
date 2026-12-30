@@ -1,9 +1,10 @@
 import express from 'express'
 import {adminQuestion,makeAdminManifest} from '../adminHealthContract.ts'
+import type {AdminWorkQueue,QueueView} from './adminWorkQueue.ts'
 import type {EngineeringReader} from './engineeringInventory.ts'
 import type {SourceDeviceAuthority} from './nativeSourceDevice.ts'
 import type {SourcePromotionPort} from './sourcePromotion.ts'
-import type {ProtectedSourcePort} from './protectedGitSource.ts'
+import type {AnyProtectedSourcePort} from './protectedGitSource.ts'
 import {planDojoSourceLeaf} from './dojoSourceRunner.ts'
 import {allowedSystemSource,gitHash,validSourceChange,readSystemProject} from '../protectedSystemProject.ts'
 /** Installed only by a separately qualified identity verifier. Never infer super-admin from email or browser state. */
@@ -15,7 +16,8 @@ export type AdminAuthority={
  engineeringSnapshot?:EngineeringReader
  /** A real provider validates an enrolled, unexpired device session bound to this exact user.
   * Never infer this from a browser flag, email, Firebase sign-in alone, or claimed device ID. */
- protectedSource?:{port:ProtectedSourcePort;device?:SourceDeviceAuthority;promotion?:SourcePromotionPort;verifyDeviceSession(token:string,uid:string):Promise<{uid:string;verified:true;enrolled:true;expiresAt:number}|null>}
+ protectedSource?:{port:AnyProtectedSourcePort;device?:SourceDeviceAuthority;promotion?:SourcePromotionPort;verifyDeviceSession(token:string,uid:string):Promise<{uid:string;verified:true;enrolled:true;expiresAt:number}|null>}
+ workQueue?:AdminWorkQueue|{read():Promise<QueueView>;add(task:string):Promise<QueueView>}
 }
 export function createAdminRouter(authority?:AdminAuthority){
  const router=express.Router()
@@ -44,10 +46,10 @@ export function createAdminRouter(authority?:AdminAuthority){
   const source=authority?.protectedSource;if(!source)return res.status(404).json({error:'Not available.'})
   try{const uid=res.locals.adminUid as string;if(!deviceAllowed(await source.verifyDeviceSession(req.get('authorization')!.slice(7),uid),uid))return res.status(403).json({error:'Access denied.'});next()}catch{return res.status(503).json({error:'Protected source unavailable.'})}
  })
- router.get('/system-project',(_req,res)=>{try{const project=readSystemProject(authority!.protectedSource!.port.project());if(!project||project.mode!==authority!.mode)throw Error('Invalid source project.');res.json(project)}catch{res.status(503).json({error:'Protected source unavailable.'})}})
- router.get('/system-project/file',(req,res)=>{
+ router.get('/system-project',async(_req,res)=>{try{const project=readSystemProject(await authority!.protectedSource!.port.project());if(!project||project.mode!==authority!.mode)throw Error('Invalid source project.');res.json(project)}catch{res.status(503).json({error:'Protected source unavailable.'})}})
+ router.get('/system-project/file',async(req,res)=>{
   const revision=req.query.revision,path=req.query.path;if(!gitHash(revision)||!allowedSystemSource(path))return res.status(400).json({error:'Invalid source reference.'})
-  try{const f=authority!.protectedSource!.port.file(revision,path);return f?res.json(f):res.status(409).json({error:'Source revision or file unavailable.'})}catch{return res.status(503).json({error:'Protected source unavailable.'})}
+  try{const f=await authority!.protectedSource!.port.file(revision,path);return f?res.json(f):res.status(409).json({error:'Source revision or file unavailable.'})}catch{return res.status(503).json({error:'Protected source unavailable.'})}
  })
  // Exact authenticated protected Dojo source chat. Never routes a normal site or guest into source execution.
  router.post('/system-project/dojo',express.json({limit:'32kb'}),async(req,res)=>{
@@ -59,7 +61,7 @@ export function createAdminRouter(authority?:AdminAuthority){
    if(!await current())return res.status(403).json({error:'Access denied.'})
    if(body.action==='prepare')return res.json(result)
    if(result.id!==body.receiptId)return res.status(409).json({error:'Source receipt changed; review again.'})
-   const proposal=source.port.stage(uid,body.change,result);return proposal&&proposal.candidateSha256===result.afterSha256?res.json({result,proposal}):res.status(409).json({error:'Source proposal readback unavailable.'})
+   const proposal=await source.port.stage(uid,body.change,result);return proposal&&proposal.candidateSha256===result.afterSha256?res.json({result,proposal}):res.status(409).json({error:'Source proposal readback unavailable.'})
   }catch{return res.status(503).json({error:'Protected Neo source execution unavailable.'})}
  })
  // Owner-only whole-project source qualification and explicitly approved branch promotion.
@@ -87,9 +89,12 @@ export function createAdminRouter(authority?:AdminAuthority){
   try{const source=authority!.protectedSource!,uid=res.locals.adminUid as string;
    // Recheck immediately before the durable write, not merely before parsing.
    const identity=await authority!.authenticate(req.get('authorization')!.slice(7));if(!identity?.verified||identity.uid!==uid||!identity.platformAdmin||!deviceAllowed(await source.verifyDeviceSession(req.get('authorization')!.slice(7),uid),uid))return res.status(403).json({error:'Access denied.'})
-   const receipt=source.port.stage(uid,req.body);return receipt?res.json(receipt):res.status(409).json({error:'Source changed or literal was not unique. Refresh and review.'})
+   const receipt=await source.port.stage(uid,req.body);return receipt?res.json(receipt):res.status(409).json({error:'Source changed or literal was not unique. Refresh and review.'})
   }catch{return res.status(503).json({error:'Protected source unavailable.'})}
  })
+ router.get('/work-queue/status',(_req,res)=>authority?.workQueue?res.json({available:true}):res.status(503).json({error:'Private work queue unavailable.'}))
+ router.get('/work-queue',async(_req,res)=>{if(!authority?.workQueue)return res.status(503).json({error:'Private work queue unavailable.'});try{return res.json(await authority.workQueue.read())}catch{return res.status(503).json({error:'Private work queue unavailable.'})}})
+ router.post('/work-queue/tasks',express.json({limit:'3kb'}),async(req,res)=>{if(!authority?.workQueue)return res.status(503).json({error:'Private work queue unavailable.'});const b=req.body;if(!b||Object.keys(b).length!==1||typeof b.task!=='string'||!b.task.trim()||b.task.length>500||/[\x00-\x1f]/.test(b.task))return res.status(400).json({error:'Enter a task of 1–500 characters.'});try{return res.json(await authority.workQueue.add(b.task))}catch{return res.status(409).json({error:'Task could not be saved or verified.'})}})
  const getManifest=async()=>makeAdminManifest(await authority!.readPlatformEvidence(),authority!.mode)
  router.get('/graph',async(_req,res)=>{try{res.json(await getManifest())}catch{res.status(503).json({error:'Platform evidence unavailable.'})}})
  // Optional owner-provisioned snapshot. No default data, no file path from requests.
@@ -98,7 +103,7 @@ export function createAdminRouter(authority?:AdminAuthority){
  router.post('/chat',express.json({limit:'2kb'}),async(req,res)=>{
   const body=req.body
   if(!body||Object.keys(body).length!==1||typeof body.question!=='string'||body.question.trim().length===0||body.question.length>256)return res.status(400).json({error:'Enter a short platform status question.'})
-  try{res.json(adminQuestion(await getManifest(),body.question))}catch{res.status(503).json({error:'Platform evidence unavailable.'})}
+  try{const text=body.question.trim().replace(/^\s*dojo[, :]+/i,'').replace(/^(?:please\s+|can you\s+|could you\s+|i want you to\s+|i need you to\s+)/i,'');const task=/^(?:add (?:an? )?(?:improvement|task)(?: to (?:ourstudio )?(?:improvements|graph))?[: ]+)(.+)$/i.exec(text)?.[1]??(/^(?:fix|repair|audit|improve|build|add|update|check|make|create|change|wire|connect|implement|test|teach|inspect|remove)\b/i.test(text)&&!/^(?:check|audit)\s+(?:platform|compiler|release|hosting)\s+status/i.test(text)?text:null);if(task){if(!authority?.workQueue)return res.status(503).json({error:'Private improvement queue unavailable.'});const result=await authority.workQueue.add(task);const added=result.nodes.filter(n=>n.label===task.trim()).at(-1);if(!added)return res.status(409).json({error:'Private improvement task was not retained.'});const checked=result.nodes.some(n=>n.id===added.id+'.1'&&n.status==='verified'&&n.receipt);return res.json({reply:checked?'Added to OurStudio Improvements. Neo checked the task dependency structure; source execution and outcome checks remain pending.':'Added to OurStudio Improvements. Dependency execution is still pending.',nodes:[],queueChanged:true})}res.json(adminQuestion(await getManifest(),body.question))}catch{res.status(503).json({error:'Platform evidence unavailable.'})}
  })
  router.use((_req,res)=>res.status(404).json({error:'Not available.'}))
  return router

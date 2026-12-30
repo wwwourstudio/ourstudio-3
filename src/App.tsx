@@ -50,7 +50,8 @@ import {builderComposerDrafts,matchRequirementReview} from './builderComposerDra
 import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './components/DomainChoicePanel'
 import {detectReleaseChatAction,validReleaseChatAction} from './releaseChatAction'
 import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
-import {AdminDojoChat} from './components/AdminDojoChat'
+import {checkAdminAccess} from './components/AdminDojoChat'
+import {SuperAdminWorkspace} from './components/SuperAdminWorkspace'
 import {PromptAssistActions} from './components/PromptAssistActions'
 import {ComposerSuggestionRail} from './components/ComposerSuggestionRail'
 import {queueQuestionBlock as composerQuestionBlock} from './promptQueue'
@@ -146,7 +147,7 @@ import { graphTimelinePending, graphTimelineBlocked, timelineFromPlanResponse, r
 import { StudioLoader } from './components/StudioLoader'
 import { PortalTransition, type RouteEntrance } from './components/PortalTransition'
 import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE,isDojoUnavailableMessage } from './dojoCapabilities'
-import { readWorkspaceLocation, workspaceHref } from './workspaceRoute'
+import { readWorkspaceLocation, workspaceHref, isSystemGraphLocation } from './workspaceRoute'
 import {
   assets,
   defaultFaq,
@@ -404,14 +405,16 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const [historyOpen, setHistoryOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [privateAdminOwner,setPrivateAdminOwner]=useState<string|null>(null)
+  const [verifiedPlatformAdmin,setVerifiedPlatformAdmin]=useState(false)
   const privateAdminToken=useMemo(()=>async()=>{
     if(!authUser||auth.currentUser?.uid!==authUser.uid)throw Error('Account changed.')
     const token=await authUser.getIdToken()
     if(auth.currentUser?.uid!==authUser.uid)throw Error('Account changed.')
     return token
   },[authUser])
-  const openPrivateAdmin=useCallback(()=>{if(authUser&&auth.currentUser?.uid===authUser.uid){showRouteLoader({portal:false});setPrivateAdminOwner(authUser.uid)}},[authUser])
-  const closePrivateAdmin=()=>{showRouteLoader({portal:false,waitForPreview:workspaceViewRef.current==='builder',restoreAccount:true});setPrivateAdminOwner(null)}
+  const openPrivateAdmin=useCallback(()=>{if(authUser&&auth.currentUser?.uid===authUser.uid)void checkAdminAccess(privateAdminToken).then(ok=>{if(ok&&auth.currentUser?.uid===authUser.uid){setVerifiedPlatformAdmin(true);showRouteLoader({portal:false});setPrivateAdminOwner(authUser.uid)}})},[authUser,privateAdminToken])
+  useEffect(()=>{setVerifiedPlatformAdmin(false);if(!authUser)return;let active=true;const check=()=>{void checkAdminAccess(privateAdminToken).then(ok=>{if(active){setVerifiedPlatformAdmin(ok);if(!ok)setPrivateAdminOwner(null)}})};check();window.addEventListener('ourstudio-local-admin-paired',check);window.addEventListener('focus',check);return()=>{active=false;window.removeEventListener('ourstudio-local-admin-paired',check);window.removeEventListener('focus',check)}},[authUser?.uid,privateAdminToken])
+  const closePrivateAdmin=()=>{showRouteLoader({portal:false,waitForPreview:workspaceViewRef.current==='builder'});setPrivateAdminOwner(null);if(isSystemGraphLocation(window.location))window.history.replaceState(null,'',workspaceHref(workspaceViewRef.current==='builder'?activeProjectId:undefined))}
 
   const [projectsOpen, setProjectsOpen] = useState(false)
   const [pagesOpen, setPagesOpen] = useState(false)
@@ -441,6 +444,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const [drawerView, setDrawerView] = useState<'logs' | 'map'>('logs')
   const [isolatedDepNodeId, setIsolatedDepNodeId] = useState<string | null>(null)
   const [mapFocusKey, setMapFocusKey] = useState(0)
+  const [mapInitialTodo,setMapInitialTodo]=useState(false)
   const [renamingActiveProject, setRenamingActiveProject] = useState(false)
   const [editingProjectName, setEditingProjectName] = useState('')
   const [verifiedAccountReady,setVerifiedAccountReady]=useState(Boolean(authUser?.emailVerified))
@@ -510,6 +514,8 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     setAuthModalView(view)
     setAuthModalOpen(true)
   }
+  const systemGraphRequest=useRef('')
+  useEffect(()=>{if(OWNER_LOCAL_ONLY||!isSystemGraphLocation(window.location))return;const id=(authUser?.uid??'guest')+':'+verifiedPlatformAdmin;if(systemGraphRequest.current===id||authUser&&!verifiedAccountReady)return;systemGraphRequest.current=id;if(authUser&&verifiedPlatformAdmin){setAuthModalOpen(false);openPrivateAdmin()}else if(!authUser){setAuthModalView('signin');setAuthModalOpen(true)}},[authUser?.uid,verifiedAccountReady,verifiedPlatformAdmin])
   const cloudHydratedRef = useRef(false)
   const cloudSaveTimerRef = useRef<number | null>(null)
   const runTimersRef = useRef<number[]>([])
@@ -3519,7 +3525,10 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     addLog('info', 'Rewind', `Reset site and chat to message #${msgIndex + 1}.`, 'site-root')
   }
 
+  function openSiteTodo(projectId?:string){if(projectId)switchProject(projectId);else if(!hasDraft){openAuthModal('my-sites');return}setMapInitialTodo(true);setIsolatedDepNodeId('site-root');setMapFocusKey(k=>k+1);setMobilePanel('preview');setDrawerOpen(false);setDrawerView('map')}
+
   function openDepMapForNode(entry?: Pick<LogEntry, 'level' | 'depNodeId'>) {
+    setMapInitialTodo(false)
     let targetNodeId = entry?.depNodeId
     if (!targetNodeId && (entry?.level === 'error' || entry?.level === 'warning')) {
       const compiled = buildDependencyMap(siteRef.current, undefined, responsiveEvidenceRef.current)
@@ -4942,7 +4951,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const guestHandoffStatus=authUser&&(guestHandoffError||guestHandoff&&recoveryMessage)?<div role="status" className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-muted"><span className="flex-1">{guestHandoffError||recoveryMessage}</span>{guestHandoff&&!guestHandoffError&&<button type="button" disabled={recoveryBusy} onClick={()=>void recoverDeviceDraft()} className="rounded-md bg-white/10 px-3 py-2">Retry save</button>}</div>:null
   const privateAdminActive=Boolean(authUser&&privateAdminOwner===authUser.uid)
   const routeOverlay=routeLoading ? <PortalTransition key={routeLoading.id} entrance={routeLoading} ready={!routeLoading.waitForPreview||privateAdminActive||workspaceView==='home'||!hasDraft||routePreviewReady===routeLoading.id} target={routeTargetRef} onDone={()=>finishRouteLoader(routeLoading)} /> : null
-  if(authUser&&privateAdminActive)return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="admin" className="os-route-target min-h-dvh"><AdminDojoChat key={authUser.uid} getToken={privateAdminToken} onClose={closePrivateAdmin}/></div>{routeOverlay}</>
+  if(authUser&&privateAdminActive)return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="admin" className="os-route-target min-h-dvh"><SuperAdminWorkspace key={authUser.uid} user={authUser} getToken={privateAdminToken} onExit={closePrivateAdmin}/></div>{routeOverlay}</>
 
   if (workspaceView === 'home') {
     const resume = projects.find(p => p.id === activeProjectId && !isEmptyPlanningProject(p))
@@ -4959,6 +4968,8 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       accountDialogOpen={authModalOpen}
       getAdminToken={authUser?privateAdminToken:undefined}
       onOpenPrivateAdmin={openPrivateAdmin}
+      showAdminMode={verifiedPlatformAdmin}
+      onOpenDepMapAccount={()=>resume?openSiteTodo(resume.id):openAuthModal('my-sites')}
       onOpenAccount={view=>openAuthModal(view??(authUser?'profile':'signin'))}
       cloudStatus={cloudStatus}
       onSignOut={()=>void signOutUser().then(()=>setNotice('Signed out. Local drafts remain saved.'))}
@@ -5008,13 +5019,9 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       onOpenSiteConnections={()=>{if(OWNER_LOCAL_ONLY){setNotice('Cloud connections are disabled in this owner-local build.');return}setPublishProgress('idle');setPublishCompletion(0);setPublishTarget({site:siteRef.current,versionIndex:currentRef.current});setPublishConnectionsOpen(true);setPublishModalOpen(true)}}
       getAdminToken={authUser?privateAdminToken:undefined}
       onOpenPrivateAdmin={openPrivateAdmin}
+      showAdminMode={verifiedPlatformAdmin}
       onOpenAccount={view => openAuthModal(view)}
-      onOpenDepMapAccount={() => {
-        setIsolatedDepNodeId('group-account')
-        setMapFocusKey(k => k + 1)
-        setDrawerView('map')
-        setMobilePanel('preview')
-      }}
+      onOpenDepMapAccount={()=>openSiteTodo()}
       onReplayTour={() => setTourOpen(true)}
       onSignIn={() => openAuthModal('signin')}
       onSignOut={() => {
@@ -5824,7 +5831,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
               onReviewPage={(pageId)=>{switchSitePage(pageId);setDrawerView('logs');setDrawerOpen(false);setMobilePanel('preview');setEditMode(true);setNotice('Review this page and provide its missing content or configuration. No default records were added.')}}
               onApplyVerifiedRepair={(next,label,ids)=>commitVerifiedLocalRepair(site,next,label,ids)}
               onRestoreApprovedLeaf={site.sourceKind===GRAPH_RECIPE_VERSION && messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)? (nodeId)=>handleQuickFixFromLog({id:0,level:'error',source:'Dependency Map',message:'Restore exact approved value',time:formatTime(),depNodeId:nodeId}) : undefined}
-              initialFocusNodeId={isolatedDepNodeId}
+              initialFocusNodeId={isolatedDepNodeId} initialTodo={mapInitialTodo}
               onBackToSite={() => setDrawerView('logs')}
               onApplySite={(nextSite, label, source, depNodeId) => {
                 if (siteRef.current.buildPhase === 'awaiting-clarification') {
@@ -6048,6 +6055,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
         setNotice(message)
       }}
       onOpenDepMapAccount={() => {
+        setMapInitialTodo(false)
         setIsolatedDepNodeId('group-account')
         setMapFocusKey(k => k + 1)
         setDrawerView('map')

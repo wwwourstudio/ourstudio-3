@@ -10,3 +10,9 @@ coverage/
 dist-local/
 
 dist-staging/
+
+# Generated Firebase Functions bundle (private seed and data never belong here)
+functions/index.mjs
+functions/neoSourceLeaf.worker.mjs
+
+dist-private-admin-local/

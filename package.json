@@ -21,7 +21,10 @@
     "test:compiler": "node --import tsx --test tests/graphSiteCompiler.test.mjs",
     "test:compiler-browser": "node --experimental-strip-types tests/browser-graph-compiler.mjs",
     "test:capability-browser": "node --import tsx tests/browser-capability-install.mjs",
-    "test:complete-ui": "node --import tsx tests/browser-complete-ui-polish.mjs"
+    "test:complete-ui": "node --import tsx tests/browser-complete-ui-polish.mjs",
+    "build:admin-functions": "node scripts/build-private-admin-functions.mjs",
+    "start:private-admin-local": "tsx tools/start-owner-local-source.ts",
+    "build:private-admin-local": "vite build --mode staging --outDir dist-private-admin-local"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

@@ -1,0 +1,22 @@
+.os-admin-queue{width:100%;min-width:0;box-sizing:border-box;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:16px}
+.os-admin-queue *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+.os-admin-queue-form{display:flex;gap:8px;align-items:center;width:100%}
+.os-admin-queue-form input{flex:1 1 0;width:0;min-width:0;border:1px solid #444;padding:12px;border-radius:9px;background:#1c1c1f;color:#fff}
+.os-admin-queue-form button{flex:0 0 auto;padding:12px 14px;border-radius:9px;background:white;color:#111;font-size:12px}
+.os-admin-queue-form button:disabled{opacity:.4}
+.os-admin-queue-breadcrumb{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.os-admin-queue-breadcrumb button{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.os-admin-queue ul{list-style:none;padding:0;margin:0}
+.os-admin-queue-child{width:100%;display:flex;gap:10px;justify-content:space-between;align-items:center;text-align:left;padding:12px 8px}
+.os-admin-queue-child>div{flex:1 1 auto;min-width:0}
+.os-admin-queue-child>div span{display:block;overflow-wrap:anywhere}
+.os-admin-queue-child>span{flex:0 1 auto;font-size:11px;text-align:right}
+.os-admin-queue code{white-space:normal;overflow-wrap:anywhere;word-break:break-all}
+
+.os-admin-queue [data-map-root]{display:flex;position:relative;z-index:1;flex-direction:column;align-items:center;width:100%;max-width:280px;margin:auto;padding:10px;border:1px solid #58514a;border-radius:12px;background:#202022;text-align:center}
+.os-admin-queue [data-map-children]{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;padding-left:22px;margin-top:24px}
+.os-admin-queue [data-map-child]{position:relative;z-index:1;border:1px solid #58514a;border-radius:10px;background:#202022;min-width:0;padding:8px}
+.os-admin-queue [data-map-child] button{max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.os-admin-queue [data-map-connectors]{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;overflow:visible}
+.os-admin-queue [data-map-root] svg,.os-admin-queue [data-map-child] svg{width:14px;height:14px}
+@media(min-width:760px){.os-admin-queue [data-map-children]{grid-template-columns:repeat(2,minmax(0,1fr));padding-left:0}}

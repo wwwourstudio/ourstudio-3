@@ -6,6 +6,8 @@ import {readDojoSourceReceipt,type DojoSourceReceipt} from '../dojoSourceContrac
 import {SYSTEM_PROJECT_ID,SYSTEM_PROJECT_REPO,MAX_SYSTEM_SOURCE_BYTES,allowedSystemSource,applyScopedSourceChange,gitHash,type SourceChange,type SystemProject,type SourceFile,type SourceProposal} from '../protectedSystemProject.ts'
 export type StagedSourceRecord={receipt:SourceProposal;change:SourceChange;candidate:string;neoReceipt?:DojoSourceReceipt}
 export type ProtectedSourcePort={project():SystemProject;file(revision:string,path:string):SourceFile|null;stage(uid:string,change:SourceChange,neoReceipt?:DojoSourceReceipt):SourceProposal|null;readStaged?(uid:string,id:string):StagedSourceRecord|null}
+export type AsyncProtectedSourcePort={project():Promise<SystemProject>;file(revision:string,path:string):Promise<SourceFile|null>;stage(uid:string,change:SourceChange,neoReceipt?:DojoSourceReceipt):Promise<SourceProposal|null>}
+export type AnyProtectedSourcePort=ProtectedSourcePort|AsyncProtectedSourcePort
 const digest=(content:string|Buffer)=>createHash('sha256').update(content).digest('hex')
 const sourceBlob=(content:Buffer)=>createHash('sha1').update(`blob ${content.byteLength}\0`).update(content).digest('hex')
 const canonicalRemotes=new Set(['https://github.com/wwwourstudio/ourstudio-3','https://github.com/wwwourstudio/ourstudio-3.git','git@github.com:wwwourstudio/ourstudio-3.git','ssh://git@github.com/wwwourstudio/ourstudio-3.git'])

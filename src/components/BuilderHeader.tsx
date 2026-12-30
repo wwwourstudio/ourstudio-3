@@ -7,6 +7,7 @@ import { firebaseTarget } from '../firebase'
 import type { ProjectRecord } from '../projectStorage'
 import { BrandLogo } from './BrandLogo'
 import { Icon } from './Icon'
+import {WorkspaceModeTabs} from './WorkspaceModeTabs'
 import { AccountSettingsMenu } from './AccountSettingsMenu'
 import type { AccountViewId } from '../dependencyMap'
 
@@ -42,6 +43,7 @@ export type BuilderHeaderProps = {
   onOpenAccount: (view: AccountViewId) => void
   getAdminToken?:()=>Promise<string>
   onOpenPrivateAdmin?:()=>void
+  showAdminMode?:boolean
   onOpenDepMapAccount: () => void
   onReplayTour?: () => void
   onSignIn: () => void
@@ -78,7 +80,7 @@ export function BuilderHeader({
   publishProgress = 'idle',
   publishCompletion=0,
   onOpenAccount,
-  getAdminToken,onOpenPrivateAdmin,
+  getAdminToken,onOpenPrivateAdmin,showAdminMode=false,
   onOpenDepMapAccount,
   onReplayTour,
   onSignIn,
@@ -227,6 +229,7 @@ export function BuilderHeader({
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2.5 rounded-lg">
+        {showAdminMode&&onOpenPrivateAdmin&&<WorkspaceModeTabs superAdmin={false} onAdmin={()=>{}} onSuperAdmin={onOpenPrivateAdmin}/>}
         <AccountSettingsMenu accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} onOpenAccount={onOpenAccount} onSignIn={onSignIn} onSignOut={onSignOut} onOpenDepMapAccount={onOpenDepMapAccount} onOpenHistory={onOpenHistory} onOpenPublish={onOpenPublish} onReplayTour={onReplayTour} versionLabel={`V${currentVersionIndex+1}`} />
         {!OWNER_LOCAL_ONLY&&<button
           type="button"
