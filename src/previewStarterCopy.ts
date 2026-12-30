@@ -29,5 +29,6 @@ export function previewStarterCopy(site:Site,id:string):string|undefined{
  if(id==='brand'||id==='footer-brand')return values?.[0]
  if(id==='about-body')return key==='photography'?'Meet the person behind the lens. This is a place to introduce your photographic approach, subjects and creative story before publication.':'Introduce the people, purpose and approach behind this website. The owner’s own story and details belong here before publication.'
  if(id==='contact-body')return 'Contact details are pending. Add the preferred inquiry method and public contact information before publication.'
+ if(id==='hero-subtitle'&&site.previewComposition==='complete-v1'&&['photography','gallery','portfolio'].includes(key??'')&&!site.pages?.some(p=>p.sections.includes('journeys')))return 'Learn more about the work and its creative direction.'
  return id==='hero-title'?values?.[0]:id==='hero-subtitle'?values?.[1]:undefined
 }

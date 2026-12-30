@@ -34,13 +34,16 @@ export function verifyInitialPreview(prompt:string,candidate:InitialPreview,gene
   const scope=general?signedIntentClauses(prompt).positive:prompt.replace(/"[^"]*"/g,'')
   if(site.previewCopyKind!==previewCopyKind(scope))return false
   const gridRecs={Gallery:/\b(?:photography|photographer|gallery)\b/i,Portfolio:/\bportfolio\b/i,Rentals:/\brentals?\b/i,Products:/\b(?:products?|catalog|store|shop)\b/i,Listings:/\blistings?\b/i}
-  const found=Object.entries(gridRecs).filter(([,r])=>r.test(scope)).map(([k])=>k)
+  const capabilityFor:Record<string,string>={Gallery:'gallery',Portfolio:'portfolio',Rentals:'rentals',Products:'catalog',Listings:'listings'}
+  const excludedCapability=complete?[...(required?.excluded??[]),...(required?.uncertain??[])]:[]
+  const found=Object.entries(gridRecs).filter(([key,r])=>r.test(scope)&&!excludedCapability.includes(capabilityFor[key])).map(([k])=>k)
   const expectedGrid=found.includes('Gallery')?'Gallery':found.includes('Portfolio')?'Portfolio':found.includes('Rentals')?'Rentals':found.includes('Products')?'Products':found.includes('Listings')?'Listings':null
   const negated=false
   if(intent.grid!==(negated?null:expectedGrid)||intent.dark!==(/\bdark\s+(?:theme|background|website|site|design)\b/i.test(scope)||/\bblack\s+(?:theme|background|website|site|design)\b/i.test(scope)&&!/\band\s+black\s+(?:theme|background|website|site|design)\b/i.test(scope)))return false
   const single=required?.kind==='app'||/\b(?:one[- ]page|single[- ]page|landing page)\b/i.test(scope)
   const excluded=general?signedIntentClauses(prompt).excluded+' '+signedIntentClauses(prompt).uncertain:''
   const about=!/\b(?:about|our story)\b/i.test(excluded),contact=!/\bcontact(?:\s+page)?\b/i.test(excluded)
+  const includeMark=!/\b(?:logo|logos|wordmark|brand mark|brand marks)\b/i.test(excluded)
   const role=required?.requested.includes('services')&&!intent.grid?'Services':'About',slug=role.toLowerCase()
   const expectedSections=complete?['hero',...(intent.grid?['journeys']:[]),...(about?['about']:[]),...(contact?['contact']:[])]:single?(intent.grid==='Gallery'||intent.grid==='Portfolio'?['hero','journeys','about']:intent.grid?['hero','about','journeys']:['hero','about']):['hero']
   const expectedPages=[{id:'home',name:'Home',slug:'home',sections:expectedSections}]
@@ -71,7 +74,7 @@ export function verifyInitialPreview(prompt:string,candidate:InitialPreview,gene
   const expectedConnections=negated?[]:['booking','payments','checkout','subscriptions','sign-in','account','database'].filter(x=>new RegExp('\\b'+x+'\\b','i').test(scope))
   if(!same(intent.connections,expectedConnections)||!same(graph,site.previewGraph))return false
   const seen=new Set<string>();for(const node of graph){if(seen.has(node.id)||node.parents.some(p=>!seen.has(p)))return false;seen.add(node.id)}
-  const layoutNodes=complete?['preview-mark',...(intent.grid?['preview-grid-layout']:[]),...expectedPages.map(p=>'page:'+p.id)]:[]
+  const layoutNodes=complete?[...(includeMark?['preview-mark']:[]),...(intent.grid?['preview-grid-layout']:[]),...expectedPages.map(p=>'page:'+p.id)]:[]
   if(!same([...seen],['intent',...(visual?['visual-intent']:[]),'identity','hero',...(!complete||about?['about']:[]),...(intent.grid?['grid']:[]),...(!complete||contact?['contact']:[]),...expectedConnections.map(x=>'connection:'+x),...layoutNodes,'release']))return false
   const parentsFor:Record<string,string[]>={intent:[],'visual-intent':['intent'],identity:['intent'],hero:['identity'],about:['identity'],grid:['intent'],contact:['identity'],'preview-mark':['identity'],'preview-grid-layout':['grid'],release:['hero',...(!complete||about?['about']:[]),...(visual?['visual-intent']:[]),...(intent.grid?['grid']:[]),...(!complete||contact?['contact']:[]),...expectedConnections.map(x=>'connection:'+x),...layoutNodes]}
   for(const page of expectedPages)parentsFor['page:'+page.id]=['hero',...(page.sections.includes('journeys')?['preview-grid-layout']:[]),...(page.sections.includes('about')?['about']:[]),...(page.sections.includes('contact')?['contact']:[])]

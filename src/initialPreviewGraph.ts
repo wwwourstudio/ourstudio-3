@@ -25,13 +25,15 @@ export function composeInitialPreview(prompt:string, general=false, legacy=false
   const scope=general?signedIntentClauses(p).positive:p.replace(/"[^"]*"/g,'')
   const candidates:PreviewGrid[]=[]
   if(/\b(?:photography|photographer|gallery)\b/i.test(scope))candidates.push('Gallery')
-  else if(/\bportfolio\b/i.test(scope))candidates.push('Portfolio')
+  if(/\bportfolio\b/i.test(scope)&&(!candidates.includes('Gallery')||general&&!legacy))candidates.push('Portfolio')
   if(/\b(?:rentals?|rental company)\b/i.test(scope))candidates.push('Rentals')
   if(/\b(?:products?|catalog|store|shop)\b/i.test(scope))candidates.push('Products')
-  if(/\blistings?\b/i.test(scope)&&!candidates.some(x=>x==='Rentals'||x==='Products'))candidates.push('Listings')
+  if(/\blistings?\b/i.test(scope)&&(general&&!legacy||!candidates.some(x=>x==='Rentals'||x==='Products')))candidates.push('Listings')
   if(!general&&candidates.length>1)return null
   const neglected=/\b(?:without|omit|exclude|never|not|don't|avoid|except|remove|delete)\b/i.test(scope)
-  const grid=candidates[0]??null
+  const gridCapability:Record<PreviewGrid,string>={Gallery:'gallery',Portfolio:'portfolio',Rentals:'rentals',Products:'catalog',Listings:'listings'}
+  const blocked=general&&!legacy?[...(dojoIntent?.excluded??[]),...(dojoIntent?.uncertain??[])]:[]
+  const grid=candidates.find(candidate=>!blocked.includes(gridCapability[candidate]))??null
   const dark=(/\bdark\s+(?:theme|background|website|site|design)\b/i.test(scope)||/\bblack\s+(?:theme|background|website|site|design)\b/i.test(scope)&&!/\band\s+black\s+(?:theme|background|website|site|design)\b/i.test(scope))
   const connections=(['booking','payments','checkout','subscriptions','sign-in','account','database'].filter(x=>new RegExp('\\b'+x+'\\b','i').test(scope)))
   const visual=declaredPreviewVisual(scope,dark)
@@ -46,6 +48,7 @@ export function composeInitialPreview(prompt:string, general=false, legacy=false
   const offerName=dojoIntent?.requested.includes('services')&&!grid?'Services':'About'
   const offerSlug=offerName.toLowerCase()
   const complete=general&&!legacy
+  const includeMark=!/\b(?:logo|logos|wordmark|brand mark|brand marks)\b/i.test(excluded)
   const singleSections:SectionId[]=complete?(['hero',...(grid?['journeys']:[]),...(includeAbout?['about']:[]),...(includeContact?['contact']:[])] as SectionId[]):grid==='Gallery'||grid==='Portfolio'?['hero','journeys','about']:grid?['hero','about','journeys']:['hero','about']
   // The Home page is a real overview, with separate dedicated pages for
   // deeper navigation. Do not duplicate owner records or invent business data.
@@ -67,7 +70,7 @@ export function composeInitialPreview(prompt:string, general=false, legacy=false
     site.previewComposition='complete-v1'
     // These are provisional rendering capabilities, not owner facts or completed requirements.
     const layoutNodes:PreviewGraphNode[]=[
-      {id:'preview-mark',parents:['identity'],state:'provisional'},
+      ...(includeMark?[{id:'preview-mark',parents:['identity'],state:'provisional' as const}]:[]),
       ...(grid?[{id:'preview-grid-layout',parents:['grid'],state:'provisional' as const}]:[]),
       ...pages.map(page=>({id:'page:'+page.id,parents:['hero',...(page.sections.includes('journeys')?['preview-grid-layout']:[]),...(page.sections.includes('about')?['about']:[]),...(page.sections.includes('contact')?['contact']:[])],state:'provisional' as const}))
     ]

@@ -152,3 +152,13 @@ test('complete photography composition has actual provisional gallery and genera
  assert.deepEqual(single.site.pages?.map(p=>p.sections),[['hero','journeys']])
  assert(!single.site.previewGraph?.some(n=>n.id==='about'||n.id==='contact'))
 })
+
+test('explicit negative or unresolved creative roles do not silently render a gallery or logo',()=>{
+ for(const prompt of ['Build a photography website without a gallery or logo','Build a photography website without a gallery but with a contact page','Build a photography website maybe a logo']){
+  const x=composeInitialPreviewPair(prompt)!
+  assert(verifyInitialPreviewPair(prompt,x))
+  const html=documentFor(x.a.site,[],{exportMultiPage:true})
+  if(prompt.includes('without a gallery')){assert(!x.a.site.pages?.some(p=>p.sections.includes('journeys')));assert(!html.includes('data-preview-collection="illustrated-layout"'))}
+  if(prompt.includes('logo')){assert(!x.a.site.previewGraph?.some(n=>n.id==='preview-mark'));assert(!html.includes('data-preview-generated-logo='))}
+ }
+})
