@@ -7,14 +7,14 @@ import {createProtectedGitSource} from '../src/server/protectedGitSource.ts'
 import {planDojoSourceLeaf} from '../src/server/dojoSourceRunner.ts'
 import {bindSourceLabelRequest} from '../src/dojoSourceLabelRequest.ts'
 import {applyScopedSourceChange,type SourceChange} from '../src/protectedSystemProject.ts'
-import {ownerCiLabelFor,ownerCiStaticRecipe,ownerCiImportRecipe,ownerCiSourcePath,ownerCiRequestIdentity,validOwnerCiDispatchRequest,type OwnerCiDispatchRequest} from '../src/ownerSourceCi.ts'
+import {ownerCiLabelFor,ownerCiStaticRecipe,ownerCiClassRecipe,isOwnerCiStaticRecipe,ownerCiImportRecipe,ownerCiSourcePath,ownerCiRequestIdentity,validOwnerCiDispatchRequest,type OwnerCiDispatchRequest} from '../src/ownerSourceCi.ts'
 import {planUnresolvedImport} from '../src/server/dojoImportRepair.ts'
 import {validOwnerCiImportProof,type OwnerCiImportProof} from '../src/ownerCiImport.ts'
 import type {DojoSourceReceipt} from '../src/dojoSourceContract.ts'
 import {verifyStaticJsxSourceLabel,verifyStaticRelativeImport} from '../src/server/staticJsxSourceLabel.ts'
 const sha=(s:string|Buffer)=>createHash('sha256').update(s).digest('hex')
 const root=realpathSync(process.cwd()),[base,recipe]=process.argv.slice(2)
-const raw={base,recipe,...(recipe===ownerCiStaticRecipe?{label:{path:process.env.SOURCE_LABEL_PATH,before:process.env.SOURCE_LABEL_BEFORE,after:process.env.SOURCE_LABEL_AFTER}}:recipe===ownerCiImportRecipe?{path:process.env.SOURCE_LABEL_PATH}:{}),...(process.env.CANDIDATE_BRANCH==='true'?{candidateBranch:true}:{})};if(process.argv.length!==4||!validOwnerCiDispatchRequest(raw))throw Error('Select the exact approved source recipe and immutable base.');const request:OwnerCiDispatchRequest=raw;const sourcePath=ownerCiSourcePath(request),label=request.recipe===ownerCiImportRecipe?undefined:ownerCiLabelFor(request);if(process.env.GITHUB_ACTIONS==='true'&&(request.recipe===ownerCiStaticRecipe||request.recipe===ownerCiImportRecipe||request.candidateBranch===true||process.env.REQUEST_ID)&&process.env.REQUEST_ID!==sha(ownerCiRequestIdentity(request)))throw Error('Exact source request correlation failed.')
+const raw={base,recipe,...(isOwnerCiStaticRecipe(recipe)?{label:{path:process.env.SOURCE_LABEL_PATH,before:process.env.SOURCE_LABEL_BEFORE,after:process.env.SOURCE_LABEL_AFTER,...(recipe===ownerCiClassRecipe?{kind:'className'}:{})}}:recipe===ownerCiImportRecipe?{path:process.env.SOURCE_LABEL_PATH}:{}),...(process.env.CANDIDATE_BRANCH==='true'?{candidateBranch:true}:{})};if(process.argv.length!==4||!validOwnerCiDispatchRequest(raw))throw Error('Select the exact approved source recipe and immutable base.');const request:OwnerCiDispatchRequest=raw;const sourcePath=ownerCiSourcePath(request),label=request.recipe===ownerCiImportRecipe?undefined:ownerCiLabelFor(request);if(process.env.GITHUB_ACTIONS==='true'&&(isOwnerCiStaticRecipe(request.recipe)||request.recipe===ownerCiImportRecipe||request.candidateBranch===true||process.env.REQUEST_ID)&&process.env.REQUEST_ID!==sha(ownerCiRequestIdentity(request)))throw Error('Exact source request correlation failed.')
 const work=mkdtempSync(join(tmpdir(),'ourstudio-ci-source-'))
 // Candidate checks receive only tool paths and an empty HOME. No Git/Actions tokens or customer data.
 const env={PATH:process.env.PATH??'/usr/bin:/bin',HOME:work,TMPDIR:work,CI:'true',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',GIT_TERMINAL_PROMPT:'0',GIT_ALLOW_PROTOCOL:'file',NPM_CONFIG_USERCONFIG:join(work,'user.npmrc'),NPM_CONFIG_GLOBALCONFIG:join(work,'global.npmrc'),NPM_CONFIG_OFFLINE:'true'}
@@ -42,7 +42,7 @@ try{
   if(result.error||result.status!==0)throw Error('Independent '+name+' failed. No candidate qualified.')
   verify();checks.push({name,passed:true,outputSha256:sha((result.stdout??'')+'\n'+(result.stderr??''))})
  }
- const receiptBody={schema:'ourstudio.owner-ci-source-qualification.v1',repository:project.repository,recipe,...(request.recipe===ownerCiStaticRecipe?{label}:request.recipe===ownerCiImportRecipe?{repair}:{}),base,tree:project.tree,path:file.path,blob:file.blob,beforeSha256:neo.beforeSha256,candidateSha256:neo.afterSha256,patchSha256:sha(expectedPatch),neoReceiptId:neo.id,workerSha256:neo.workerSha256,checks,status:'verified-not-pushed',mainChanged:false}
+ const receiptBody={schema:'ourstudio.owner-ci-source-qualification.v1',repository:project.repository,recipe,...(isOwnerCiStaticRecipe(request.recipe)?{label}:request.recipe===ownerCiImportRecipe?{repair}:{}),base,tree:project.tree,path:file.path,blob:file.blob,beforeSha256:neo.beforeSha256,candidateSha256:neo.afterSha256,patchSha256:sha(expectedPatch),neoReceiptId:neo.id,workerSha256:neo.workerSha256,checks,status:'verified-not-pushed',mainChanged:false}
  receipt={...receiptBody,id:sha(JSON.stringify(receiptBody))};summary='## Exact source qualification\n\nNo branch, PR, main change or deployment was performed. Review this fixed patch before separately authorizing any promotion.\n\n```json\n'+JSON.stringify(receipt,null,2)+'\n```\n\n```diff\n'+expectedPatch.toString('utf8')+'\n```\n'
 }finally{
  if(changed&&target&&original)writeFileSync(target,original)

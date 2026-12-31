@@ -9,7 +9,7 @@ const MAX_TREE_RESPONSE=2_000_000
 export type BrowserSourceSnapshot={revision:string;tree:string;files:SystemFile[]}
 export type BrowserSourceCandidate={schema:'ourstudio.browser-source-candidate.v1';repository:typeof SYSTEM_PROJECT_REPO;revision:string;tree:string;path:string;blob:string;request:SourceLabelRequest;beforeSha256:string;candidateSha256:string;id:string;candidate:string;workerId:string;status:'candidate-verified-not-compiled'}
 export type WorkerResult={candidate:string;beforeSha256:string;candidateSha256:string}
-export const browserSourcePath=(path:unknown):path is string=>typeof path==='string'&&allowedSystemSource(path)&&/^src\/components\/[A-Za-z0-9_/-]+\.tsx$/.test(path)
+export const browserSourcePath=(path:unknown):path is string=>typeof path==='string'&&allowedSystemSource(path)&&/^src\/(?:components\/[A-Za-z0-9_/-]+|[A-Za-z0-9_-]+)\.tsx$/.test(path)
 export const digestSource=async(algorithm:'SHA-1'|'SHA-256',bytes:Uint8Array<ArrayBuffer>)=>Array.from(new Uint8Array(await crypto.subtle.digest(algorithm,bytes))).map(x=>x.toString(16).padStart(2,'0')).join('')
 export async function gitSourceBlob(text:string){const b=enc.encode(text),prefix=enc.encode(`blob ${b.byteLength}\0`),whole=new Uint8Array(prefix.length+b.length);whole.set(prefix);whole.set(b,prefix.length);return digestSource('SHA-1',whole)}
 async function githubJson(path:string,signal:AbortSignal,limit:number,fetcher:typeof fetch){

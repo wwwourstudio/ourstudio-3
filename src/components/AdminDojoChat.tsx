@@ -111,7 +111,7 @@ export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,ru
     const access=await import('../firebaseOwnerAdminGraph').then(a=>a.checkOwnerAdminGraphAccess(ownerGraphUser))
     if(!mounted.current||c.signal.aborted||auth.currentUser!==ownerGraphUser)return
     if(!access){setRows(old=>[...old,{question,reply:'The protected source editor is unavailable. No source or to-do item was changed.',nodes:[]}]);return}
-    setRows(old=>[...old,{question,reply:'Dojo is preparing the exact label change in the browser from pinned public source. Main and the live site remain unchanged.',nodes:[]}]);onSourceLabelRequest(sourceLabel);return
+    setRows(old=>[...old,{question,reply:'Dojo is preparing the exact '+(sourceLabel.kind==='className'?'static style class':'label')+' change in the browser from pinned public source. Main and the live site remain unchanged.',nodes:[]}]);onSourceLabelRequest(sourceLabel);return
    }
    if(!explicitTodo&&resemblesSourceLabelRequest(question)){setRows(old=>[...old,{question,reply:'I need one exact visible label and its component path: '+sourceLabelHelp+'. No to-do was added.',nodes:[]}]);return}
    const intent=protectedChatIntent(question)

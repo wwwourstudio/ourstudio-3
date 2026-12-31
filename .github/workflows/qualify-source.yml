@@ -12,6 +12,7 @@ on:
         options:
           - account-history-label
           - static-label
+          - static-class
           - repair-import
       source_path:
         description: Exact tracked source path for static-label or repair-import
