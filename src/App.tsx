@@ -45,6 +45,14 @@ import {canRequestOwnerAnswer} from './dependencyMap'
 import {deriveProjectChecklist} from './projectChecklist'
 import {ProjectChecklistCard} from './components/ProjectChecklistCard'
 import {WorkspaceEditor} from './components/WorkspaceEditor'
+import {ProjectPreviewCanvas} from './components/ProjectPreviewCanvas'
+import {ProjectChatTranscript,ProjectChatControls} from './components/ProjectChatSurface'
+import {sourceProjectCompileResult,sourceProjectDependencyRoot,sourceProjectElement,sourceProjectLogs,sourceProjectMetadata,sourceProjectSelectionRequest} from './sourceProjectGraph'
+import type {GraphLeafValue} from './components/GraphParameters'
+import {sourceModulesAsDependencyTree,pathFromModuleId,sourceFunctionById} from './sourceModuleGraph'
+import {asksEngineeringNotes,dojoEngineeringNotesReply} from './dojoEngineeringNotes'
+import {planComponentCodeRequest,validComponentPlacement,type ComponentPlacement} from './dojoComponentGraph'
+const SourceProjectCanvas=lazy(()=>import('./components/SourceProjectCanvas').then(m=>({default:m.SourceProjectCanvas})))
 import {Assistant,OurStudioSparkle} from './components/StudioAssistant'
 import {StudioComposerFrame,StudioComposerTextarea} from './components/StudioComposer'
 import {builderNextActions,isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
@@ -190,9 +198,7 @@ function formatTime() {
 }
 
 const OwnerScopeChat=lazy(()=>import('./components/AdminDojoChat').then(m=>({default:m.AdminDojoChat})))
-const OwnerScopeQueue=lazy(()=>import('./components/AdminWorkQueue').then(m=>({default:m.AdminWorkQueue})))
 const OwnerScopeSource=lazy(()=>import('./components/BrowserSystemSource').then(m=>({default:m.BrowserSystemSource})))
-const OwnerScopeCapability=lazy(()=>import('./components/DojoCapabilityDisclosure').then(m=>({default:m.DojoCapabilityDisclosure})))
 const scopeNoop=()=>{}
 /** The owner is the lifecycle boundary for every editor state, ref, async callback and cache. */
 export default function App() {
@@ -345,6 +351,16 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const [privateAdminOwner,setPrivateAdminOwner]=useState<string|null>(null)
   const systemUser=authUser&&privateAdminOwner===authUser.uid?authUser:null
   const systemScope=useSystemEditorScope(systemUser)
+  const sourceProjectSite=useMemo(()=>{if(!systemUser)return null;try{return sourceProjectMetadata()}catch{return null}},[systemUser])
+  const sourceTree=useMemo(()=>{const root=systemScope.renderedGraph?.root??sourceProjectDependencyRoot(),modules=systemScope.sourceDiagnostics?.moduleGraph?sourceModulesAsDependencyTree(systemScope.sourceDiagnostics.moduleGraph):null;const candidates:import('./dependencyMap').DepNode[]=systemScope.generatedComponents.map(c=>({id:'draft-component:'+c.graph.component,label:c.graph.component,sublabel:'Neo-generated reusable source graph · pending project compilation',kind:'group',status:'warning',ownStatus:'warning',issues:[],issueCount:c.files.length,errorCount:0,warningCount:c.files.length,children:c.files.map(file=>({id:'generated-code:'+file.path,label:file.path.split('/').at(-1)??file.path,sublabel:file.path,kind:'leaf',elementId:'generated-code:'+file.path,requirementIds:(c.graph.leaves.find(n=>n.id===file.leafId)?.children??[]).flatMap(id=>{const dependency=c.files.find(f=>f.leafId===id);return dependency?['generated-code:'+dependency.path]:[]}),status:'warning',ownStatus:'warning',issues:[{id:'generated-code:'+file.path+':compile',severity:'warning',code:'SOURCE_COMPONENT_NOT_COMPILED',message:'Neo code generated and independently checked as a leaf; source project compilation and publication are pending.',fixLabel:'Review code'}],issueCount:1,errorCount:0,warningCount:1,children:[]}))}))
+ const children=[...root.children,...(modules?[modules]:[]),...candidates],warningCount=root.warningCount+(modules?.warningCount??0)+candidates.reduce((n,c)=>n+c.warningCount,0);return sourceProjectCompileResult({...root,children,warningCount,issueCount:root.errorCount+warningCount,status:root.errorCount?'error':warningCount?'warning':'ok'})},[systemScope.renderedGraph,systemScope.sourceDiagnostics,systemScope.generatedComponents])
+  const sourceLogs=useMemo(()=>[...sourceProjectLogs(sourceTree.root),...(systemScope.sourceDiagnostics?.diagnostics??[]).map((d,i)=>({id:10000+i,level:'error' as const,source:'Local source compiler',message:d.path+':'+d.line+':'+d.column+' · TS'+d.code,time:'Current',depNodeId:'site-root'})),...(systemScope.sourceStatus?[{id:20000,level:'info' as const,source:'Dojo / Neo',message:systemScope.sourceStatus.message,time:'Current'}]:[])],[sourceTree,systemScope.sourceDiagnostics,systemScope.sourceStatus])
+  const editSourceGraphLeaf=(node:import('./dependencyMap').DepNode):GraphLeafValue|null=>{
+    const element=systemScope.renderedGraph?.elements.find(e=>e.id===(node.elementId??node.id));if(!element?.value)return null
+    return {value:element.value,label:element.kind==='className'?'CSS classes':'Text',actionLabel:'Prepare change with Dojo',onCommit:value=>{const request=sourceProjectSelectionRequest(element,value);if(!request)return false;systemScope.askDojo('Change the '+(request.kind==='className'?'className':'label')+' "'+request.before+'" to "'+request.after+'" in '+request.path);setMobilePanel('chat');return true}}
+  }
+  const [sourceDrawerOpen,setSourceDrawerOpen]=useState(false),[sourceLogFilter,setSourceLogFilter]=useState<LogFilter>('all')
+
   const [verifiedPlatformAdmin,setVerifiedPlatformAdmin]=useState(false)
   const privateAdminToken=useMemo(()=>async()=>{
     if(!authUser||auth.currentUser?.uid!==authUser.uid)throw Error('Account changed.')
@@ -510,9 +526,9 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   useEffect(()=>{
     let alive=true
     const scope=authUser?`private:${authUser.uid}`:'guest'
-    void bindAxiomInstancePair('site',scope,activeProjectId).then(pair=>{if(alive)setSiteInstancePair(pair)}).catch(()=>{})
+    void bindAxiomInstancePair('site',scope,systemUser?SYSTEM_PROJECT_ID:activeProjectId).then(pair=>{if(alive)setSiteInstancePair(pair)}).catch(()=>{})
     return()=>{alive=false}
-  },[authUser?.uid,activeProjectId])
+  },[authUser?.uid,activeProjectId,systemUser?.uid])
   useEffect(()=>{
     if(workspaceView==='builder'&&!readTourPersistence().dismissed){
       setTourOpen(true)
@@ -4315,6 +4331,12 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     const text=normalizeDojoAddress(normalized.text??incoming)
     if (!text) return
     if(activeRun||localBuildBusy||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the current request to finish. Your draft is unchanged.');return}
+    const component=planComponentCodeRequest(text)
+    if(component){setPrompt('');if(component.kind==='clarify'){setMessages(prev=>[...prev,{prompt:incoming,reply:component.question}]);return}
+     const owner=auth.currentUser,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,c=new AbortController();localBuildLock.current=true;setLocalBuildBusy(true);const current=()=>auth.currentUser===owner&&activeProjectIdRef.current===project&&currentRef.current===version&&siteRef.current===base&&!c.signal.aborted
+     setMessages(prev=>[...prev,{prompt:incoming,reply:'Dojo planned '+component.graph.leaves.length+' reusable source leaves. Neo workers are writing the component.'}])
+     void import('./runNeoComponentGraph').then(m=>m.runNeoComponentGraph(base,project,version,owner?.uid??null,component.graph,current,c.signal)).then(output=>{if(current()){const placement:ComponentPlacement={id:'generated-'+component.graph.component.toLowerCase(),pageId:getActivePage(base).id,graph:component.graph,receiptDigest:output.report.planDigest};if(!validComponentPlacement(placement)||(base.generatedComponents??[]).some(p=>p.id===placement.id)){setMessages(prev=>[...prev,{prompt:'',reply:'The component name is already used or the graph did not qualify. No draft changed.'}]);return}commitSite({...base,generatedComponents:[...(base.generatedComponents??[]),placement]},'Added reusable component '+component.graph.component,'Dojo / Neo','Actual scoped worker leaf receipts for generated source modules; rendered draft, not published.');setMessages(prev=>[...prev,{prompt:'',reply:'Neo produced '+output.files.length+' modular code leaves and added the reusable component to this page’s dependency graph. Nothing has been published.'}])}}).catch(e=>{if(current())setMessages(prev=>[...prev,{prompt:'',reply:e instanceof Error?e.message:'Component code generation unavailable.'}])}).finally(()=>{localBuildLock.current=false;setLocalBuildBusy(false)});return}
+    if(asksEngineeringNotes(text)){setMessages(prev=>[...prev,{prompt:incoming,reply:dojoEngineeringNotesReply(),versionIndex:currentRef.current}]);setPrompt('');return}
     if(hasDraft&&!pendingAttachment&&!repairDraftRef.current&&isGraphPairRequest(text)){void startGraphPair(text,[...(overrideItems??selectedItems)],true,incoming);return}
 
     if(isGithubAuditRequest(text)&&!pendingAttachment&&!(overrideItems??selectedItems).length&&!repairDraftRef.current){
@@ -5041,7 +5063,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
       onDeleteProject={privateAdminActive?scopeNoop:deleteProject}
       onCreateProject={privateAdminActive?scopeNoop:()=>finishHomePlanning(false)}
       onHome={privateAdminActive?()=>systemScope.navigate('preview'):()=>navigateWorkspace()}
-      onOpenHistory={privateAdminActive?()=>systemScope.navigate('todo'):()=>setHistoryOpen(true)}
+      onOpenHistory={privateAdminActive?()=>systemScope.navigate('dependencies'):()=>setHistoryOpen(true)}
       onExportPrivateBackup={privateAdminActive?scopeNoop:downloadPrivateBackup}
       onImportPrivateBackup={!privateAdminActive&&authUser ? file=>void importPrivateBackup(file) : undefined}
       authUser={authUser}
@@ -5064,9 +5086,8 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
       onSignOut={() => {
         if(privateAdminActive)closePrivateAdmin(true);void signOutUser().then(() => setNotice('Signed out. Local drafts remain saved.'))
       }}
-    />} chat={systemUser?<Suspense fallback={<p role="status" className="p-4 text-muted">Loading Dojo…</p>}><OwnerScopeChat embedded getToken={privateAdminToken} ownerGraphUser={systemUser} sourceStatus={systemScope.sourceStatus} sourceJob={systemScope.sourceJob.state} onSourceLabelRequest={(request,revision)=>{systemScope.prepare(request,revision);setMobilePanel('preview')}} onSourceImportRequest={path=>{systemScope.prepareImport(path);setMobilePanel('preview')}} onDiagnosticCandidate={(path,revision)=>{systemScope.prepareImport(path);systemScope.sourceJob.startImport({path,revision});setMobilePanel('preview')}} onClose={()=>closePrivateAdmin()}/></Suspense>:<>
-        <div ref={chat} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-[15px] text-[12px]">
-          <div role="log" aria-label="Conversation" className="space-y-5">
+    />} chat={systemUser?<Suspense fallback={<p role="status" className="p-4 text-muted">Loading Dojo…</p>}><OwnerScopeChat embedded getToken={privateAdminToken} ownerGraphUser={systemUser} selectedSourceElement={systemScope.renderedGraph?.elements.find(e=>e.id===systemScope.selectedElement)??sourceProjectElement(systemScope.selectedElement)} onClearSourceSelection={()=>systemScope.selectElement('')} onPrepareVisualSource={request=>{systemScope.prepare(request);setMobilePanel('preview')}} liveFault={systemScope.faultElement} observedMissing={systemScope.renderedGraph?.missingBindings??[]} onStressLeaf={systemScope.stressLeaf} onRepairFault={systemScope.repairFault} sourceSite={sourceProjectSite??undefined} onComponentGraphCreated={systemScope.retainGenerated} sourceDiagnosticsChanged={systemScope.setSourceDiagnostics} requestedDojo={systemScope.requestedDojo} acknowledgeDojo={systemScope.acknowledgeDojo} sourceStatus={systemScope.sourceStatus} sourceJob={systemScope.sourceJob.state} onSourceLabelRequest={(request,revision)=>{systemScope.prepare(request,revision);setMobilePanel('preview')}} onSourceImportRequest={path=>{systemScope.prepareImport(path);setMobilePanel('preview')}} onDiagnosticCandidate={(path,revision)=>{systemScope.prepareImport(path);systemScope.sourceJob.startImport({path,revision});setMobilePanel('preview')}} onClose={()=>closePrivateAdmin()}/></Suspense>:<>
+        <ProjectChatTranscript scrollRef={chat}>
             {hasDraft&&!logoStudioOpen&&<LiveDojoPass busy={localBuildBusy||Boolean(activeRun)} disabled={!goalPassOwnerReady(auth.currentUser?.uid??null)} onRun={text=>{if(prompt.trim()||repairDraftRef.current||localMessagesRef.current.some(m=>m.repairQuestion&&!m.clarifySubmitted&&m.clarifyingQuestions?.length&&resolveRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,m.repairQuestion))){setNotice('Finish or cancel the current chat input first. Your unsent prompt is preserved.');return false}const plan=parseGoalPass(text,siteRef.current);if(!plan){setNotice('This goal is outside the qualified local graph recipes. No changes made.');return false}void executeGoalPass(text,plan);return true}}/>}
             {messages.length === 0 && !activeRun && (
               <Assistant showLabel>
@@ -5310,9 +5331,8 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
                 </Assistant>
               </div>
             )}
-          </div>
-        </div>
-        <div className="os-studio-chat-controls shrink-0 border-t border-white/[0.06] bg-panel p-[15px]">
+        </ProjectChatTranscript>
+        <ProjectChatControls>
           <div className="os-studio-tools-scroll">
           {logoStudioOpen && !selected && (
             <SiteBrandingCard
@@ -5725,7 +5745,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
             </div>
             {repairDraftRef.current&&!builderComposerLocked?<div className="px-2 pb-1"><button type="button" onClick={()=>{repairDraftRef.current=null;setPrompt('');setNotice('Scoped repair canceled. No dependency changed.')}} className="min-h-8 rounded-md px-2 text-xs text-muted hover:text-white ">Cancel scoped repair</button></div>:null}
           </StudioComposerFrame>
-        </div>
+        </ProjectChatControls>
       </>} preview={<>
         <div className="relative min-h-0 flex-1 overflow-clip">
           <div
@@ -5739,9 +5759,10 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
           >
         {(privateAdminActive||hasDraft) && <PreviewToolbar
           protectedProject={privateAdminActive}
-          editMode={privateAdminActive?systemScope.view==='source':editMode}
+          onOpenSource={privateAdminActive?()=>systemScope.navigate('source'):undefined}
+          editMode={privateAdminActive?systemScope.visualEditing&&systemScope.view==='preview':editMode}
           editDirty={!privateAdminActive&&editDirty}
-          onToggleEditMode={privateAdminActive?()=>systemScope.navigate(systemScope.view==='source'?'preview':'source'):toggleEditMode}
+          onToggleEditMode={privateAdminActive?systemScope.toggleVisualEdit:toggleEditMode}
           pagesMenuRef={pagesMenuRef}
           pagesOpen={pagesOpen}
           setPagesOpen={setPagesOpen}
@@ -5761,8 +5782,8 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
           canRedo={!privateAdminActive&&current<versions.length-1}
           onUndo={privateAdminActive?scopeNoop:undoVersion}
           onRedo={privateAdminActive?scopeNoop:redoVersion}
-          historyOpen={privateAdminActive?systemScope.view==='todo':historyOpen}
-          onToggleHistory={privateAdminActive?()=>systemScope.navigate(systemScope.view==='todo'?'preview':'todo'):()=>setHistoryOpen(open=>!open)}
+          historyOpen={privateAdminActive?systemScope.view==='dependencies'||systemScope.view==='todo':historyOpen}
+          onToggleHistory={privateAdminActive?()=>systemScope.navigate(systemScope.view==='dependencies'||systemScope.view==='todo'?'preview':'dependencies'):()=>setHistoryOpen(open=>!open)}
           expanded={expanded}
           onToggleExpanded={() => setExpanded(!expanded)}
           hiddenElements={privateAdminActive?[]:hiddenOnPage(site,activePage.id).map(id=>({id,label:getElementLabel(id)}))}
@@ -5772,7 +5793,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
           {/* The full-width protected homepage already renders the same moving field. Keep the visible surrounding gutter static instead of allocating a second animated canvas. */}
           {systemUser&&systemScope.view==='preview'&&device==='desktop'&&routeScene==='settled'?<div aria-hidden="true" data-system-static-gutter className="pointer-events-none absolute inset-0 bg-[#101012]" style={{backgroundImage:'radial-gradient(circle at center,rgba(110,110,110,.35) 0 1px,transparent 1.3px)',backgroundSize:'22px 22px'}}/>:<WaveguideBackground pulseKey={wavePulse+routeParticleKey} active={routeScene!=='loading'} interactive={routeScene==='settled'} background="#101012" />}
           {systemUser?<Suspense fallback={<p role="status" className="relative z-10 p-4 text-muted">Loading…</p>}>
-            {systemScope.view==='preview'?<div className={`relative z-10 flex min-h-0 w-full min-w-0 flex-col overflow-auto rounded-xl border border-line bg-panel shadow-[0_12px_45px_#0007] ${device==='mobile'?'max-w-[390px]':device==='tablet'?'max-w-[768px]':''}`}><StudioHome readOnlyPreview projects={[]} authUser={null} onStart={scopeNoop} onOpenProject={scopeNoop} onRenameProject={async()=>{}} onCreateNew={scopeNoop} onOpenAccount={scopeNoop} onSignOut={scopeNoop}/></div>:<div className="relative z-10 w-full min-w-0 overflow-auto">{systemScope.view==='source'?<OwnerScopeSource key={systemUser.uid} user={systemUser} request={systemScope.request} expectedRevision={systemScope.expectedRevision} importRequest={systemScope.importRequest} publishRequested={systemScope.publishRequested} onStatus={systemScope.sourceResult} job={systemScope.sourceJob}/>:<>{systemScope.view==='dependencies'&&<OwnerScopeCapability allowSpecialist/>}<OwnerScopeQueue getToken={privateAdminToken} ownerGraphUser={systemUser} onUnavailable={systemScope.unavailable} view={systemScope.view==='todo'?'todo':'map'} onViewChange={next=>systemScope.navigate(next==='todo'?'todo':'dependencies')} allowTaskForm={false}/></>}</div>}
+            {systemScope.view==='preview'?<SourceProjectCanvas device={device} editing={systemScope.visualEditing} selected={systemScope.selectedElement} candidate={systemScope.sourceStatus?.candidate} faultId={systemScope.faultElement} onReviewCandidate={()=>systemScope.navigate('source')} onGraph={systemScope.setRenderedGraph} onSelect={id=>{systemScope.selectElement(id);if(id)setMobilePanel('chat')}}/>:<div className="relative z-10 w-full min-w-0 overflow-auto">{systemScope.view==='source'?<><button type="button" onClick={()=>systemScope.navigate('preview')} className="mb-2 rounded-md border border-line px-3 py-2 text-xs">Back to visual editor</button><OwnerScopeSource key={systemUser.uid} user={systemUser} inspectPath={systemScope.inspectPath} inspectFunction={systemScope.inspectFunction} generatedFile={systemScope.generatedFile} request={systemScope.request} expectedRevision={systemScope.expectedRevision} importRequest={systemScope.importRequest} publishRequested={systemScope.publishRequested} onStatus={systemScope.sourceResult} job={systemScope.sourceJob}/></>:systemScope.view==='dependencies'?(sourceProjectSite?<DependencyMapView site={sourceProjectSite} projectGraph={sourceTree} projectLeafValue={editSourceGraphLeaf} projectGraphCommand={(mode,id)=>{systemScope.askDojo(mode==='repair'&&systemScope.faultElement?'Repair broken leaf':mode==='repair'?'Fix the code':'Audit source code');setMobilePanel('chat')}} initialFocusNodeId={systemScope.selectedElement||undefined} onBackToSite={()=>systemScope.navigate('preview')} onApplySite={()=>{}} onInspectElement={id=>{if(id.startsWith('generated-code:')){systemScope.inspectGenerated(id.slice(15));setMobilePanel('preview');return}const fn=systemScope.sourceDiagnostics?.moduleGraph?sourceFunctionById(systemScope.sourceDiagnostics.moduleGraph,id):null,path=fn?.path??pathFromModuleId(id);if(path){systemScope.inspectSourceFile(path,fn??undefined);setMobilePanel('preview')}else{systemScope.inspectElement(id);setMobilePanel('chat')}}} onLog={()=>{}} />:<p role="status">Source project metadata unavailable.</p>):(sourceProjectSite?<DependencyMapView site={sourceProjectSite} projectGraph={sourceTree} projectLeafValue={editSourceGraphLeaf} initialTodo projectGraphCommand={(mode)=>{systemScope.askDojo(mode==='repair'&&systemScope.faultElement?'Repair broken leaf':mode==='repair'?'Fix the code':'Audit source code');setMobilePanel('chat')}} onBackToSite={()=>systemScope.navigate('preview')} onApplySite={()=>{}} onInspectElement={id=>{if(id.startsWith('generated-code:')){systemScope.inspectGenerated(id.slice(15));setMobilePanel('preview');return}const fn=systemScope.sourceDiagnostics?.moduleGraph?sourceFunctionById(systemScope.sourceDiagnostics.moduleGraph,id):null,path=fn?.path??pathFromModuleId(id);if(path){systemScope.inspectSourceFile(path,fn??undefined);setMobilePanel('preview')}else{systemScope.inspectElement(id);setMobilePanel('chat')}}} onLog={()=>{}}/>:<p role="status">Source project metadata unavailable.</p>)}</div>}
           </Suspense>:!hasDraft ? (() => {
             const newerBuilt = resolveNewerBuiltVersion(versions, current, messages)
             return (
@@ -5800,16 +5821,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
             const activeBadge = abClickSpotlight ? abClickSpotlight.label : null
             const badgeCount = abClickSpotlight ? spotlightIds.length : 0
             return (
-              <div className={`relative z-10 flex min-h-0 w-full min-w-0 flex-col overflow-hidden rounded-xl border bg-panel shadow-[0_12px_45px_#0007] transition-[max-width,border-color] duration-200 ${editMode ? 'border-white/30' : 'border-line'} ${device === 'mobile' ? 'max-w-[390px]' : device === 'tablet' ? 'max-w-[768px]' : ''}`}>
-                <iframe
-                  ref={iframeRef}
-                  key={revision}
-                  onLoad={handleIframeLoad}
-                  title={`${projectDisplayName(activeProject)} website preview`}
-                  sandbox={OWNER_LOCAL_ONLY?"allow-scripts":"allow-scripts allow-popups allow-popups-to-escape-sandbox"}
-                  srcDoc={previewSrcDoc}
-                  className="min-h-0 w-full flex-1 bg-shell transition-opacity duration-200"
-                />
+              <ProjectPreviewCanvas frameRef={iframeRef} revision={revision} onLoad={handleIframeLoad} title={`${projectDisplayName(activeProject)} website preview`} srcDoc={previewSrcDoc} device={device} editing={editMode} localOnly={OWNER_LOCAL_ONLY}>
                 {activeBadge && (
                   <button
                     type="button"
@@ -5829,7 +5841,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
                     </span>
                   </button>
                 )}
-              </div>
+              </ProjectPreviewCanvas>
             )
           })()}
         </div>
@@ -5863,6 +5875,8 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
               humanWork={{automaticRepairEnabled:guest&&!auth.currentUser||Boolean(authUser&&verifiedAccountReady&&cloudStatus==='synced'),automaticRepairBlocked:automaticRepairBlocked?.projectId===activeProjectId&&automaticRepairBlocked.revision===current?automaticRepairBlocked.ids:[],responsiveUnavailable:responsiveEvidence?.key===layoutKey&&responsiveEvidence.state==='unknown',approved:site.sourceKind===GRAPH_RECIPE_VERSION&&messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)}}
               onReviewPage={(pageId)=>{switchSitePage(pageId);setDrawerView('logs');setDrawerOpen(false);setMobilePanel('preview');setEditMode(true);setNotice('Viewing the exact page. No content was changed.')}}
               onApplyVerifiedRepair={(next,label,ids)=>commitVerifiedLocalRepair(site,next,label,ids)}
+              onEditGraphLeaf={async(plan,expected)=>{if(plan.kind!=='style'||siteRef.current.styles[plan.id]?.[plan.key]!==expected)return false;const result=await executeTypedGraphEdit(siteRef.current,plan,'Edit dependency leaf '+plan.id+' · '+plan.key);return result.ok}}
+
               onRestoreApprovedLeaf={site.sourceKind===GRAPH_RECIPE_VERSION && messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)? (nodeId)=>handleQuickFixFromLog({id:0,level:'error',source:'Dependency Map',message:'Restore exact approved value',time:formatTime(),depNodeId:nodeId}) : undefined}
               initialFocusNodeId={isolatedDepNodeId} initialTodo={mapInitialTodo}
               onBackToSite={() => setDrawerView('logs')}
@@ -5879,7 +5893,13 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
             />
           </div>}
         </div>
-        {!privateAdminActive&&<DiagnosticsDrawer
+        {privateAdminActive?<DiagnosticsDrawer
+          drawerOpen={sourceDrawerOpen} setDrawerOpen={setSourceDrawerOpen} logFilter={sourceLogFilter} setLogFilter={setSourceLogFilter}
+          onToggleFilter={filter=>{setSourceDrawerOpen(open=>!(open&&sourceLogFilter===filter));setSourceLogFilter(filter)}}
+          logs={sourceLogs} visibleLogs={sourceLogFilter==='all'?sourceLogs:sourceLogs.filter(l=>l.level===sourceLogFilter)}
+          errorCount={sourceLogs.filter(l=>l.level==='error').length} warningCount={sourceLogs.filter(l=>l.level==='warning').length} infoCount={sourceLogs.filter(l=>l.level==='info').length}
+          onClearLogs={()=>{systemScope.setSourceDiagnostics(null)}} onQuickFix={entry=>{if(entry.level==='error'){systemScope.askDojo(systemScope.faultElement?'Repair broken leaf':'Fix the code');setMobilePanel('chat')}else if(entry.depNodeId){systemScope.inspectElement(entry.depNodeId);setMobilePanel('chat')}}}
+          getQuickActionLabel={entry=>entry.level==='error'?'Fix with Dojo':'Inspect'} onShowMap={()=>{systemScope.navigate('dependencies');setSourceDrawerOpen(false)}} currentVersionNumber={1} versionLabel={systemScope.sourceStatus?.candidate?.revision.slice(0,8)??'Source project'} responsiveStatus="pending" onShowResponsive={()=>systemScope.navigate('dependencies')} hostInstancePair={hostInstancePair} siteInstancePair={siteInstancePair} />:<DiagnosticsDrawer
           drawerOpen={drawerOpen}
           setDrawerOpen={setDrawerOpen}
           logFilter={logFilter}

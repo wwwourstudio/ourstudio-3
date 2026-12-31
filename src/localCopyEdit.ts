@@ -9,7 +9,7 @@ const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
 const exact=(v:object,keys:string[])=>Object.keys(v).sort().join(',')===keys.slice().sort().join(',')
 export async function copyDigest(x:unknown){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(x)))),b=>b.toString(16).padStart(2,'0')).join('')}
 export async function copyScope(site:Site,projectId:string,baseVersion:number,owner:string|null):Promise<CopyScope>{
- if(!/^proj-[a-z0-9-]{4,80}$/.test(projectId)||!Number.isSafeInteger(baseVersion)||baseVersion<0)throw Error('Invalid copy edit revision.')
+ if(!(projectId==='system:ourstudio'||/^proj-[a-z0-9-]{4,80}$/.test(projectId))||!Number.isSafeInteger(baseVersion)||baseVersion<0)throw Error('Invalid copy edit revision.')
  return {projectId,baseVersion,ownerScope:await copyDigest(['ourstudio-local-copy-v1',owner,projectId]),pageId:getActivePage(site).id,siteDigest:await copyDigest(site)}
 }
 /** Neo proposes only a literal replacement accepted by the existing typed editor grammar. */

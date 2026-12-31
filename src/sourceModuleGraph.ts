@@ -1,0 +1,49 @@
+import {gitHash} from './protectedSystemProject.ts'
+import type {DepNode} from './dependencyMap'
+/** Immutable authored source modules are project leaves, not separately wired
+ * endpoints. Module references describe dependencies, never grant execution. */
+export type SourceFunctionLeaf={id:string;name:string;kind:string;start:number;end:number;sha256:string;parent:string|null;dependencies:string[]}
+export type SourceModuleLeaf={path:string;blob:string;imports:string[];unresolved:string[];functions:SourceFunctionLeaf[];syntax:'parsed'|'non-typescript'|'unavailable'}
+export type SourceModuleGraph={schema:'ourstudio.source-module-graph.v1';revision:string;tree:string;files:SourceModuleLeaf[];edgeCount:number;functionCount:number;complete:boolean}
+export const sourceModulePath=(x:unknown):x is string=>typeof x==='string'&&x.length<=240&&/^(?:(?:src|tools|scripts)\/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:tsx?|jsx?|mjs|css|rs|swift)|(?:server(?:\.render-staging)?|vite\.config)\.ts)$/.test(x)&&!x.split('/').some(k=>/^\.?env|^(?:private|secrets?|credentials?|private[-_]keys?)(?:\.|$)/i.test(k))
+export function validSourceModuleGraph(g:unknown):g is SourceModuleGraph{
+ if(!g||typeof g!=='object'||Array.isArray(g))return false
+ const v=g as SourceModuleGraph
+ if(v.schema!=='ourstudio.source-module-graph.v1'||!gitHash(v.revision)||!gitHash(v.tree)||!Array.isArray(v.files)||!v.files.length||v.files.length>1500||typeof v.complete!=='boolean'||!Number.isSafeInteger(v.edgeCount)||v.edgeCount<0||v.edgeCount>25000||!Number.isSafeInteger(v.functionCount)||v.functionCount<0||v.functionCount>30000)return false
+ if(v.files.some(f=>!f||typeof f!=='object'||!Array.isArray(f.functions)||f.functions.some(n=>!n||typeof n!=='object')))return false
+ const paths=new Set(v.files.map(f=>f.path));if(paths.size!==v.files.length)return false
+ const fnIds=new Set(v.files.flatMap(f=>(Array.isArray(f.functions)?f.functions:[]).map(n=>n.id)));if(fnIds.size!==v.functionCount)return false
+ return v.files.every(f=>sourceModulePath(f.path)&&gitHash(f.blob)&&['parsed','non-typescript','unavailable'].includes(f.syntax)&&Array.isArray(f.imports)&&f.imports.length<=400&&new Set(f.imports).size===f.imports.length&&f.imports.every(p=>sourceModulePath(p)&&paths.has(p))&&Array.isArray(f.functions)&&f.functions.length<=3000&&f.functions.every(n=>typeof n.name==='string'&&n.name.length>0&&n.name.length<=120&&typeof n.kind==='string'&&n.kind.length<=40&&Number.isSafeInteger(n.start)&&Number.isSafeInteger(n.end)&&n.start>=0&&n.end>n.start&&n.end<=16_000_000&&n.id==='source-function:'+f.path+':'+n.start&&/^[a-f0-9]{64}$/.test(n.sha256)&&(n.parent===null||fnIds.has(n.parent)&&n.parent.startsWith('source-function:'+f.path+':'))&&Array.isArray(n.dependencies)&&n.dependencies.length<=400&&n.dependencies.every(id=>fnIds.has(id)))&&Array.isArray(f.unresolved)&&f.unresolved.length<=100&&f.unresolved.every(p=>typeof p==='string'&&p.length<=240&&/^(?:\.\.?\/|@\/)[A-Za-z0-9_.@/-]+$/.test(p)))&&v.edgeCount===v.files.reduce((n,f)=>n+f.imports.length,0)
+}
+const moduleId=(path:string)=>'source-module:'+path
+export function sourceFunctionById(graph:SourceModuleGraph,id:string){for(const file of graph.files){const fn=file.functions.find(n=>n.id===id);if(fn)return {path:file.path,blob:file.blob,...fn}}return null}
+export const pathFromModuleId=(id:string)=>id.startsWith('source-module:')&&sourceModulePath(id.slice(14))?id.slice(14):null
+/** Present the actual modules and directed import references with the same
+ * ordinary dependency node contract. Each file is exactly one code leaf. */
+export function sourceModulesAsDependencyTree(graph:SourceModuleGraph):DepNode|null{
+ if(!validSourceModuleGraph(graph))return null
+ const dirs=new Map<string,DepNode>()
+ const group=(p:string):DepNode=>{const prior=dirs.get(p);if(prior)return prior;const n:DepNode={id:'source-dir:'+p,label:p==='.'?'Code components':p.split('/').at(-1)??p,sublabel:p==='.'?'Tracked component, service and module source':p,kind:'group',status:'ok',ownStatus:'ok',issues:[],issueCount:0,errorCount:0,warningCount:0,children:[]};dirs.set(p,n);if(p!=='.'){const parent=p.includes('/')?p.slice(0,p.lastIndexOf('/')):'.';group(parent).children.push(n)}return n}
+ const root=group('.')
+ for(const f of graph.files){const parent=f.path.includes('/')?f.path.slice(0,f.path.lastIndexOf('/')):'.',issues=f.unresolved.map((spec,i)=>({id:moduleId(f.path)+':import:'+i,severity:'warning' as const,code:'SOURCE_IMPORT_UNRESOLVED',message:'Static import dependency not uniquely resolved in this source manifest: '+spec,fixLabel:'Inspect source'}));if(f.syntax==='unavailable')issues.push({id:moduleId(f.path)+':syntax',severity:'warning',code:'SOURCE_GRAPH_PARSE_UNAVAILABLE',message:'Module source dependency parse unavailable; no proof inferred.',fixLabel:'Inspect source'})
+  const functions=new Map<string,DepNode>(f.functions.map(n=>[n.id,{id:n.id,label:n.name,sublabel:f.path+' · '+n.kind+' · source '+n.start+'–'+n.end+' · '+n.sha256.slice(0,12)+' · observed call references',kind:'leaf',elementId:n.id,requirementIds:n.dependencies,status:'ok',ownStatus:'ok',issues:[],issueCount:0,errorCount:0,warningCount:0,children:[]}]))
+  const roots:DepNode[]=[];for(const fn of f.functions){const node=functions.get(fn.id)!;const parent=fn.parent?functions.get(fn.parent):undefined;if(parent)parent.children.push(node);else roots.push(node)}
+  group(parent).children.push({id:moduleId(f.path),label:f.path.split('/').at(-1)??f.path,sublabel:f.path+' · '+f.blob.slice(0,12)+' · '+f.functions.length+' functions',kind:'leaf',elementId:moduleId(f.path),requirementIds:f.imports.map(moduleId),status:issues.length?'warning':'ok',ownStatus:issues.length?'warning':'ok',issues,issueCount:issues.length,errorCount:0,warningCount:issues.length,children:roots})
+ }
+ function count(n:DepNode){for(const c of n.children)count(c);n.warningCount=n.issues.length+n.children.reduce((s,c)=>s+c.warningCount,0);n.issueCount=n.warningCount;n.status=n.warningCount?'warning':'ok';n.children.sort((a,b)=>a.kind===b.kind?a.label.localeCompare(b.label):a.kind==='group'?-1:1)}count(root);return root
+}
+/** Dojo plans dependency closures from real import edges; cycles are grouped
+ * so parents are never admitted before their qualified prerequisites. This is
+ * a plan, not a native worker or source-write receipt. */
+export function planSourceModuleClosure(graph:SourceModuleGraph,targets:string[]){
+ if(!validSourceModuleGraph(graph)||!targets.length||targets.length>32)return null
+ const files=new Map(graph.files.map(f=>[f.path,f])),scope=new Set<string>()
+ function visit(p:string){if(scope.has(p))return;const f=files.get(p);if(!f)return;scope.add(p);f.imports.forEach(visit)}
+ if(targets.some(p=>!files.has(p)))return null;targets.forEach(visit)
+ let index=0;const indices=new Map<string,number>(),low=new Map<string,number>(),stack:string[]=[],onStack=new Set<string>(),groups:string[][]=[]
+ function strong(p:string){indices.set(p,index);low.set(p,index++);stack.push(p);onStack.add(p);for(const d of files.get(p)!.imports){if(!scope.has(d))continue;if(!indices.has(d)){strong(d);low.set(p,Math.min(low.get(p)!,low.get(d)!))}else if(onStack.has(d))low.set(p,Math.min(low.get(p)!,indices.get(d)!))}if(low.get(p)===indices.get(p)){const g:string[]=[];let q:string;do{q=stack.pop()!;onStack.delete(q);g.push(q)}while(q!==p);groups.push(g.sort())}}
+ for(const p of [...scope].sort())if(!indices.has(p))strong(p)
+ const membership=new Map(groups.flatMap((g,i)=>g.map(p=>[p,i] as const)))
+ const nodes=groups.map((g,i)=>({id:'source-component-'+i,files:g,deps:[...new Set(g.flatMap(p=>files.get(p)!.imports.map(d=>membership.get(d)).filter((j):j is number=>j!==undefined&&j!==i)))].sort((a,b)=>a-b).map(j=>'source-component-'+j),status:'planned-not-executed' as const}))
+ return {revision:graph.revision,tree:graph.tree,targets,modules:scope.size,nodes,unresolved:[...scope].filter(p=>files.get(p)!.unresolved.length>0),workerObserved:false as const}
+}

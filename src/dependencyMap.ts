@@ -1,3 +1,4 @@
+import {componentInstances,validComponentPlacement} from './dojoComponentGraph'
 import {generalPlanForSiteWithResponsiveEvidence} from './generalDojoSiteEvidence'
 import {validNeoTechnique} from './neoTechnique'
 import {pageTextOverride} from './pageTextOverrides'
@@ -1344,7 +1345,11 @@ export function buildDependencyMap(
       issueCount: 0,
       errorCount: 0,
       warningCount: 0,
-      children: page.sections.map(sec => buildSectionNode(page, sec)),
+      children: [...page.sections.map(sec => buildSectionNode(page, sec)),...(site.generatedComponents??[]).filter(p=>validComponentPlacement(p)&&p.pageId===page.id).map(p=>{
+        type Instance=ReturnType<typeof componentInstances>
+        function leaf(n:Instance):DepNode{const children=n.children.map(leaf),issues:DepIssue[]=n.leaf.tag==='button'?[{id:n.id+'-behavior',severity:'warning',code:'COMPONENT_BEHAVIOR_PENDING',message:'Button behavior has not been connected to an authorized capability.',fixLabel:'Review behavior'}]:[];return {id:n.id,label:n.leaf.id,sublabel:'Reusable component leaf · '+n.leaf.tag,kind:children.length?'group':'leaf',elementId:n.id,pageId:page.id,status:issues.length?'warning':'ok',ownStatus:issues.length?'warning':'ok',issues,issueCount:issues.length,errorCount:0,warningCount:issues.length,children}}
+        const root=leaf(componentInstances(p));return {...root,label:p.graph.component,sublabel:'Neo-generated reusable component graph'}
+      })],
     }
   })
 

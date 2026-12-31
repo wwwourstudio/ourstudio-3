@@ -4,6 +4,7 @@ import { Icon, minimalIcon } from './Icon'
 
 export type PreviewToolbarProps = {
   protectedProject?:boolean
+  onOpenSource?:()=>void
   editMode: boolean
   editDirty: boolean
   onToggleEditMode: () => void
@@ -36,6 +37,7 @@ export type PreviewToolbarProps = {
 
 export function PreviewToolbar({
   protectedProject=false,
+  onOpenSource,
   editMode,
   editDirty,
   onToggleEditMode,
@@ -67,12 +69,11 @@ export function PreviewToolbar({
 }: PreviewToolbarProps) {
   return (
     <div className="os-preview-toolbar relative z-30 flex shrink-0 items-center justify-between gap-1.5 border-b border-line bg-panel px-2.5 py-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:px-3">
-      <div className="flex min-w-0 items-center gap-1 justify-self-start">
+      <div className="flex min-w-0 items-center gap-1 justify-self-start">{onOpenSource&&<button type="button" onClick={onOpenSource} title="Open source code" className="inline-flex h-7 shrink-0 items-center rounded-md px-2 text-[11px] text-muted hover:bg-white/10 hover:text-white">Code</button>}
         <button
           type="button"
           aria-pressed={editMode}
-          title={protectedProject?'Open protected source editor':
-            editMode && editDirty
+          title={editMode && editDirty
               ? 'Save changes and exit edit mode'
               : editMode
                 ? 'Exit edit mode'

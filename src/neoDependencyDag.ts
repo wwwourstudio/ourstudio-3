@@ -30,7 +30,7 @@ const hash=(x:unknown)=>sha256(canonicalJson(x))
 const bytes=(x:unknown)=>new TextEncoder().encode(canonicalJson(x)).length
 const now=()=>performance.now()
 function untilAbort<T>(value:Promise<T>,signal:AbortSignal):Promise<T>{return new Promise((resolve,reject)=>{const stop=()=>reject(Error('cancelled'));signal.addEventListener('abort',stop,{once:true});if(signal.aborted)stop();value.then(resolve,reject).finally(()=>signal.removeEventListener('abort',stop))})}
-function validScope(s:NeoDagScope){return !!s&&/^proj-[a-z0-9-]{4,80}$/.test(s.projectId)&&Number.isSafeInteger(s.baseVersion)&&s.baseVersion>=0&&/^[a-f0-9]{64}$/.test(s.siteDigest)&&/^[a-f0-9]{64}$/.test(s.ownerScope)&&validId(s.pageId)&&/^dojo-[a-f0-9]{16}$/.test(s.dojoInstanceId)&&/^neo-[a-f0-9]{16}$/.test(s.siteNeoInstanceId)}
+function validScope(s:NeoDagScope){return !!s&&(s.projectId==='system:ourstudio'||/^proj-[a-z0-9-]{4,80}$/.test(s.projectId))&&Number.isSafeInteger(s.baseVersion)&&s.baseVersion>=0&&/^[a-f0-9]{64}$/.test(s.siteDigest)&&/^[a-f0-9]{64}$/.test(s.ownerScope)&&validId(s.pageId)&&/^dojo-[a-f0-9]{16}$/.test(s.dojoInstanceId)&&/^neo-[a-f0-9]{16}$/.test(s.siteNeoInstanceId)}
 export function validateNeoDag<Input>(plan:NeoDagPlan<Input>){return validateNeoDagBudget(plan,NEO_DAG_LIMITS.nodes)}
 function validateNeoDagBudget<Input>(plan:NeoDagPlan<Input>,maxNodes:number){
  if(!validScope(plan.scope)||!Array.isArray(plan.nodes)||!plan.nodes.length||plan.nodes.length>maxNodes)throw Error('Invalid owner/site DAG scope or node budget.')
