@@ -5,6 +5,10 @@ import type {CopyScope} from './localCopyEdit'
 
 export const NEO_DAG_SCHEMA='ourstudio.neo-dependency-dag.v1' as const
 export const NEO_DAG_LIMITS=Object.freeze({nodes:64,nodeInputBytes:131072,nodeDeadlineMs:10000,runDeadlineMs:60000})
+/** A whole site may contain several independently bounded tranches. The generic
+ * scheduler still rejects more than 64 nodes; the qualified site entry point
+ * separately opts into this finite foreground budget. */
+export const NEO_SITE_DAG_LIMITS=Object.freeze({nodes:4096,runDeadlineMs:240000})
 export class NeoDagExecutionError extends Error{constructor(readonly code:'node-input-budget'|'worker-unavailable',message:string){super(message)}}
 export type NeoDagScope=CopyScope&{dojoInstanceId:string;siteNeoInstanceId:string}
 export type NeoDagNode<Input=unknown>={id:string;deps:readonly string[];recipe:string;input:Input}
@@ -15,7 +19,7 @@ export type NeoDagAction<Input,Note>={scope:NeoDagScope;node:NeoDagNode<Input>;n
 export type NeoDagOutcome<Note>=
  |{nodeId:string;neoId:string;status:'verified'|'reused';receipt:NeoDagReceipt<Note>;startedAtMs:number;elapsedMs:number;workerObserved:boolean;executionId?:string}
  |{nodeId:string;neoId:string;status:'failed'|'blocked'|'cancelled';code:string;blockedBy:string[];note?:Note;startedAtMs:number;elapsedMs:number;workerObserved:boolean;executionId?:string}
-export type NeoDagReport<Note>={schema:typeof NEO_DAG_SCHEMA;scope:NeoDagScope;planDigest:string;outcomes:NeoDagOutcome<Note>[];complete:boolean;concurrency:number;peakAdmitted:number;peakObservedWorkers:number;workerStarts:number;reused:number;elapsedMs:number}
+export type NeoDagReport<Note>={schema:typeof NEO_DAG_SCHEMA;scope:NeoDagScope;planDigest:string;outcomes:NeoDagOutcome<Note>[];complete:boolean;concurrency:number;peakAdmitted:number;peakObservedWorkers:number;workerStarts:number;reused:number;elapsedMs:number;plannedTranches?:number}
 export type NeoDagAdapter<Input,Note>={
  run:(action:NeoDagAction<Input,Note>,context:{signal:AbortSignal;deadlineMs:number;executionId:string;observeWorkerStart:()=>void})=>Promise<NeoDagVerification<Note>>
  verify:(action:NeoDagAction<Input,Note>,result:NeoDagVerification<Note>)=>Promise<boolean>|boolean
@@ -27,8 +31,9 @@ const bytes=(x:unknown)=>new TextEncoder().encode(canonicalJson(x)).length
 const now=()=>performance.now()
 function untilAbort<T>(value:Promise<T>,signal:AbortSignal):Promise<T>{return new Promise((resolve,reject)=>{const stop=()=>reject(Error('cancelled'));signal.addEventListener('abort',stop,{once:true});if(signal.aborted)stop();value.then(resolve,reject).finally(()=>signal.removeEventListener('abort',stop))})}
 function validScope(s:NeoDagScope){return !!s&&/^proj-[a-z0-9-]{4,80}$/.test(s.projectId)&&Number.isSafeInteger(s.baseVersion)&&s.baseVersion>=0&&/^[a-f0-9]{64}$/.test(s.siteDigest)&&/^[a-f0-9]{64}$/.test(s.ownerScope)&&validId(s.pageId)&&/^dojo-[a-f0-9]{16}$/.test(s.dojoInstanceId)&&/^neo-[a-f0-9]{16}$/.test(s.siteNeoInstanceId)}
-export function validateNeoDag<Input>(plan:NeoDagPlan<Input>){
- if(!validScope(plan.scope)||!Array.isArray(plan.nodes)||!plan.nodes.length||plan.nodes.length>NEO_DAG_LIMITS.nodes)throw Error('Invalid owner/site DAG scope or node budget.')
+export function validateNeoDag<Input>(plan:NeoDagPlan<Input>){return validateNeoDagBudget(plan,NEO_DAG_LIMITS.nodes)}
+function validateNeoDagBudget<Input>(plan:NeoDagPlan<Input>,maxNodes:number){
+ if(!validScope(plan.scope)||!Array.isArray(plan.nodes)||!plan.nodes.length||plan.nodes.length>maxNodes)throw Error('Invalid owner/site DAG scope or node budget.')
  for(const n of plan.nodes)if(!n||!validId(n.id)||!validId(n.recipe)||!Array.isArray(n.deps)||n.deps.some((d:unknown)=>!validId(d))||bytes(n.input)>NEO_DAG_LIMITS.nodeInputBytes)throw Error('Invalid bounded dependency input: '+(n?.id??'unknown'))
  const check=verifyDag(plan.nodes);if(!check.ok)throw Error('Invalid dependency graph: duplicate, missing edge, or cycle. No Neo instance started.')
  return check
@@ -48,15 +53,30 @@ function notify<T>(fn:(()=>T)|undefined){try{fn?.()}catch{/* Observers cannot ch
  * successors. Failed branches never execute their dependents, while unrelated
  * ready branches continue. No global chain rerun or blind retry. */
 export async function runNeoDependencyDag<Input,Note>(untrustedPlan:NeoDagPlan<Input>,adapter:NeoDagAdapter<Input,Note>,options:NeoDagOptions<Note>):Promise<NeoDagReport<Note>>{
+ return runNeoDag(untrustedPlan,adapter,options,false)
+}
+/** Site-only bounded tranche runner. Whole-plan validation occurs before any
+ * worker; each tranche admits at most the original 64 nodes in topological
+ * order. Earlier outcomes are retained in memory, not substituted by caller
+ * claims. Original edges, node/plan digests and exact child receipts remain
+ * intact across tranche boundaries. Scope change/cancel stops every tranche. */
+export async function runNeoDependencyDagTranches<Input,Note>(untrustedPlan:NeoDagPlan<Input>,adapter:NeoDagAdapter<Input,Note>,options:NeoDagOptions<Note>):Promise<NeoDagReport<Note>>{
+ return runNeoDag(untrustedPlan,adapter,options,true)
+}
+async function runNeoDag<Input,Note>(untrustedPlan:NeoDagPlan<Input>,adapter:NeoDagAdapter<Input,Note>,options:NeoDagOptions<Note>,allowTranches:boolean):Promise<NeoDagReport<Note>>{
  // Freeze behavior against mutable caller inputs during asynchronous admission.
- const plan=structuredClone(untrustedPlan),check=validateNeoDag(plan),start=now(),planDigest=await hash(plan),scope=plan.scope
+ const plan=structuredClone(untrustedPlan),check=validateNeoDagBudget(plan,allowTranches?NEO_SITE_DAG_LIMITS.nodes:NEO_DAG_LIMITS.nodes),start=now(),planDigest=await hash(plan),scope=plan.scope
+ const byId=new Map(plan.nodes.map(n=>[n.id,n])),segmented=plan.nodes.length>NEO_DAG_LIMITS.nodes
+ const tranches:NeoDagNode<Input>[][]=[]
+ if(segmented){for(let i=0;i<check.order.length;i+=NEO_DAG_LIMITS.nodes)tranches.push(check.order.slice(i,i+NEO_DAG_LIMITS.nodes).map(id=>byId.get(id)!))}
+ else tranches.push([...plan.nodes])
  const validCurrent=()=>{try{return options.isCurrent()}catch{return false}}
  const concurrency=Math.max(1,Math.min(MAX_PARALLEL_NEO_INSTANCES,recommendedNeoConcurrency(),Number.isFinite(options.concurrency)?Math.floor(options.concurrency!):MAX_PARALLEL_NEO_INSTANCES))
  const ids=new Map(await Promise.all(plan.nodes.map(async n=>[n.id,await neoIdForNode(scope,n.id)] as const)))
- const pending=new Map(plan.nodes.map(n=>[n.id,n])),finished=new Map<string,NeoDagOutcome<Note>>(),active=new Map<string,Promise<void>>()
+ const finished=new Map<string,NeoDagOutcome<Note>>(),active=new Map<string,Promise<void>>()
  const prior=options.previous?.schema===NEO_DAG_SCHEMA&&canonicalJson(options.previous.scope)===canonicalJson(scope)?new Map(options.previous.outcomes.filter(o=>o.status==='verified'||o.status==='reused').map(o=>[o.nodeId,o])):new Map<string,NeoDagOutcome<Note>>()
  let peakAdmitted=0,peakObservedWorkers=0,observedActive=0,workerStarts=0,reused=0
- const abort=new AbortController(),forward=()=>abort.abort(),deadline=setTimeout(forward,NEO_DAG_LIMITS.runDeadlineMs),scopeTimer=setInterval(()=>{if(!validCurrent())forward()},200);options.signal?.addEventListener('abort',forward,{once:true});if(options.signal?.aborted||!validCurrent())abort.abort()
+ const abort=new AbortController(),forward=()=>abort.abort(),deadline=setTimeout(forward,segmented?NEO_SITE_DAG_LIMITS.runDeadlineMs:NEO_DAG_LIMITS.runDeadlineMs),scopeTimer=setInterval(()=>{if(!validCurrent())forward()},200);options.signal?.addEventListener('abort',forward,{once:true});if(options.signal?.aborted||!validCurrent())abort.abort()
  const finish=(out:NeoDagOutcome<Note>)=>{finished.set(out.nodeId,out);notify(()=>options.onOutcome?.(structuredClone(out)))}
  const blockedRoots=(deps:readonly string[])=>[...new Set(deps.flatMap(id=>{const o=finished.get(id);if(!o||o.status==='verified'||o.status==='reused')return [];return o.status==='blocked'?o.blockedBy:[id]}))].sort()
  async function execute(node:NeoDagNode<Input>){
@@ -90,19 +110,24 @@ export async function runNeoDependencyDag<Input,Note>(untrustedPlan:NeoDagPlan<I
   }finally{finishObserved();clearTimeout(timer);abort.signal.removeEventListener('abort',fwd)}
  }
  try{
-  while(pending.size||active.size){
-   if(!validCurrent())abort.abort()
-   for(const [id,node] of pending){
-    if(abort.signal.aborted){pending.delete(id);finish({nodeId:id,neoId:ids.get(id)!,status:'cancelled',code:'scope-or-run-cancelled',blockedBy:[],startedAtMs:now(),elapsedMs:0,workerObserved:false});continue}
-    const roots=blockedRoots(node.deps);if(roots.length&&!node.deps.every(dep=>finished.has(dep)))continue;if(roots.length){pending.delete(id);finish({nodeId:id,neoId:ids.get(id)!,status:'blocked',code:'prerequisite-failed',blockedBy:roots,startedAtMs:now(),elapsedMs:0,workerObserved:false});continue}
-    if(active.size>=concurrency||!node.deps.every(dep=>{const o=finished.get(dep);return o?.status==='verified'||o?.status==='reused'}))continue
-    pending.delete(id);const work=execute(node).finally(()=>active.delete(id));active.set(id,work);peakAdmitted=Math.max(peakAdmitted,active.size)
-   }
-   if(active.size)await Promise.race(active.values());else if(pending.size)continue
+  for(const tranche of tranches){
+   const pending=new Map(tranche.map(n=>[n.id,n])),trancheDeadline=setTimeout(forward,NEO_DAG_LIMITS.runDeadlineMs)
+   try{
+    while(pending.size||active.size){
+     if(!validCurrent())abort.abort()
+     for(const [id,node] of pending){
+      if(abort.signal.aborted){pending.delete(id);finish({nodeId:id,neoId:ids.get(id)!,status:'cancelled',code:'scope-or-run-cancelled',blockedBy:[],startedAtMs:now(),elapsedMs:0,workerObserved:false});continue}
+      const roots=blockedRoots(node.deps);if(roots.length&&!node.deps.every(dep=>finished.has(dep)))continue;if(roots.length){pending.delete(id);finish({nodeId:id,neoId:ids.get(id)!,status:'blocked',code:'prerequisite-failed',blockedBy:roots,startedAtMs:now(),elapsedMs:0,workerObserved:false});continue}
+      if(active.size>=concurrency||!node.deps.every(dep=>{const o=finished.get(dep);return o?.status==='verified'||o?.status==='reused'}))continue
+      pending.delete(id);const work=execute(node).finally(()=>active.delete(id));active.set(id,work);peakAdmitted=Math.max(peakAdmitted,active.size)
+     }
+     if(active.size)await Promise.race(active.values());else if(pending.size)continue
+    }
+   }finally{clearTimeout(trancheDeadline)}
   }
  }finally{clearTimeout(deadline);clearInterval(scopeTimer);options.signal?.removeEventListener('abort',forward)}
  const outcomes=check.order.map(id=>finished.get(id)!),complete=outcomes.every(o=>o.status==='verified'||o.status==='reused')
- return {schema:NEO_DAG_SCHEMA,scope,planDigest,outcomes,complete,concurrency,peakAdmitted,peakObservedWorkers,workerStarts,reused,elapsedMs:Math.max(0,Math.round(now()-start))}
+ return {schema:NEO_DAG_SCHEMA,scope,planDigest,outcomes,complete,concurrency,peakAdmitted,peakObservedWorkers,workerStarts,reused,elapsedMs:Math.max(0,Math.round(now()-start)),...(segmented?{plannedTranches:tranches.length}:{})}
 }
 /** Recursive decomposition preserves the failed goal and logical Neo identity.
  * New child nodes use a namespace under the failed node. Its original recipe
