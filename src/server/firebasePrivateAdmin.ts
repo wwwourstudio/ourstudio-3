@@ -23,7 +23,7 @@ export function adminTarget(env:NodeJS.ProcessEnv):PrivateAdminTarget|null{
 export function privateAdminRoot(uid:string){if(!uidOk(uid))throw Error('Invalid admin UID.');return 'serverAdminPrivate/'+sha(uid)}
 /** Lock the SDK port to one owner namespace; no request-selected paths or collection queries. */
 export function privateAdminFirestore(db:Firestore,uid:string):PrivateAdminStore{
- const root=privateAdminRoot(uid),checked=(p:string)=>{if(!p.startsWith(root+'/')||!/^serverAdminPrivate\/[a-f0-9]{64}\/(?:seed|queueState|source|sourceProposals|deviceSessions|devices)\/[a-zA-Z0-9_-]{1,128}(?:\/(?:chunks|blobs)\/[a-zA-Z0-9_-]{1,128})?$/.test(p))throw Error('Private path denied.');return db.doc(p)}
+ const root=privateAdminRoot(uid),checked=(p:string)=>{if(!p.startsWith(root+'/')||!/^serverAdminPrivate\/[a-f0-9]{64}\/(?:seed|queueState|source|sourceProposals|sourceCiJobs|deviceSessions|devices)\/[a-zA-Z0-9_-]{1,128}(?:\/(?:chunks|blobs)\/[a-zA-Z0-9_-]{1,128})?$/.test(p))throw Error('Private path denied.');return db.doc(p)}
  return {get:async path=>{const s=await checked(path).get();return s.exists?s.data() as PrivateDocument:null},transaction:fn=>db.runTransaction(tx=>fn({get:async p=>{const s=await tx.get(checked(p));return s.exists?s.data() as PrivateDocument:null},set:(p,v)=>{tx.set(checked(p),v)},create:(p,v)=>{tx.create(checked(p),v)}}),{maxAttempts:3})}
 }
 /** Offline provisioning helper. Produces exact private documents but sends nothing. */
