@@ -11,6 +11,19 @@ on:
         type: choice
         options:
           - account-history-label
+          - static-label
+      source_path:
+        description: Exact tracked component path for static-label
+        required: false
+        type: string
+      source_before:
+        description: Exact existing public static label
+        required: false
+        type: string
+      source_after:
+        description: Exact new public static label
+        required: false
+        type: string
       base:
         description: Immutable source SHA supplied by the owner controller
         required: false
@@ -52,6 +65,10 @@ jobs:
           SOURCE_BASE: ${{ github.sha }}
           EXPECTED_BASE: ${{ inputs.base }}
           REQUEST_ID: ${{ inputs.request_id }}
+          CANDIDATE_BRANCH: ${{ inputs.candidate_branch }}
+          SOURCE_LABEL_PATH: ${{ inputs.source_path }}
+          SOURCE_LABEL_BEFORE: ${{ inputs.source_before }}
+          SOURCE_LABEL_AFTER: ${{ inputs.source_after }}
         run: |
           test "$(node -p process.version)" = v24.24.0
           test -z "$EXPECTED_BASE" || test "$EXPECTED_BASE" = "$SOURCE_BASE"

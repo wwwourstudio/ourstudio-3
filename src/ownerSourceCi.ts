@@ -1,14 +1,15 @@
-import type {SourceLabelRequest} from './dojoSourceLabelRequest'
-/** Fixed public-source recipe: never dispatch arbitrary prompts, code, account identities or private graph data. */
+import {validSourceLabelRequest,type SourceLabelRequest} from './dojoSourceLabelRequest.ts'
+import {SYSTEM_PROJECT_REPO} from './protectedSystemProject.ts'
 export const ownerCiLabelRecipe={id:'account-history-label',path:'src/components/AccountSettingsMenu.tsx',before:'History changelog',after:'History'} as const
+export const ownerCiStaticRecipe='static-label' as const
 export const ownerCiWorkflowUrl='https://github.com/wwwourstudio/ourstudio-3/actions/workflows/qualify-source.yml'
-export function matchingOwnerCiRecipe(request:SourceLabelRequest){return request.path===ownerCiLabelRecipe.path&&request.before===ownerCiLabelRecipe.before&&request.after===ownerCiLabelRecipe.after?ownerCiLabelRecipe:null}
-
-/** Future dispatch controller admission. No arbitrary input, repo or ref is accepted.
- * An authenticated server would independently resolve current canonical main and require
- * a scoped GitHub Actions write grant before dispatch; this is not such a grant. */
-export type OwnerCiDispatchRequest={recipe:typeof ownerCiLabelRecipe.id;base:string;candidateBranch?:true}
+/** Exact inert public source label data only, never raw prompts or executable source. */
+export function matchingOwnerCiRecipe(request:SourceLabelRequest){return validSourceLabelRequest(request)?{id:ownerCiStaticRecipe,...request}:null}
+export type OwnerCiDispatchRequest=({recipe:typeof ownerCiLabelRecipe.id;label?:never}|{recipe:typeof ownerCiStaticRecipe;label:SourceLabelRequest})&{base:string;candidateBranch?:true}
 export function validOwnerCiDispatchRequest(x:unknown):x is OwnerCiDispatchRequest{
- if(!x||typeof x!=='object'||Array.isArray(x)||!['base,recipe','base,candidateBranch,recipe'].includes(Object.keys(x).sort().join(',')))return false
- const r=x as OwnerCiDispatchRequest;return (!('candidateBranch' in r)||r.candidateBranch===true)&&r.recipe===ownerCiLabelRecipe.id&&typeof r.base==='string'&&/^[a-f0-9]{40}$/.test(r.base)
+ if(!x||typeof x!=='object'||Array.isArray(x))return false
+ const r=x as OwnerCiDispatchRequest,k=Object.keys(x).sort().join(',');if(typeof r.base!=='string'||!/^[a-f0-9]{40}$/.test(r.base)||('candidateBranch' in r&&r.candidateBranch!==true))return false
+ return r.recipe===ownerCiLabelRecipe.id?['base,recipe','base,candidateBranch,recipe'].includes(k):r.recipe===ownerCiStaticRecipe&&['base,label,recipe','base,candidateBranch,label,recipe'].includes(k)&&validSourceLabelRequest(r.label)
 }
+export function ownerCiLabelFor(r:OwnerCiDispatchRequest):SourceLabelRequest{return r.recipe===ownerCiStaticRecipe?r.label:{path:ownerCiLabelRecipe.path,before:ownerCiLabelRecipe.before,after:ownerCiLabelRecipe.after}}
+export function ownerCiRequestIdentity(r:OwnerCiDispatchRequest):string{if(!validOwnerCiDispatchRequest(r))throw Error('Invalid source request.');return JSON.stringify([SYSTEM_PROJECT_REPO,r.recipe,r.base,...(r.recipe===ownerCiStaticRecipe?[r.label.path,r.label.before,r.label.after]:[]),...(r.candidateBranch===true?['candidate-branch']:[])])}
