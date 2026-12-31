@@ -1,8 +1,9 @@
 import {useRef,type ReactNode} from 'react'
-import {AlertTriangle,CheckCircle2,ChevronRight,Wrench,XCircle} from 'lucide-react'
+import {AlertTriangle,CheckCircle2,ChevronRight,Circle,LoaderCircle,Wrench,XCircle} from 'lucide-react'
 import {MindMapConnectors} from './MindMapConnectors'
 import type {DepNode,DepStatus} from '../dependencyMap'
 import type {LeafAction} from '../mapLeafAction'
+import type {QueueExecutionState} from '../queueExecutionStatus'
 // Shared actual website dependency-map canvas. Protected platform data supplies
 // only graph nodes and authorized callbacks; normal draft actions remain separate.
 export function statusTone(status: DepStatus) {
@@ -42,8 +43,12 @@ export function StatusIcon({ status, className = 'size-3.5' }: { status: DepStat
   return <CheckCircle2 className={`${className} text-white/65 shrink-0`} />
 }
 
-export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=false,inspectorMode='properties',traceIds=[],traceStatus,inspectNode,drillInto,actionFor=()=>null,handleFixLeaf,shortAction=a=>a.label,customStatus,renderNodeStatus}:{focusNode:DepNode;selectedNodeId:string;inspectorOpen?:boolean;inspectorMode?:'todo'|'properties';traceIds?:string[];traceStatus?:'error'|'warning';inspectNode:(node:DepNode)=>void;drillInto:(node:DepNode)=>void;actionFor?:(node:DepNode)=>LeafAction|null|undefined;handleFixLeaf?:(node:DepNode)=>void;shortAction?:(a:LeafAction)=>string;customStatus?:(node:DepNode)=>string;renderNodeStatus?:(id:string)=>ReactNode}){
- const rootTone=statusTone(focusNode.status),visibleChildren=focusNode.children,mapLayoutRef=useRef<HTMLDivElement>(null)
+function ExecutionIcon({state,className='size-3.5'}:{state:QueueExecutionState;className?:string}){
+ const cls=className+' shrink-0';return state==='verified'?<CheckCircle2 aria-label="Verified complete" className={cls+' text-white/65'}/>:state==='error'?<XCircle aria-label="Error" className={cls+' text-red-400'}/>:state==='working'?<LoaderCircle aria-label="Working" className={cls+' text-white/65'}/>:state==='blocked'?<AlertTriangle aria-label="Blocked" className={cls+' text-amber-400'}/>:<Circle aria-label="Incomplete" className={cls+' text-white/40'}/>
+}
+
+export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=false,inspectorMode='properties',traceIds=[],traceStatus,inspectNode,drillInto,actionFor=()=>null,handleFixLeaf,shortAction=a=>a.label,customStatus,executionStatus,executionChildStates,renderNodeStatus}:{focusNode:DepNode;selectedNodeId:string;inspectorOpen?:boolean;inspectorMode?:'todo'|'properties';traceIds?:string[];traceStatus?:'error'|'warning';inspectNode:(node:DepNode)=>void;drillInto:(node:DepNode)=>void;actionFor?:(node:DepNode)=>LeafAction|null|undefined;handleFixLeaf?:(node:DepNode)=>void;shortAction?:(a:LeafAction)=>string;customStatus?:(node:DepNode)=>string;executionStatus?:(node:DepNode)=>QueueExecutionState;executionChildStates?:QueueExecutionState[];renderNodeStatus?:(id:string)=>ReactNode}){
+ const rootTone=statusTone(focusNode.status),visibleChildren=focusNode.children,mapLayoutRef=useRef<HTMLDivElement>(null),childStates=executionChildStates??(executionStatus?visibleChildren.map(executionStatus):[])
  return (          <div ref={mapLayoutRef} className="relative isolate mx-auto flex w-full max-w-4xl flex-col items-center">
             <MindMapConnectors container={mapLayoutRef} layoutId={focusNode.id + ':' + visibleChildren.map(child=>child.id).join('|')} traceIds={traceIds} traceStatus={traceStatus}/>
             <button
@@ -55,7 +60,7 @@ export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=fa
               }`}
             >
               <div className="flex items-center gap-2">
-                <StatusIcon status={focusNode.status} className="size-4" />
+                {executionStatus?<ExecutionIcon state={executionStatus(focusNode)} className="size-4"/>:<StatusIcon status={focusNode.status} className="size-4" />}
                 <span className="text-[10px] font-bold tracking-wider text-muted uppercase">
                   {focusNode.kind} map
                 </span>
@@ -64,16 +69,18 @@ export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=fa
               <div className="mt-0.5 text-[11px] text-muted/80">{focusNode.sublabel}</div>
               <div className="mt-2 flex items-center gap-2 text-[10px]">
                 <span className="rounded-full bg-black/35 px-2 py-0.5 text-white/75 tabular-nums">
-                  {focusNode.children.filter(c => c.status === 'ok').length} {customStatus?'Complete':'ok'}
+                  {executionStatus?childStates.filter(s=>s==='verified').length:visibleChildren.filter(c=>c.status==='ok').length} {executionStatus?'Complete':'ok'}
                 </span>
                 {focusNode.errorCount > 0 && (
                   <span className="rounded-full bg-white/5 px-2 py-0.5 text-red-300 tabular-nums">
                     {focusNode.errorCount} err
                   </span>
                 )}
-                {focusNode.warningCount > 0 && (
+                {executionStatus&&childStates.includes('working')&&<span className="rounded-full bg-white/5 px-2 py-0.5 text-white/75 tabular-nums">{childStates.filter(s=>s==='working').length} Working</span>}
+                {executionStatus&&childStates.some(s=>s==='planned'||s==='blocked')&&<span className="rounded-full bg-white/5 px-2 py-0.5 text-white/75 tabular-nums">{childStates.filter(s=>s==='planned'||s==='blocked').length} Incomplete</span>}
+                {!executionStatus&&focusNode.warningCount > 0 && (
                   <span className="rounded-full bg-white/5 px-2 py-0.5 text-amber-200 tabular-nums">
-                    {focusNode.warningCount} {customStatus?'Incomplete':'warn'}
+                    {focusNode.warningCount} warn
                   </span>
                 )}
               </div>
@@ -97,7 +104,7 @@ export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=fa
                             className="block min-w-0 rounded-t-lg px-2.5 pb-1 pt-2.5 text-left hover:bg-white/[0.035] ">
                             <div className="flex items-start justify-between gap-1.5">
                               <div className="flex min-w-0 items-center gap-1.5">
-                                <StatusIcon status={child.status} />
+                                {executionStatus?<ExecutionIcon state={executionStatus(child)}/>:<StatusIcon status={child.status} />}
                                 <span className="min-w-0 break-words text-xs font-semibold text-white">{child.label}</span>
                               </div>
                               <span className="shrink-0 rounded bg-white/[0.05] px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide text-muted">{child.kind}</span>
