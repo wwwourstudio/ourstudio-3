@@ -1,0 +1,114 @@
+name: Publish exact verified OurStudio source candidate
+run-name: Publish source ${{ inputs.publish_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      recipe:
+        description: Exact verified recipe
+        required: true
+        type: choice
+        options: [account-history-label, static-label]
+      source_path:
+        description: Exact tracked component path
+        required: false
+        type: string
+      source_before:
+        description: Exact existing public label
+        required: false
+        type: string
+      source_after:
+        description: Exact new public label
+        required: false
+        type: string
+      base:
+        description: Exact current main and sole candidate parent
+        required: true
+        type: string
+      request_id:
+        description: Exact original candidate request
+        required: true
+        type: string
+      candidate_run_id:
+        description: Exact original qualified Actions run
+        required: true
+        type: string
+      candidate_source_branch:
+        description: Exact existing candidate branch
+        required: true
+        type: string
+      candidate_commit:
+        description: Exact existing candidate commit
+        required: true
+        type: string
+      publish_id:
+        description: Exact explicit owner publish correlation
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  requalify:
+    if: github.repository == 'wwwourstudio/ourstudio-3' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && vars.OURSTUDIO_SOURCE_ACTIONS_ACTOR != '' && github.actor == vars.OURSTUDIO_SOURCE_ACTIONS_ACTOR && github.triggering_actor == vars.OURSTUDIO_SOURCE_ACTIONS_ACTOR && inputs.base == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      qualification: ${{ steps.qualification.outputs.qualification }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install exact locked dependencies
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Repeat independent source qualification without write credentials
+        id: qualification
+        env:
+          SOURCE_RECIPE: ${{ inputs.recipe }}
+          SOURCE_BASE: ${{ github.sha }}
+          REQUEST_ID: ${{ inputs.request_id }}
+          CANDIDATE_BRANCH: 'true'
+          SOURCE_LABEL_PATH: ${{ inputs.source_path }}
+          SOURCE_LABEL_BEFORE: ${{ inputs.source_before }}
+          SOURCE_LABEL_AFTER: ${{ inputs.source_after }}
+        run: |
+          test "$(node -p process.version)" = v24.24.0
+          [[ "$REQUEST_ID" =~ ^[0-9a-f]{64}$ ]]
+          node --import tsx scripts/qualify-owner-source.ts "$SOURCE_BASE" "$SOURCE_RECIPE"
+
+  publish_exact:
+    needs: requalify
+    if: needs.requalify.result == 'success' && github.repository == 'wwwourstudio/ourstudio-3' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && vars.OURSTUDIO_SOURCE_ACTIONS_ACTOR != '' && github.actor == vars.OURSTUDIO_SOURCE_ACTIONS_ACTOR && github.triggering_actor == vars.OURSTUDIO_SOURCE_ACTIONS_ACTOR && inputs.base == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Verify prior run, exact candidate and non-force main readback
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SOURCE_ACTIONS_ACTOR: ${{ vars.OURSTUDIO_SOURCE_ACTIONS_ACTOR }}
+          SOURCE_BASE: ${{ github.sha }}
+          REQUEST_ID: ${{ inputs.request_id }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+          CANDIDATE_SOURCE_BRANCH: ${{ inputs.candidate_source_branch }}
+          CANDIDATE_COMMIT: ${{ inputs.candidate_commit }}
+          PUBLISH_ID: ${{ inputs.publish_id }}
+          QUALIFICATION_RECEIPT: ${{ needs.requalify.outputs.qualification }}
+        run: node scripts/publish-owner-source.mjs
