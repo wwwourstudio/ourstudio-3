@@ -3,6 +3,7 @@ import {auth} from './firebase'
 import {ownerCiImportRecipe,ownerCiStaticRecipe,matchingOwnerCiRecipe,ownerCiRequestIdentity,validOwnerCiDispatchRequest,type OwnerCiDispatchRequest} from './ownerSourceCi'
 import {ownerCiImportPath} from './ownerCiImport'
 import type {SourceLabelRequest} from './dojoSourceLabelRequest'
+import {sourcePublishId,readExactSourcePublish,validOwnerSourcePublishRequest,type OwnerSourcePublishRequest,type OwnerSourcePublishRun} from './ownerSourcePublish'
 import type {OwnerCiRun} from './server/githubOwnerCi'
 const endpoint='http://127.0.0.1:8796/api/admin/source-ci'
 const validStates=['reserved','accepted-not-confirmed','queued','running','checks-passed','checks-failed','candidate-branch-verified','unknown']
@@ -18,3 +19,11 @@ async function dispatchExact(user:User,selection:{recipe:typeof ownerCiStaticRec
 export async function dispatchOwnerCi(user:User,label:SourceLabelRequest,signal?:AbortSignal,explicitCandidateBranch?:true,expectedBase?:string){return matchingOwnerCiRecipe(label)?dispatchExact(user,{recipe:ownerCiStaticRecipe,label},signal,explicitCandidateBranch,expectedBase):null}
 export async function dispatchOwnerCiImport(user:User,path:string,signal?:AbortSignal,explicitCandidateBranch?:true,expectedBase?:string){return ownerCiImportPath(path)?dispatchExact(user,{recipe:ownerCiImportRecipe,path},signal,explicitCandidateBranch,expectedBase):null}
 export async function readOwnerCiRun(user:User,run:OwnerCiRun,signal?:AbortSignal){if(!readRun(run,run.base))return null;const bound=requestFromRun(run);if(!bound||await exactRequestId(bound)!==run.requestId)return null;const response=await request(user,'/run?base='+encodeURIComponent(run.base)+'&requestId='+encodeURIComponent(run.requestId),{method:'GET'},signal);if(!response.ok)return null;const result=readRun(await response.json(),run.base,run.requestId),current=result&&requestFromRun(result);return result&&current&&ownerCiRequestIdentity(current)===ownerCiRequestIdentity(bound)?result:null}
+
+export async function checkOwnerSourcePublish(user:User,r:OwnerSourcePublishRequest,signal:AbortSignal):Promise<OwnerSourcePublishRun|null>{
+ const response=await request(user,'/publish?publishId='+await sourcePublishId(r),{method:'GET'},signal);if(response.status===404)return null;if(!response.ok)throw Error('Source publish status unavailable.');const result=await readExactSourcePublish(await response.json(),r);if(!result)throw Error('Source publication readback not confirmed.');return result
+}
+export async function publishOwnerSource(user:User,r:OwnerSourcePublishRequest,signal:AbortSignal):Promise<OwnerSourcePublishRun>{
+ if(!validOwnerSourcePublishRequest(r))throw Error('Exact candidate required.');const existing=await checkOwnerSourcePublish(user,r,signal);if(existing)return existing
+ const response=await request(user,'/publish',{method:'POST',body:JSON.stringify(r)},signal);if(response.status!==202)throw Error('Source publication not confirmed; check existing progress.');const result=await readExactSourcePublish(await response.json(),r);if(!result)throw Error('Source publication not confirmed; check existing progress.');return result
+}
