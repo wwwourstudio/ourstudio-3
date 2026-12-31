@@ -52,8 +52,32 @@ function notify<T>(fn:(()=>T)|undefined){try{fn?.()}catch{/* Observers cannot ch
  * ready nodes enter disposable execution; exact verified child receipts feed
  * successors. Failed branches never execute their dependents, while unrelated
  * ready branches continue. No global chain rerun or blind retry. */
-export async function runNeoDependencyDag<Input,Note>(untrustedPlan:NeoDagPlan<Input>,adapter:NeoDagAdapter<Input,Note>,options:NeoDagOptions<Note>):Promise<NeoDagReport<Note>>{
- return runNeoDag(untrustedPlan,adapter,options,false)
+export async function runNeoDependencyDag<Input,Note>(untrustedPlan:NeoDagPlan<Input>,adapter:NeoDagAdapter<Input,Note>,options:NeoDagOptions<Note>&{decompose?:(node:NeoDagNode<Input>,outcome:NeoDagOutcome<Note>,signal:AbortSignal)=>Promise<readonly NeoDagNode<Input>[]|null>;onDecompose?:(nodeId:string,children:readonly NeoDagNode<Input>[])=>void}):Promise<NeoDagReport<Note>>{
+ if(!options.decompose)return runNeoDag(untrustedPlan,adapter,options,false)
+ const started=now(),abort=new AbortController(),forward=()=>abort.abort(),deadline=setTimeout(forward,NEO_DAG_LIMITS.runDeadlineMs)
+ options.signal?.addEventListener('abort',forward,{once:true});if(options.signal?.aborted)forward()
+ let plan=structuredClone(untrustedPlan),previous=options.previous,report:NeoDagReport<Note>|undefined,totalStarts=0,peak=0,peakWorkers=0,round=0
+ const attempted=new Set<string>()
+ try{
+  while(true){
+   report=await runNeoDag(plan,adapter,{...options,signal:abort.signal,previous},false)
+   totalStarts+=report.workerStarts;peak=Math.max(peak,report.peakAdmitted);peakWorkers=Math.max(peakWorkers,report.peakObservedWorkers)
+   if(report.complete||abort.signal.aborted||!options.isCurrent()||round>=6)break
+   let refined:NeoDagPlan<Input>|null=null
+   for(const failure of report.outcomes){
+    if(failure.status!=='failed'||attempted.has(failure.nodeId))continue
+    attempted.add(failure.nodeId);const node=plan.nodes.find(n=>n.id===failure.nodeId)
+    if(!node)continue
+    const children=await untilAbort(options.decompose(structuredClone(node),structuredClone(failure),abort.signal),abort.signal).catch(()=>null)
+    if(!children?.length||abort.signal.aborted||!options.isCurrent())continue
+    try{refined=await decomposeNeoDagFailure(plan,report,failure.nodeId,children)}catch{continue}
+    notify(()=>options.onDecompose?.(failure.nodeId,structuredClone(children)));break
+   }
+   if(!refined||abort.signal.aborted||!options.isCurrent())break
+   previous=report;plan=refined;round++
+  }
+  return {...report!,workerStarts:totalStarts,peakAdmitted:peak,peakObservedWorkers:peakWorkers,elapsedMs:Math.max(0,Math.round(now()-started))}
+ }finally{clearTimeout(deadline);options.signal?.removeEventListener('abort',forward)}
 }
 /** Site-only bounded tranche runner. Whole-plan validation occurs before any
  * worker; each tranche admits at most the original 64 nodes in topological
