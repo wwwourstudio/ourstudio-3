@@ -12,8 +12,9 @@ on:
         options:
           - account-history-label
           - static-label
+          - repair-import
       source_path:
-        description: Exact tracked component path for static-label
+        description: Exact tracked source path for static-label or repair-import
         required: false
         type: string
       source_before:
