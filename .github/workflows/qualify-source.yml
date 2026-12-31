@@ -1,0 +1,39 @@
+name: Qualify one OurStudio source change
+
+# Manual GitHub-authorized dispatch only. No account tokens, prompt or private graph inputs.
+on:
+  workflow_dispatch:
+    inputs:
+      recipe:
+        description: Exact public label recipe
+        required: true
+        type: choice
+        options:
+          - account-history-label
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    if: github.repository == 'wwwourstudio/ourstudio-3' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install exact locked dependencies
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Run bounded Neo leaf and independent checks without write credentials
+        env:
+          SOURCE_RECIPE: ${{ inputs.recipe }}
+          SOURCE_BASE: ${{ github.sha }}
+        run: |
+          test "$(node -p process.version)" = v24.24.0
+          node --import tsx scripts/qualify-owner-source.ts "$SOURCE_BASE" "$SOURCE_RECIPE"
