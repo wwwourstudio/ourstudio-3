@@ -30,5 +30,5 @@ export async function runDojoSourceLeafPlan(site:Site,owner:string,graph:SourceM
  const returned=new Map(report.outcomes.flatMap(o=>o.status==='verified'||o.status==='reused'?[[o.receipt.note.id,o.receipt.note.code] as const]:[]))
  const assembled:LeafCandidate={...candidate,edits:candidate.edits.map(e=>({...e,replacement:returned.get(e.id)!}))}
  if(leafCandidateIdentity(assembled)!==leafCandidateIdentity(candidate))throw Error('Assembled graph differs from the exact plan.')
- return {candidate:assembled,candidateDigest:await sha(leafCandidateIdentity(assembled)),planDigest:report.planDigest,files:[...files.keys()],workerStarts:report.workerStarts}
+ return {candidate:assembled,before:Object.fromEntries(inputs.map(input=>[input.edit.id,input.before])),candidateDigest:await sha(leafCandidateIdentity(assembled)),planDigest:report.planDigest,files:[...files.keys()],workerStarts:report.workerStarts}
 }
