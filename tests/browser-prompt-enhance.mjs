@@ -44,7 +44,7 @@ try{
   await page.waitForURL('**/builder?project=enhance-fixture');await page.locator('[data-portal-phase]').waitFor({state:'detached'})
   const chat=page.getByRole('complementary',{name:'Studio chat'});if(!await chat.isVisible())await page.getByRole('button',{name:'Open chat'}).click()
   const input=chat.getByRole('textbox',{name:'Describe a website change'})
-  await input.fill('Make the headline blue');const builderEnhance=chat.getByRole('button',{name:'Enhance prompt locally'});await builderEnhance.click();assert.match(await input.inputValue(),/Make the headline blue\n\nEdit requirements:/);assert.equal(posts.length,0);await input.fill('')
+  await input.fill('Make the headline blue');const builderEnhance=chat.getByRole('button',{name:'Enhance prompt locally'});await builderEnhance.click();assert.match(await input.inputValue(),/Make the headline blue\. Focus on (?:the hero headline on )?the homepage\./i);assert.doesNotMatch(await input.inputValue(),/Edit requirements:|hero-title|#0000ff/);assert.equal(posts.length,0);await input.fill('')
   hold=true;await input.fill('Redesign the whole existing website');await input.press('Enter');await chat.getByRole('button',{name:'Stop generation'}).waitFor()
   assert(await input.isDisabled());assert.equal(await chat.getByRole('button',{name:'Queue message'}).count(),0)
   assert(await chat.getByRole('button',{name:'AI enhance prompt'}).isDisabled())
