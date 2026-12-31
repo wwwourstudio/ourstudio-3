@@ -15,7 +15,7 @@ export function createOwnerSourcePublishPort(config:{uid:string;root:string;stor
  const read=(v:Record<string,unknown>|null,id:string)=>v&&v.ownerKey===ownerKey&&v.schema==='ourstudio.owner-source-publish.v1'&&v.publishId===id&&validOwnerSourcePublishRequest(v.request)&&publishId(v.request)===id&&['reserved','unknown','accepted-not-confirmed'].includes(String(v.state))?body(v.request,v.state as OwnerSourcePublishRun['state']):null
  const call=(g:OwnerCiGrant,suffix:string,method='GET',input?:unknown)=>fetcher(api+suffix,{method,headers:{Authorization:'Bearer '+g.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(input===undefined?{}:{'Content-Type':'application/json'})},...(input===undefined?{}:{body:JSON.stringify(input)}),redirect:'error',signal:AbortSignal.timeout(10000)})
  const json=async(r:Response)=>{if(!r.ok)throw Error('Source publication provider unavailable.');const s=await r.text();if(s.length>1_000_000)throw Error('Source publication evidence too large.');return JSON.parse(s)}
- const candidateMatches=(r:OwnerSourcePublishRequest,c:OwnerCiRun|null)=>c?.state==='candidate-branch-verified'&&['static-label','account-history-label'].includes(c.recipe)&&c.candidateBranch===true&&c.runId===r.runId&&c.base===r.base&&c.requestId===r.requestId&&c.branch===r.branch&&c.commit===r.commit
+ const candidateMatches=(r:OwnerSourcePublishRequest,c:OwnerCiRun|null)=>c?.state==='candidate-branch-verified'&&['static-label','account-history-label','repair-import'].includes(c.recipe)&&c.candidateBranch===true&&c.runId===r.runId&&c.base===r.base&&c.requestId===r.requestId&&c.branch===r.branch&&c.commit===r.commit
  return {
   async publish(r,recheck){
    if(!validOwnerSourcePublishRequest(r)||!await recheck())return null
@@ -28,7 +28,7 @@ export function createOwnerSourcePublishPort(config:{uid:string;root:string;stor
    let state:OwnerSourcePublishRun['state']='unknown'
    try{
     if(!scopedGrant(g)||!await recheck()||await config.readMain(g)!==r.base||!candidateMatches(r,await config.readCandidate(r.base,r.requestId))||!await recheck())return body(r,state)
-    const run=candidate!,input={ref:'main',inputs:{recipe:run.recipe,base:r.base,request_id:r.requestId,candidate_run_id:String(r.runId),candidate_source_branch:r.branch,candidate_commit:r.commit,publish_id:pid,...(run.label?{source_path:run.label.path,source_before:run.label.before,source_after:run.label.after}:{})}}
+    const run=candidate!,input={ref:'main',inputs:{recipe:run.recipe,base:r.base,request_id:r.requestId,candidate_run_id:String(r.runId),candidate_source_branch:r.branch,candidate_commit:r.commit,publish_id:pid,...(run.label?{source_path:run.label.path,source_before:run.label.before,source_after:run.label.after}:run.recipe==='repair-import'?{source_path:run.path}:{})}}
     if((await call(g,'/actions/workflows/'+ownerSourcePublishWorkflow+'/dispatches','POST',input)).status===204)state='accepted-not-confirmed'
    }finally{await config.store.transaction(async tx=>{if(!read(await tx.get(p),pid))throw Error('Publication reservation missing.');tx.set(p,{ownerKey,...body(r,state)})})}
    return body(r,state)

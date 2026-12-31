@@ -8,9 +8,9 @@ on:
         description: Exact verified recipe
         required: true
         type: choice
-        options: [account-history-label, static-label]
+        options: [account-history-label, static-label, repair-import]
       source_path:
-        description: Exact tracked component path
+        description: Exact tracked source path
         required: false
         type: string
       source_before:
