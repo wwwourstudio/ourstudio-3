@@ -1,3 +1,4 @@
+import {checkedImageAppearance} from './localImageAppearance'
 import type { ParameterInstance } from './elementGraph'
 import type { ElementStyle } from './builderData'
 
@@ -11,6 +12,7 @@ export const writableCssProperties = {
   letterSpacing: 'letter-spacing',
   lineHeight: 'line-height',
   opacity: 'opacity',
+  filter: 'filter',
   padding: 'padding',
   margin: 'margin',
   borderRadius: 'border-radius',
@@ -62,6 +64,7 @@ export function checkedCssValue(key: WritableCssKey, input: string): string | nu
     case 'textAlign': return /^(?:left|center|right)$/.test(value) ? value : null
     case 'lineHeight': return numberRange(0.8, 3) ? value : null
     case 'opacity': return numberRange(0, 1) ? value : null
+    case 'filter': return checkedImageAppearance(value)
     case 'letterSpacing': return numberRange(-2, 10, 'px') || /^-?(?:0(?:\.\d+)?|1(?:\.0+)?)em$/.test(value) && Number.parseFloat(value) >= -.2 ? value : null
     case 'padding': case 'margin': case 'borderRadius': {
       const parts = value.split(/\s+/)
