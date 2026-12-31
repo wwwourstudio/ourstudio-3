@@ -156,6 +156,7 @@ export async function openOwnerDrafts(scope: string[], current: () => boolean) {
         if(!row||row.tag!==tags.get(projectId))throw Error('Local draft changed in another window.')
         const draft=await read(projectId,row)
         if(draft.contentDigest!==contentDigest)return false // newer local draft remains pending
+        if(!draft.pending&&draft.project.cloudRevision===revision)return true // threshold checkpoint already confirmed
         await checkpoint({...draft.project,cloudRevision:revision},false);return true
       })
     },
