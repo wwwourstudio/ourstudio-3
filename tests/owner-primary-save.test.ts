@@ -27,3 +27,24 @@ test('51 revisions proceed to Firebase with original immutable history intact, t
  const retained=await saveOwnerPrimary(overflow,{current:active,online:active,saveCloud:async()=>assert.fail('overflow cloud write'),retainLocal:async(p,pending)=>{assert(pending);assert.deepEqual(p,overflow)}})
  assert.equal(retained.state,'overflow-local')
 })
+
+test('automatic 80% history headroom checkpoint follows exact Firebase confirmation without changing the cloud pointer',async()=>{
+ const {project,base}=await fixture(),versions=Array.from({length:80},(_,i)=>({...project.versions[0],label:'Version '+i})),near={...project,versions,current:79}
+ const expected=(await preparePrivateProject(near)).revision
+ assert.deepEqual(await preflightOwnerPrimarySave(near),{state:'eligible',revision:expected,localCheckpointRecommended:true})
+ let saved=0
+ const port:OwnerPrimarySavePort={current:active,online:active,saveCloud:async p=>{assert.equal(p.cloudRevision,base);assert.deepEqual(p.versions,versions);saved++;return {revision:expected}},retainLocal:async(p,pending)=>{assert.equal(saved,1);assert.equal(pending,false);assert.equal(p.cloudRevision,expected);assert.deepEqual(p.versions,versions)}}
+ assert.deepEqual(await saveOwnerPrimary(near,port),{state:'cloud-confirmed',revision:expected,localBackup:'confirmed',cloudMayHaveCommitted:true})
+ const failed=await saveOwnerPrimary(near,{...port,retainLocal:async()=>quota()})
+ assert.equal(failed.state,'cloud-confirmed');assert.equal(failed.localBackup,'failed')
+})
+test('near snapshot byte budget requests exact local checkpoint below count threshold',async()=>{
+ const {project}=await fixture(),large={...project,versions:[{...project.versions[0],site:{...project.versions[0].site,title:'x'.repeat(650_000)}}],current:0}
+ const expected=(await preparePrivateProject(large)).revision
+ assert.deepEqual(await preflightOwnerPrimarySave(large),{state:'eligible',revision:expected,localCheckpointRecommended:true})
+})
+test('provider storage quota refusal retains the full pending exact base even below local count threshold',async()=>{
+ const {project,base}=await fixture(),reason=Object.assign(new Error('Quota exceeded.'),{code:'resource-exhausted'})
+ const observed=await saveOwnerPrimary(project,{current:active,online:active,saveCloud:async()=>{throw reason},retainLocal:async(p,pending)=>{assert(pending);assert.deepEqual(p,project);assert.equal(p.cloudRevision,base)}})
+ assert.deepEqual(observed,{state:'overflow-local',reason:'capacity',localBackup:'confirmed',baseRevision:base,cloudMayHaveCommitted:true})
+})

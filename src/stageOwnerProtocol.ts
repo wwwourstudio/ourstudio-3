@@ -1,4 +1,4 @@
-import {PRIVATE_MAX_VERSIONS,PRIVATE_MAX_MESSAGES,PRIVATE_MAX_SNAPSHOTS} from './privateProjectLimits.ts'
+import {PRIVATE_MAX_VERSIONS,PRIVATE_MAX_MESSAGES,PRIVATE_MAX_SNAPSHOTS,PRIVATE_MAX_SNAPSHOT_BYTES,PRIVATE_MAX_MANIFEST_BYTES,PRIVATE_MAX_HISTORY_BYTES} from './privateProjectLimits.ts'
 // Private storage protocol for standalone owner-only staging. No runtime authorization.
 import {canonicalJson,sha256} from './releaseProtocol.ts'
 import type {PrivateSnapshot,PrivateManifest} from './privateProjectManifest'
@@ -11,7 +11,7 @@ const obj=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Ar
 const keys=(x:Record<string,unknown>,required:string[],optional:string[]=[])=>required.every(k=>Object.hasOwn(x,k))&&Object.keys(x).every(k=>required.includes(k)||optional.includes(k))
 function fail():never{throw Error('Invalid exact private revision.')}
 export function checkedStageManifest(body:unknown):PrivateManifest {
- if(typeof body!=='string'||bytes(body)>120000)fail()
+ if(typeof body!=='string'||bytes(body)>PRIVATE_MAX_MANIFEST_BYTES)fail()
  const m=JSON.parse(body) as Record<string,unknown>
  if(!obj(m)||!keys(m,['name','current','versionRefs','messageRefs'],['initialPrompt','homePlanning'])||canonicalJson(m)!==body||typeof m.name!=='string'||m.name.length<1||m.name.length>100||
  !Array.isArray(m.versionRefs)||m.versionRefs.length<1||m.versionRefs.length>PRIVATE_MAX_VERSIONS||!Array.isArray(m.messageRefs)||m.messageRefs.length>PRIVATE_MAX_MESSAGES||
@@ -28,7 +28,7 @@ export async function checkedStageBundle(raw:unknown):Promise<StageBundle>{
  const snapshots:PrivateSnapshot[]=[];const seen=new Set<string>();let total=0
  for(const s of raw.snapshots){
   if(!obj(s)||!keys(s,['digest','kind','body'])||typeof s.digest!=='string'||!STAGE_HASH.test(s.digest)||typeof s.body!=='string'||(s.kind!=='version'&&s.kind!=='message')||expected.get(s.digest)!==s.kind||seen.has(s.digest))fail()
-  const size=bytes(s.body);if(size>800000||(total+=size)>8000000||await sha256(s.kind+':'+s.body)!==s.digest)fail()
+  const size=bytes(s.body);if(size>PRIVATE_MAX_SNAPSHOT_BYTES||(total+=size)>PRIVATE_MAX_HISTORY_BYTES||await sha256(s.kind+':'+s.body)!==s.digest)fail()
   const payload=JSON.parse(s.body)
   if(!obj(payload)||canonicalJson(payload)!==s.body)fail()
   if(s.kind==='version'){

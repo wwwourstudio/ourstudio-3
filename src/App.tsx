@@ -1,7 +1,7 @@
 import {parseTutorialSkillCommand,techniqueScope,intakeTutorialReference,applyVerifiedHeroTrace,requestedHeroTraceInBrief} from './neoTechniqueClient'
 import {classifyEvidenceQuestion,snapshotSiteEvidence,resolveEvidenceRepair,compoundRepairIntent,normalizeDojoAddress,isNextPillQuestion} from './dojoEvidenceQuestion'
 import {runDojoSiteEvidence} from './dojoSiteEvidenceClient'
-import {planDojoGraphEdit,graphEditReply} from './dojoGraphEdit'
+import {planDojoGraphEdit,planImageAppearanceEdit,graphEditReply,type GraphEditPlan} from './dojoGraphEdit'
 import {runDojoGraphEdit} from './dojoGraphEditClient'
 import {isGraphPairRequest,planGraphPair,runGraphPair,verifyGraphPair,type GraphPairDecision} from './dojoGraphPair'
 import {createBuilderEditBrief,resolveBuilderEditBrief,type BuilderEditBrief} from './builderEditBrief'
@@ -4273,6 +4273,37 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
       commitSite(u.before,'Undid last verified Neo pass','Dojo / Neo','Restored exact prior canonical site digest.');if(!await verifyGoalUndo(siteRef.current,current,receipt))throw Error('Restored digest could not be confirmed.');goalUndo.current=null;if(!appendGoalLedger(receipt,'undo'))addLog('warning','Dojo local history','The verified undo ledger could not be retained.');setMessages(prev=>[...prev,{prompt:'Undo last change',reply:'Restored the exact verified prior draft. No other project or external service changed.'}]);setMobilePanel('preview')
     }catch(e){setNotice(e instanceof Error?e.message:'Undo could not be verified. Nothing changed.')}finally{localBuildLock.current=false;setLocalBuildBusy(false)}
   }
+  async function executeTypedGraphEdit(snapshotSite:Site,plan:GraphEditPlan,text:string,incoming?:string):Promise<{ok:boolean;message:string}>{
+    const ownerUser=auth.currentUser,owner=ownerUser?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,basis=JSON.stringify(snapshotSite)
+    const refusal=(message:string)=>{setNotice(message);return {ok:false,message}}
+    if(systemUser||isSystemGraphLocation(window.location))return refusal('Switch to your website workspace before editing an image.')
+    if(!hasDraft||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current)return refusal('Finish the current task before editing. Your draft is unchanged.')
+    if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current)))return refusal('Verify the current owner workspace before editing. Your draft is unchanged.')
+    const currentScope=()=>!isSystemGraphLocation(window.location)&&auth.currentUser===ownerUser&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis&&(!owner||cloudHydratedRef.current)
+    const abort=new AbortController(),onHide=()=>{if(document.visibilityState!=='visible')abort.abort()};document.addEventListener('visibilitychange',onHide)
+    localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Dojo is checking the exact graph edit…')
+    const startedAt=performance.now(),editSteps:TodoStepItem[]=[{label:'Resolve exact selected or named graph leaf',status:'done'},{label:'Execute typed Neo edit and check renderer',status:'in_progress'}]
+    activeAbortRef.current=abort;activeRunMetaRef.current={prompt:text,startedAt,retryBaseVersion:version,retryAction:{kind:'edit',prompt:text},steps:editSteps}
+    setActiveRun({prompt:text,run:{phaseLabel:'Checking the scoped graph…',elapsedMs:0,startedAt,running:true,steps:editSteps,thoughts:[]}})
+    try{
+      const run=await runDojoGraphEdit(snapshotSite,plan,project,version,owner,abort.signal)
+      if(!currentScope()||abort.signal.aborted)return {ok:false,message:'The current draft or editing session changed. Nothing was saved.'}
+      const changed=JSON.stringify(run.site)!==basis
+      if(changed){commitSite(run.site,'Dojo graph edit','Dojo / Neo','Exact typed leaf and renderer checked. No external service or release changed.');setNoticeUndoIndex(version);setEditMode(false);setEditDirty(false);setSelectedItems([]);setMobilePanel('preview')}
+      if(incoming!==undefined)setPrompt(previous=>previous.trim()===incoming||normalizeDojoAddress(previous)===text?'':previous)
+      const message=(changed?graphEditReply(plan):'The selected setting is already applied. No draft change was needed.')+' Local Neo executed the typed edit; Dojo checked the rendered graph. Nothing was published.'
+      setMessages(prev=>[...prev,{prompt:text,reply:message,versionIndex:currentRef.current,graphEditExecution:run.execution}])
+      return {ok:true,message}
+    }catch(e){const message=e instanceof Error?e.message:'The local graph edit could not be verified. Your draft is unchanged.';if(currentScope()&&!abort.signal.aborted)setNotice(message);return {ok:false,message}}
+    finally{if(activeAbortRef.current===abort){activeAbortRef.current=null;activeRunMetaRef.current=null;setActiveRun(null)}document.removeEventListener('visibilitychange',onHide);localBuildLock.current=false;setLocalBuildBusy(false)}
+  }
+  async function applyImageAppearanceEdit(id:string,prompt:string){
+    const base=siteRef.current
+    try{const decision=planImageAppearanceEdit(base,id,prompt);if(!decision.plan)return {ok:false,message:decision.question}
+      // A named exact current image goes through the same typed Neo worker as chat.
+      return await executeTypedGraphEdit(base,decision.plan,prompt)
+    }catch{return {ok:false,message:'I could not check this image in the current draft. Select it again and retry.'}}
+  }
   function runPrompt(rawText: string, overrideItems?: SelectedElement[], options?: { autoApply?: boolean }) {
     const incoming=rawText.trim()
     const enhanced=enhancedBuilderDraft.current
@@ -4603,20 +4634,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
 
     let graphEdit:ReturnType<typeof planDojoGraphEdit>=null
     if(!pendingAttachment&&hasDraft){try{graphEdit=planDojoGraphEdit(snapshotSite,snapshotItems,text)}catch{graphEdit={question:'I could not inspect the current element graph. Reopen the current page or choose another exact element.'}}}
-    if(graphEdit?.plan){
-      const ownerUser=auth.currentUser,owner=ownerUser?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,basis=JSON.stringify(snapshotSite),plan=graphEdit.plan;
-      if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('Verify the current owner workspace before editing. Your prompt is unchanged.');return}
-      const currentScope=()=>auth.currentUser===ownerUser&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis&&(!owner||cloudHydratedRef.current)
-      const abort=new AbortController();const onHide=()=>{if(document.visibilityState!=='visible')abort.abort()};document.addEventListener('visibilitychange',onHide);
-      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Dojo is checking the exact graph edit…')
-      const startedAt=performance.now(),editSteps:TodoStepItem[]=[{label:'Resolve exact selected or named graph leaf',status:'done'},{label:'Execute typed Neo edit and check renderer',status:'in_progress'}]
-      activeAbortRef.current=abort;activeRunMetaRef.current={prompt:text,startedAt,retryBaseVersion:version,retryAction:{kind:'edit',prompt:text},steps:editSteps}
-      setActiveRun({prompt:text,run:{phaseLabel:'Checking the scoped graph…',elapsedMs:0,startedAt,running:true,steps:editSteps,thoughts:[]}})
-      void(async()=>{try{const run=await runDojoGraphEdit(snapshotSite,plan,project,version,owner,abort.signal);if(!currentScope()||abort.signal.aborted)return
-      if(JSON.stringify(run.site)!==basis){commitSite(run.site,'Dojo graph edit','Dojo / Neo','Exact typed leaf and renderer checked. No external service or release changed.');setNoticeUndoIndex(version);setEditMode(false);setEditDirty(false);setSelectedItems([]);setMobilePanel('preview')}
-      setPrompt(previous=>previous.trim()===incoming||normalizeDojoAddress(previous)===text?'':previous);setMessages(prev=>[...prev,{prompt:text,reply:graphEditReply(plan)+' Local Neo executed the typed edit; Dojo checked the rendered graph. Nothing was published.',versionIndex:currentRef.current,graphEditExecution:run.execution}])
-      }catch(e){if(currentScope()&&!abort.signal.aborted)setNotice(e instanceof Error?e.message:'The local graph edit could not be verified. Your prompt and draft are unchanged.')}finally{if(activeAbortRef.current===abort){activeAbortRef.current=null;activeRunMetaRef.current=null;setActiveRun(null)}document.removeEventListener('visibilitychange',onHide);localBuildLock.current=false;setLocalBuildBusy(false)}})();return
-    }
+    if(graphEdit?.plan){void executeTypedGraphEdit(snapshotSite,graphEdit.plan,text,incoming);return}
     if(graphEdit?.question){setPrompt('');setMobilePanel('chat');setMessages(prev=>[...prev,{prompt:text,reply:graphEdit.question+' Your draft is unchanged.'}]);return}
 
     const goalPass=!pendingAttachment&&!snapshotItems.length&&hasDraft?parseGoalPass(text,snapshotSite):null
@@ -5358,6 +5376,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
               onAddFaq={addFaqItem}
               onDuplicateFaq={duplicateFaqItem}
               onDeleteFaq={deleteFaqItem}
+              onRequestImageEdit={applyImageAppearanceEdit}
               onRequestImagePair={(targetId, imgPrompt) =>
                 startAiImageTurn(imgPrompt, targetId, getElementLabel(targetId))
               }
