@@ -23,7 +23,7 @@ function executeNeo(jobId:string,path:string,source:string,before:string,after:s
 }
 /** Dojo assigns a single exact source dependency to a real deterministic Neo thread.
  * Independent readback verifies scope; compiler qualification is module-level only. */
-export async function planDojoSourceLeaf(port:AnyProtectedSourcePort,owner:string,change:SourceChange,onDispatch?:(neoId:string)=>void):Promise<DojoSourceReceipt|null>{
+export async function planDojoSourceLeaf(port:AnyProtectedSourcePort,owner:string,change:SourceChange,onDispatch?:(neoId:string)=>void,nativeVerify?:(input:{jobId:string;base:string;candidate:string;baseSha256:string;candidateSha256:string})=>Promise<void>):Promise<DojoSourceReceipt|null>{
  if(!validSourceChange(change)||active.has(port))return null
  active.add(port);try{
  const file=await port.file(change.revision,change.path);if(!file||file.tree!==change.tree||file.blob!==change.blob)return null
@@ -31,6 +31,7 @@ export async function planDojoSourceLeaf(port:AnyProtectedSourcePort,owner:strin
  const pair=await sourceWorkerBinding(owner),workerSha256=digest(readFileSync(workerUrl)),jobId=digest(JSON.stringify({axiomSourcePin:AXIOM_SOURCE_PIN,workerSha256,dojo:pair.dojoId,neo:pair.neoId,change}))
  const execution=await executeNeo(jobId,file.path,file.text,change.before,change.after,()=>onDispatch?.(pair.neoId))
  if(!execution.ok||execution.jobId!==jobId||execution.candidate!==expected||execution.beforeSha256!==digest(file.text)||execution.afterSha256!==digest(expected)||!/^[0-9a-f]{64}$/.test(execution.compiledSha256))return null
+ if(nativeVerify)try{await nativeVerify({jobId,base:file.text,candidate:expected,baseSha256:execution.beforeSha256,candidateSha256:execution.afterSha256})}catch{return null}
  const project=await port.project();if(digest(readFileSync(workerUrl))!==workerSha256||project.revision!==file.revision||project.tree!==file.tree||!project.files.some(f=>f.path===file.path&&f.blob===file.blob))return null
  const body={schema:'ourstudio.dojo-source-leaf.v1' as const,dojoId:pair.dojoId,neoId:pair.neoId,jobId,axiomSourcePin:AXIOM_SOURCE_PIN,workerSha256,implementation:'ourstudio-deterministic-source-adapter' as const,canonicalSourceModel:'unavailable' as const,revision:file.revision,tree:file.tree,path:file.path,blob:file.blob,beforeSha256:execution.beforeSha256,afterSha256:execution.afterSha256,compiledSha256:execution.compiledSha256,compiler:'esbuild-module-transform' as const,graph:[{id:'dojo:plan',actor:'Dojo',status:'complete'},{id:'neo:source-leaf',actor:'Neo adapter',status:'complete'},{id:'axiom:source-code-model',actor:'Axiom',status:'unavailable'},{id:'verify:literal-and-digest',actor:'Verifier',status:'complete'},{id:'check:module-transform',actor:'Compiler',status:'complete'},{id:'check:whole-project',actor:'Compiler',status:'unavailable'},{id:'owner:proposal',actor:'Owner',status:'pending'}] as DojoSourceReceipt['graph'],status:'checked-not-applied' as const}
  return {...body,id:digest(JSON.stringify(body))}

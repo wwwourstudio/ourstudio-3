@@ -1,0 +1,9 @@
+[package]
+name="ourstudio-neo-wgpu-leaf"
+version="0.1.0"
+edition="2021"
+[dependencies]
+wgpu={version="=27.0.1",default-features=false,features=["metal","wgsl"]}
+pollster="=0.4.0"
+bytemuck="=1.24.0"
+sha2="=0.10.9"
