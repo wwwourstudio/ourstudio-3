@@ -3,6 +3,7 @@ import type { SitePage } from '../builderData'
 import { Icon, minimalIcon } from './Icon'
 
 export type PreviewToolbarProps = {
+  protectedProject?:boolean
   editMode: boolean
   editDirty: boolean
   onToggleEditMode: () => void
@@ -34,6 +35,7 @@ export type PreviewToolbarProps = {
 }
 
 export function PreviewToolbar({
+  protectedProject=false,
   editMode,
   editDirty,
   onToggleEditMode,
@@ -69,7 +71,7 @@ export function PreviewToolbar({
         <button
           type="button"
           aria-pressed={editMode}
-          title={
+          title={protectedProject?'Open protected source editor':
             editMode && editDirty
               ? 'Save changes and exit edit mode'
               : editMode
@@ -152,7 +154,7 @@ export function PreviewToolbar({
                         <span className="truncate">{p.name}</span>
                         {isCurrent && <Icon name="check" size={11} />}
                       </button>
-                      {sitePages.length > 1 && (
+                      {!protectedProject&&sitePages.length > 1 && (
                         <button
                           type="button"
                           onClick={() => onDeleteSitePage(p.id)}
@@ -166,7 +168,7 @@ export function PreviewToolbar({
                   )
                 })}
               </div>
-              <form
+              {!protectedProject&&<form
                 onSubmit={e => {
                   e.preventDefault()
                   onCreateSitePage()
@@ -187,7 +189,7 @@ export function PreviewToolbar({
                 >
                   Add
                 </button>
-              </form>
+              </form>}
             </div>
           )}
         </div>
