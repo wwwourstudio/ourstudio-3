@@ -5,7 +5,6 @@ import {planDojoGraphEdit,graphEditReply} from './dojoGraphEdit'
 import {runDojoGraphEdit} from './dojoGraphEditClient'
 import {isGraphPairRequest,planGraphPair,runGraphPair,verifyGraphPair,type GraphPairDecision} from './dojoGraphPair'
 import {createBuilderEditBrief,resolveBuilderEditBrief} from './builderEditBrief'
-import {DojoCapabilityDisclosure} from './components/DojoCapabilityDisclosure'
 import {isAxiomChatCommand,parseAxiomChatCommand,runAxiomChat,validAxiomChatReceipt,axiomChatReply,specialistHelp} from './axiomBrowserRuntime/chat'
 import {researchReply,researchProviderLabel,validResearchSource,verifyResearchReceipt} from './neoResearch'
 import {runDojoResearch} from './neoResearchClient'
@@ -5083,7 +5082,6 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       }} className={`os-studio-chat ${expanded ? 'hidden' : mobilePanel === 'chat' ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-col bg-panel lg:border-r lg:border-line`}>
         <div ref={chat} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-[15px] text-[12px]">
           <div role="log" aria-label="Conversation" className="space-y-5">
-            <details className="text-xs text-muted"><summary className="cursor-pointer">Dojo · installed Axiom model</summary><p className="mt-1">{specialistHelp}</p><DojoCapabilityDisclosure/></details>
             {hasDraft&&!logoStudioOpen&&<LiveDojoPass busy={localBuildBusy||Boolean(activeRun)} disabled={!goalPassOwnerReady(auth.currentUser?.uid??null)} onRun={text=>{if(prompt.trim()||repairDraftRef.current||localMessagesRef.current.some(m=>m.repairQuestion&&!m.clarifySubmitted&&m.clarifyingQuestions?.length&&resolveRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,m.repairQuestion))){setNotice('Finish or cancel the current chat input first. Your unsent prompt is preserved.');return false}const plan=parseGoalPass(text,siteRef.current);if(!plan){setNotice('This goal is outside the qualified local graph recipes. No changes made.');return false}void executeGoalPass(text,plan);return true}}/>}
             {messages.length === 0 && !activeRun && (
               <Assistant showLabel>
@@ -5718,7 +5716,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
                   }
                 }}
                 rows={1}
-                className={`block min-w-0 w-full resize-none bg-transparent px-2 py-2.5 text-[13px] leading-5 text-white outline-none ${builderShowTyping?'placeholder:text-transparent':'placeholder:text-muted/50'} ${builderComposerExpanded?'field-sizing-content max-h-32':'[field-sizing:fixed] h-10 overflow-hidden'}`}
+                className={`block min-w-0 w-full resize-none bg-transparent px-2 py-2.5 text-[13px] leading-5 text-white outline-none ${builderShowTyping?'placeholder:text-transparent':'placeholder:text-white/75'} ${builderComposerExpanded?'field-sizing-content max-h-32':'[field-sizing:fixed] h-10 overflow-hidden'}`}
               />
               {builderShowTyping&&<HomeTypingPlaceholder phrases={builderIdlePhrases}/>}
               </div>

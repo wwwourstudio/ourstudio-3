@@ -27,7 +27,7 @@ export function HomeTypingPlaceholder({phrases}:{phrases:readonly string[]}){
    start();media.addEventListener('change',start)
    return()=>{active=false;if(timer!==undefined)window.clearTimeout(timer);media.removeEventListener('change',start)}
  },[JSON.stringify(phrases)])
- return <svg aria-hidden="true" className="os-home-placeholder pointer-events-none absolute left-2 top-2 h-6 w-[calc(100%-1rem)] overflow-hidden text-sm sm:text-base text-white/55"
+ return <svg aria-hidden="true" className="os-home-placeholder pointer-events-none absolute left-2 top-2 h-6 w-[calc(100%-1rem)] overflow-hidden text-sm sm:text-base text-white/75"
    focusable="false" data-home-placeholder="true" data-phrase-index={frame.index} data-typing-phase={frame.phase}>
    <text x="0" y="12" dominantBaseline="central" fill="currentColor" xmlSpace="preserve">{frame.letters.map((letter,i)=><tspan className="os-home-letter" key={frame.index+':'+i}>{letter}</tspan>)}</text>
  </svg>

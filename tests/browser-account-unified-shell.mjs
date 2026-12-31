@@ -11,7 +11,7 @@ try{for(const [width,height] of [[1440,900],[390,720],[320,568],[844,390],[568,3
  page.on('pageerror',e=>errors.push(e.message));await context.route('**/*',r=>{if(new URL(r.request().url()).origin!==origin)return r.abort();if(r.request().method()==='POST')posts.push(r.request().url());return r.continue()})
  await page.goto(origin+'/tests/account-pages-fixture.html');const trigger=page.getByRole('button',{name:'Account menu'});await trigger.click();await page.getByRole('menuitem',{name:'Profile',exact:true}).click()
  const dialog=page.getByRole('dialog',{name:'OurStudio account'}),panel=dialog.locator('[data-managed-account-shell="true"]'),header=dialog.locator('[data-account-header]'),scroll=dialog.locator('[data-account-scroll-panel]')
- await panel.waitFor();await page.waitForFunction(()=>document.querySelector('[aria-label="OurStudio account"]')?.dataset.studioRouteScene==='settled')
+ await panel.waitFor();assert.equal(await dialog.getByText('Dojo capabilities and dependencies',{exact:true}).count(),0);await page.waitForFunction(()=>document.querySelector('[aria-label="OurStudio account"]')?.dataset.studioRouteScene==='settled')
  const tabs=dialog.getByRole('tablist',{name:'Account pages'}),rects=[]
  for(const label of ['Profile','My sites','Verify','Security']){
   await tabs.getByRole('tab',{name:label,exact:true}).click();await page.waitForTimeout(80)
