@@ -45,4 +45,5 @@ try{
 }
 if(!clean())throw Error('Qualification did not restore the original tracked checkout.')
 if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary)
+if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,'qualification='+JSON.stringify(receipt)+'\n')
 console.log(JSON.stringify(receipt,null,2))
