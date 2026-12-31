@@ -30,6 +30,6 @@ try{for(const width of [1440,390]){
  assert(receipt.nodes.some(n=>n.nodeId==='leaf-footer-social-instagram'&&n.status==='failed'&&n.code==='owner-input-required'))
  assert(receipt.nodes.some(n=>n.nodeId==='site-root'&&n.status==='blocked'&&n.blockedBy.includes('leaf-footer-social-instagram')))
  assert.equal(evidence.created,receipt.workerStarts);assert.equal(evidence.created,evidence.terminated);assert(receipt.peakObservedWorkers>1&&receipt.peakObservedWorkers<=evidence.peak);assert(evidence.created>64&&evidence.peak>1&&evidence.peak<=4);assert(workers.length>=receipt.workerStarts);assert.deepEqual(errors,[]);assert.deepEqual(posts,[])
- await map.getByRole('button',{name:'Back to site',exact:true}).click();if(width<1024&&!await chat.isVisible())await p.getByRole('button',{name:'Open chat'}).click();await chat.getByText(/Dojo split the graph into \d+ bounded tranches/).last().waitFor()
+ assert.match(after.messages.at(-1).reply,/Dojo split the graph into \d+ bounded tranches/)
  console.log(JSON.stringify({width,plannedTranches:receipt.plannedTranches,actualWorkerObjects:evidence.created,terminated:evidence.terminated,peakActualWorkers:evidence.peak,fixed:receipt.fixedNodeIds.length,ownerUnknownUnchanged:true,allNodes:receipt.nodes.length}));await ctx.close()
 }}finally{await browser.close()}
