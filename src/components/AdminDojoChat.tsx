@@ -1,7 +1,7 @@
 import {protectedChatIntent} from '../protectedChatIntent'
 import {queueExecutionStatuses} from '../queueExecutionStatus'
 import type {BrowserSourceStatus} from './BrowserSystemSource'
-import {parseSourceLabelRequest,resemblesSourceLabelRequest,sourceLabelHelp,type SourceLabelRequest} from '../dojoSourceLabelRequest'
+import {parseSourceLabelRequest,resemblesSourceLabelRequest,explicitSourceTodoRequest,sourceLabelHelp,type SourceLabelRequest} from '../dojoSourceLabelRequest'
 import {matchingOwnerCiRecipe} from '../ownerSourceCi'
 import {OwnerCiSourcePanel} from './OwnerCiSourcePanel'
 import {addedAdminTask} from '../adminTaskSelection'
@@ -68,7 +68,22 @@ export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,ru
    }catch(e){if(current())setRows(old=>[...old,{question,reply:e instanceof Error?e.message:'Graph audit did not complete.',nodes:[]}])}
    finally{if(mounted.current&&!c.signal.aborted){setBusy(false);setAuditWorking(false)}}return
   }
-  try{const question=text.trim(),sourceLabel=ownerGraphUser?parseSourceLabelRequest(question):null,intent=sourceLabel?{kind:'task' as const}:protectedChatIntent(question);if(ownerGraphUser&&!sourceLabel&&resemblesSourceLabelRequest(question)){setRows(old=>[...old,{question,reply:'Use one exact visible label: '+sourceLabelHelp+'.',nodes:[]}]);return}if(intent.kind==='local'){setRows(old=>[...old,{question,reply:intent.reply,nodes:[]}]);return}if(ownerGraphUser){const a=await import('../firebaseOwnerAdminGraph');const status=intent.kind==='status';const before=await a.readOwnerAdminGraph(ownerGraphUser);const g=status?before:await a.addOwnerAdminTask(ownerGraphUser,question);const created=status?null:addedAdminTask(before,g,question);if(!mounted.current||c.signal.aborted)return;const states=queueExecutionStatuses(g.nodes),counts=[...states.values()].reduce((v,status)=>{v[status]=(v[status]??0)+1;return v},{} as Record<string,number>);const reply=status?'Cloud graph: '+g.nodes.length+' dependencies · '+(counts.verified??0)+' complete · '+(counts.working??0)+' working · '+(counts.error??0)+' errors. Compiler, hosting and live release are not inferred from this graph.':'Added to your private dependency graph as a planned task.'+(created?' '+created.plannedLeaves+' planned prerequisite leaves under '+created.node.label+'.':'')+' No source change or Neo execution has been reported.';setRows(old=>[...old,{question,reply,nodes:[]}]);if(!status)window.dispatchEvent(new Event('ourstudio-private-queue-changed'));if(sourceLabel&&onSourceLabelRequest){setRows(old=>[...old,{question:'',reply:'Dojo is preparing the exact label change in the browser from pinned public source. Main and the live site remain unchanged.',nodes:[],...(!runnerConnected&&matchingOwnerCiRecipe(sourceLabel)?{sourceCi:sourceLabel}:{})}]);onSourceLabelRequest(sourceLabel)}return}
+  try{
+   const question=text.trim(),sourceLabel=parseSourceLabelRequest(question),explicitTodo=explicitSourceTodoRequest(question)
+   if(!explicitTodo&&sourceLabel){
+    // A real source request enters the exact owner-scoped browser worker path;
+    // it must never be admitted into the Firebase planned-task queue first.
+    if(!ownerGraphUser||!onSourceLabelRequest){setRows(old=>[...old,{question,reply:'The protected source editor is unavailable. No source or to-do item was changed.',nodes:[]}]);return}
+    const access=await import('../firebaseOwnerAdminGraph').then(a=>a.checkOwnerAdminGraphAccess(ownerGraphUser))
+    if(!mounted.current||c.signal.aborted||auth.currentUser!==ownerGraphUser)return
+    if(!access){setRows(old=>[...old,{question,reply:'The protected source editor is unavailable. No source or to-do item was changed.',nodes:[]}]);return}
+    setRows(old=>[...old,{question,reply:'Dojo is preparing the exact label change in the browser from pinned public source. Main and the live site remain unchanged.',nodes:[],...(!runnerConnected&&matchingOwnerCiRecipe(sourceLabel)?{sourceCi:sourceLabel}:{})}]);onSourceLabelRequest(sourceLabel);return
+   }
+   if(!explicitTodo&&resemblesSourceLabelRequest(question)){setRows(old=>[...old,{question,reply:'I need one exact visible label and its component path: '+sourceLabelHelp+'. No to-do was added.',nodes:[]}]);return}
+   const intent=protectedChatIntent(question)
+   if(intent.kind==='local'){setRows(old=>[...old,{question,reply:intent.reply,nodes:[]}]);return}
+   if(ownerGraphUser){const a=await import('../firebaseOwnerAdminGraph');const status=intent.kind==='status';const before=await a.readOwnerAdminGraph(ownerGraphUser);const g=status?before:await a.addOwnerAdminTask(ownerGraphUser,question);const created=status?null:addedAdminTask(before,g,question);if(!mounted.current||c.signal.aborted)return;const states=queueExecutionStatuses(g.nodes),counts=[...states.values()].reduce((v,status)=>{v[status]=(v[status]??0)+1;return v},{} as Record<string,number>);const reply=status?'Cloud graph: '+g.nodes.length+' dependencies · '+(counts.verified??0)+' complete · '+(counts.working??0)+' working · '+(counts.error??0)+' errors. Compiler, hosting and live release are not inferred from this graph.':'Added to your private dependency graph as a planned task.'+(created?' '+created.plannedLeaves+' planned prerequisite leaves under '+created.node.label+'.':'')+' No source change or Neo execution has been reported.';setRows(old=>[...old,{question,reply,nodes:[]}]);if(!status)window.dispatchEvent(new Event('ourstudio-private-queue-changed'));return}
+
    const result=await request(getToken,'/chat',text.trim(),c.signal)
    if(c.signal.aborted||!mounted.current)return
    if(typeof result.reply!=='string'||result.reply.length>1000||!Array.isArray(result.nodes))throw Error()
