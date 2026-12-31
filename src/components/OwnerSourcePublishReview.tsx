@@ -7,8 +7,8 @@ export function sourcePublicationCandidate(run:OwnerCiRun|null|undefined):OwnerS
  if(run?.state!=='candidate-branch-verified'||!['account-history-label','static-label','static-class','repair-import'].includes(run.recipe))return null
  const r={base:run.base,requestId:run.requestId,runId:run.runId,branch:run.branch,commit:run.commit,explicit:true};return validOwnerSourcePublishRequest(r)?r:null
 }
-export function OwnerSourcePublishReview({user,run,currentBase}:{user:User;run:OwnerCiRun;currentBase:string|null}){
- const candidate=sourcePublicationCandidate(run),[busy,setBusy]=useState(false),[attempted,setAttempted]=useState(false),[receipt,setReceipt]=useState<OwnerSourcePublishRun|null>(null),[message,setMessage]=useState(''),active=useRef<AbortController|null>(null)
+export function OwnerSourcePublishReview({user,run,recovered,currentBase}:{user:User;run?:OwnerCiRun;recovered?:OwnerSourcePublishRequest;currentBase:string|null}){
+ const candidate=recovered&&validOwnerSourcePublishRequest(recovered)?recovered:sourcePublicationCandidate(run),[busy,setBusy]=useState(false),[attempted,setAttempted]=useState(false),[receipt,setReceipt]=useState<OwnerSourcePublishRun|null>(null),[message,setMessage]=useState(''),active=useRef<AbortController|null>(null)
  useEffect(()=>()=>active.current?.abort(),[user]);
  if(!candidate)return <p className="text-xs text-muted">This recipe does not have an independently qualified main publication path.</p>
  const stale=currentBase!==candidate.base,finished=receipt?.state==='main-verified'||receipt?.state==='checks-failed'
