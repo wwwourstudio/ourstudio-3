@@ -39,8 +39,8 @@ export function sourceProjectDependencyRoot():DepNode{
 
 /** Build the full rendered element hierarchy from the actual preview document,
  * including elements that do not yet have a safe source write binding. */
-export function deriveRenderedProjectGraph(document:Document,registered=ourStudioSourceElements):{root:DepNode;elements:SourceProjectElement[];missingBindings:string[]}{
- const original=flattenSourceProjectElements(registered),by=new Map(original.map(e=>[e.id,e]))
+export function deriveRenderedProjectGraph(document:Document,registered=ourStudioSourceElements,expectedFault?:SourceProjectElement):{root:DepNode;elements:SourceProjectElement[];missingBindings:string[]}{
+ const original=flattenSourceProjectElements(registered),by=new Map(original.map(e=>[e.id,e]));if(expectedFault&&!by.has(expectedFault.id)){original.push(expectedFault);by.set(expectedFault.id,expectedFault)}
  const rendered:SourceProjectElement[]=[]
  const present=new Set<string>(),root=document.querySelector('[data-el="source-home"]')
  if(!root)return {root:sourceProjectDependencyRoot(),elements:[],missingBindings:original.map(e=>e.id)}

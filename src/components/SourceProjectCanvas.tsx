@@ -4,7 +4,7 @@ import {StudioHome} from './StudioHome'
 import {ProjectPreviewCanvas} from './ProjectPreviewCanvas'
 import {editScript,type SelectedElement} from '../builderData'
 import {PreviewContextMenu,type ContextMenuTab} from '../PreviewContextMenu'
-import {deriveRenderedProjectGraph,flattenSourceProjectElements,type SourceProjectElement} from '../sourceProjectGraph'
+import {deriveRenderedProjectGraph,type SourceProjectElement} from '../sourceProjectGraph'
 import type {DepNode} from '../dependencyMap'
 import type {BrowserSourceStatus} from './BrowserSystemSource'
 const noop=()=>{}
@@ -28,8 +28,10 @@ export function compileSourceProjectDocument(editing:boolean,selected:string,can
  // Owner-only reversible fault: remove one actual DOM leaf from this project
  // canvas. The ordinary rendered graph detects the absent element; no published
  // site, source bytes, account or customer project changes.
- if(faultId&&flattenSourceProjectElements().some(n=>n.id===faultId&&n.value&&!n.children?.length))parsed.querySelector('[data-el="'+faultId+'"]')?.remove()
- const graph=deriveRenderedProjectGraph(parsed);let candidateShown=false
+ const baseline=deriveRenderedProjectGraph(parsed)
+ const fault=faultId?baseline.elements.find(n=>n.id===faultId&&!n.children?.length):undefined
+ if(fault)parsed.querySelector('[data-el="'+fault.id+'"]')?.remove()
+ const graph=fault?deriveRenderedProjectGraph(parsed,undefined,fault):baseline;let candidateShown=false
  if(candidate&&/^[a-f0-9]{40}$/.test(candidate.revision)&&/^[a-f0-9]{64}$/.test(candidate.candidateSha256)){
   const r=candidate.request,matches=graph.elements.filter(n=>(n.path===r.path||n.path==='Source binding not yet mapped')&&(r.kind==='className'?n.classValue:n.textValue)===r.before)
   const node=matches.length===1?parsed.querySelector('[data-el="'+matches[0].id+'"]'):null
