@@ -5,6 +5,10 @@ import { type RefObject } from 'react'
 import type { User } from 'firebase/auth'
 import { firebaseTarget } from '../firebase'
 import type { ProjectRecord } from '../projectStorage'
+import type {SYSTEM_PROJECT_ID} from '../protectedSystemProject'
+export type ProtectedHeaderProject={id:typeof SYSTEM_PROJECT_ID;name:'OurStudio';protected:true}
+type HeaderProject=ProjectRecord|ProtectedHeaderProject
+const displayName=(project:HeaderProject)=>'protected' in project?project.name:projectDisplayName(project)
 import { BrandLogo } from './BrandLogo'
 import { Icon } from './Icon'
 import { AccountSettingsMenu } from './AccountSettingsMenu'
@@ -13,9 +17,9 @@ import type { AccountViewId } from '../dependencyMap'
 export type BuilderHeaderProps = {
   projectsRef: RefObject<HTMLDivElement | null>
   accountRef: RefObject<HTMLDivElement | null>
-  activeProject: ProjectRecord
+  activeProject: HeaderProject
   activeProjectId: string
-  projects: ProjectRecord[]
+  projects: HeaderProject[]
   currentVersionIndex: number
   projectsOpen: boolean
   setProjectsOpen: (updater: boolean | ((open: boolean) => boolean)) => void
@@ -38,11 +42,14 @@ export type BuilderHeaderProps = {
   onOpenPublish: () => void
   onOpenSiteConnections?: () => void
   publishCompletion?:number
+  publishDisabled?:boolean
   publishProgress?: 'idle' | 'publishing' | 'confirmed'
   onOpenAccount: (view: AccountViewId) => void
   getAdminToken?:()=>Promise<string>
   onOpenPrivateAdmin?:()=>void
   showAdminMode?:boolean
+  protectedProject?:boolean
+  onOpenAdmin?:()=>void
   onOpenDepMapAccount: () => void
   onReplayTour?: () => void
   onSignIn: () => void
@@ -78,8 +85,9 @@ export function BuilderHeader({
   onOpenSiteConnections,
   publishProgress = 'idle',
   publishCompletion=0,
+  publishDisabled=false,
   onOpenAccount,
-  getAdminToken,onOpenPrivateAdmin,showAdminMode=false,
+  getAdminToken,onOpenPrivateAdmin,showAdminMode=false,protectedProject=false,onOpenAdmin,
   onOpenDepMapAccount,
   onReplayTour,
   onSignIn,
@@ -103,10 +111,10 @@ export function BuilderHeader({
             }}
             aria-expanded={projectsOpen}
             aria-controls="studio-projects-panel"
-            aria-label={`${projectDisplayName(activeProject)} site switcher`}
-            title={projectDisplayName(activeProject)}
+            aria-label={`${displayName(activeProject)} site switcher`}
+            title={displayName(activeProject)}
           >
-            <span className="min-w-0 flex-1 truncate text-[12px]">{projectDisplayName(activeProject)}</span>
+            <span className="min-w-0 flex-1 truncate text-[12px]">{displayName(activeProject)}</span>
             <Icon name="chevron" size={15} />
           </button>
           <AnimatedSiteMenu open={projectsOpen}
@@ -118,9 +126,9 @@ export function BuilderHeader({
               <div className="mb-2 border-b border-white/[0.06] pb-2">
                 <div className="mb-1 flex items-center justify-between px-1">
                   <span className="text-[10px] font-semibold tracking-wider text-muted/75 uppercase">Active site</span>
-                  <span className="text-[10px] text-muted/60 tabular-nums">V{currentVersionIndex + 1}</span>
+                  <span className="text-[10px] text-muted/60 tabular-nums">{protectedProject?'Protected':`V${currentVersionIndex+1}`}</span>
                 </div>
-                {renamingActiveProject ? (
+                {renamingActiveProject && !protectedProject ? (
                   <form
                     onSubmit={e => {
                       e.preventDefault()
@@ -152,11 +160,11 @@ export function BuilderHeader({
                   </form>
                 ) : (
                   <div className="flex items-center justify-between gap-2 rounded-lg bg-white/[0.06] px-2 py-1.5">
-                    <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-white">{projectDisplayName(activeProject)}</span>
-                    <div className="flex shrink-0 items-center gap-0.5"><button
+                    <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-white">{displayName(activeProject)}</span>
+                    <div className="flex shrink-0 items-center gap-0.5">{!protectedProject&&<button
                       type="button"
                       onClick={() => {
-                        setEditingProjectName(projectDisplayName(activeProject))
+                        setEditingProjectName(displayName(activeProject))
                         setRenamingActiveProject(true)
                       }}
                       title="Rename active site"
@@ -165,7 +173,7 @@ export function BuilderHeader({
                     >
                       <Icon name="pencil" size={11} />
                       <span>Edit</span>
-                    </button>
+                    </button>}
                     {onOpenSiteConnections&&<button type="button" title="Site connections" aria-label="Site connections" onClick={()=>{setProjectsOpen(false);onOpenSiteConnections()}} className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-white/10 hover:text-white "><Icon name="settings" size={14}/></button>}
                     </div>
                   </div>
@@ -173,7 +181,7 @@ export function BuilderHeader({
               </div>
               <div className="mb-1.5 flex items-center justify-between px-1">
                 <span className="text-[10px] font-semibold tracking-wider text-muted/75 uppercase">Sites</span>
-                <span className="text-[10px] text-muted/60 tabular-nums">{projects.length} editable</span>
+                <span className="text-[10px] text-muted/60 tabular-nums">{protectedProject?'Protected':`${projects.length} editable`}</span>
               </div>
               <div className="max-h-52 space-y-1 overflow-y-auto">
                 {projects.map(proj => {
@@ -191,14 +199,14 @@ export function BuilderHeader({
                         aria-current={isCurrent ? 'true' : undefined}
                         className="min-w-0 flex-1 text-left"
                       >
-                        <div className="truncate text-[12px] font-medium">{projectDisplayName(proj)}</div>
+                        <div className="truncate text-[12px] font-medium">{displayName(proj)}</div>
                       </button>
-                      {(projects.length > 1 || Boolean(authUser&&proj.cloudRevision&&firebaseTarget.mode==='staging'&&firebaseTarget.draftStorage==='firebase-owner-direct')) && (
+                      {!protectedProject&&(projects.length > 1 || Boolean(authUser&&'cloudRevision' in proj&&proj.cloudRevision&&firebaseTarget.mode==='staging'&&firebaseTarget.draftStorage==='firebase-owner-direct')) && (
                         <button
                           type="button"
                           onClick={() => onDeleteProject(proj.id)}
-                          title={`Delete ${projectDisplayName(proj)}`}
-                          aria-label={`Delete ${projectDisplayName(proj)}`}
+                          title={`Delete ${displayName(proj)}`}
+                          aria-label={`Delete ${displayName(proj)}`}
                           className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted/60 hover:bg-red-500/15 hover:text-red-300"
                         >
                           <Icon name="trash" size={12} />
@@ -208,7 +216,7 @@ export function BuilderHeader({
                   )
                 })}
               </div>
-              <div className="mt-2 border-t border-line pt-2">
+              {!protectedProject&&<div className="mt-2 border-t border-line pt-2">
                 <button
                   type="button"
                   onClick={onCreateProject}
@@ -217,26 +225,26 @@ export function BuilderHeader({
                   <Icon name="plus" size={14} />
                   <span>Create new</span>
                 </button>
-              </div>
-              <details className="mt-1.5">
+              </div>}
+              {!protectedProject&&<details className="mt-1.5">
                 <summary className="cursor-pointer rounded-lg px-2 py-1.5 text-[11px] text-muted hover:bg-raised hover:text-white">Project tools</summary>
                 <button type="button" onClick={onExportPrivateBackup} className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[11px] text-muted hover:bg-raised hover:text-white">Export backup</button>
                 {onImportPrivateBackup && <label className="flex min-h-9 cursor-pointer w-full items-center rounded-lg px-2 text-[11px] text-muted hover:bg-raised hover:text-white">Import backup<input aria-label="Import private project backup" type="file" accept=".json,application/json" className="sr-only" onChange={e=>{const f=e.target.files?.[0];if(f)onImportPrivateBackup(f);e.target.value=''}} /></label>}
                 <button type="button" onClick={()=>{setProjectsOpen(false);onOpenHistory()}} className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[11px] text-muted hover:bg-raised hover:text-white"><Icon name="history" size={13}/>History changelog</button>
-              </details>
+              </details>}
             </AnimatedSiteMenu>
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2.5 rounded-lg">
         
-        <AccountSettingsMenu accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} onOpenAccount={onOpenAccount} onSignIn={onSignIn} onSignOut={onSignOut} onOpenDepMapAccount={onOpenDepMapAccount} onOpenHistory={onOpenHistory} onOpenPublish={onOpenPublish} onReplayTour={onReplayTour} versionLabel={`V${currentVersionIndex+1}`} />
+        <AccountSettingsMenu accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} superAdmin={protectedProject} onOpenAdmin={onOpenAdmin} onOpenAccount={onOpenAccount} onSignIn={onSignIn} onSignOut={onSignOut} onOpenDepMapAccount={onOpenDepMapAccount} onOpenHistory={onOpenHistory} onOpenPublish={onOpenPublish} onReplayTour={onReplayTour} versionLabel={protectedProject?undefined:`V${currentVersionIndex+1}`} />
         {!OWNER_LOCAL_ONLY&&<button
           type="button"
           onClick={onOpenPublish}
           title="Publish live preview link or download HTML"
           aria-label="Publish site"
           aria-busy={publishProgress === 'publishing'}
-          disabled={publishProgress === 'publishing'}
+          disabled={publishDisabled||publishProgress === 'publishing'}
           className="relative isolate inline-flex min-h-11 items-center gap-2 overflow-hidden rounded-lg border-0 bg-white/5 px-3 text-[14px] font-bold text-muted transition-colors hover:bg-white/10 hover:text-white sm:px-4"
         >
           {publishProgress === 'publishing' && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 bg-white/[0.05] transition-[width] duration-300 motion-reduce:transition-none" style={{width:`${publishCompletion*100}%`}} />}

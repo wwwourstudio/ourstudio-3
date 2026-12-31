@@ -18,7 +18,8 @@ import { HomeTypingPlaceholder } from './HomeTypingPlaceholder'
 import { HOME_MEDIA_ACCEPT, homeSuggestions, validateHomeAttachment, homePlaceholderPhrases } from '../homeComposerContext'
 import type { ProjectRecord } from '../projectStorage'
 
-export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0, planning, onImport, importError, projects, onOpenProject, onRenameProject, onCreateNew, authUser, accountDialogOpen=false, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin,onOpenDepMapAccount,showAdminMode=false, cloudStatus='idle' }: {
+export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0, readOnlyPreview=false, planning, onImport, importError, projects, onOpenProject, onRenameProject, onCreateNew, authUser, accountDialogOpen=false, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin,onOpenDepMapAccount,showAdminMode=false, cloudStatus='idle' }: {
+  readOnlyPreview?:boolean
   routeScene?:'loading'|'entering'|'settled'
   routeParticlePulse?:number
   onStart: (prompt: string, attachment?: File) => void
@@ -218,8 +219,8 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   const compactAction='flex min-h-8 w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-white/75 hover:bg-white/[0.07] hover:text-white '
   function contextRequest(text:string){if(selected&&!renaming&&!sendLock.current){onOpenProject(selected.id,text,staged);setValue('');setAttachment(null);closeMenu()}}
   return (
-    <main data-home-file-dragging={fileDragging?"true":"false"} onDragEnter={overFiles} onDragOver={overFiles} onDragLeave={leaveFiles} onDrop={dropFiles} className="relative isolate flex min-h-dvh items-center justify-center overflow-x-clip bg-shell px-4 py-6 sm:px-5 sm:py-12 text-ink">
-      <WaveguideBackground pulseKey={routeParticlePulse} mode="ambient" active={routeScene!=='loading'} background="#101012" interactive={routeScene==='settled'} />
+    <main data-home-file-dragging={fileDragging?"true":"false"} onDragEnter={overFiles} onDragOver={overFiles} onDragLeave={leaveFiles} onDrop={dropFiles} inert={readOnlyPreview} data-system-home-preview={readOnlyPreview||undefined} className={`relative isolate flex ${readOnlyPreview?'min-h-full':'min-h-dvh'} items-center justify-center overflow-x-clip bg-shell px-4 py-6 sm:px-5 sm:py-12 text-ink`}>
+      <WaveguideBackground pulseKey={routeParticlePulse} mode="ambient" active={routeScene!=='loading'} background="#101012" interactive={!readOnlyPreview&&routeScene==='settled'} />
       <div data-studio-route-group="account" className="absolute right-4 top-4 z-20 flex gap-2 sm:right-6 sm:top-6"><AccountSettingsMenu accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} dialogOpen={accountDialogOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} onOpenDepMapAccount={onOpenDepMapAccount} onOpenAccount={onOpenAccount} onSignIn={()=>onOpenAccount('signin')} onSignOut={onSignOut}/></div>
       <div data-studio-route-group="home-vignette" className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(20,20,20,0.18)_0%,rgba(10,10,12,0.74)_100%)]" aria-hidden="true" />
       <div data-studio-route-group="home" className={`os-home-layout relative z-10 flex w-full max-w-[700px] flex-col items-center gap-4 sm:gap-7 ${expanded?staged?"-mt-12":"-mt-4":""}`}>
