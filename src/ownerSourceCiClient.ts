@@ -1,3 +1,4 @@
+import {validSourceDiagnostics,type OwnerSourceDiagnostics} from './ownerSourceDiagnostics'
 import type {User} from 'firebase/auth'
 import {auth} from './firebase'
 import {ownerCiImportRecipe,ownerCiStaticRecipe,matchingOwnerCiRecipe,ownerCiRequestIdentity,validOwnerCiDispatchRequest,type OwnerCiDispatchRequest} from './ownerSourceCi'
@@ -27,3 +28,5 @@ export async function publishOwnerSource(user:User,r:OwnerSourcePublishRequest,s
  if(!validOwnerSourcePublishRequest(r))throw Error('Exact candidate required.');const existing=await checkOwnerSourcePublish(user,r,signal);if(existing)return existing
  const response=await request(user,'/publish',{method:'POST',body:JSON.stringify(r)},signal);if(response.status!==202)throw Error('Source publication not confirmed; check existing progress.');const result=await readExactSourcePublish(await response.json(),r);if(!result)throw Error('Source publication not confirmed; check existing progress.');return result
 }
+
+export async function runOwnerSourceDiagnostics(user:User,signal:AbortSignal):Promise<OwnerSourceDiagnostics>{const response=await request(user,'/diagnostics',{method:'GET'},signal);if(!response.ok)throw Error(response.status===409?'The local source snapshot is stale or the compiler could not verify it. No source changed.':'The owner-local source diagnostic runner is unavailable. No source changed.');const result=await response.json();if(!validSourceDiagnostics(result))throw Error('Invalid source diagnostic receipt. No source changed.');return result}
