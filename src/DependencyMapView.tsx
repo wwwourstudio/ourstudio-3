@@ -7,6 +7,8 @@ import type {ContextMenuTab,ContextMenuMediaTab} from './PreviewContextMenu'
 import {BrandKitSummary} from './components/BrandKitSummary'
 import { DependencyGraphCanvas, statusTone, StatusIcon } from './components/DependencyGraphCanvas'
 import { MapTodoTimeline } from './components/MapTodoTimeline'
+import { MatrixNavigation, MatrixComponentDetails } from './components/MatrixNavigation'
+import {matrixPlanLabel,isMatrixPlan} from './matrixGraph'
 import { projectFeatureTodo } from './mapTodo'
 import {isOwnerAssumption} from './humanDependencyWork'
 import type { HumanWorkOptions } from './humanDependencyWork'
@@ -58,6 +60,8 @@ type TraceState = {
 
 function describeNodeRole(node: DepNode): string {
   const id = (node.elementId ?? node.id).toLowerCase()
+  if (node.id==='site-root'&&node.label==='Matrix') return 'Matrix is the sole broker between the protected Super Admin graph and isolated Admin projects.'
+  if (isMatrixPlan(node)) return node.sublabel
   if (node.kind === 'site') return 'Root graph branching into App Core, Account & Auth, and each top-level page.'
   if (node.id === 'group-app-core') return 'Shared site shell: brand theme, nav sync, footer, and route registry.'
   if (node.id === 'group-account') return 'All account pages, login/signup flows, email verification, providers, and sync state.'
@@ -312,6 +316,7 @@ export function DependencyMapView({
 
   function drillInto(node: DepNode) {
     setTodoRootId(null)
+    if(projectGraph)setInspectorOpen(false)
     setSelectedNodeId(node.id)
     if (node.children.length > 0) {
       setFocusId(node.id)
@@ -324,7 +329,7 @@ export function DependencyMapView({
     rendered:(id,pageId)=>Boolean(elementGraph&&findGraphInstances(elementGraph,id,pageId).length),
   });return action?.kind==='responsive'&&onRepairResponsive?{...action,label:'Check & fix layout',detail:'Test the exact measured geometry; apply only a candidate passing every required rendered check.'}:action}
   const selectedAction=actionFor(selectedNode)
-  const todoRoot=todoRootId?tree.nodeMap[todoRootId]??tree.root:null
+  const todoRoot=todoRootId?(projectGraph?tree.root:tree.nodeMap[todoRootId]??tree.root):null
   const branchTodoCount=todo.open.filter(row=>getNodeAncestors(tree.parentMap,row.nodeId).includes((todoRoot??selectedNode).id)).length
   const requirements = (selectedNode.requirementIds ?? []).map(id => tree.nodeMap[id]).filter(Boolean)
   function shortAction(action:LeafAction){return action.kind==='restore'?'Restore':action.kind==='local'?'Fix':action.kind==='brand'?'Brand Kit':action.kind==='review'?'Ask Dojo':action.label}
@@ -518,16 +523,16 @@ export function DependencyMapView({
             <span>{trace.running||neoDagRun?.running ? 'Checking…' : 'Compile'}</span>
           </button>
           <button type="button" data-map-fix-current="true" disabled={trace.running||Boolean(neoDagRun?.running)} title={'Fix all eligible issues in '+selectedNode.label} onClick={()=>runCompileTrace(true)} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-3 text-[11px] font-semibold text-black hover:bg-white/90 disabled:opacity-50"><Wrench className="size-3"/>Fix</button>
-          <button type="button" aria-pressed={!todoRootId} onClick={()=>setTodoRootId(null)} className={`inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-[11px] ${!todoRootId?'bg-white/10 text-white':'text-muted hover:bg-white/5 hover:text-white'}`}>Dependencies</button>
+          <button type="button" aria-pressed={!todoRootId} onClick={()=>{setTodoRootId(null);if(projectGraph)setInspectorOpen(false)}} className={`inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-[11px] ${!todoRootId?'bg-white/10 text-white':'text-muted hover:bg-white/5 hover:text-white'}`}>{projectGraph?'Graph View':'Dependencies'}</button>
           <button ref={mapTodoToggle} type="button" aria-controls={todoRootId?'dependency-map-todo-main':undefined} aria-expanded={Boolean(todoRootId)} aria-pressed={Boolean(todoRootId)}
-            onClick={()=>{if(todoRootId){setTodoRootId(null)}else{setTodoRootId(selectedNode.id);setInspectorMode('properties')}}}
+            onClick={()=>{if(todoRootId){setTodoRootId(null)}else{setTodoRootId(projectGraph?'site-root':selectedNode.id);setInspectorMode('properties');if(projectGraph)setInspectorOpen(false)}}}
             className={`inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-[11px] ${todoRootId?'bg-white/10 text-white':'text-muted hover:bg-white/5 hover:text-white'}`}>
-            To-do <span className="tabular-nums text-white/65">{branchTodoCount}</span>
+            {projectGraph?'Graph Navigation':<>To-do <span className="tabular-nums text-white/65">{branchTodoCount}</span></>}
           </button>
           <button ref={mapDetailsToggle} type="button" aria-controls={inspectorOpen?"dependency-map-inspector":undefined} aria-expanded={inspectorOpen&&inspectorMode==='properties'}
             onClick={() => {if(inspectorOpen&&inspectorMode==='properties')closeInspector(false);else{inspectorReturnFocus.current=mapDetailsToggle.current;setInspectorMode('properties');setInspectorOpen(true)}}}
             className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white">
-            {inspectorOpen&&inspectorMode==='properties' ? 'Hide properties' : 'View properties'}
+            {inspectorOpen&&inspectorMode==='properties' ? (projectGraph?'Close component':'Hide properties') : (projectGraph?'Open component':'View properties')}
           </button>
           {tree.errorCount === 0 && tree.warningCount === 0&&<details className="relative">
             <summary className="flex h-8 cursor-pointer list-none items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white [&::-webkit-details-marker]:hidden">Advanced <ChevronRight className="size-3" /></summary>
@@ -609,18 +614,18 @@ export function DependencyMapView({
       )}
 
       {/* Main nested mindmap canvas + right inspector */}
-      <div data-map-inspector-open={inspectorOpen?"true":"false"} className={`os-map-main grid min-h-0 min-w-0 flex-1 grid-cols-1 ${inspectorOpen ? 'grid-rows-[minmax(0,1fr)_minmax(0,auto)] @[760px]:grid-cols-[minmax(0,1fr)_224px] @[760px]:grid-rows-[minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'}`}>
+      <div data-map-inspector-open={inspectorOpen?"true":"false"} className={`os-map-main grid min-h-0 min-w-0 flex-1 grid-cols-1 ${inspectorOpen&&!projectGraph ? 'grid-rows-[minmax(0,1fr)_minmax(0,auto)] @[760px]:grid-cols-[minmax(0,1fr)_224px] @[760px]:grid-rows-[minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'}`}>
         {/* Mindmap hierarchy area */}
-        {todoRoot?<div id="dependency-map-todo-main" data-map-main-view="todo" key={'todo-'+todoRoot.id} className="os-fade-up min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-6"><div className="w-full min-w-0"><MapTodoTimeline root={todoRoot} lookupRoot={tree.root} todo={todo} customStatus={{...Object.fromEntries(Object.entries(neoBindings??{}).map(([id,neoId])=>[id,{neoId,status:'not-admitted',label:'Assigned · idle',summary:'Logical site dependency assignment. No worker has started for this node.'}])),...Object.fromEntries(Object.entries(neoDagRun?.nodes??{}).map(([id,status])=>[id,{...status,repair:actualError(tree.nodeMap[id]??tree.root)}]))}} onSelect={selectTodoNode} onAction={todoAction} actionLabel={todoActionLabel}/></div></div>:<div data-map-main-view="properties" key={focusId} className="os-fade-up relative min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-4 [container-type:inline-size]">
+        {projectGraph&&todoRoot?<div id="dependency-map-todo-main" data-map-main-view="todo" className="min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-6"><MatrixNavigation root={tree.root} selectedId={selectedNodeId} onOpen={id=>{const node=tree.nodeMap[id];if(!node)return;setTodoRootId(null);setSelectedNodeId(id);setFocusId(node.children.length?id:tree.parentMap[id]??'site-root');setInspectorOpen(!node.children.length)}} onDetails={selectTodoNode}/></div>:projectGraph&&inspectorOpen?null:todoRoot?<div id="dependency-map-todo-main" data-map-main-view="todo" key={'todo-'+todoRoot.id} className="os-fade-up min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-6"><div className="w-full min-w-0"><MapTodoTimeline root={todoRoot} lookupRoot={tree.root} todo={todo} customStatus={{...Object.fromEntries(Object.entries(neoBindings??{}).map(([id,neoId])=>[id,{neoId,status:'not-admitted',label:'Assigned · idle',summary:'Logical site dependency assignment. No worker has started for this node.'}])),...Object.fromEntries(Object.entries(neoDagRun?.nodes??{}).map(([id,status])=>[id,{...status,repair:actualError(tree.nodeMap[id]??tree.root)}]))}} onSelect={selectTodoNode} onAction={todoAction} actionLabel={todoActionLabel}/></div></div>:<div data-map-main-view="properties" key={focusId} className="os-fade-up relative min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-4 [container-type:inline-size]">
           {/* Root of current dependency map */}
-          <DependencyGraphCanvas focusNode={focusNode} selectedNodeId={selectedNodeId} inspectorOpen={inspectorOpen} inspectorMode="properties" traceIds={selectedNode.status!=='ok'?getNodeAncestors(tree.parentMap,selectedNode.id):trace.running?trace.activePath:[]} traceStatus={selectedNode.status==='ok'?undefined:selectedNode.status} inspectNode={inspectNode} drillInto={drillInto} actionFor={runtimeBlocked?()=>null:node=>actualError(node)?{kind:'local',label:'Fix',detail:'Check eligible failing leaves in this branch.'}:actionFor(node)} handleFixLeaf={node=>actualError(node)?fixBranch(node):handleFixLeaf(node)} shortAction={shortAction} renderNodeStatus={nodeNeoStatus}/>
+          <DependencyGraphCanvas focusNode={focusNode} selectedNodeId={selectedNodeId} inspectorOpen={inspectorOpen} inspectorMode="properties" traceIds={selectedNode.status!=='ok'?getNodeAncestors(tree.parentMap,selectedNode.id):trace.running?trace.activePath:[]} traceStatus={selectedNode.status==='ok'?undefined:selectedNode.status} inspectNode={inspectNode} drillInto={drillInto} actionFor={runtimeBlocked?()=>null:node=>actualError(node)?{kind:'local',label:'Fix',detail:'Check eligible failing leaves in this branch.'}:actionFor(node)} handleFixLeaf={node=>actualError(node)?fixBranch(node):handleFixLeaf(node)} shortAction={shortAction} customStatus={projectGraph?matrixPlanLabel:undefined} renderNodeStatus={nodeNeoStatus}/>
           {focusId === 'site-root' && !runtimeBlocked && !projectGraph&&<div className="mx-auto mt-3 w-full max-w-4xl min-w-0">
             {elementGraph ? <GraphInventory graph={elementGraph} onStyleCommit={commitGraphStyle}/> : <p className="text-xs text-amber-300">Rendered parameter graph unavailable; no verification inferred.</p>}
           </div>}
         </div>}
 
         {/* Selected node inspector panel */}
-        {inspectorOpen && <aside id="dependency-map-inspector" aria-label="Dependency details" onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();closeInspector()}}} className={`os-map-inspector flex min-h-0 min-w-0 ${inspectorMode==='todo'?'max-h-[48vh]':'max-h-[36vh]'} flex-col overflow-hidden border-t border-line bg-panel @[760px]:max-h-none @[760px]:border-t-0 @[760px]:border-l`}>
+        {inspectorOpen && !(projectGraph&&todoRoot) && <aside id="dependency-map-inspector" aria-label="Dependency details" onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();closeInspector()}}} className={`os-map-inspector flex min-h-0 min-w-0 ${projectGraph?'h-full w-full rounded-xl border border-line':inspectorMode==='todo'?'max-h-[48vh]':'max-h-[36vh]'} flex-col overflow-hidden bg-panel ${projectGraph?'':'border-t border-line @[760px]:max-h-none @[760px]:border-t-0 @[760px]:border-l'}`}>
           <div className="shrink-0 border-b border-line px-2.5 py-1.5">
             <div className="flex items-center gap-1.5">
               {inspectorMode==='properties'&&<StatusIcon status={selectedNode.status} />}
@@ -632,14 +637,14 @@ export function DependencyMapView({
             </div>}
             <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-md bg-black/20 p-0.5" aria-label="Dependency sidebar view">
               {(['todo','properties'] as const).map(mode=><button key={mode} type="button" aria-pressed={mode==='todo'?Boolean(todoRootId):!todoRootId}
-                onClick={()=>{if(mode==='todo'){setTodoRootId(selectedNode.id)}else{setTodoRootId(null)}setInspectorMode('properties')}} className={`min-h-7 rounded px-1 text-[10px] font-medium ${(mode==='todo'?Boolean(todoRootId):!todoRootId)?'bg-white/10 text-white':'text-muted hover:text-white'}`}>
-                {mode==='todo'?'To-do · '+branchTodoCount:'Dependencies'}
+                onClick={()=>{if(mode==='todo'){setTodoRootId(projectGraph?'site-root':selectedNode.id);if(projectGraph)setInspectorOpen(false)}else{setTodoRootId(null);if(projectGraph)setInspectorOpen(false)}setInspectorMode('properties')}} className={`min-h-7 rounded px-1 text-[10px] font-medium ${(mode==='todo'?Boolean(todoRootId):!todoRootId)?'bg-white/10 text-white':'text-muted hover:text-white'}`}>
+                {mode==='todo'?(projectGraph?'Graph Navigation':'To-do · '+branchTodoCount):(projectGraph?'Graph View':'Dependencies')}
               </button>)}
             </div>
           </div>
 
-          <div key="properties-panel" className="min-h-0 min-w-0 flex-1 space-y-2 overflow-y-auto p-2.5 text-[11px] [overflow-wrap:anywhere]">
-            <p className="break-words leading-relaxed text-muted">{selectedNode.sublabel}</p>
+          <div key="properties-panel" className={`min-h-0 min-w-0 flex-1 space-y-2 overflow-y-auto [overflow-wrap:anywhere] ${projectGraph?'p-4 sm:p-6 text-sm':'p-2.5 text-[11px]'}`}>
+            {projectGraph?<MatrixComponentDetails node={selectedNode} lookup={tree.nodeMap} onOpen={id=>{const node=tree.nodeMap[id];if(node)drillInto(node)}} onDetails={id=>{const node=tree.nodeMap[id];if(node)inspectNode(node)}} onSource={selectedNode.elementId&&/^(source-(function|region|module):|generated-code:)/.test(selectedNode.elementId)?()=>onInspectElement(selectedNode.elementId!,selectedNode.pageId):undefined}/>:<p className="break-words leading-relaxed text-muted">{selectedNode.sublabel}</p>}
             {neoDagRun?.nodes[selectedNode.id]&&<details className="rounded-md border border-line p-2 text-[10px] text-muted"><summary className="cursor-pointer text-white">Neo dependency receipt</summary><p className="mt-1">{nodeNeoStatus(selectedNode.id)}</p><p className="break-all">{neoDagRun.nodes[selectedNode.id].neoId??'Pending admission'}</p>{neoDagRun.nodes[selectedNode.id].job&&<p>Job: {neoDagRun.nodes[selectedNode.id].job}</p>}{neoDagRun.nodes[selectedNode.id].summary&&<p className="break-words">{neoDagRun.nodes[selectedNode.id].summary}</p>}{neoDagRun.nodes[selectedNode.id].receiptDigest&&<p className="break-all">Receipt: {neoDagRun.nodes[selectedNode.id].receiptDigest}</p>}{neoDagRun.nodes[selectedNode.id].childReceipts?.map(c=><p key={c.nodeId} className="break-all">Child {c.nodeId}: {c.digest.slice(0,12)}</p>)}{neoDagRun.nodes[selectedNode.id].code&&<p className="text-amber-200 break-words">{neoDagRun.nodes[selectedNode.id].code}</p>}{neoDagRun.nodes[selectedNode.id].blockedBy?.map(id=><p key={id}>Blocked by {id}</p>)}</details>}
             <details key={'summary-'+selectedNode.id} className="group min-w-0 rounded-md border border-line">
               <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between rounded-md px-2 text-[11px] font-medium text-muted [&::-webkit-details-marker]:hidden">Summary <ChevronRight aria-hidden="true" className="size-3 transition-transform group-open:rotate-90 motion-reduce:transition-none"/></summary>
@@ -697,7 +702,7 @@ export function DependencyMapView({
               </div>
             ) : (
               <div className="rounded-lg border border-line bg-panel p-2.5 text-white/80">
-                Existing static dependency checks passed. Responsive layout and rendered behavior require separate evidence.
+                {isMatrixPlan(selectedNode)?'Planned component. No implementation or verification receipt is bound yet.':'Existing static dependency checks passed. Responsive layout and rendered behavior require separate evidence.'}
               </div>
             )}
 

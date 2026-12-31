@@ -69,8 +69,9 @@ export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=fa
               <div className="mt-0.5 text-[11px] text-muted/80">{focusNode.sublabel}</div>
               <div className="mt-2 flex items-center gap-2 text-[10px]">
                 <span className="rounded-full bg-black/35 px-2 py-0.5 text-white/75 tabular-nums">
-                  {executionStatus?childStates.filter(s=>s==='verified').length:visibleChildren.filter(c=>c.status==='ok').length} {executionStatus?'Complete':'ok'}
+                  {executionStatus?childStates.filter(s=>s==='verified').length:visibleChildren.filter(c=>c.status==='ok'&&(!customStatus||customStatus(c)==='Static checks clear')).length} {executionStatus?'Complete':customStatus?'Static clear':'ok'}
                 </span>
+                {customStatus&&visibleChildren.some(c=>customStatus(c).startsWith('Planned'))&&<span className="rounded-full bg-white/5 px-2 py-0.5 text-muted">{visibleChildren.filter(c=>customStatus(c).startsWith('Planned')).length} Planned</span>}
                 {focusNode.errorCount > 0 && (
                   <span className="rounded-full bg-white/5 px-2 py-0.5 text-red-300 tabular-nums">
                     {focusNode.errorCount} err
