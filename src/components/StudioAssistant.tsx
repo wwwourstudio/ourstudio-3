@@ -60,7 +60,7 @@ export function OurStudioSparkle({ working = false, size = 16 }: { working?: boo
   )
 }
 
-export function Assistant({ children, working = false, showLabel = false }: { children: ReactNode; working?: boolean; showLabel?: boolean }) {
+export function Assistant({ children, working = false, showLabel = false, speaker='Dojo' }: { children: ReactNode; working?: boolean; showLabel?: boolean; speaker?:string }) {
   return <div className="os-fade-up flex items-start gap-3">
     <span data-assistant-icon className="relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-shell/50 text-white">
       <span className="relative z-10 inline-flex items-center justify-center">
@@ -68,7 +68,7 @@ export function Assistant({ children, working = false, showLabel = false }: { ch
       </span>
     </span>
     <div className="min-w-0 flex-1">
-      {showLabel && <div data-assistant-label className="flex min-h-8 items-center text-[11px] font-medium text-muted/65">Dojo</div>}
+      {showLabel && <div data-assistant-label className="flex min-h-8 items-center text-[11px] font-medium text-muted/65">{speaker}</div>}
       {children}
     </div>
   </div>

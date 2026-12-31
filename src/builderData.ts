@@ -224,6 +224,7 @@ export type RetryAction =
   | { kind: 'expand-graph'; msgIndex: number; choice: 'A' | 'B' }
 
 export type Message = {
+  speaker?:string
   /** Exact attempt starting revision, separate from successful rewind version. */
   retryBaseVersion?: number
   /** Local time of the actually recorded assistant turn, never backfilled. */
