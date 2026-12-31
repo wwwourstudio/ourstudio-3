@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto'
+import {createNativeNeoLeaf} from '../src/server/nativeNeoLeaf.ts'
 import type {AdminAuthority} from '../src/server/adminRoutes.ts'
 import {createAdminWorkQueue,privateQueueFileStore} from '../src/server/adminWorkQueue.ts'
 import {readFileSync,lstatSync,realpathSync,mkdirSync,existsSync} from 'node:fs'
@@ -14,7 +15,7 @@ import {startOwnerLocalProtectedSource} from '../src/server/ownerLocalProtectedS
 /** Operator-owned private configuration file. Never load user-supplied paths or credentials through HTTP. */
 if(process.platform!=='darwin'||process.argv.length!==4||process.argv[2]!=='--config')throw Error('Use the Mac owner-local source startup with one private config file.')
 const configPath=realpathSync(process.argv[3]);if(lstatSync(process.argv[3]).isSymbolicLink()||(lstatSync(configPath).mode&0o077)!==0)throw Error('Private owner config required.')
-const c=JSON.parse(readFileSync(configPath,'utf8')),keys=['ownerUid','firebaseProjectId','firebaseAuthMode','firebaseApiKey','ownerHome','githubExecutable','gitExecutable','githubUserId','repositoryId','explicitOwnerApproval','automaticImportRepair','checkout','revision','privateDirectory','dependencies','nodeExecutable','helperPath','helperSha256','publicKeyFile','distDirectory','port','sourceEnabled','queueSeed','queueSeedSha256','bridgeEnabled']
+const c=JSON.parse(readFileSync(configPath,'utf8')),keys=['ownerUid','firebaseProjectId','firebaseAuthMode','firebaseApiKey','ownerHome','githubExecutable','gitExecutable','githubUserId','repositoryId','explicitOwnerApproval','automaticImportRepair','checkout','revision','privateDirectory','dependencies','nodeExecutable','helperPath','helperSha256','publicKeyFile','distDirectory','port','sourceEnabled','queueSeed','queueSeedSha256','bridgeEnabled','nativeNeoExecutable','nativeNeoSha256']
 if(!c||Object.keys(c).some(k=>!keys.includes(k))||c.firebaseProjectId!=='ourstudio-dojo-staging'||(c.automaticImportRepair!==undefined&&typeof c.automaticImportRepair!=='boolean')||(c.sourceEnabled===false&&c.automaticImportRepair===true)||(c.sourceEnabled!==false&&(c.explicitOwnerApproval!==true||c.githubUserId!==82258008||c.repositoryId!==1514777180))||!c.ownerUid||!Number.isSafeInteger(c.port)||c.port<1024||c.port>65535)throw Error('Exact dedicated owner and existing repository approval required.')
 const privateDirectory=realpathSync(c.privateDirectory),checkout=realpathSync(c.checkout),dist=realpathSync(c.distDirectory)
 if((lstatSync(privateDirectory).mode&0o077)!==0||lstatSync(c.privateDirectory).isSymbolicLink()||privateDirectory===checkout||privateDirectory.startsWith(checkout+sep)||checkout.startsWith(privateDirectory+sep)||privateDirectory===dist||privateDirectory.startsWith(dist+sep)||dist.startsWith(privateDirectory+sep))throw Error('Separate private source authority directory required.')
@@ -29,5 +30,10 @@ else{
  authority=createRuntimeProtectedSourceAuthority({firebaseProjectId:c.firebaseProjectId,dedicatedAdminUid:c.ownerUid,auth,device,...(c.automaticImportRepair===true?{automaticImportRepair:true as const}:{}),verifyDeviceSession:(token,uid)=>device!.verifyDeviceSession(token,uid),readPlatformEvidence:async()=>[],checkout,revision:c.revision,proposalDirectory:sub('proposals'),promotion:port=>createSourcePromotion({source:port,checkout,privateDirectory:sub('qualification'),dependencies:c.dependencies,checks,writer})})
 }
 if(c.queueSeed||c.queueSeedSha256){if(!c.queueSeed||!c.queueSeedSha256||!/^[a-f0-9]{64}$/.test(c.queueSeedSha256))throw Error('Explicit private queue seed required.');const bytes=readFileSync(c.queueSeed);if(createHash('sha256').update(bytes).digest('hex')!==c.queueSeedSha256)throw Error('Private queue seed digest mismatch.');authority.workQueue=createAdminWorkQueue(bytes,c.queueSeedSha256,privateQueueFileStore(join(sub('queue'),'state.json')))}
+// Operator-supplied native executable and digest are separate from source/device grants.
+if(c.nativeNeoExecutable!==undefined||c.nativeNeoSha256!==undefined){
+ if(typeof c.nativeNeoExecutable!=='string'||typeof c.nativeNeoSha256!=='string'||!/^[a-f0-9]{64}$/.test(c.nativeNeoSha256)||typeof c.revision!=='string'||!/^[a-f0-9]{40}$/.test(c.revision))throw Error('Exact local native Neo executable and revision required.')
+ authority.nativeNeo={leaf:createNativeNeoLeaf({executable:c.nativeNeoExecutable,sha256:c.nativeNeoSha256}),revision:c.revision}
+}
 const server=startOwnerLocalProtectedSource(authority,dist,c.port,{bridge:c.bridgeEnabled===true});server.once('listening',()=>console.log('OurStudio private owner workspace listening on http://127.0.0.1:'+c.port+' (loopback only; opt in from account menu).'))
 for(const event of ['SIGINT','SIGTERM'] as const)process.once(event,()=>{device?.revoke();server.close(()=>process.exit(0))})

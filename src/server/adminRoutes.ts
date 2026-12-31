@@ -1,6 +1,8 @@
 import express from 'express'
 import type {OwnerCiPort} from './githubOwnerCi.ts'
 import {validOwnerCiDispatchRequest} from '../ownerSourceCi.ts'
+import {randomUUID} from 'node:crypto'
+import type {createNativeNeoLeaf,NativeNeoReceipt} from './nativeNeoLeaf.ts'
 import {adminQuestion,makeAdminManifest} from '../adminHealthContract.ts'
 import type {AdminWorkQueue,QueueView} from './adminWorkQueue.ts'
 import type {EngineeringReader} from './engineeringInventory.ts'
@@ -19,10 +21,12 @@ export type AdminAuthority={
  authenticate(token:string):Promise<{uid:string;verified:boolean;platformAdmin:boolean}|null>
  readPlatformEvidence():Promise<unknown>
  engineeringSnapshot?:EngineeringReader
+ ownerCi?:OwnerCiPort
+ /** Explicit operator-installed local native leaf; never configured in hosted authority. */
+ nativeNeo?:{leaf:ReturnType<typeof createNativeNeoLeaf>;revision:string}
  /** A real provider validates an enrolled, unexpired device session bound to this exact user.
   * Never infer this from a browser flag, email, Firebase sign-in alone, or claimed device ID. */
  protectedSource?:{port:AnyProtectedSourcePort;device?:SourceDeviceAuthority;promotion?:SourcePromotionPort;automaticImportRepair?:true;verifyDeviceSession(token:string,uid:string):Promise<{uid:string;verified:true;enrolled:true;expiresAt:number}|null>}
- ownerCi?:OwnerCiPort
  workQueue?:AdminWorkQueue|{read():Promise<QueueView>;add(task:string):Promise<QueueView>}
 }
 export function createAdminRouter(authority?:AdminAuthority){
@@ -46,6 +50,23 @@ export function createAdminRouter(authority?:AdminAuthority){
  router.get('/source-ci',async(_req,res)=>{try{const base=await authority?.ownerCi?.base();return base?res.json({enabled:true,base}):res.status(503).json({enabled:false})}catch{return res.status(503).json({enabled:false})}})
  router.post('/source-ci',express.json({limit:'1kb'}),async(req,res)=>{if(!validOwnerCiDispatchRequest(req.body))return res.status(400).json({error:'Exact supported source recipe and base required.'});if(!authority?.ownerCi)return res.status(503).json({error:'Automatic source verification is not connected.'});const uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7),recheck=async()=>{const i=await authority.authenticate(token);return Boolean(i?.verified&&i.platformAdmin&&i.uid===uid)};try{const result=await authority.ownerCi.dispatch(req.body,recheck);return result?res.status(202).json(result):res.status(409).json({error:'Source base changed or authority unavailable.'})}catch{return res.status(503).json({error:'Dispatch could not be confirmed. Check the existing request; do not retry automatically.'})}})
  router.get('/source-ci/run',async(req,res)=>{const {base,requestId}=req.query;if(!gitHash(base)||typeof requestId!=='string'||!/^[a-f0-9]{64}$/.test(requestId))return res.status(400).json({error:'Exact source request required.'});try{const result=await authority?.ownerCi?.status(base,requestId);return result?res.json(result):res.status(404).json({error:'Source request unavailable.'})}catch{return res.status(503).json({error:'Source run unavailable.'})}})
+ // Native compute is separately registered and requires an owner-authenticated, exact
+ // foreground local request. No source path, credentials or source write is exposed.
+ router.post('/native-neo/teacher',express.json({limit:'1kb',strict:true}),async(req,res)=>{
+  const native=authority?.nativeNeo,b=req.body,uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7)
+  const host=req.get('host'),local=req.socket.remoteAddress==='127.0.0.1'&&(host==='127.0.0.1:'+req.socket.localPort||host==='localhost:'+req.socket.localPort)
+  if(!native||authority?.mode!=='runtime'||!local)return res.status(404).json({error:'Native Neo unavailable.'})
+  if(!b||Object.keys(b).sort().join(',')!=='explicit,revision,state'||b.explicit!==true||b.revision!==native.revision||!Array.isArray(b.state)||b.state.length!==6||b.state.some((n:unknown)=>typeof n!=='number'||!Number.isFinite(n)||n<0||n>1))return res.status(400).json({error:'Exact local measured-state proposal required.'})
+  const controller=new AbortController();const close=()=>controller.abort();res.once('close',close)
+  try{const check=async()=>{const i=await authority.authenticate(token);return Boolean(i?.verified&&i.uid===uid&&i.platformAdmin&&!controller.signal.aborted)}
+   if(!await check())return res.status(403).json({error:'Access denied.'})
+   const receipt=await native.leaf.run({taskId:'training:axiom:teacher-plan',leafId:'neo:canonical-teacher-plan',attemptId:randomUUID(),sourceRevision:native.revision},{kind:'canonical-teacher-plan',state:b.state},{signal:controller.signal,isCurrent:()=>!controller.signal.aborted})
+   if(!await check())return res.status(403).json({error:'Access denied.'})
+   return res.json(receipt)
+  }catch{return res.status(409).json({error:'Native Neo proposal unavailable; nothing applied.'})}
+  finally{res.off('close',close)}
+ })
+
  router.get('/device/status',async(req,res)=>{const device=authority?.protectedSource?.device;if(!device)return res.status(503).json({error:'Native device session unavailable.'});try{const uid=res.locals.adminUid as string,session=await device.verifyDeviceSession(req.get('authorization')!.slice(7),uid);return res.json({enrolled:true,authorized:Boolean(session),...(session?{expiresAt:session.expiresAt}:{})})}catch{return res.status(503).json({error:'Native device session unavailable.'})}})
  router.post('/device/authorize',async(req,res)=>{const device=authority?.protectedSource?.device;if(!device)return res.status(503).json({error:'Native device session unavailable.'});try{const uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7),session=await device.authorize(token,uid),identity=await authority!.authenticate(token);if(!session||!identity?.verified||identity.uid!==uid||!identity.platformAdmin){device.revoke();return res.status(403).json({error:'Native device authorization denied.'})}return res.json({enrolled:true,authorized:true,expiresAt:session.expiresAt})}catch{device.revoke();return res.status(503).json({error:'Native device session unavailable.'})}})
  router.post('/device/revoke',(_req,res)=>{const device=authority?.protectedSource?.device;if(!device)return res.status(503).json({error:'Native device session unavailable.'});device.revoke();return res.json({authorized:false})})
@@ -79,11 +100,19 @@ export function createAdminRouter(authority?:AdminAuthority){
   try{const source=authority!.protectedSource!,uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7)
    const current=async()=>{const identity=await authority!.authenticate(token);return Boolean(identity?.verified&&identity.uid===uid&&identity.platformAdmin&&deviceAllowed(await source.verifyDeviceSession(token,uid),uid))}
    if(!await current())return res.status(403).json({error:'Access denied.'})
-   const result=await planDojoSourceLeaf(source.port,uid,body.change);if(!result)return res.status(409).json({error:'Exact Neo source or module compile leaf unavailable. Source unchanged.'})
+   let nativeVerification:NativeNeoReceipt|undefined
+   const native=authority?.mode==='runtime'&&authority.nativeNeo?.revision===body.change.revision?authority.nativeNeo:undefined
+   const controller=new AbortController(),close=()=>controller.abort();res.once('close',close)
+   let result:Awaited<ReturnType<typeof planDojoSourceLeaf>>
+   try{result=await planDojoSourceLeaf(source.port,uid,body.change,undefined,native?async input=>{
+    nativeVerification=await native.leaf.run({taskId:input.jobId,leafId:'verify:native-exact-source-replacement',attemptId:randomUUID(),sourceRevision:body.change.revision},{kind:'exact-source-replacement',base:input.base,candidate:input.candidate,before:body.change.before,after:body.change.after,baseSha256:input.baseSha256,candidateSha256:input.candidateSha256},{signal:controller.signal,isCurrent:()=>!controller.signal.aborted})
+    if(controller.signal.aborted)throw Error('Cancelled native verification')
+   }:undefined)}finally{res.off('close',close)}
+   if(!result)return res.status(409).json({error:'Exact Neo source or module compile leaf unavailable. Source unchanged.'})
    if(!await current())return res.status(403).json({error:'Access denied.'})
-   if(body.action==='prepare')return res.json(result)
+   if(body.action==='prepare')return res.json(nativeVerification?{...result,nativeVerification}:result)
    if(result.id!==body.receiptId)return res.status(409).json({error:'Source receipt changed; review again.'})
-   const proposal=await source.port.stage(uid,body.change,result);return proposal&&proposal.candidateSha256===result.afterSha256?res.json({result,proposal}):res.status(409).json({error:'Source proposal readback unavailable.'})
+   const proposal=await source.port.stage(uid,body.change,result);return proposal&&proposal.candidateSha256===result.afterSha256?res.json({result,proposal,...(nativeVerification?{nativeVerification}:{})}):res.status(409).json({error:'Source proposal readback unavailable.'})
   }catch{return res.status(503).json({error:'Protected Neo source execution unavailable.'})}
  })
  // Owner-only whole-project source qualification and explicitly approved branch promotion.
