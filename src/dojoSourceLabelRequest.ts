@@ -1,15 +1,19 @@
 import {allowedSystemSource,applyScopedSourceChange,type SourceFile,type SourceChange} from './protectedSystemProject'
 export type SourceLabelRequest={path:string;before:string;after:string}
 const validLabel=(s:string)=>s.trim()===s&&s.length>0&&s.length<=100&&/^[\p{L}\p{N} .,!?:;()/+&–—-]+$/u.test(s)&&!/[<&]/.test(s)
-export const sourceLabelHelp='Change UI label in src/components/Name.tsx from "Old label" to "New label"'
-/** Deliberately small user-readable admission grammar. It never interprets
- * arbitrary commands or executable syntax as a source edit. */
+export const sourceLabelHelp='Change the label "Old label" to "New label" in src/components/Name.tsx'
+const sourceCommand=(text:string)=>text.trim().replace(/^(?:(?:hey|hi|hello)\s+)?dojo[ ,!:]+/i,'').replace(/^(?:(?:please|(?:can|could|would|will) you|i (?:want|need) you to)\s+){1,2}/i,'').replace(/[“”]/g,'"').trim()
+/** Only bounded, quoted static label changes in a named component are admitted.
+ * Both natural word orders identify the same exact path and literals. */
 export function parseSourceLabelRequest(input:string):SourceLabelRequest|null{
- const m=input.trim().replace(/^dojo[, :]+/i,'').replace(/^please\s+/i,'').match(/^(?:change|replace|rename)\s+(?:the\s+)?(?:UI\s+)?label\s+in\s+(src\/components\/[A-Za-z0-9_/-]+\.tsx)\s+from\s+"([^"\r\n]+)"\s+to\s+"([^"\r\n]+)"[.!]?$/i)
- if(!m||!allowedSystemSource(m[1])||!validLabel(m[2])||!validLabel(m[3])||m[2]===m[3])return null
- return {path:m[1],before:m[2],after:m[3]}
+ const text=sourceCommand(input),pathFirst=text.match(/^(?:change|replace|rename)\s+(?:the\s+)?(?:(?:UI|account menu|menu|button|heading|navigation|visible|accessibility|page|site)\s+)?label\s+in\s+(src\/components\/[A-Za-z0-9_/-]+\.tsx)\s+from\s+"([^"\r\n]+)"\s+to\s+"([^"\r\n]+)"[.!?]?$/i),labelFirst=text.match(/^(?:change|replace|rename)\s+(?:the\s+)?(?:(?:UI|account menu|menu|button|heading|navigation|visible|accessibility|page|site)\s+)?label\s+(?:from\s+)?"([^"\r\n]+)"\s+to\s+"([^"\r\n]+)"\s+in\s+(src\/components\/[A-Za-z0-9_/-]+\.tsx)[.!?]?$/i)
+ const match=pathFirst?[pathFirst[1],pathFirst[2],pathFirst[3]]:labelFirst?[labelFirst[3],labelFirst[1],labelFirst[2]]:null
+ if(!match||!allowedSystemSource(match[0])||!validLabel(match[1])||!validLabel(match[2])||match[1]===match[2])return null
+ return {path:match[0],before:match[1],after:match[2]}
 }
-export function resemblesSourceLabelRequest(text:string){return /\b(?:change|replace|rename)\s+(?:the\s+)?(?:UI\s+)?label\s+in\s+src\//i.test(text)}
+/** Planning source work is a separate explicit request, never inferred from a code-change command. */
+export function explicitSourceTodoRequest(text:string){const q=sourceCommand(text);return /^(?:add|create|record|queue)\s+(?:(?:a|an|the|new)\s+)?(?:to[- ]?do(?:\s+list)?|task|planned task)(?:[ :,.]|$)/i.test(q)||/^(?:add|put|record|queue)\b[\s\S]*\b(?:to|on|in)\s+(?:the|my|our)?\s*(?:to[- ]?do list|task list)[.!?]?$/i.test(q)}
+export function resemblesSourceLabelRequest(text:string){const q=sourceCommand(text);return /^(?:change|replace|rename|fix|repair|edit|rewrite|write|update|implement|modify|patch|remove|add|build|compile|push|deploy|publish|refactor|create|delete|wire|connect|enable|configure|review|inspect|diagnose|learn|train)\b/i.test(q)&&/\b(?:label|source(?: code| file)?|code|github|repository|git|branch|commit|patch|import|compiler|compile)\b|(?:^|\s)src\/|\.(?:tsx?|jsx?|mjs|css)\b/i.test(q)}
 /** Reuse the verified literal-change contract, requiring one exact JSX text
  * or static accessibility/title attribute, never a JS expression or code token. */
 export function bindSourceLabelRequest(file:SourceFile,request:SourceLabelRequest):SourceChange|null{
