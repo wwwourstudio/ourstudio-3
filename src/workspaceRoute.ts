@@ -1,7 +1,11 @@
+export type SystemWorkspaceView='preview'|'dependencies'|'todo'|'source'
+export function systemWorkspaceHref(view:SystemWorkspaceView){return '/builder?system=ourstudio&view='+view}
+export const SYSTEM_PREVIEW_HREF=systemWorkspaceHref('preview')
 export const SYSTEM_GRAPH_HREF='/builder?system=ourstudio&view=dependencies'
 export const SYSTEM_TODO_HREF='/builder?system=ourstudio&view=todo'
 export function isSystemTodoLocation(location:Pick<Location,'pathname'|'search'>){const p=new URLSearchParams(location.search);return isSystemGraphLocation(location)&&p.get('view')==='todo'}
-export function isSystemGraphLocation(location:Pick<Location,'pathname'|'search'>){const p=new URLSearchParams(location.search);return location.pathname.replace(/\/$/,'')==='/builder'&&p.get('system')==='ourstudio'&&['dependencies','todo'].includes(p.get('view')??'')&&!p.has('project')}
+export function systemWorkspaceView(location:Pick<Location,'pathname'|'search'>):SystemWorkspaceView|null{const p=new URLSearchParams(location.search),view=p.get('view');return location.pathname.replace(/\/$/,'')==='/builder'&&p.get('system')==='ourstudio'&&['preview','dependencies','todo','source'].includes(view??'')&&!p.has('project')?view as SystemWorkspaceView:null}
+export function isSystemGraphLocation(location:Pick<Location,'pathname'|'search'>){return systemWorkspaceView(location)!==null}
 /** Navigation contains project identity only, never the private build prompt. */
 export function readWorkspaceLocation(location: Pick<Location, 'pathname' | 'search'>) {
   if(isSystemGraphLocation(location))return {view:'home' as const,projectId:null}

@@ -42,6 +42,8 @@ import {canRequestOwnerAnswer} from './dependencyMap'
 import {deriveProjectChecklist} from './projectChecklist'
 import {ProjectChecklistCard} from './components/ProjectChecklistCard'
 import {WorkspaceEditor} from './components/WorkspaceEditor'
+import {Assistant,OurStudioSparkle} from './components/StudioAssistant'
+import {StudioComposerFrame,StudioComposerTextarea} from './components/StudioComposer'
 import {builderNextActions,isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
 import {availableFeaturePrompts,inspectDojoQuality,isFeaturesRequest,isFixSelected,isQualityRequest,qualityReply,selectedRepairIds,siteRepairChatIntent} from './dojoQuality'
 import {rankDojoSuggestions,type SuggestionRequest} from './neoComposerRank'
@@ -50,7 +52,8 @@ import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './compo
 import {detectReleaseChatAction,validReleaseChatAction} from './releaseChatAction'
 import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
 import {checkOwnerAdminGraphAccess} from './firebaseOwnerAdminGraph'
-import {ProtectedEditorScope} from './components/ProtectedEditorScope'
+import {useSystemEditorScope,systemEditorIdentity,systemEditorPages} from './useSystemEditorScope'
+import {SYSTEM_PROJECT_ID} from './protectedSystemProject'
 import {PromptAssistActions} from './components/PromptAssistActions'
 import {ComposerSuggestionRail} from './components/ComposerSuggestionRail'
 import {queueQuestionBlock as composerQuestionBlock} from './promptQueue'
@@ -63,7 +66,7 @@ import {historicalProgress} from './chatProgressPresentation'
 import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, verifyResponsiveSite, type ResponsiveEvidence } from './responsiveVerification'
 import { createLocalBuildPlan, compileApprovedGraph, repairApprovedGraphLeaf, GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
 import { discoverPrivateDojoStage, executePrivateDojoStage } from './privateDojoStageClient'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type SetStateAction } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type SetStateAction } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
   buildHomepageSiteFromVariant,
@@ -149,7 +152,7 @@ import { graphTimelinePending, graphTimelineBlocked, timelineFromPlanResponse, r
 import { StudioLoader } from './components/StudioLoader'
 import { PortalTransition, type RouteEntrance } from './components/PortalTransition'
 import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE,isDojoUnavailableMessage } from './dojoCapabilities'
-import { readWorkspaceLocation, workspaceHref, isSystemGraphLocation, SYSTEM_TODO_HREF, systemWorkspaceReturnState, systemWorkspaceReturnProject } from './workspaceRoute'
+import { readWorkspaceLocation, workspaceHref, isSystemGraphLocation, SYSTEM_PREVIEW_HREF, SYSTEM_TODO_HREF, systemWorkspaceReturnState, systemWorkspaceReturnProject } from './workspaceRoute'
 import {
   assets,
   defaultFaq,
@@ -183,81 +186,11 @@ function formatTime() {
   return new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
-function OurStudioSparkle({ working = false, size = 16 }: { working?: boolean; size?: number }) {
-  return (
-    <svg
-      aria-hidden="true"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.6}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={`shrink-0 overflow-visible text-white ${working ? 'os-ai-thinking-svg' : ''}`}
-    >
-      {working && (
-        <>
-          <circle
-            cx="12"
-            cy="12"
-            r="6.2"
-            fill="currentColor"
-            stroke="none"
-            className="os-ai-halo"
-          />
-          <g className="os-ai-orbit-group">
-            <circle
-              cx="12"
-              cy="12"
-              r="9.8"
-              stroke="currentColor"
-              strokeWidth="1.35"
-              className="os-ai-orbit"
-            />
-          </g>
-        </>
-      )}
-      <path
-        d="M12 3.2c.7 5.1 2.7 7.1 7.8 7.8-5.1.7-7.1 2.7-7.8 7.8-.7-5.1-2.7-7.1-7.8-7.8 5.1-.7 7.1-2.7 7.8-7.8Z"
-        className={working ? 'os-ai-star-main' : undefined}
-        fill="currentColor"
-        fillOpacity={working ? 0.28 : 0}
-      />
-      <path
-        d="M19 14.5v5m-2.5-2.5h5"
-        strokeWidth={1.65}
-        className={working ? 'os-ai-star-mini' : undefined}
-      />
-      {working && (
-        <circle
-          cx="5.5"
-          cy="6.5"
-          r="1.3"
-          fill="currentColor"
-          stroke="none"
-          className="os-ai-star-micro"
-        />
-      )}
-    </svg>
-  )
-}
-
-function Assistant({ children, working = false, showLabel = false }: { children: ReactNode; working?: boolean; showLabel?: boolean }) {
-  return <div className="os-fade-up flex items-start gap-3">
-    <span data-assistant-icon className="relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-shell/50 text-white">
-      <span className="relative z-10 inline-flex items-center justify-center">
-        <OurStudioSparkle working={working} size={17} />
-      </span>
-    </span>
-    <div className="min-w-0 flex-1">
-      {showLabel && <div data-assistant-label className="flex min-h-8 items-center text-[11px] font-medium text-muted/65">Dojo</div>}
-      {children}
-    </div>
-  </div>
-}
-
+const OwnerScopeChat=lazy(()=>import('./components/AdminDojoChat').then(m=>({default:m.AdminDojoChat})))
+const OwnerScopeQueue=lazy(()=>import('./components/AdminWorkQueue').then(m=>({default:m.AdminWorkQueue})))
+const OwnerScopeSource=lazy(()=>import('./components/BrowserSystemSource').then(m=>({default:m.BrowserSystemSource})))
+const OwnerScopeCapability=lazy(()=>import('./components/DojoCapabilityDisclosure').then(m=>({default:m.DojoCapabilityDisclosure})))
+const scopeNoop=()=>{}
 /** The owner is the lifecycle boundary for every editor state, ref, async callback and cache. */
 export default function App() {
   const [identity, setIdentity] = useState<User | null | undefined>(OWNER_LOCAL_ONLY?null:undefined)
@@ -270,7 +203,7 @@ export default function App() {
   return <WorkspaceApp key={identity ? 'owner:'+identity.uid : 'guest'} authUser={identity} guestHandoff={identity?(guestHandoff?.owner===identity.uid?guestHandoff:readGuestHandoff(window.sessionStorage,identity.uid)):null} onGuestHandoff={h=>{setGuestHandoff(h);setGuestHandoffError(null)}} guestHandoffError={identity&&guestHandoffError?.owner===identity.uid?guestHandoffError.message:null} onGuestHandoffError={setGuestHandoffError} />
 }
 
-function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,onGuestHandoffError }: { authUser: User | null;guestHandoff:GuestHandoff|null;onGuestHandoff:(h:GuestHandoff|null)=>void;guestHandoffError:string|null;onGuestHandoffError:(e:{owner:string;message:string})=>void }) {
+export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,onGuestHandoffError }: { authUser: User | null;guestHandoff:GuestHandoff|null;onGuestHandoff:(h:GuestHandoff|null)=>void;guestHandoffError:string|null;onGuestHandoffError:(e:{owner:string;message:string})=>void }) {
   const guest = authUser === null
   const recoveryAttempt=useRef('')
   const [recoveryBusy,setRecoveryBusy]=useState(false)
@@ -407,6 +340,8 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const [historyOpen, setHistoryOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [privateAdminOwner,setPrivateAdminOwner]=useState<string|null>(null)
+  const systemUser=authUser&&privateAdminOwner===authUser.uid?authUser:null
+  const systemScope=useSystemEditorScope(systemUser)
   const [verifiedPlatformAdmin,setVerifiedPlatformAdmin]=useState(false)
   const privateAdminToken=useMemo(()=>async()=>{
     if(!authUser||auth.currentUser?.uid!==authUser.uid)throw Error('Account changed.')
@@ -415,7 +350,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     return token
   },[authUser])
   const adminRouteAttempt=useRef(0),[systemRouteEpoch,setSystemRouteEpoch]=useState(0)
-  const openPrivateAdmin=useCallback(()=>{if(!authUser||auth.currentUser?.uid!==authUser.uid)return;const attempt=++adminRouteAttempt.current,from=window.location.pathname+window.location.search;void checkOwnerAdminGraphAccess(authUser).then(allowed=>{if(adminRouteAttempt.current!==attempt||auth.currentUser?.uid!==authUser.uid||window.location.pathname+window.location.search!==from)return;if(!allowed){setVerifiedPlatformAdmin(false);setNotice('Verified Super Admin graph access is unavailable.');return}if(!isSystemGraphLocation(window.location)){const returnProject=workspaceViewRef.current==='builder'?workspaceProjectRef.current??undefined:undefined;window.history.pushState(systemWorkspaceReturnState(authUser.uid,returnProject),'',SYSTEM_TODO_HREF)}showRouteLoader({portal:false});setPrivateAdminOwner(authUser.uid)}).catch(()=>{})},[authUser])
+  const openPrivateAdmin=useCallback(()=>{if(!authUser||auth.currentUser?.uid!==authUser.uid)return;const attempt=++adminRouteAttempt.current,from=window.location.pathname+window.location.search;void checkOwnerAdminGraphAccess(authUser).then(allowed=>{if(adminRouteAttempt.current!==attempt||auth.currentUser?.uid!==authUser.uid||window.location.pathname+window.location.search!==from)return;if(!allowed){setVerifiedPlatformAdmin(false);setNotice('Verified Super Admin graph access is unavailable.');return}if(!isSystemGraphLocation(window.location)){const returnProject=workspaceViewRef.current==='builder'?workspaceProjectRef.current??undefined:undefined;window.history.pushState(systemWorkspaceReturnState(authUser.uid,returnProject),'',SYSTEM_PREVIEW_HREF);setMobilePanel('preview')}showRouteLoader({portal:false});setPrivateAdminOwner(authUser.uid)}).catch(()=>{})},[authUser])
   useEffect(()=>{setVerifiedPlatformAdmin(false);if(!authUser)return;let active=true;const check=()=>{void checkOwnerAdminGraphAccess(authUser).then(ok=>{if(active){setVerifiedPlatformAdmin(ok)}})};check();window.addEventListener('ourstudio-local-admin-paired',check);window.addEventListener('focus',check);return()=>{active=false;window.removeEventListener('ourstudio-local-admin-paired',check);window.removeEventListener('focus',check)}},[authUser?.uid,privateAdminToken])
   const closePrivateAdmin=(homeOnly=false)=>{adminRouteAttempt.current++;const requested=homeOnly||!authUser?undefined:systemWorkspaceReturnProject(window.history.state,authUser.uid);const target=requested&&(!cloudHydratedRef.current||projects.some(p=>p.id===requested))?requested:undefined;setPrivateAdminOwner(null);if(target&&projects.some(p=>p.id===target))switchProject(target,false);navigateWorkspace(target,true);showRouteLoader({portal:false,waitForPreview:Boolean(target)})}
 
@@ -979,6 +914,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
         setDeviceOpen(false)
         return
       }
+      if(systemUser)return
       const target = event.target as HTMLElement | null
       const isEditable =
         target &&
@@ -1005,7 +941,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       document.removeEventListener('mousedown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown)
     }
-  }, [accountOpen, projectsOpen, pagesOpen, deviceOpen, current, versions.length])
+  }, [accountOpen, projectsOpen, pagesOpen, deviceOpen, current, versions.length,systemUser])
 
   function navigateWorkspace(projectId?: string, replace = false, verifiedBuild = false, opening:'new'|'saved'='saved') {
     const href = workspaceHref(projectId)
@@ -2357,7 +2293,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      if (event.source !== iframeRef.current?.contentWindow) return
+      if (isSystemGraphLocation(window.location)||event.source !== iframeRef.current?.contentWindow) return
       const data = event.data
       if (!data || typeof data !== 'object') return
 
@@ -2563,11 +2499,13 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
 
   useEffect(() => {
     const onError = (event: ErrorEvent) => {
+      if(isSystemGraphLocation(window.location))return
       const msg = event.message || 'An unexpected runtime error occurred.'
       if (/websocket closed without opened|\[vite\] failed to connect/i.test(msg)) return
       addLog('error', 'Runtime', msg)
     }
     const onRejection = (event: PromiseRejectionEvent) => {
+      if(isSystemGraphLocation(window.location))return
       const reason = event.reason instanceof Error ? event.reason.message : String(event.reason || 'Unhandled promise rejection.')
       if (/websocket closed without opened|\[vite\] failed to connect/i.test(reason)) return
       addLog('error', 'Runtime', reason)
@@ -2691,7 +2629,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     revealMapQuestion(currentMessages.length)
   }
   useEffect(()=>{
-    if((!guest||auth.currentUser)&&!(authUser&&verifiedAccountReady&&cloudHydratedRef.current&&cloudStatus==='synced'&&goalPassOwnerReady(auth.currentUser?.uid??null))||!hasDraft||workspaceView!=='builder'||routeLoading!==null||activeRun||localBuildBusy||localBuildLock.current||editMode||hoverPreviewSite||repairDraftRef.current)return
+    if(systemUser||(!guest||auth.currentUser)&&!(authUser&&verifiedAccountReady&&cloudHydratedRef.current&&cloudStatus==='synced'&&goalPassOwnerReady(auth.currentUser?.uid??null))||!hasDraft||workspaceView!=='builder'||routeLoading!==null||activeRun||localBuildBusy||localBuildLock.current||editMode||hoverPreviewSite||repairDraftRef.current)return
     const latest=messages.at(-1)
     if(latest?.prompt==='Undo last change'&&latest.versionIndex===current)return
     if(latest&&(latest.clarifyingQuestions?.length&&!latest.clarifySubmitted||latest.footerSocialRequest?.status==='pending'||latest.capabilityInstall?.status==='pending'||latest.capabilityRemove?.status==='pending'||latest.planReview?.status==='pending'||latest.localBuildPlan&&!latest.localBuildReceipt))return
@@ -2703,7 +2641,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     if(attemptedAutomaticRepairs.current.size>=1000){setAutomaticRepairBlocked({projectId:activeProjectId,revision:current,ids});return}
     attemptedAutomaticRepairs.current.add(signature)
     void executeSiteNeoDag('repair',{source:'automatic',text:'Automatic exact dependency repair',nodeIds:ids})
-  },[activeProjectId,current,hasDraft,workspaceView,routeLoading,activeRun,localBuildBusy,editMode,hoverPreviewSite,messages,cloudStatus,authUser?.uid,verifiedAccountReady])
+  },[activeProjectId,current,hasDraft,workspaceView,routeLoading,activeRun,localBuildBusy,editMode,hoverPreviewSite,messages,cloudStatus,authUser?.uid,verifiedAccountReady,systemUser])
   useEffect(()=>{
     if(!hasDraft){
       setLogs(prev=>prev.filter(l=>l.source!=='Dependency validation'))
@@ -5016,9 +4954,9 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const guestHandoffStatus=authUser&&(guestHandoffError||guestHandoff&&recoveryMessage)?<div role="status" className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-muted"><span className="flex-1">{guestHandoffError||recoveryMessage}</span>{guestHandoff&&!guestHandoffError&&<button type="button" disabled={recoveryBusy} onClick={()=>void recoverDeviceDraft()} className="rounded-md bg-white/10 px-3 py-2">Retry save</button>}</div>:null
   const privateAdminActive=Boolean(authUser&&privateAdminOwner===authUser.uid)
   const routeOverlay=routeLoading ? <PortalTransition key={routeLoading.id} entrance={routeLoading} ready={!routeLoading.waitForPreview||privateAdminActive||workspaceView==='home'||!hasDraft||routePreviewReady===routeLoading.id} target={routeTargetRef} onDone={()=>finishRouteLoader(routeLoading)} /> : null
-  if(authUser&&privateAdminActive)return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="admin" className="os-route-target min-h-dvh"><ProtectedEditorScope key={authUser.uid} user={authUser} getToken={privateAdminToken} onExit={()=>closePrivateAdmin()} onSignOut={()=>{closePrivateAdmin(true);void signOutUser()}}/></div>{routeOverlay}</>
+  if(privateAdminActive&&!systemScope.ready)return <main className="grid min-h-dvh place-items-center bg-shell p-4 text-sm text-ink"><div className="max-w-sm space-y-3 text-center">{systemScope.failed?<><p role="alert">Private graph unavailable</p><button type="button" className="rounded-lg bg-white px-3 py-2 text-black" onClick={systemScope.retry}>Retry</button><button type="button" className="ml-2 rounded-lg border px-3 py-2" onClick={()=>closePrivateAdmin()}>Return to websites</button></>:<p role="status">Checking Site Admin access…</p>}</div></main>
 
-  if (workspaceView === 'home') {
+  if (!privateAdminActive && workspaceView === 'home') {
     const resume = projects.find(p => p.id === activeProjectId && !isEmptyPlanningProject(p))
       ?? projects.find(p => !isEmptyPlanningProject(p))
     return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="home" className="min-h-dvh os-route-target"><StudioHome
@@ -5052,47 +4990,49 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     </div>{routeOverlay}</>
   }
 
-  return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="builder" className="os-route-target os-builder-viewport flex min-h-0 flex-col overflow-clip bg-shell text-sm text-ink">
-    <WorkspaceEditor expanded={expanded} mobilePanel={mobilePanel} setMobilePanel={setMobilePanel} mobileChatToggle={mobileChatToggle} planning={!hasDraft&&!drawerOpen&&drawerView!=='map'} previewLabel={drawerView==='map'?'Compiler dependency map':'Live website preview'} header={<BuilderHeader
+  return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="builder" data-workspace-mode={privateAdminActive?'super-admin':undefined} data-system-project={privateAdminActive?SYSTEM_PROJECT_ID:undefined} className="os-route-target os-builder-viewport flex min-h-0 flex-col overflow-clip bg-shell text-sm text-ink">
+    <WorkspaceEditor expanded={expanded} mobilePanel={mobilePanel} setMobilePanel={setMobilePanel} mobileChatToggle={mobileChatToggle} planning={!privateAdminActive&&!hasDraft&&!drawerOpen&&drawerView!=='map'} previewLabel={privateAdminActive?'OurStudio system workspace':drawerView==='map'?'Compiler dependency map':'Live website preview'} header={<BuilderHeader
       projectsRef={projectsRef}
       accountRef={accountRef}
-      activeProject={activeProject}
-      activeProjectId={activeProjectId}
-      projects={projects}
-      currentVersionIndex={current}
+      activeProject={privateAdminActive?systemEditorIdentity:activeProject}
+      activeProjectId={privateAdminActive?SYSTEM_PROJECT_ID:activeProjectId}
+      projects={privateAdminActive?[systemEditorIdentity]:projects}
+      currentVersionIndex={privateAdminActive?0:current}
       projectsOpen={projectsOpen}
       setProjectsOpen={setProjectsOpen}
-      renamingActiveProject={renamingActiveProject}
-      setRenamingActiveProject={setRenamingActiveProject}
-      editingProjectName={editingProjectName}
-      setEditingProjectName={setEditingProjectName}
-      onRenameActiveProject={renameActiveProject}
-      onSwitchProject={switchProject}
-      onDeleteProject={deleteProject}
-      onCreateProject={() => finishHomePlanning(false)}
-      onHome={() => navigateWorkspace()}
-      onOpenHistory={() => setHistoryOpen(true)}
-      onExportPrivateBackup={downloadPrivateBackup}
-      onImportPrivateBackup={authUser ? file=>void importPrivateBackup(file) : undefined}
+      renamingActiveProject={!privateAdminActive&&renamingActiveProject}
+      setRenamingActiveProject={privateAdminActive?scopeNoop:setRenamingActiveProject}
+      editingProjectName={privateAdminActive?'':editingProjectName}
+      setEditingProjectName={privateAdminActive?scopeNoop:setEditingProjectName}
+      onRenameActiveProject={privateAdminActive?scopeNoop:renameActiveProject}
+      onSwitchProject={privateAdminActive?()=>{systemScope.navigate('preview');setProjectsOpen(false)}:switchProject}
+      onDeleteProject={privateAdminActive?scopeNoop:deleteProject}
+      onCreateProject={privateAdminActive?scopeNoop:()=>finishHomePlanning(false)}
+      onHome={privateAdminActive?()=>systemScope.navigate('preview'):()=>navigateWorkspace()}
+      onOpenHistory={privateAdminActive?()=>systemScope.navigate('todo'):()=>setHistoryOpen(true)}
+      onExportPrivateBackup={privateAdminActive?scopeNoop:downloadPrivateBackup}
+      onImportPrivateBackup={!privateAdminActive&&authUser ? file=>void importPrivateBackup(file) : undefined}
       authUser={authUser}
       accountOpen={accountOpen}
       setAccountOpen={setAccountOpen}
-      cloudStatus={cloudStatus}
-      publishProgress={publishProgress}
-      publishCompletion={publishCompletion}
-      onOpenPublish={openCurrentReleaseReview}
-      onOpenSiteConnections={()=>{if(OWNER_LOCAL_ONLY){setNotice('Cloud connections are disabled in this owner-local build.');return}setPublishProgress('idle');setPublishCompletion(0);setPublishTarget({site:siteRef.current,versionIndex:currentRef.current});setPublishConnectionsOpen(true);setPublishModalOpen(true)}}
+      cloudStatus={privateAdminActive?'synced':cloudStatus}
+      publishProgress={privateAdminActive?'idle':publishProgress}
+      publishCompletion={privateAdminActive?0:publishCompletion}
+      onOpenPublish={privateAdminActive?systemScope.openPublish:openCurrentReleaseReview}
+      onOpenSiteConnections={privateAdminActive?undefined:()=>{if(OWNER_LOCAL_ONLY){setNotice('Cloud connections are disabled in this owner-local build.');return}setPublishProgress('idle');setPublishCompletion(0);setPublishTarget({site:siteRef.current,versionIndex:currentRef.current});setPublishConnectionsOpen(true);setPublishModalOpen(true)}}
       getAdminToken={authUser?privateAdminToken:undefined}
-      onOpenPrivateAdmin={openPrivateAdmin}
+      onOpenPrivateAdmin={privateAdminActive?undefined:openPrivateAdmin}
+      onOpenAdmin={privateAdminActive?()=>closePrivateAdmin():undefined}
+      protectedProject={privateAdminActive}
       showAdminMode={verifiedPlatformAdmin}
-      onOpenAccount={view => openAuthModal(view)}
-      onOpenDepMapAccount={()=>openSiteTodo()}
-      onReplayTour={() => setTourOpen(true)}
-      onSignIn={() => openAuthModal('signin')}
+      onOpenAccount={privateAdminActive?scopeNoop:view=>openAuthModal(view)}
+      onOpenDepMapAccount={privateAdminActive?()=>systemScope.navigate('todo'):()=>openSiteTodo()}
+      onReplayTour={privateAdminActive?undefined:()=>setTourOpen(true)}
+      onSignIn={privateAdminActive?scopeNoop:()=>openAuthModal('signin')}
       onSignOut={() => {
-        void signOutUser().then(() => setNotice('Signed out. Local drafts remain saved.'))
+        if(privateAdminActive)closePrivateAdmin(true);void signOutUser().then(() => setNotice('Signed out. Local drafts remain saved.'))
       }}
-    />} chat={<>
+    />} chat={systemUser?<Suspense fallback={<p role="status" className="p-4 text-muted">Loading Dojo…</p>}><OwnerScopeChat embedded getToken={privateAdminToken} ownerGraphUser={systemUser} sourceStatus={systemScope.sourceStatus} onSourceLabelRequest={request=>{systemScope.prepare(request);setMobilePanel('preview')}} onClose={()=>closePrivateAdmin()}/></Suspense>:<>
         <div ref={chat} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-[15px] text-[12px]">
           <div role="log" aria-label="Conversation" className="space-y-5">
             {hasDraft&&!logoStudioOpen&&<LiveDojoPass busy={localBuildBusy||Boolean(activeRun)} disabled={!goalPassOwnerReady(auth.currentUser?.uid??null)} onRun={text=>{if(prompt.trim()||repairDraftRef.current||localMessagesRef.current.some(m=>m.repairQuestion&&!m.clarifySubmitted&&m.clarifyingQuestions?.length&&resolveRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,m.repairQuestion))){setNotice('Finish or cancel the current chat input first. Your unsent prompt is preserved.');return false}const plan=parseGoalPass(text,siteRef.current);if(!plan){setNotice('This goal is outside the qualified local graph recipes. No changes made.');return false}void executeGoalPass(text,plan);return true}}/>}
@@ -5517,9 +5457,8 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
             )
           })()}
           </div>
-          <form
+          <StudioComposerFrame
             onSubmit={submit}
-            data-builder-composer="true"
             data-composer-expanded={builderComposerExpanded?'true':'false'}
             data-pills-visible={builderDrafts.length?'true':'false'} data-neo-ranked={neoRank?.scope===suggestionKey?'true':'false'}
             data-composer-locked={builderComposerLocked?'true':'false'}
@@ -5549,7 +5488,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
               event.preventDefault()
               routeMediaFile(event.dataTransfer.files[0])
             }}
-            className={`os-builder-composer relative isolate flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.06] transition-colors ${builderComposerLocked?'os-thinking-composer':''} ${composerDragActive?'ring-1 ring-white/35':''}`}
+            className={`${builderComposerLocked?'os-thinking-composer':''} ${composerDragActive?'ring-1 ring-white/35':''}`}
           >
             <div className="os-builder-pill-fold" data-pills-visible={builderDrafts.length?'true':'false'} data-neo-ranked={neoRank?.scope===suggestionKey?'true':'false'} inert={!builderDrafts.length} aria-hidden={!builderDrafts.length}>
               <div className="min-h-0 overflow-hidden">
@@ -5692,8 +5631,10 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
             </fieldset>
             <div className={`flex min-w-0 gap-1 ${builderComposerExpanded?'flex-col p-1.5':'items-center p-1 sm:p-1.5'}`}>
               <div className="relative min-w-0 flex-1">
-              <textarea
+              <StudioComposerTextarea
                 ref={input}
+                expanded={builderComposerExpanded}
+                showTyping={builderShowTyping}
                 aria-label={
                   selectedItems.length > 1
                     ? `Describe a change to ${selectedItems.length} selected items`
@@ -5729,7 +5670,6 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
                   }
                 }}
                 rows={1}
-                className={`block min-w-0 w-full resize-none bg-transparent px-2 py-2.5 text-[13px] leading-5 text-white outline-none ${builderShowTyping?'placeholder:text-transparent':'placeholder:text-white/75'} ${builderComposerExpanded?'field-sizing-content max-h-32':'[field-sizing:fixed] h-10 overflow-hidden'}`}
               />
               {builderShowTyping&&<HomeTypingPlaceholder phrases={builderIdlePhrases}/>}
               </div>
@@ -5750,52 +5690,55 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
               </div>
             </div>
             {repairDraftRef.current&&!builderComposerLocked?<div className="px-2 pb-1"><button type="button" onClick={()=>{repairDraftRef.current=null;setPrompt('');setNotice('Scoped repair canceled. No dependency changed.')}} className="min-h-8 rounded-md px-2 text-xs text-muted hover:text-white ">Cancel scoped repair</button></div>:null}
-          </form>
+          </StudioComposerFrame>
         </div>
       </>} preview={<>
         <div className="relative min-h-0 flex-1 overflow-clip">
           <div
-            aria-hidden={drawerView === 'map'}
-            inert={drawerView === 'map'}
+            aria-hidden={!privateAdminActive&&drawerView === 'map'}
+            inert={!privateAdminActive&&drawerView === 'map'}
             className={`absolute inset-0 flex min-h-0 flex-col transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              drawerView === 'map'
+              !privateAdminActive&&drawerView === 'map'
                 ? 'pointer-events-none scale-[0.985] opacity-0'
                 : 'pointer-events-auto scale-100 opacity-100'
             }`}
           >
-        {hasDraft && <PreviewToolbar
-          editMode={editMode}
-          editDirty={editDirty}
-          onToggleEditMode={toggleEditMode}
+        {(privateAdminActive||hasDraft) && <PreviewToolbar
+          protectedProject={privateAdminActive}
+          editMode={privateAdminActive?systemScope.view==='source':editMode}
+          editDirty={!privateAdminActive&&editDirty}
+          onToggleEditMode={privateAdminActive?()=>systemScope.navigate(systemScope.view==='source'?'preview':'source'):toggleEditMode}
           pagesMenuRef={pagesMenuRef}
           pagesOpen={pagesOpen}
           setPagesOpen={setPagesOpen}
-          activePage={activePage}
-          sitePages={sitePages}
-          onSwitchSitePage={switchSitePage}
-          onDeleteSitePage={deleteSitePage}
-          newPageName={newPageName}
-          setNewPageName={setNewPageName}
-          onCreateSitePage={createSitePage}
+          activePage={privateAdminActive?systemEditorPages[0]:activePage}
+          sitePages={privateAdminActive?systemEditorPages:sitePages}
+          onSwitchSitePage={privateAdminActive?()=>{systemScope.navigate('preview');setPagesOpen(false)}:switchSitePage}
+          onDeleteSitePage={privateAdminActive?scopeNoop:deleteSitePage}
+          newPageName={privateAdminActive?'':newPageName}
+          setNewPageName={privateAdminActive?scopeNoop:setNewPageName}
+          onCreateSitePage={privateAdminActive?scopeNoop:createSitePage}
           deviceMenuRef={deviceMenuRef}
           deviceOpen={deviceOpen}
           setDeviceOpen={setDeviceOpen}
           device={device}
-          setDevice={setDevice}
-          canUndo={current > 0}
-          canRedo={current < versions.length - 1}
-          onUndo={undoVersion}
-          onRedo={redoVersion}
-          historyOpen={historyOpen}
-          onToggleHistory={() => setHistoryOpen(open => !open)}
+          setDevice={next=>{setDevice(next);if(privateAdminActive)systemScope.navigate('preview')}}
+          canUndo={!privateAdminActive&&current>0}
+          canRedo={!privateAdminActive&&current<versions.length-1}
+          onUndo={privateAdminActive?scopeNoop:undoVersion}
+          onRedo={privateAdminActive?scopeNoop:redoVersion}
+          historyOpen={privateAdminActive?systemScope.view==='todo':historyOpen}
+          onToggleHistory={privateAdminActive?()=>systemScope.navigate(systemScope.view==='todo'?'preview':'todo'):()=>setHistoryOpen(open=>!open)}
           expanded={expanded}
           onToggleExpanded={() => setExpanded(!expanded)}
-          hiddenElements={hiddenOnPage(site,activePage.id).map(id=>({id,label:getElementLabel(id)}))}
-          onShowHidden={id=>setDraftElementVisibility(id,false)}
+          hiddenElements={privateAdminActive?[]:hiddenOnPage(site,activePage.id).map(id=>({id,label:getElementLabel(id)}))}
+          onShowHidden={privateAdminActive?undefined:id=>setDraftElementVisibility(id,false)}
         />}
         <div className="relative flex min-h-0 flex-1 justify-center overflow-clip bg-panel p-2 sm:p-4 xl:p-5">
           <WaveguideBackground pulseKey={wavePulse+routeParticleKey} active={routeScene!=='loading'} interactive={routeScene==='settled'} background="#101012" />
-          {!hasDraft ? (() => {
+          {systemUser?<Suspense fallback={<p role="status" className="relative z-10 p-4 text-muted">Loading…</p>}>
+            {systemScope.view==='preview'?<div className={`relative z-10 flex min-h-0 w-full min-w-0 flex-col overflow-auto rounded-xl border border-line bg-panel shadow-[0_12px_45px_#0007] ${device==='mobile'?'max-w-[390px]':device==='tablet'?'max-w-[768px]':''}`}><StudioHome readOnlyPreview projects={[]} authUser={null} onStart={scopeNoop} onOpenProject={scopeNoop} onRenameProject={async()=>{}} onCreateNew={scopeNoop} onOpenAccount={scopeNoop} onSignOut={scopeNoop}/></div>:<div className="relative z-10 w-full min-w-0 overflow-auto">{systemScope.view==='source'?<OwnerScopeSource key={systemUser.uid} user={systemUser} request={systemScope.request} publishRequested={systemScope.publishRequested} onStatus={systemScope.sourceResult}/>:<>{systemScope.view==='dependencies'&&<OwnerScopeCapability allowSpecialist/>}<OwnerScopeQueue getToken={privateAdminToken} ownerGraphUser={systemUser} onUnavailable={systemScope.unavailable} view={systemScope.view==='todo'?'todo':'map'} onViewChange={next=>systemScope.navigate(next==='todo'?'todo':'dependencies')} allowTaskForm={false}/></>}</div>}
+          </Suspense>:!hasDraft ? (() => {
             const newerBuilt = resolveNewerBuiltVersion(versions, current, messages)
             return (
               <div className="relative z-10 flex min-h-0 w-full min-w-0 flex-col gap-2">
@@ -5857,7 +5800,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
         </div>
           </div>
 
-          <div
+          {!privateAdminActive&&<div
             aria-hidden={drawerView !== 'map'}
             inert={drawerView !== 'map'}
             className={`absolute inset-0 flex min-h-0 flex-col bg-shell p-2 sm:p-4 xl:p-5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
@@ -5899,9 +5842,9 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
               onOpenAccountView={view => openAuthModal(view)}
               onLog={addLog}
             />
-          </div>
+          </div>}
         </div>
-        <DiagnosticsDrawer
+        {!privateAdminActive&&<DiagnosticsDrawer
           drawerOpen={drawerOpen}
           setDrawerOpen={setDrawerOpen}
           logFilter={logFilter}
@@ -5927,9 +5870,10 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           hostInstancePair={hostInstancePair}
           siteInstancePair={siteInstancePair}
           onReplayTour={() => setTourOpen(true)}
-        />
+        />}
       </>} />
 
+    {!privateAdminActive&&<>
     <div
       aria-hidden={!historyOpen}
       onClick={() => setHistoryOpen(false)}
@@ -6193,5 +6137,6 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       {notice && <button type="button" aria-label="Dismiss notification" onClick={()=>{setNotice('');setNoticeUndoIndex(null)}} className="grid size-7 shrink-0 place-items-center rounded-md text-white/65 hover:bg-white/10 hover:text-white "><Icon name="close" size={13}/></button>}
     </div>
     <OnboardingTour open={tourOpen} onClose={() => setTourOpen(false)} />
+    </>}
   </div>{routeOverlay}</>
 }

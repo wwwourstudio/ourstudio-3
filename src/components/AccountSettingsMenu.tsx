@@ -1,4 +1,3 @@
-import {disconnectLocalAdmin,localBridgeAvailable,localBridgeConnected,pairLocalAdmin} from '../adminLocalBridge'
 import {OWNER_LOCAL_ONLY} from '../localOnlyMode'
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import type { User } from 'firebase/auth'
@@ -7,7 +6,7 @@ import {isDesktopMac} from '../desktopPlatform'
 import { Icon } from './Icon'
 import {AccountGlyph,accountActionClass} from './AccountGlyph'
 import type { AccountViewId } from '../dependencyMap'
-import {checkAdminAccess} from './AdminDojoChat'
+import {checkAdminAccess} from '../adminAccess'
 import {WorkspaceModeTabs} from './WorkspaceModeTabs'
 
 function getProviderLabel(user: User): string {
@@ -59,8 +58,6 @@ export function AccountSettingsMenu({accountRef,authUser,accountOpen,dialogOpen=
   const [verifiedAdminOwner,setVerifiedAdminOwner]=useState<string|null>(null)
   const [platformClaimOwner,setPlatformClaimOwner]=useState<string|null>(null)
   useEffect(()=>{setPlatformClaimOwner(null);if(!authUser||!authUser.emailVerified||typeof authUser.getIdTokenResult!=='function')return;let active=true;void authUser.getIdTokenResult().then(token=>{if(active&&token.claims.platformAdmin===true)setPlatformClaimOwner(authUser.uid)}).catch(()=>{});return()=>{active=false}},[authUser?.uid,authUser?.emailVerified])
-  const [bridgeVersion,setBridgeVersion]=useState(0),[bridgeError,setBridgeError]=useState(''),[bridgeCode,setBridgeCode]=useState(''),[bridgePairing,setBridgePairing]=useState(false)
-  async function pair(){setBridgeError('');try{await pairLocalAdmin(bridgeCode.trim());setBridgeCode('');setBridgePairing(false);setBridgeVersion(v=>v+1)}catch(e){setBridgeError(e instanceof Error?e.message:'Local connection failed.')}}
   useEffect(()=>{
     setVerifiedAdminOwner(null)
     if(verifiedPlatformAdmin!==undefined||superAdmin||!accountOpen||!authUser||!getAdminToken||!onOpenPrivateAdmin)return
@@ -69,7 +66,7 @@ export function AccountSettingsMenu({accountRef,authUser,accountOpen,dialogOpen=
       if(!controller.signal.aborted&&allowed)setVerifiedAdminOwner(authUser.uid)
     })
     return()=>controller.abort()
-  },[accountOpen,authUser?.uid,getAdminToken,onOpenPrivateAdmin,bridgeVersion,superAdmin,platformClaimOwner,verifiedPlatformAdmin])
+  },[accountOpen,authUser?.uid,getAdminToken,onOpenPrivateAdmin,superAdmin,platformClaimOwner,verifiedPlatformAdmin])
 
   const canOpenSuperAdmin=verifiedPlatformAdmin!==undefined?verifiedPlatformAdmin:verifiedAdminOwner===authUser?.uid
   const close=()=>{setAccountOpen(false);trigger.current?.focus()}
@@ -96,13 +93,12 @@ export function AccountSettingsMenu({accountRef,authUser,accountOpen,dialogOpen=
       
       {!authUser.emailVerified&&<button type="button" role="menuitem" onClick={()=>action('verify')} className={item}><Icon name="check" size={15}/>Verify email</button>}
       <button type="button" role="menuitem" onClick={()=>action('security')} className={item}><Icon name="settings" size={15}/>Security &amp; password</button></>}
-      {localBridgeAvailable()&&platformClaimOwner===authUser.uid&&canOpenSuperAdmin&&<><button type="button" role="menuitem" onClick={()=>{if(localBridgeConnected()){disconnectLocalAdmin();setBridgeVersion(v=>v+1)}else setBridgePairing(v=>!v)}} className={item}><Icon name="monitor" size={15}/>{localBridgeConnected()?'Disconnect source device':'Connect source device'}</button>{bridgePairing&&<div className="space-y-2 p-2"><a href="http://127.0.0.1:8795/local-private-admin-pair" target="_blank" rel="noopener noreferrer" className="text-xs underline">Open local pairing code</a><input aria-label="Local pairing code" type="password" value={bridgeCode} onChange={e=>setBridgeCode(e.target.value)} autoComplete="off" className="w-full rounded bg-white/10 p-2 text-xs"/><button type="button" className={item} disabled={!bridgeCode} onClick={()=>void pair()}>Connect</button>{bridgeError&&<p role="alert" className="text-xs text-amber-200">{bridgeError}</p>}</div>}</>}
 
       {!superAdmin&&<><div className="my-1 h-px bg-line"/>
       {onOpenHistory&&<button type="button" role="menuitem" onClick={()=>{close();onOpenHistory()}} className={item}><Icon name="history" size={15}/>History changelog</button>}
       {onOpenPublish&&<button type="button" role="menuitem" onClick={()=>{close();onOpenPublish()}} className={item}><Icon name="globe" size={15}/>Publish{versionLabel?` ${versionLabel}`:''}</button>}
-      <button type="button" role="menuitem" onClick={()=>{close();if(onOpenDepMapAccount)onOpenDepMapAccount();else onOpenAccount('my-sites')}} className={item}><Icon name="check" size={15}/>To-do list</button>
       {onReplayTour&&<button type="button" role="menuitem" onClick={()=>{close();onReplayTour()}} className={item}><Icon name="sparkle" size={15}/>Replay tour</button>}</>}
+      <button type="button" role="menuitem" onClick={()=>{close();if(onOpenDepMapAccount)onOpenDepMapAccount();else onOpenAccount('my-sites')}} className={item}><Icon name="check" size={15}/>To-do list</button>
       {showMacInstall&&<><button type="button" role="menuitem" onClick={()=>void installApp()} disabled={installPending} className={item}><Icon name="download" size={15}/>Install OurStudio</button>{installHelp&&<p role="status" className="px-2.5 pb-2 text-[11px] leading-relaxed text-muted">{installHelp}</p>}</>}
       <div className="my-1 h-px bg-line"/><button type="button" role="menuitem" onClick={()=>{close();onSignOut()}} className={item}><Icon name="logout" size={15}/>Sign out</button>
     </div>}
