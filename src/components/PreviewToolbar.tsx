@@ -71,8 +71,7 @@ export function PreviewToolbar({
         <button
           type="button"
           aria-pressed={editMode}
-          title={protectedProject?'Open protected source editor':
-            editMode && editDirty
+          title={editMode && editDirty
               ? 'Save changes and exit edit mode'
               : editMode
                 ? 'Exit edit mode'

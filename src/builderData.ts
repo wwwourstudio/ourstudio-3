@@ -741,7 +741,7 @@ function renderStyleAttr(style?: ElementStyle, extra = '', contextual = false): 
   return styleText + insetAttr + contrastAttr + (animParts.length ? ' ' + animParts.join(' ') : '')
 }
 
-function editScript(selectedIdsInput: string[], initialEnabled = true) {
+export function editScript(selectedIdsInput: string[], initialEnabled = true) {
   const safeSelected = JSON.stringify(selectedIdsInput)
   return `
 <style>

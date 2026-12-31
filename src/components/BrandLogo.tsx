@@ -45,9 +45,7 @@ export function BrandLogo({ size = 'md', showWordmark = true, className = '', an
         )}
       </svg>
       {showWordmark && (
-        <span className={`font-kodchasan ${textSize} leading-none font-bold tracking-[-0.04em] text-white [font-synthesis:none]`}>
-          OurStudio
-        </span>
+        <span data-el="source-home-brand" className={`font-kodchasan ${textSize} leading-none font-bold tracking-[-0.04em] text-white [font-synthesis:none]`}>OurStudio</span>
       )}
     </div>
   )
