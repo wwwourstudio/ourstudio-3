@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createBlankProject, createDefaultProject, isEmptyPlanningProject, loadProjectsState, saveProjectsState } from '../src/projectStorage'
 import { normalizeSite, original } from '../src/builderData'
-import { readWorkspaceLocation, workspaceHref } from '../src/workspaceRoute'
+import { readWorkspaceLocation, workspaceHref,systemWorkspaceView,systemWorkspaceHref } from '../src/workspaceRoute'
 
 test('fresh prompt creates a blank, non-renderable planning seed with no travel demo content', () => {
   const p = createBlankProject('Untitled project', 'A bakery')
@@ -59,3 +59,5 @@ test('existing sample still normalizes as it always did', () => {
   assert.equal(normalizeSite(original).pages?.length, original.pages?.length)
   assert.equal(normalizeSite(original).journeys.length, original.journeys.length)
 })
+
+ test('all protected scope routes use same editor identity and reject customer project overlap',()=>{for(const view of ['preview','dependencies','todo','source'] as const){const u=new URL(systemWorkspaceHref(view),'https://example.test');assert.equal(systemWorkspaceView(u),view);assert.deepEqual(readWorkspaceLocation(u),{view:'home',projectId:null});u.searchParams.set('project','customer');assert.equal(systemWorkspaceView(u),null)}assert.equal(systemWorkspaceView(new URL('https://example.test/builder?system=ourstudio&view=unknown')),null)})

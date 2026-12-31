@@ -1,6 +1,6 @@
 import {projectDisplayName} from '../projectDisplayName'
 import { useEffect,useState,type ReactNode } from 'react'
-import {ProtectedSystemProject} from './ProtectedSystemProject'
+import {SYSTEM_PREVIEW_HREF} from '../workspaceRoute'
 import {SYSTEM_PROJECT_ID} from '../protectedSystemProject'
 import { ChevronDown } from 'lucide-react'
 import type { User } from 'firebase/auth'
@@ -17,6 +17,8 @@ const dateLabel=(value:string)=>{if(!/^\d{4}-\d\d-\d\dT/.test(value))return '';c
 export function MySitesPage({user,projects,onOpenProject,onCreateNew}:{user:User|null;projects:ProjectRecord[];onOpenProject:(id:string)=>void;onCreateNew:()=>void}){
   const [release,setRelease]=useState<Releases|null>(null)
   const [retry,setRetry]=useState(0)
+  const [systemOwner,setSystemOwner]=useState<string|null>(null)
+  useEffect(()=>{setSystemOwner(null);if(!user?.emailVerified||auth.currentUser!==user)return;let active=true;void import('../firebaseOwnerAdminGraph').then(m=>m.checkOwnerAdminGraphAccess(user)).then(ok=>{if(active&&ok&&auth.currentUser===user)setSystemOwner(user.uid)}).catch(()=>{});return()=>{active=false}},[user])
   useEffect(()=>{
     if(!user||!user.emailVerified||auth.currentUser?.uid!==user.uid){setRelease(null);return}
     let current=true
@@ -30,7 +32,7 @@ export function MySitesPage({user,projects,onOpenProject,onCreateNew}:{user:User
   if(!user||auth.currentUser?.uid!==user.uid)return <p role="status" className="text-sm text-muted">Sign in to see your private sites.</p>
   if(!user.emailVerified)return <p role="status" className="text-sm text-muted">Verify your email to see your private sites.</p>
   const own=release?.owner===user.uid?release:null
-  return <MySitesContent projects={projects} status={own?.status??'loading'} releases={own?.rows??[]} onOpenProject={onOpenProject} onCreateNew={onCreateNew} onRetry={()=>setRetry(x=>x+1)} protectedProject={<ProtectedSystemProject key={user.uid} user={user}/>}/>
+  return <MySitesContent projects={projects} status={own?.status??'loading'} releases={own?.rows??[]} onOpenProject={onOpenProject} onCreateNew={onCreateNew} onRetry={()=>setRetry(x=>x+1)} protectedProject={systemOwner===user.uid?<a href={SYSTEM_PREVIEW_HREF} aria-label="Open OurStudio in Super Admin" className="flex min-h-14 w-full min-w-0 items-center gap-3 rounded-xl border border-white/[0.08] px-3 py-3 text-left hover:bg-white/[0.05]"><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-muted"><Icon name="monitor" size={18}/></span><span className="min-w-0 flex-1"><span className="block text-sm font-medium text-white">OurStudio</span><span className="block text-xs text-muted">Protected system site</span></span><span className="text-xs text-white/65">Edit</span><Icon name="diagonal" size={13}/></a>:null}/>
 }
 
 export function MySitesContent({projects,status,releases,onOpenProject,onCreateNew,onRetry,protectedProject}:{protectedProject?:ReactNode;projects:ProjectRecord[];status:'loading'|'ready'|'error';releases:PublishedSiteSummary[];onOpenProject:(id:string)=>void;onCreateNew:()=>void;onRetry:()=>void}){
