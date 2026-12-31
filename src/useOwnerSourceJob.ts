@@ -1,3 +1,4 @@
+import {retainOwnerSourceCandidateReceipt} from './ownerSourceCandidateReceiptStore'
 import {useEffect,useRef,useState} from 'react'
 import type {User} from 'firebase/auth'
 import {auth} from './firebase'
@@ -19,6 +20,12 @@ export function useOwnerSourceJob(user:User|null):OwnerSourceJob{
  async function poll(initial:OwnerSourceJobState,r:OwnerCiRun,c:AbortController){
   const {readOwnerCiRun}=await import('./ownerSourceCiClient');let run=r
   for(let i=0;i<30&&current(c);i++){
+   if(run.state==='candidate-branch-verified'){
+    update({...initial,run,message:'Candidate branch verified. Saving private history…',busy:true},c)
+    try{await retainOwnerSourceCandidateReceipt(user!.uid,run,()=>current(c));update({...initial,run,message:'Candidate branch verified. Saved in To-do history. Nothing published.',busy:false},c)}
+    catch{update({...initial,run,message:'Candidate branch verified. Local history was not saved. Nothing published.',busy:false},c)}
+    return
+   }
    update({...initial,run,message:describe(run),busy:!terminal(run)},c)
    if(terminal(run))return
    await new Promise<void>(resolve=>setTimeout(resolve,3000))
