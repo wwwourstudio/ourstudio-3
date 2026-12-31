@@ -1,4 +1,6 @@
 import express from 'express'
+import type {OwnerCiPort} from './githubOwnerCi.ts'
+import {validOwnerCiDispatchRequest} from '../ownerSourceCi.ts'
 import {adminQuestion,makeAdminManifest} from '../adminHealthContract.ts'
 import type {AdminWorkQueue,QueueView} from './adminWorkQueue.ts'
 import type {EngineeringReader} from './engineeringInventory.ts'
@@ -20,6 +22,7 @@ export type AdminAuthority={
  /** A real provider validates an enrolled, unexpired device session bound to this exact user.
   * Never infer this from a browser flag, email, Firebase sign-in alone, or claimed device ID. */
  protectedSource?:{port:AnyProtectedSourcePort;device?:SourceDeviceAuthority;promotion?:SourcePromotionPort;automaticImportRepair?:true;verifyDeviceSession(token:string,uid:string):Promise<{uid:string;verified:true;enrolled:true;expiresAt:number}|null>}
+ ownerCi?:OwnerCiPort
  workQueue?:AdminWorkQueue|{read():Promise<QueueView>;add(task:string):Promise<QueueView>}
 }
 export function createAdminRouter(authority?:AdminAuthority){
@@ -39,6 +42,10 @@ export function createAdminRouter(authority?:AdminAuthority){
   }catch{return res.status(503).json({error:'Private administration unavailable.'})}
  })
  router.get('/session',(_req,res)=>res.json({authorized:true}))
+ // Already authenticated dedicated owner; no native device branch or user-selected GitHub target.
+ router.get('/source-ci',async(_req,res)=>{try{const base=await authority?.ownerCi?.base();return base?res.json({enabled:true,base}):res.status(503).json({enabled:false})}catch{return res.status(503).json({enabled:false})}})
+ router.post('/source-ci',express.json({limit:'1kb'}),async(req,res)=>{if(!validOwnerCiDispatchRequest(req.body))return res.status(400).json({error:'Exact supported source recipe and base required.'});if(!authority?.ownerCi)return res.status(503).json({error:'Automatic source verification is not connected.'});const uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7),recheck=async()=>{const i=await authority.authenticate(token);return Boolean(i?.verified&&i.platformAdmin&&i.uid===uid)};try{const result=await authority.ownerCi.dispatch(req.body,recheck);return result?res.status(202).json(result):res.status(409).json({error:'Source base changed or authority unavailable.'})}catch{return res.status(503).json({error:'Dispatch could not be confirmed. Check the existing request; do not retry automatically.'})}})
+ router.get('/source-ci/run',async(req,res)=>{const {base,requestId}=req.query;if(!gitHash(base)||typeof requestId!=='string'||!/^[a-f0-9]{64}$/.test(requestId))return res.status(400).json({error:'Exact source request required.'});try{const result=await authority?.ownerCi?.status(base,requestId);return result?res.json(result):res.status(404).json({error:'Source request unavailable.'})}catch{return res.status(503).json({error:'Source run unavailable.'})}})
  router.get('/device/status',async(req,res)=>{const device=authority?.protectedSource?.device;if(!device)return res.status(503).json({error:'Native device session unavailable.'});try{const uid=res.locals.adminUid as string,session=await device.verifyDeviceSession(req.get('authorization')!.slice(7),uid);return res.json({enrolled:true,authorized:Boolean(session),...(session?{expiresAt:session.expiresAt}:{})})}catch{return res.status(503).json({error:'Native device session unavailable.'})}})
  router.post('/device/authorize',async(req,res)=>{const device=authority?.protectedSource?.device;if(!device)return res.status(503).json({error:'Native device session unavailable.'});try{const uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7),session=await device.authorize(token,uid),identity=await authority!.authenticate(token);if(!session||!identity?.verified||identity.uid!==uid||!identity.platformAdmin){device.revoke();return res.status(403).json({error:'Native device authorization denied.'})}return res.json({enrolled:true,authorized:true,expiresAt:session.expiresAt})}catch{device.revoke();return res.status(503).json({error:'Native device session unavailable.'})}})
  router.post('/device/revoke',(_req,res)=>{const device=authority?.protectedSource?.device;if(!device)return res.status(503).json({error:'Native device session unavailable.'});device.revoke();return res.json({authorized:false})})
