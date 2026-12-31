@@ -4,7 +4,13 @@ import type { DepNode } from '../dependencyMap'
 import { DOJO_RUNTIME_NODE_ID } from '../dojoCapabilities'
 import { canEditDeclaredStyle, checkedCssValue, cssProperty, displayCssValue, parseCssDeclarations, type CssValue, type WritableCssKey } from '../graphParameterStyles'
 
-export type GraphStyleCommit = (instance: ParameterInstance, key: WritableCssKey, value: string) => boolean
+export type GraphStyleCommit = (instance: ParameterInstance, key: WritableCssKey, value: string) => boolean|Promise<boolean>
+export type GraphLeafValue={value:string;label:string;actionLabel:string;onCommit:(value:string)=>boolean|Promise<boolean>}
+/** A single leaf editor for saved site values and source-backed component data. */
+export function GraphLeafValueEditor({leaf}:{leaf:GraphLeafValue}){
+ const [draft,setDraft]=useState(leaf.value),[pending,setPending]=useState(false),[error,setError]=useState('');useEffect(()=>{setDraft(leaf.value);setError('')},[leaf.value,leaf.label]);async function submit(event:React.FormEvent){event.preventDefault();if(pending||draft===leaf.value)return;setPending(true);setError('');try{if(!await leaf.onCommit(draft))setError('The leaf changed or the proposed value is not admitted. Nothing saved.')}catch{setError('Dojo could not admit the exact leaf change. Nothing saved.')}finally{setPending(false)}}
+ return <form onSubmit={submit} className="min-w-0 space-y-1"><label className="block text-[10px] text-muted">{leaf.label}<input aria-label={leaf.label} value={draft} disabled={pending} onChange={e=>setDraft(e.target.value)} className="mt-1 w-full min-w-0 rounded border border-line bg-shell px-2 py-1.5 text-[11px] text-ink"/></label>{draft!==leaf.value&&<button type="submit" disabled={pending} className="min-h-8 rounded border border-line px-2 text-xs disabled:opacity-40">{pending?'Checking leaf…':leaf.actionLabel}</button>}{error&&<p role="alert" className="text-[10px] text-amber-200">{error}</p>}</form>
+}
 type ParameterMode = 'simple' | 'code'
 
 function CodeRows({ rows }: { rows: CssValue[] }) {
@@ -21,26 +27,8 @@ function ReadOnlyRows({ rows }: { rows: CssValue[] }) {
 }
 
 function StyleInput({ instance, styleKey, value, onCommit }: { instance: ParameterInstance; styleKey: WritableCssKey; value: string; onCommit: GraphStyleCommit }) {
-  const [draft, setDraft] = useState(value)
-  const [error, setError] = useState('')
-  const property = cssProperty(styleKey)
-  useEffect(() => { setDraft(value); setError('') }, [value, instance.id])
-  const changed = draft !== value
-  function submit(event: React.FormEvent) {
-    event.preventDefault()
-    const checked = checkedCssValue(styleKey, draft)
-    if (!checked) { setError('Unsupported value. Use a supported CSS value for this saved setting.'); return }
-    if (!onCommit(instance, styleKey, checked)) { setError('This saved element setting is no longer available to edit.'); return }
-    setError('')
-  }
-  return <form onSubmit={submit} data-writable-css={property} className="min-w-0 space-y-0.5">
-    <label className="block min-w-0 space-y-0.5">
-      <span className="block break-words text-[10px] text-muted [overflow-wrap:anywhere]">{property}:</span>
-      <input aria-label={property} type="text" aria-invalid={Boolean(error)} value={draft} onChange={event => { setDraft(event.target.value); setError('') }} className="block min-w-0 w-full rounded border border-line bg-shell px-2 py-1.5 text-[11px] text-ink " />
-    </label>
-    {changed && <button type="submit" className="min-h-8 rounded border border-line px-2 text-[10px] font-medium text-ink hover:bg-white/10 ">Save {property}</button>}
-    {error && <p role="alert" className="text-[10px] text-amber-200">{error}</p>}
-  </form>
+  const property=cssProperty(styleKey)
+  return <div data-writable-css={property}><GraphLeafValueEditor leaf={{value,label:property,actionLabel:'Save '+property,onCommit:async draft=>{const checked=checkedCssValue(styleKey,draft);return checked===null?false:await onCommit(instance,styleKey,checked)}}}/></div>
 }
 
 function InstanceStyles({ instance, graph, onStyleCommit }: { instance: ParameterInstance; graph: ElementGraph; onStyleCommit?: GraphStyleCommit }) {

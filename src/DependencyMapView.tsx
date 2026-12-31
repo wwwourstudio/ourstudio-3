@@ -38,10 +38,11 @@ import {
   type AccountViewId,
   type DepNode,
   type DepStatus,
+  type DependencyCompileResult,
 } from './dependencyMap'
 import type { Site } from './builderData'
 import { buildElementGraph, findGraphInstances, verifyElementGraph } from './elementGraph'
-import { GraphBinding, GraphInventory, GraphParameters, type GraphStyleCommit } from './components/GraphParameters'
+import { GraphBinding, GraphInventory, GraphParameters, GraphLeafValueEditor, type GraphStyleCommit,type GraphLeafValue } from './components/GraphParameters'
 import { canEditDeclaredStyle, checkedCssValue, cssProperty } from './graphParameterStyles'
 import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE } from './dojoCapabilities'
 
@@ -131,8 +132,16 @@ export function DependencyMapView({
   onInspectElement,
   onOpenAccountView,
   onLog,
+  projectGraph,
+  projectGraphCommand,
+  projectLeafValue,
+  onEditGraphLeaf,
 }: {
   site: Site
+  projectGraph?:DependencyCompileResult
+  projectGraphCommand?:(mode:'audit'|'repair',nodeId:string)=>void
+  projectLeafValue?:(node:DepNode)=>GraphLeafValue|null
+  onEditGraphLeaf?:(plan:import('./dojoGraphEdit').GraphEditPlan,expectedBefore:string)=>Promise<boolean>
   active?: boolean
   accountContext?: AccountDepContext
   responsiveEvidence?: ResponsiveEvidence | null
@@ -160,11 +169,11 @@ export function DependencyMapView({
 }) {
   const generated = site.sourceKind === 'axiom.local-text-site.v1'
   const runtimeBlocked = initialFocusNodeId === DOJO_RUNTIME_NODE_ID
-  const tree = useMemo(() => runtimeBlocked ? buildDojoRuntimeDiagnostic() : buildDependencyMap(site, accountContext, responsiveEvidence), [site, accountContext, responsiveEvidence, runtimeBlocked])
+  const tree = useMemo(() => projectGraph??(runtimeBlocked ? buildDojoRuntimeDiagnostic() : buildDependencyMap(site, accountContext, responsiveEvidence)), [site, accountContext, responsiveEvidence, runtimeBlocked,projectGraph])
   const elementGraph = useMemo(() => {
-    if (!active || runtimeBlocked || site.buildPhase === 'awaiting-clarification') return null
+    if (projectGraph||!active || runtimeBlocked || site.buildPhase === 'awaiting-clarification') return null
     try { return buildElementGraph(site) } catch { return null }
-  }, [site, runtimeBlocked, active])
+  }, [site, runtimeBlocked, active,projectGraph])
   const commitGraphStyle: GraphStyleCommit = (instance, key, value) => {
     const current = elementGraph?.instances[instance.id]
     const target = current?.elementId
@@ -173,6 +182,8 @@ export function DependencyMapView({
     const checked = checkedCssValue(key, value)
     if (!checked || site.styles[target]?.[key] !== current.declaredStyle[key]) return false
     if (site.styles[target]?.[key] === checked) return true
+    if(onEditGraphLeaf)return onEditGraphLeaf({kind:'style',id:target,key,value:checked,shared:findGraphInstances(elementGraph,target).length>1},String(current.declaredStyle[key]))
+    // Legacy callers without the Neo adapter keep their existing explicit edit path.
     onApplySite({ ...site, styles: { ...site.styles, [target]: { ...site.styles[target], [key]: checked } } },
       `Styled ${target} · ${cssProperty(key)}`, 'Dependency map')
     return true
@@ -307,7 +318,7 @@ export function DependencyMapView({
     }
   }
 
-  const actionFor=(node:DepNode)=>{const action=mapLeafAction(site,node,{
+  const actionFor=(node:DepNode):LeafAction|null=>{if(projectGraph){if(node.issues.some(i=>i.severity==='error'))return {kind:'local',label:'Fix',detail:'Dojo handles the exact recorded source dependency.'};if(node.elementId)return {kind:'element',label:'Edit in preview',detail:'Select the actual rendered source element; only independently qualified changes are writable.',elementId:node.elementId};return null}const action=mapLeafAction(site,node,{
     local:localRepairAvailable&&Boolean(onRunNeoDag||onApplyVerifiedRepair),
     approved:generated&&Boolean(onRestoreApprovedLeaf),
     rendered:(id,pageId)=>Boolean(elementGraph&&findGraphInstances(elementGraph,id,pageId).length),
@@ -317,10 +328,10 @@ export function DependencyMapView({
   const branchTodoCount=todo.open.filter(row=>getNodeAncestors(tree.parentMap,row.nodeId).includes((todoRoot??selectedNode).id)).length
   const requirements = (selectedNode.requirementIds ?? []).map(id => tree.nodeMap[id]).filter(Boolean)
   function shortAction(action:LeafAction){return action.kind==='restore'?'Restore':action.kind==='local'?'Fix':action.kind==='brand'?'Brand Kit':action.kind==='review'?'Ask Dojo':action.label}
-  function todoActionLabel(id:string){const n=tree.nodeMap[id];if(!n||neoDagRun?.running)return undefined;const action=actionFor(n);if(resolveTodoContext(site,elementGraph,n,action))return 'View in site';if(n.accountRoute&&action&&onOpenAccountView)return action.label;return n.issues.length&&onAskDojoLeaf?'Ask Dojo':undefined}
+  function todoActionLabel(id:string){const n=tree.nodeMap[id];if(!n||neoDagRun?.running)return undefined;if(projectGraph)return n.issues.some(i=>i.severity==='error')?'Fix in Dojo':n.elementId?'View in site':undefined;const action=actionFor(n);if(resolveTodoContext(site,elementGraph,n,action))return 'View in site';if(n.accountRoute&&action&&onOpenAccountView)return action.label;return n.issues.length&&onAskDojoLeaf?'Ask Dojo':undefined}
   function actualError(node:DepNode):boolean{return !node.accountRoute&&(node.issues.some(issue=>issue.severity==='error'&&!isOwnerAssumption(issue,node))||node.children.some(actualError))}
-  function fixBranch(node:DepNode){const ids=Object.values(tree.nodeMap).filter(n=>n.issues.length&&!n.accountRoute&&getNodeAncestors(tree.parentMap,n.id).includes(node.id)).map(n=>n.id);if(onRunNeoDag)void runNeoTrace('repair',ids.length?ids:[node.id]);else handleFixLeaf(node)}
-  function todoAction(id:string){const n=tree.nodeMap[id];if(!n||neoDagRun?.running)return;const action=actionFor(n),target=resolveTodoContext(site,elementGraph,n,action);if(target?.kind==='element'){onInspectElement(target.elementId,target.pageId,target.tab,target.mediaTab);return}if(target?.kind==='page'&&onReviewPage){onReviewPage(target.pageId);return}if(n.accountRoute&&action&&onOpenAccountView){handleFixLeaf(n);return}if(n.issues.length)onAskDojoLeaf?.(id)}
+  function fixBranch(node:DepNode){if(projectGraph){projectGraphCommand?.('repair',node.id);return}const ids=Object.values(tree.nodeMap).filter(n=>n.issues.length&&!n.accountRoute&&getNodeAncestors(tree.parentMap,n.id).includes(node.id)).map(n=>n.id);if(onRunNeoDag)void runNeoTrace('repair',ids.length?ids:[node.id]);else handleFixLeaf(node)}
+  function todoAction(id:string){const n=tree.nodeMap[id];if(!n||neoDagRun?.running)return;if(projectGraph){if(n.issues.some(i=>i.severity==='error'))projectGraphCommand?.('repair',id);else if(n.elementId)onInspectElement(n.elementId,n.pageId);return}const action=actionFor(n),target=resolveTodoContext(site,elementGraph,n,action);if(target?.kind==='element'){onInspectElement(target.elementId,target.pageId,target.tab,target.mediaTab);return}if(target?.kind==='page'&&onReviewPage){onReviewPage(target.pageId);return}if(n.accountRoute&&action&&onOpenAccountView){handleFixLeaf(n);return}if(n.issues.length)onAskDojoLeaf?.(id)}
   function nodeNeoStatus(id:string){const n=neoDagRun?.nodes[id];return n?<span data-neo-node={id} data-neo-status={n.status} className={`inline-flex items-center gap-1 text-[9px] ${n.status==='failed'||n.status==='blocked'?'text-amber-200':n.status==='running'?'text-white':'text-muted'}`}>{n.status==='running'&&<Loader2 className="size-2.5 animate-spin"/>}Neo · {n.label??n.status}</span>:null}
   async function runNeoTrace(mode:SiteNeoMode,nodeIds?:readonly string[]){
     if(!onRunNeoDag||neoDagRun?.running||trace.running)return
@@ -333,6 +344,7 @@ export function DependencyMapView({
     if(mode==='repair'&&(!nodeIds||nodeIds.includes(RESPONSIVE_LEAF_ID))&&tree.nodeMap[RESPONSIVE_LEAF_ID]?.issues.length){if(onRepairResponsive&&!execution.fixedNodeIds.length)void onRepairResponsive();else onRecheckResponsive?.()}
   }
   function handleFixLeaf(node:DepNode){
+    if(projectGraph){if(node.issues.some(i=>i.severity==='error'))projectGraphCommand?.('repair',node.id);else if(node.elementId)onInspectElement(node.elementId,node.pageId);return}
     if(document.activeElement instanceof HTMLElement)inspectorReturnFocus.current=document.activeElement
     const live=tree.nodeMap[node.id],action=live&&actionFor(live)
     if(!live||!action)return
@@ -369,6 +381,7 @@ export function DependencyMapView({
    * 3. If autoFix is enabled, fixes the leaf, re-compiles, and walks UP until green (or drills into next failing leaf).
    */
   function runCompileTrace(autoFix: boolean) {
+    if(projectGraph){projectGraphCommand?.(autoFix?'repair':'audit',selectedNode.id);setTrace({running:false,direction:'down',message:'Dojo is checking the current source-backed project. Await its evidence in chat.',activePath:getNodeAncestors(tree.parentMap,selectedNode.id),focusedId:selectedNode.id,fixesApplied:0});return}
     clearTimers()
     if (runtimeBlocked) {
       setSelectedNodeId(DOJO_RUNTIME_NODE_ID)
@@ -601,7 +614,7 @@ export function DependencyMapView({
         {todoRoot?<div id="dependency-map-todo-main" data-map-main-view="todo" key={'todo-'+todoRoot.id} className="os-fade-up min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-6"><div className="w-full min-w-0"><MapTodoTimeline root={todoRoot} lookupRoot={tree.root} todo={todo} customStatus={{...Object.fromEntries(Object.entries(neoBindings??{}).map(([id,neoId])=>[id,{neoId,status:'not-admitted',label:'Assigned · idle',summary:'Logical site dependency assignment. No worker has started for this node.'}])),...Object.fromEntries(Object.entries(neoDagRun?.nodes??{}).map(([id,status])=>[id,{...status,repair:actualError(tree.nodeMap[id]??tree.root)}]))}} onSelect={selectTodoNode} onAction={todoAction} actionLabel={todoActionLabel}/></div></div>:<div data-map-main-view="properties" key={focusId} className="os-fade-up relative min-h-0 min-w-0 overflow-auto p-3 @[760px]:p-4 [container-type:inline-size]">
           {/* Root of current dependency map */}
           <DependencyGraphCanvas focusNode={focusNode} selectedNodeId={selectedNodeId} inspectorOpen={inspectorOpen} inspectorMode="properties" traceIds={selectedNode.status!=='ok'?getNodeAncestors(tree.parentMap,selectedNode.id):trace.running?trace.activePath:[]} traceStatus={selectedNode.status==='ok'?undefined:selectedNode.status} inspectNode={inspectNode} drillInto={drillInto} actionFor={runtimeBlocked?()=>null:node=>actualError(node)?{kind:'local',label:'Fix',detail:'Check eligible failing leaves in this branch.'}:actionFor(node)} handleFixLeaf={node=>actualError(node)?fixBranch(node):handleFixLeaf(node)} shortAction={shortAction} renderNodeStatus={nodeNeoStatus}/>
-          {focusId === 'site-root' && !runtimeBlocked && <div className="mx-auto mt-3 w-full max-w-4xl min-w-0">
+          {focusId === 'site-root' && !runtimeBlocked && !projectGraph&&<div className="mx-auto mt-3 w-full max-w-4xl min-w-0">
             {elementGraph ? <GraphInventory graph={elementGraph} onStyleCommit={commitGraphStyle}/> : <p className="text-xs text-amber-300">Rendered parameter graph unavailable; no verification inferred.</p>}
           </div>}
         </div>}
@@ -689,6 +702,7 @@ export function DependencyMapView({
             )}
 
             <GraphBinding node={selectedNode}/>
+            {(()=>{const edit=projectLeafValue?.(selectedNode);return edit?<GraphLeafValueEditor key={selectedNode.id} leaf={edit}/>:null})()}
             {selectedNode.id==='leaf-brand-kit'&&<BrandKitSummary site={site} detail/>}
             {elementGraph && selectedNode.elementId && <GraphParameters graph={elementGraph} instances={findGraphInstances(elementGraph, selectedNode.elementId, selectedNode.pageId)} onStyleCommit={commitGraphStyle} />}
             <div className="flex flex-wrap items-center gap-1.5 pt-1">

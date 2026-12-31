@@ -1,3 +1,4 @@
+import {renderComponentPlacement,validComponentPlacement,type ComponentPlacement} from './dojoComponentGraph'
 import {renderNeoTechnique,NEO_TECHNIQUE_CSS,type NeoTechnique} from './neoTechnique'
 import {pageTextOverride} from './pageTextOverrides'
 import { renderLocalPreviewMark, renderDraftCollection, renderDraftAboutArtwork, DRAFT_DETAIL_CSS } from './initialPreviewDetails'
@@ -163,6 +164,7 @@ export type Site = {
   previewGraph?: import('./initialPreviewGraph').PreviewGraphNode[]
   neoTechnique?:NeoTechnique
   previewVisual?: import('./initialPreviewVisual').PreviewVisual
+  generatedComponents?:ComponentPlacement[]
 }
 
 export type SelectedElement = {
@@ -2490,7 +2492,7 @@ export function documentFor(
     if (p.moduleId && moduleById.has(p.moduleId)) {
       return renderModulePageHtml(moduleById.get(p.moduleId)!, site, images, styleAttr)
     }
-    const rendered=renderPageSections(p.sections,p.id)
+    const rendered=renderPageSections(p.sections,p.id)+(site.generatedComponents??[]).filter(c=>validComponentPlacement(c)&&c.pageId===p.id).map(c=>renderComponentPlacement(c,(id,v)=>site.textOverrides[id]??v,id=>styleAttr(site.styles[id]))).join('')
     return options?.exportMultiPage&&Boolean(site.previewComposition)&&p.id!=='home'
       ?rendered.replace(/\sid="(top|journeys|trip-list|about|contact-details|pricing|testimonials|faq)"/g,(_full,id:string)=>` id="${id}--${escapeHtml(p.slug)}" data-export-anchor="${id}"`)
       :rendered

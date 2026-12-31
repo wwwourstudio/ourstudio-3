@@ -25,6 +25,7 @@ export type DiagnosticsDrawerProps = {
   onAskOwnerInput?: (entry:LogEntry)=>void
   onShowMap: (entry: LogEntry) => void
   currentVersionNumber: number
+  versionLabel?:string
   responsiveStatus?: "verified" | "failed" | "pending"
   onShowResponsive?: () => void
   instanceDescriptor?: SiteDojoInstanceDescriptor | null
@@ -51,6 +52,7 @@ export function DiagnosticsDrawer({
   onAskOwnerInput,
   onShowMap,
   currentVersionNumber,
+  versionLabel,
   responsiveStatus,
   onShowResponsive,
   instanceDescriptor,
@@ -247,8 +249,8 @@ export function DiagnosticsDrawer({
             {responsiveStatus !== 'verified' && <span className="sr-only xl:not-sr-only">{responsiveStatus === 'failed' ? 'Responsive layout failed' : 'Responsive layout pending'}</span>}
           </button>}
         </div>
-        <span className="min-w-0 truncate text-right tabular-nums" aria-label={`Version ${currentVersionNumber} · Local session`}>
-          <span className="sm:hidden" aria-hidden="true">V{currentVersionNumber}</span><span className="hidden sm:inline" aria-hidden="true">Version {currentVersionNumber} · Local session</span>
+        <span className="min-w-0 truncate text-right tabular-nums" aria-label={versionLabel??`Version ${currentVersionNumber} · Local session`}>
+          <span className="sm:hidden" aria-hidden="true">{versionLabel??("V"+currentVersionNumber)}</span><span className="hidden sm:inline" aria-hidden="true">{versionLabel??("Version "+currentVersionNumber+" · Local session")}</span>
         </span>
       </footer>
     </div>
