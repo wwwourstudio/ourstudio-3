@@ -1,0 +1,11 @@
+import {gitHash} from './protectedSystemProject.ts'
+import {ownerCiImportPath} from './ownerCiImport.ts'
+export type SourceDiagnostic={path:string;line:number;column:number;code:number;repair:'relative-import'|'review'}
+export type OwnerSourceDiagnostics={schema:'ourstudio.owner-source-diagnostics.v1';revision:string;tree:string;files:number;status:'clean'|'diagnostics';total:number;diagnostics:SourceDiagnostic[];compiler:'typescript-noemit';outputDigest:string;sourceChanged:false}
+export const sourceDiagnosticPath=(path:unknown):path is string=>typeof path==='string'&&path.length<=220&&/^(?:(?:src|tests|tools|scripts)\/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:tsx?|mjs|js)|(?:server(?:\.render-staging)?|vite\.config)\.ts)$/.test(path)&&!path.split('/').some(p=>/^(?:\.\.?|secrets?|credentials?|private[-_]keys?)$/i.test(p))
+const integer=(v:unknown,min:number,max:number)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&v<=max
+export function validSourceDiagnostics(x:unknown):x is OwnerSourceDiagnostics{
+ if(!x||typeof x!=='object'||Array.isArray(x))return false;const r=x as OwnerSourceDiagnostics
+ return Object.keys(r).sort().join(',')==='compiler,diagnostics,files,outputDigest,revision,schema,sourceChanged,status,total,tree'&&r.schema==='ourstudio.owner-source-diagnostics.v1'&&gitHash(r.revision)&&gitHash(r.tree)&&integer(r.files,1,3000)&&['clean','diagnostics'].includes(r.status)&&integer(r.total,0,10000)&&Array.isArray(r.diagnostics)&&r.diagnostics.length===Math.min(r.total,12)&&r.diagnostics.every(d=>d&&Object.keys(d).sort().join(',')==='code,column,line,path,repair'&&sourceDiagnosticPath(d.path)&&integer(d.line,1,1_000_000)&&integer(d.column,1,1_000_000)&&integer(d.code,1,99999)&&(d.repair==='review'||d.repair==='relative-import'&&d.code===2307&&ownerCiImportPath(d.path)))&&r.status===(r.total===0?'clean':'diagnostics')&&r.compiler==='typescript-noemit'&&/^[a-f0-9]{64}$/.test(r.outputDigest)&&r.sourceChanged===false
+}
+export const isOwnerSourceDiagnosticCommand=(s:string)=>/^(?:please\s+)?(?:audit|check|compile|diagnose|fix|repair)\s+(?:(?:the\s+)?(?:ourstudio\s+)?(?:source(?:\s+code)?|code|typescript|compiler)(?:\s+(?:errors|diagnostics))?|ourstudio(?:'s)?\s+code)[.!]?$/i.test(s.trim())
