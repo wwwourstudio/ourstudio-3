@@ -4,7 +4,7 @@ import {runDojoSiteEvidence} from './dojoSiteEvidenceClient'
 import {planDojoGraphEdit,graphEditReply} from './dojoGraphEdit'
 import {runDojoGraphEdit} from './dojoGraphEditClient'
 import {isGraphPairRequest,planGraphPair,runGraphPair,verifyGraphPair,type GraphPairDecision} from './dojoGraphPair'
-import {createBuilderEditBrief,resolveBuilderEditBrief} from './builderEditBrief'
+import {createBuilderEditBrief,resolveBuilderEditBrief,type BuilderEditBrief} from './builderEditBrief'
 import {isAxiomChatCommand,parseAxiomChatCommand,runAxiomChat,validAxiomChatReceipt,axiomChatReply,specialistHelp} from './axiomBrowserRuntime/chat'
 import {researchReply,researchProviderLabel,validResearchSource,verifyResearchReceipt} from './neoResearch'
 import {runDojoResearch} from './neoResearchClient'
@@ -548,6 +548,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const deviceMenuRef = useRef<HTMLDivElement>(null)
   const chat = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
+  const enhancedBuilderDraft=useRef<{brief:BuilderEditBrief;owner:string|null;projectId:string;version:number;site:string}|null>(null)
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const mapPreviewFocusRef=useRef<{projectId:string;version:number;pageId:string;elementId:string}|null>(null)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; elementId: string } | null>(null)
@@ -4335,7 +4336,8 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   }
   function runPrompt(rawText: string, overrideItems?: SelectedElement[], options?: { autoApply?: boolean }) {
     const incoming=rawText.trim()
-    const normalized=resolveBuilderEditBrief(incoming,siteRef.current,overrideItems??selectedItems)
+    const enhanced=enhancedBuilderDraft.current
+    const normalized=resolveBuilderEditBrief(incoming,siteRef.current,overrideItems??selectedItems,enhanced?.brief,Boolean(enhanced&&enhanced.owner===(auth.currentUser?.uid??null)&&enhanced.projectId===activeProjectIdRef.current&&enhanced.version===currentRef.current&&enhanced.site===canonicalJson(siteRef.current)))
     if(normalized.reason){setNotice(normalized.reason);return}
     const text=normalizeDojoAddress(normalized.text??incoming)
     if (!text) return
@@ -5702,7 +5704,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
                 value={prompt}
                 disabled={builderComposerLocked}
                 maxLength={1000}
-                onChange={event => {if(!builderComposerLocked&&!activeRunMetaRef.current&&!localBuildLock.current&&!mediaTurnRef.current)setPrompt(event.target.value)}}
+                onChange={event => {if(!builderComposerLocked&&!activeRunMetaRef.current&&!localBuildLock.current&&!mediaTurnRef.current){if(!event.target.value.trim())enhancedBuilderDraft.current=null;setPrompt(event.target.value)}}}
                 onKeyDown={event => {
                   if(builderComposerLocked||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){event.preventDefault();return}
                   if (event.key === 'Escape' && selected) {
@@ -5726,7 +5728,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
               </fieldset>
               <div className="flex shrink-0 items-center gap-0 ml-auto">
               <fieldset disabled={builderComposerLocked} className="contents">
-              <PromptAssistActions draft={prompt} alwaysVisible scope={JSON.stringify([authUser?.uid??null,activeProjectId,current,activePage.id,selectedItems.map(i=>i.id)])} enhanceDraft={hasDraft?value=>createBuilderEditBrief(value,site,selectedItems,selectionGraph):undefined} onApply={(hasDraft||!messages.length&&!selectedItems.length)&&!repairDraftRef.current&&!pendingAttachment&&!activeRun&&!localBuildBusy?text=>{if(activeProjectIdRef.current===activeProjectId&&currentRef.current===current&&getActivePage(siteRef.current).id===activePage.id&&JSON.stringify(selectedItemsRef.current.map(i=>i.id))===JSON.stringify(selectedItems.map(i=>i.id))&&(auth.currentUser?.uid??null)===(authUser?.uid??null)&&input.current?.value===prompt){setPrompt(text);input.current?.focus()}}:undefined}/>
+              <PromptAssistActions draft={prompt} alwaysVisible scope={JSON.stringify([authUser?.uid??null,activeProjectId,current,activePage.id,selectedItems.map(i=>i.id)])} enhanceDraft={hasDraft?value=>value===enhancedBuilderDraft.current?.brief.text?null:createBuilderEditBrief(value,site,selectedItems,selectionGraph):undefined} onApply={(hasDraft||!messages.length&&!selectedItems.length)&&!repairDraftRef.current&&!pendingAttachment&&!activeRun&&!localBuildBusy?text=>{if(activeProjectIdRef.current===activeProjectId&&currentRef.current===current&&getActivePage(siteRef.current).id===activePage.id&&JSON.stringify(selectedItemsRef.current.map(i=>i.id))===JSON.stringify(selectedItems.map(i=>i.id))&&(auth.currentUser?.uid??null)===(authUser?.uid??null)&&input.current?.value===prompt){if(hasDraft){const brief=createBuilderEditBrief(prompt,site,selectedItems,selectionGraph);if(brief?.text!==text)return;enhancedBuilderDraft.current={brief,owner:authUser?.uid??null,projectId:activeProjectId,version:current,site:canonicalJson(siteRef.current)}}else enhancedBuilderDraft.current=null;setPrompt(text);input.current?.focus()}}:undefined}/>
               </fieldset>
               <SendStopButton
                 running={Boolean(activeRun)}
