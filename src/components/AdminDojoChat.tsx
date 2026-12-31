@@ -3,8 +3,8 @@ import {protectedChatIntent} from '../protectedChatIntent'
 import {queueExecutionStatuses} from '../queueExecutionStatus'
 import type {BrowserSourceStatus} from './BrowserSystemSource'
 import {parseSourceLabelRequest,resemblesSourceLabelRequest,explicitSourceTodoRequest,sourceLabelHelp,type SourceLabelRequest} from '../dojoSourceLabelRequest'
-import {matchingOwnerCiRecipe} from '../ownerSourceCi'
-import {OwnerCiSourcePanel} from './OwnerCiSourcePanel'
+import {OwnerSourceJobLinks} from './OwnerCiSourcePanel'
+import type {OwnerSourceJobState} from '../useOwnerSourceJob'
 import {addedAdminTask} from '../adminTaskSelection'
 import {isGraphAuditCommand} from '../ownerGraphAuditContract'
 import {runOwnerGraphAudit} from '../ownerGraphAuditClient'
@@ -23,7 +23,7 @@ import {PromptAssistActions} from './PromptAssistActions'
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react'
 import {makeAdminManifest,readAdminManifest,type AdminNode,type AdminManifest} from '../adminHealthContract'
 type Token=()=>Promise<string>
-type Row={question:string;reply:string;nodes:AdminNode[];sourceCi?:SourceLabelRequest}
+type Row={question:string;reply:string;nodes:AdminNode[]}
 async function request(token:Token,path:string,question?:string,signal?:AbortSignal){
  const value=await token()
  const res=await adminFetch('/api/admin'+path,{method:question===undefined?'GET':'POST',headers:{Authorization:'Bearer '+value,...(question===undefined?{}:{'Content-Type':'application/json'})},...(question===undefined?{}:{body:JSON.stringify({question})}),cache:'no-store',signal})
@@ -31,7 +31,7 @@ async function request(token:Token,path:string,question?:string,signal?:AbortSig
  return res.json()
 }
 export {checkAdminAccess} from '../adminAccess'
-export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,runnerConnected=false,onSourceLabelRequest,sourceStatus}:{getToken:Token;onClose:()=>void;embedded?:boolean;ownerGraphUser?:User;runnerConnected?:boolean;onSourceLabelRequest?:(request:SourceLabelRequest)=>void;sourceStatus?:BrowserSourceStatus}){
+export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,runnerConnected=false,onSourceLabelRequest,sourceStatus,sourceJob}:{getToken:Token;onClose:()=>void;embedded?:boolean;ownerGraphUser?:User;runnerConnected?:boolean;onSourceLabelRequest?:(request:SourceLabelRequest)=>void;sourceStatus?:BrowserSourceStatus;sourceJob?:OwnerSourceJobState|null}){
  const [ready,setReady]=useState(false),[failed,setFailed]=useState(false),[rows,setRows]=useState<Row[]>([]),[input,setInput]=useState(''),[busy,setBusy]=useState(false)
  const [composerFocus,setComposerFocus]=useState(false),[auditWorking,setAuditWorking]=useState(false),[nativeWorking,setNativeWorking]=useState(false)
  const composerInput=useRef<HTMLTextAreaElement>(null)
@@ -88,7 +88,7 @@ export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,ru
     const access=await import('../firebaseOwnerAdminGraph').then(a=>a.checkOwnerAdminGraphAccess(ownerGraphUser))
     if(!mounted.current||c.signal.aborted||auth.currentUser!==ownerGraphUser)return
     if(!access){setRows(old=>[...old,{question,reply:'The protected source editor is unavailable. No source or to-do item was changed.',nodes:[]}]);return}
-    setRows(old=>[...old,{question,reply:'Dojo is preparing the exact label change in the browser from pinned public source. Main and the live site remain unchanged.',nodes:[],...(!runnerConnected&&matchingOwnerCiRecipe(sourceLabel)?{sourceCi:sourceLabel}:{})}]);onSourceLabelRequest(sourceLabel);return
+    setRows(old=>[...old,{question,reply:'Dojo is preparing the exact label change in the browser from pinned public source. Main and the live site remain unchanged.',nodes:[]}]);onSourceLabelRequest(sourceLabel);return
    }
    if(!explicitTodo&&resemblesSourceLabelRequest(question)){setRows(old=>[...old,{question,reply:'I need one exact visible label and its component path: '+sourceLabelHelp+'. No to-do was added.',nodes:[]}]);return}
    const intent=protectedChatIntent(question)
@@ -108,10 +108,10 @@ export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,ru
  return <div role={embedded?undefined:"dialog"} aria-modal={embedded?undefined:true} aria-label="Private Dojo" className={embedded?"os-admin-chat flex h-full min-h-0 flex-1 flex-col bg-panel text-white":"os-admin-chat fixed inset-0 z-[100] flex h-dvh flex-col bg-shell text-white"}>
   {!embedded&&<header className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-3 py-2.5"><div className="min-w-0"><strong className="text-sm font-semibold">Dojo</strong><span className="block text-[10px] text-muted">OurStudio</span></div><div className="flex flex-wrap justify-end gap-1">{ready&&!failed&&deviceState!=='hidden'&&<button type="button" disabled={deviceState==='busy'} onClick={()=>void (deviceState==='unavailable'?retryDevice():deviceAction(deviceState==='authorized'?'revoke':'authorize'))} className="min-h-10 rounded-md px-2 text-xs text-muted hover:bg-white/10">{deviceState==='busy'?'Waiting for Touch ID…':deviceState==='authorized'?'Lock source':deviceState==='unavailable'?'Retry Touch ID':'Authorize Touch ID'}</button>}{ready&&!failed&&(!ownerGraphUser||runnerConnected)&&<button type="button" disabled={busy} onClick={()=>setEngineering(v=>!v)} className="min-h-10 rounded-md px-2 text-xs text-muted hover:bg-white/10 focus-visible:outline focus-visible:outline-white">{engineering?"Conversation":"Engineering map"}</button>}{!embedded&&<button type="button" onClick={onClose} aria-label="Close private Dojo" className="rounded border border-white/20 px-3 py-2">Websites</button>}</div></header>}
   <main ref={scroll} aria-label="Private conversation" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-[15px] text-[12px]">
-   {failed?<p role="alert">Private administration is unavailable. No platform information was retained.</p>:!ready?<p role="status">Checking authorized platform access…</p>:engineering?<AdminEngineeringGraph load={loadEngineering} onUnavailable={ownerGraphUser?()=>setEngineering(false):unavailable}/>:rows.map((row,i)=><div key={i} className="mb-5 min-w-0 space-y-4">{row.question&&<div className="ml-7 space-y-1"><p className="rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 wrap-break-word">{row.question}</p></div>}<Assistant showLabel><p className="leading-relaxed text-muted break-words">{row.reply}</p>{row.sourceCi&&<OwnerCiSourcePanel request={row.sourceCi}/>}
+   {failed?<p role="alert">Private administration is unavailable. No platform information was retained.</p>:!ready?<p role="status">Checking authorized platform access…</p>:engineering?<AdminEngineeringGraph load={loadEngineering} onUnavailable={ownerGraphUser?()=>setEngineering(false):unavailable}/>:rows.map((row,i)=><div key={i} className="mb-5 min-w-0 space-y-4">{row.question&&<div className="ml-7 space-y-1"><p className="rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 wrap-break-word">{row.question}</p></div>}<Assistant showLabel><p className="leading-relaxed text-muted break-words">{row.reply}</p>
 {row.nodes.length>0&&<details className="os-admin-note"><summary>Platform evidence ({row.nodes.length})</summary><ul style={{listStyle:'none',padding:0}}>{row.nodes.map(n=><li key={n.id} style={{padding:'8px 0',borderBottom:'1px solid #333',overflowWrap:'anywhere'}}><strong>{n.label}</strong> · {n.status}<br/><small>Dependencies: {n.dependsOn.join(', ')||'none'}</small>{n.receipt&&<details><summary>Receipt reference</summary><code>{n.receipt}</code></details>}</li>)}</ul></details>}</Assistant></div>)}
    {!embedded&&ready&&!failed&&!engineering&&auth.currentUser?.emailVerified&&<ProtectedSystemProject key={auth.currentUser.uid+':'+deviceRevision} user={auth.currentUser} autoOpenQueue/>}
-   {deviceMessage&&<p role="status">{deviceMessage}</p>}{busy&&<p role="status">{nativeWorking?"Running local GPU proposal…":"Reading platform evidence…"}</p>}
+   {ownerGraphUser&&ready&&!failed&&!engineering&&sourceJob&&<Assistant showLabel><p className="leading-relaxed text-muted">{sourceJob.message}</p><OwnerSourceJobLinks state={sourceJob}/></Assistant>}{deviceMessage&&<p role="status">{deviceMessage}</p>}{busy&&<p role="status">{nativeWorking?"Running local GPU proposal…":"Reading platform evidence…"}</p>}
   </main>
   {!engineering&&<div className="shrink-0 p-3"><StudioComposerFrame onSubmit={(e:FormEvent)=>{e.preventDefault();void send(input)}} onFocusCapture={()=>setComposerFocus(true)} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setComposerFocus(false)}}>
    {ready&&!failed&&composerFocus&&!busy&&<ComposerSuggestionRail label="Suggested next actions" className="px-2.5 pt-2.5 pb-1.5">{['Platform status','Compiler status','Release status','Hosting status',...(ownerGraphUser?['Audit dependency graph']:[])].map(q=><button type="button" key={q} onMouseDown={e=>e.preventDefault()} onClick={()=>{setInput(q);composerInput.current?.focus()}} className="os-composer-suggestion min-h-8 max-w-full rounded-full border border-white/10 bg-white/[0.025] px-2.5 text-left text-[11px] text-white/75 transition-colors hover:bg-white/[0.08] hover:text-white">{q}</button>)}</ComposerSuggestionRail>}
