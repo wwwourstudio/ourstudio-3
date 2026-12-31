@@ -23,7 +23,7 @@ export function validComponentGraph(x:unknown):x is DojoComponentGraph{
  }
  if(!verifyDag(g.leaves.map(n=>({id:n.id,deps:n.children}))).ok)return false
  const by=new Map(g.leaves.map(n=>[n.id,n])),seen=new Set<string>()
- let expanded=0;function visit(id:string,depth:number){if(++expanded>500||depth>12)return false;seen.add(id);return by.get(id)!.children.every(child=>visit(child,depth+1))}
+ let expanded=0;function visit(id:string,depth:number):boolean{if(++expanded>500||depth>12)return false;seen.add(id);return by.get(id)!.children.every(child=>visit(child,depth+1))}
  return visit(g.root,0)&&seen.size===g.leaves.length
 }
 export function planComponentCodeRequest(prompt:string):ComponentGraphDecision|null{
@@ -55,7 +55,7 @@ export function validComponentPlacement(x:unknown):x is ComponentPlacement{
  if(!object(x)||Object.keys(x).sort().join(',')!=='graph,id,pageId,receiptDigest'||typeof x.id!=='string'||!/^generated-[a-z0-9]{1,46}$/.test(x.id)||typeof x.pageId!=='string'||!/^[-a-zA-Z0-9]{1,100}$/.test(x.pageId)||typeof x.receiptDigest!=='string'||! /^[a-f0-9]{64}$/.test(x.receiptDigest)||!validComponentGraph(x.graph))return false
  return x.id==='generated-'+x.graph.component.toLowerCase()
 }
-export function componentInstanceId(placement:string,path:string){let h=2166136261;for(let i=0;i<path.length;i++)h=Math.imul(h^path.charCodeAt(i),16777619);return placement+'-'+(h>>>0).toString(16).padStart(8,'0')}
+export function componentInstanceId(placement:string,path:string){return placement+'-'+path.replace(/\./g,'-')}
 export type ComponentInstance={id:string;leaf:ComponentLeaf;children:ComponentInstance[]}
 export function componentInstances(placement:ComponentPlacement):ComponentInstance{
  const by=new Map(placement.graph.leaves.map(l=>[l.id,l]))
