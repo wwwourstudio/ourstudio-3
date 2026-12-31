@@ -1,4 +1,5 @@
 name: Qualify one OurStudio source change
+run-name: Qualify source ${{ inputs.recipe }} ${{ inputs.request_id }}
 
 # Manual GitHub-authorized dispatch only. No account tokens, prompt or private graph inputs.
 on:
@@ -10,15 +11,29 @@ on:
         type: choice
         options:
           - account-history-label
+      base:
+        description: Immutable source SHA supplied by the owner controller
+        required: false
+        type: string
+      request_id:
+        description: Exact source request correlation
+        required: false
+        type: string
+      candidate_branch:
+        description: Explicitly approve one verified candidate branch, never main
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   qualify:
-    if: github.repository == 'wwwourstudio/ourstudio-3' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.actor == 'wwwourstudio' && github.triggering_actor == 'wwwourstudio'
+    if: github.repository == 'wwwourstudio/ourstudio-3' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && ((github.actor == 'wwwourstudio' && github.triggering_actor == 'wwwourstudio') || (vars.OURSTUDIO_SOURCE_ACTIONS_ACTOR != '' && github.actor == vars.OURSTUDIO_SOURCE_ACTIONS_ACTOR && github.triggering_actor == vars.OURSTUDIO_SOURCE_ACTIONS_ACTOR && inputs.base == github.sha && inputs.request_id != ''))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      qualification: ${{ steps.qualification.outputs.qualification }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -31,9 +46,38 @@ jobs:
       - name: Install exact locked dependencies
         run: npm ci --include=dev --no-audit --no-fund
       - name: Run bounded Neo leaf and independent checks without write credentials
+        id: qualification
         env:
           SOURCE_RECIPE: ${{ inputs.recipe }}
           SOURCE_BASE: ${{ github.sha }}
+          EXPECTED_BASE: ${{ inputs.base }}
+          REQUEST_ID: ${{ inputs.request_id }}
         run: |
           test "$(node -p process.version)" = v24.24.0
+          test -z "$EXPECTED_BASE" || test "$EXPECTED_BASE" = "$SOURCE_BASE"
+          if test -n "$REQUEST_ID"; then [[ "$REQUEST_ID" =~ ^[0-9a-f]{64}$ ]]; fi
           node --import tsx scripts/qualify-owner-source.ts "$SOURCE_BASE" "$SOURCE_RECIPE"
+
+  promote_candidate:
+    needs: qualify
+    if: needs.qualify.result == 'success' && inputs.candidate_branch == true && inputs.base == github.sha && inputs.request_id != '' && github.repository == 'wwwourstudio/ourstudio-3' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Create exact verified candidate branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SOURCE_BASE: ${{ github.sha }}
+          REQUEST_ID: ${{ inputs.request_id }}
+          QUALIFICATION_RECEIPT: ${{ needs.qualify.outputs.qualification }}
+        run: node scripts/promote-owner-ci-candidate.mjs
