@@ -5,7 +5,7 @@ import type {DepNode} from './dependencyMap'
 export type SourceFunctionLeaf={id:string;name:string;kind:string;start:number;end:number;sha256:string;parent:string|null;dependencies:string[]}
 export type SourceModuleLeaf={path:string;blob:string;imports:string[];unresolved:string[];functions:SourceFunctionLeaf[];syntax:'parsed'|'non-typescript'|'unavailable'}
 export type SourceModuleGraph={schema:'ourstudio.source-module-graph.v1';revision:string;tree:string;files:SourceModuleLeaf[];edgeCount:number;functionCount:number;complete:boolean}
-export const sourceModulePath=(x:unknown):x is string=>typeof x==='string'&&x.length<=240&&/^(?:(?:src|tools|scripts)\/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:tsx?|jsx?|mjs|css|rs|swift)|(?:server(?:\.render-staging)?|vite\.config)\.ts)$/.test(x)&&!x.split('/').some(k=>/^\.?env|^(?:secrets?|credentials?|private[-_]keys?)$/i.test(k))
+export const sourceModulePath=(x:unknown):x is string=>typeof x==='string'&&x.length<=240&&/^(?:(?:src|tools|scripts)\/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:tsx?|jsx?|mjs|css|rs|swift)|(?:server(?:\.render-staging)?|vite\.config)\.ts)$/.test(x)&&!x.split('/').some(k=>/^\.?env|^(?:private|secrets?|credentials?|private[-_]keys?)(?:\.|$)/i.test(k))
 export function validSourceModuleGraph(g:unknown):g is SourceModuleGraph{
  if(!g||typeof g!=='object'||Array.isArray(g))return false
  const v=g as SourceModuleGraph
