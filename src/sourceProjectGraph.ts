@@ -1,9 +1,9 @@
 import type {DepNode,DependencyCompileResult,DepIssue} from './dependencyMap'
 import type {Site,LogEntry} from './builderData'
-import {validSourceLabelRequest,type SourceLabelRequest} from './dojoSourceLabelRequest'
+import {validSourceLabelRequest,validUnscopedSourceLabelRequest,type SourceLabelRequest} from './dojoSourceLabelRequest'
 /** The same graph vocabulary as a generated website. Source-backed elements
  * refer to the actual authored component, not a cloned mock or customer site. */
-export type SourceProjectElement={id:string;label:string;path:string;value?:string;kind?:'className';children?:SourceProjectElement[]}
+export type SourceProjectElement={id:string;label:string;path:string;value?:string;kind?:'className';textValue?:string;classValue?:string;children?:SourceProjectElement[]}
 export const ourStudioSourceElements:SourceProjectElement[]=[
  {id:'source-home',label:'Home',path:'src/components/StudioHome.tsx',children:[
   {id:'source-home-brand',label:'Brand wordmark',path:'src/components/BrandLogo.tsx',value:'OurStudio'},
@@ -21,6 +21,13 @@ export function sourceProjectSelectionRequest(element:SourceProjectElement,value
  const n=sourceProjectElement(element.id);if(!n?.value||element.path!==n.path||element.kind!==n.kind||!element.value||!value.trim()||value===element.value)return null
  const request={path:n.path,before:element.value,after:value,...(n.kind?{kind:n.kind}:{})};return validSourceLabelRequest(request)?request:null
 }
+/** A rendered element is a source lookup hint, never an authorization to
+ * write bytes. Dojo locates the unique static literal in the pinned project. */
+export function sourceProjectEditPrompt(element:SourceProjectElement,value:string,kind:'label'|'className'){
+ const before=kind==='className'?element.classValue:element.textValue
+ if(!before||!validUnscopedSourceLabelRequest({before,after:value,...(kind==='className'?{kind:'className'}:{})}))return null
+ return 'Change the '+kind+' "'+before+'" to "'+value+'"'
+}
 function dep(e:SourceProjectElement):DepNode{
  const children=(e.children??[]).map(dep),mapped=e.path!=='Source binding not yet mapped',issues:DepIssue[]=!mapped?[{id:e.id+'-binding',severity:'warning',code:'SOURCE_BINDING_PENDING',message:'This real rendered element has no exact source write binding yet.',fixLabel:'Review source dependency'}]:!e.value&&children.length===0?[{id:e.id+'-edit',severity:'warning',code:'SOURCE_EDIT_UNQUALIFIED',message:'Source component located, but this element does not yet have an independently qualified edit operation.',fixLabel:'Review source edit'}]:[]
  const warningCount=issues.length+children.reduce((n,c)=>n+c.warningCount,0)
@@ -32,8 +39,8 @@ export function sourceProjectDependencyRoot():DepNode{
 
 /** Build the full rendered element hierarchy from the actual preview document,
  * including elements that do not yet have a safe source write binding. */
-export function deriveRenderedProjectGraph(document:Document,registered=ourStudioSourceElements):{root:DepNode;elements:SourceProjectElement[];missingBindings:string[]}{
- const original=flattenSourceProjectElements(registered),by=new Map(original.map(e=>[e.id,e]))
+export function deriveRenderedProjectGraph(document:Document,registered=ourStudioSourceElements,expectedFault?:SourceProjectElement):{root:DepNode;elements:SourceProjectElement[];missingBindings:string[]}{
+ const original=flattenSourceProjectElements(registered),by=new Map(original.map(e=>[e.id,e]));if(expectedFault&&!by.has(expectedFault.id)){original.push(expectedFault);by.set(expectedFault.id,expectedFault)}
  const rendered:SourceProjectElement[]=[]
  const present=new Set<string>(),root=document.querySelector('[data-el="source-home"]')
  if(!root)return {root:sourceProjectDependencyRoot(),elements:[],missingBindings:original.map(e=>e.id)}
@@ -49,7 +56,8 @@ export function deriveRenderedProjectGraph(document:Document,registered=ourStudi
   el.setAttribute('data-label',label)
   const children=Array.from(el.children).flatMap((child,i)=>{const node=walk(child,indexPath+'-'+i);return node?[node]:[]})
   const actualValue=binding?.value?(binding.kind==='className'?el.getAttribute('class'):(el.childElementCount===0?el.textContent?.trim():undefined)):undefined
-  const node:SourceProjectElement={id,label,path:binding?.path??'Source binding not yet mapped',...(actualValue?{value:actualValue}:{}),...(binding?.kind?{kind:binding.kind}:{}),...(children.length?{children}:{})}
+  const textValue=(el.getAttribute('aria-label')??(el.childElementCount===0?el.textContent:undefined))?.trim(),classValue=el.getAttribute('class')??undefined
+  const node:SourceProjectElement={id,label,textValue,classValue,path:binding?.path??'Source binding not yet mapped',...(actualValue?{value:actualValue}:{}),...(binding?.kind?{kind:binding.kind}:{}),...(children.length?{children}:{})}
   rendered.push(node);return node
  }
  const view=walk(root,'0')
