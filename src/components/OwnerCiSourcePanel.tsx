@@ -1,18 +1,19 @@
 import {ExternalLink} from 'lucide-react'
-import {useEffect,useRef,useState} from 'react'
-import type {SourceLabelRequest} from '../dojoSourceLabelRequest'
-import {matchingOwnerCiRecipe} from '../ownerSourceCi'
-import {auth} from '../firebase'
-import {dispatchOwnerCi,readOwnerCiRun} from '../ownerSourceCiClient'
-import type {OwnerCiRun} from '../server/githubOwnerCi'
-/** Only mounted inside the verified owner conversation. One explicit candidate action,
- * no manual pairing, no raw prompt, no automatic redispatch or publication. */
-export function OwnerCiSourcePanel({request,expectedBase}:{request?:SourceLabelRequest|null;expectedBase?:string}){
- const supported=!!request&&Boolean(matchingOwnerCiRecipe(request)),[message,setMessage]=useState('Not started'),[run,setRun]=useState<OwnerCiRun|null>(null),[busy,setBusy]=useState(false),[attempted,setAttempted]=useState(false),abort=useRef<AbortController|null>(null)
- useEffect(()=>()=>abort.current?.abort(),[])
- const describe=(r:OwnerCiRun)=>r.state==='candidate-branch-verified'?'Candidate branch verified. Nothing published.':r.state==='checks-failed'?'Candidate did not qualify. Nothing published.':r.state==='checks-passed'?'Checks passed. Branch not yet verified.':r.state==='running'?'Working: Neo and independent checks are running.':r.state==='queued'?'Queued in GitHub.':r.state==='accepted-not-confirmed'?'Accepted by GitHub; run is not yet confirmed.':'Checking the existing source request.'
- async function wait(r:OwnerCiRun,controller:AbortController){const user=auth.currentUser;if(!user)return;let current=r;for(let i=0;i<30&&!controller.signal.aborted;i++){setRun(current);setMessage(describe(current));if(['candidate-branch-verified','checks-failed'].includes(current.state))return;await new Promise<void>(resolve=>setTimeout(resolve,3000));const next=await readOwnerCiRun(user,current,controller.signal);if(next)current=next}if(!controller.signal.aborted)setMessage('Still waiting for a confirmed run. Check progress; do not start it again.')}
- async function start(){if(!supported||!request||busy||attempted)return;const user=auth.currentUser;if(!user)return;setBusy(true);setAttempted(true);setMessage('Connecting to the local owner source runner…');const controller=new AbortController();abort.current=controller;try{const found=await dispatchOwnerCi(user,request,controller.signal,true,expectedBase);if(!controller.signal.aborted){if(!found){setMessage('Local source runner unavailable. No request started.');setAttempted(false)}else await wait(found,controller)}}catch(error){if(!controller.signal.aborted)setMessage(error instanceof Error&&error.message.startsWith('Main changed.')?error.message:'Dispatch not confirmed. Do not start it again.')}finally{if(!controller.signal.aborted)setBusy(false)}}
- async function check(){if(!run||busy)return;setBusy(true);const controller=new AbortController();abort.current=controller;try{await wait(run,controller)}catch{if(!controller.signal.aborted)setMessage('Run status unavailable. Check again later.')}finally{if(!controller.signal.aborted)setBusy(false)}}
- return <section aria-label="Cloud source verification" className="rounded-xl border border-line bg-panel p-4 text-sm"><h2 className="font-semibold">Source verification</h2><p className="mt-1 text-xs text-muted">Compile the exact source change and create a candidate branch. Main and the live site stay unchanged.</p>{request&&<p className="mt-2 break-words">{request.before} → {request.after}</p>}{supported?<><p role="status" className="mt-2 text-xs text-muted">{message}</p>{!attempted&&<button type="button" className="mt-3 inline-flex items-center rounded-lg border border-line px-3 py-2" disabled={busy} onClick={()=>void start()}>Compile and create candidate branch</button>}{run&&!busy&&!['candidate-branch-verified','checks-failed'].includes(run.state)&&<button type="button" className="mt-3 rounded-lg border border-line px-3 py-2" onClick={()=>void check()}>Check progress</button>}{run?.url&&<a href={run.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 px-3 py-2">View verified run <ExternalLink size={12}/></a>}{run?.state==='candidate-branch-verified'&&run.branch&&<a href={'https://github.com/wwwourstudio/ourstudio-3/tree/'+run.branch} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 px-3 py-2">View candidate branch <ExternalLink size={12}/></a>}</>:<p className="mt-2 text-xs text-muted">Choose a supported exact source request in Dojo. No execution started.</p>}</section>
+import type {BrowserSourceCandidate} from '../browserSystemSource'
+import type {OwnerSourceJob,OwnerSourceJobState} from '../useOwnerSourceJob'
+
+export function OwnerSourceJobLinks({state}:{state:OwnerSourceJobState}){
+ const run=state.run
+ return <>{run?.url&&<a href={run.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline">View verified run <ExternalLink size={12}/></a>}{run?.state==='candidate-branch-verified'&&run.branch&&<a href={'https://github.com/wwwourstudio/ourstudio-3/tree/'+run.branch} target="_blank" rel="noopener noreferrer" className="ml-2 inline-flex items-center gap-1 underline">View candidate branch <ExternalLink size={12}/></a>}</>
+}
+/** The only compile action, rendered after exact source and checkpoint admission. */
+export function OwnerCiSourcePanel({candidate,job}:{candidate:BrowserSourceCandidate;job:OwnerSourceJob}){
+ const state=job.state,matching=state?.candidateId===candidate.id,terminal=state?.run?.state==='candidate-branch-verified'||state?.run?.state==='checks-failed',blocked=!!state&&!matching&&(state.busy||state.attempted&&!terminal)
+ return <div aria-label="Cloud source verification" className="space-y-2 border-t border-line pt-3 text-xs">
+  {matching&&state&&<p role="status" className="text-muted">{state.message}</p>}
+  {blocked&&<p className="text-muted">Finish or check the existing source request first.</p>}
+  {!blocked&&(!matching||!state?.attempted)&&<button type="button" className="inline-flex items-center rounded-lg border border-line px-3 py-2" onClick={()=>job.start(candidate)}>Compile and create candidate branch</button>}
+  {state?.run&&!state.busy&&!terminal&&<button type="button" className="rounded-lg border border-line px-3 py-2" onClick={job.check}>Check progress</button>}
+  {matching&&state&&<OwnerSourceJobLinks state={state}/>}
+ </div>
 }

@@ -1,3 +1,4 @@
+import {useOwnerSourceJob} from './useOwnerSourceJob'
 import {useCallback,useEffect,useState} from 'react'
 import type {User} from 'firebase/auth'
 import type {SourceLabelRequest} from './dojoSourceLabelRequest'
@@ -14,7 +15,8 @@ export function useSystemEditorScope(user:User|null){
  useEffect(()=>{setOwner(null);setFailed(false);setRequest(undefined);setSourceStatus(undefined);setPublishRequested(false);setView(systemWorkspaceView(window.location)??'preview');if(!user)return
  let active=true,seq=0;const check=()=>{if(document.visibilityState==='hidden')return;const n=++seq;void import('./firebaseOwnerAdminGraph').then(m=>m.checkOwnerAdminGraphAccess(user)).then(ok=>{if(active&&n===seq){setOwner(ok?user.uid:null);setFailed(!ok)}}).catch(()=>{if(active&&n===seq){setOwner(null);setFailed(true)}})};check();window.addEventListener('focus',check);document.addEventListener('visibilitychange',check);return()=>{active=false;window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',check)}},[user,retry])
  const ready=Boolean(user&&owner===user.uid)
+ const sourceJob=useOwnerSourceJob(ready?user:null)
  function navigate(next:SystemWorkspaceView){setPublishRequested(false);setView(next);if(isSystemGraphLocation(window.location)){const href=systemWorkspaceHref(next);if(window.location.pathname+window.location.search!==href)window.history.replaceState(window.history.state,'',href)}}
  const unavailable=useCallback(()=>{setOwner(null);setFailed(true)},[])
- return {ready,failed,view,publishRequested,request,sourceStatus,navigate,retry:()=>setRetry(v=>v+1),unavailable,openPublish:()=>{if(ready){navigate('source');setPublishRequested(true)}},prepare:(r:SourceLabelRequest)=>{if(ready){setRequest(r);navigate('source')}},sourceResult:(status:BrowserSourceStatus)=>{setSourceStatus(status);setRequest(undefined)}}
+ return {ready,failed,sourceJob,view,publishRequested,request,sourceStatus,navigate,retry:()=>setRetry(v=>v+1),unavailable,openPublish:()=>{if(ready){navigate('source');setPublishRequested(true)}},prepare:(r:SourceLabelRequest)=>{if(ready){setRequest(r);navigate('source')}},sourceResult:(status:BrowserSourceStatus)=>{setSourceStatus(status);setRequest(undefined)}}
 }
