@@ -4,11 +4,13 @@ import type { Message } from './builderData'
 import { canonicalJson, sha256 } from './releaseProtocol'
 import { createReceiptEnvelope, verifyReceiptEnvelope, type ReceiptEnvelope } from './receiptEnvelope'
 import type { RejectionLedgerEntry } from './codropsParallelHarness'
+import {prepareHistoryArchive,restoreHistoryArchive,type HistoryArchivePlan} from './privateHistoryArchive'
 
 export type Draft = {project: ProjectRecord; pending: boolean; contentDigest?:string; recoveredFromPrior?:true}
 type Envelope = {tag: string; iv: Uint8Array<ArrayBuffer>; body: ArrayBuffer; codec?:'gzip-v1'|'raw-v1'; digest?:string; contentDigest?:string}
 export type DraftSavePointer={schema:'ourstudio.pending-draft.v1';contentDigest:string;baseRevision:string|null}
 const MAX_LOCAL_BYTES=128_000_000
+const MAX_OWNER_HISTORY_ARCHIVES=4
 const boundedRead=async(stream:ReadableStream<Uint8Array>)=>{
  const reader=stream.getReader(),parts:Uint8Array[]=[];let size=0
  try{while(true){const item=await reader.read();if(item.done)break;size+=item.value.byteLength;if(size>MAX_LOCAL_BYTES)throw Error('Local encrypted backup exceeds device budget.');parts.push(item.value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
@@ -86,6 +88,9 @@ export async function openOwnerDrafts(scope: string[], current: () => boolean) {
     if(draft.contentDigest&&draft.contentDigest!==contentDigest||row.contentDigest&&row.contentDigest!==contentDigest)throw Error('Local checkpoint content digest mismatch.')
     return {...draft,contentDigest}
   }
+  const historyStore=()=>openDB('ourstudio-history-archives-v1',1,{
+    upgrade(archive){if(!archive.objectStoreNames.contains('historyArchives'))archive.createObjectStore('historyArchives')}
+  })
   const saveId=(id:string)=>'save:'+id
   // Atomically retain latest and protected prior checkpoint and retry pointer.
   // All encryption/compression happens before the IDB transaction begins.
@@ -158,6 +163,57 @@ export async function openOwnerDrafts(scope: string[], current: () => boolean) {
         if(draft.contentDigest!==contentDigest)return false // newer local draft remains pending
         await checkpoint({...draft.project,cloudRevision:revision},false);return true
       })
+    },
+
+    /** Immutable encrypted archive in a separate database: no active draft
+     * mutation, and browser readback alone never authorizes eviction. */
+    saveHistoryArchive(project:ProjectRecord) {
+      return enqueue(async()=>{
+        check()
+        const plan=await prepareHistoryArchive(project,account),id=project.id+':'+plan.digest
+        const row=await seal('historyArchives',id,plan)
+        check()
+        const archive=await historyStore()
+        try{
+          check()
+          const tx=archive.transaction('historyArchives','readwrite',{durability:'strict'})
+          try{
+            const existing=await tx.store.get(address(id))
+            check()
+            if(!existing){
+              const owned=await tx.store.getAllKeys(IDBKeyRange.bound([account],[account,[]]))
+              if(owned.length>=MAX_OWNER_HISTORY_ARCHIVES)throw Error('Encrypted history archive count budget reached. Preserve existing archives; no history was evicted.')
+              let total=row.body.byteLength
+              for(const k of owned){const saved:Envelope|undefined=await tx.store.get(k);if(!saved)throw Error('Encrypted history archive index changed.');total+=saved.body.byteLength}
+              if(total>MAX_LOCAL_BYTES)throw Error('Encrypted history archive storage budget reached. Preserve existing archives; no history was evicted.')
+              check();await tx.store.add(row,address(id))
+            }
+            await tx.done
+          }catch(e){try{tx.abort()}catch{};await tx.done.catch(()=>{});throw e}
+          check()
+          const saved:Envelope|undefined=await archive.get('historyArchives',address(id))
+          if(!saved)throw Error('Encrypted history archive could not be verified.')
+          const decoded=await unseal<HistoryArchivePlan>('historyArchives',id,saved)
+          const restored=await restoreHistoryArchive(decoded,account,project.id)
+          check()
+          if(restored.digest!==plan.digest)throw Error('Encrypted history archive integrity mismatch.')
+          return {digest:restored.digest,versionCount:plan.sourceVersions,messageCount:plan.sourceMessages,destination:'encrypted-browser' as const,promotionAllowed:false as const}
+        }finally{archive.close()}
+      })
+    },
+    async loadHistoryArchive(projectId:string,digest:string) {
+      await queue;check()
+      if(!/^[a-f0-9]{64}$/.test(digest))throw Error('Invalid history archive identity.')
+      const id=projectId+':'+digest,archive=await historyStore()
+      try{
+        check()
+        const row:Envelope|undefined=await archive.get('historyArchives',address(id));check()
+        if(!row)return null
+        const restored=await restoreHistoryArchive(await unseal<HistoryArchivePlan>('historyArchives',id,row),account,projectId)
+        check()
+        if(restored.digest!==digest)throw Error('Encrypted history archive identity mismatch.')
+        return restored
+      }finally{archive.close()}
     },
 
     /** Encrypted outbox queue for durable retry when cloud sync is interrupted. */
