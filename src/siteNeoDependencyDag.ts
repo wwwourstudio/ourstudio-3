@@ -8,7 +8,7 @@ import {isOwnerAssumption} from './humanDependencyWork'
 import {mapLeafAction} from './mapLeafAction'
 import {withLocalMatrixLease} from './localMatrixPolicy'
 import {runDisposableNeoWorker} from './neoWorkerPool'
-import {NEO_DAG_LIMITS,NeoDagExecutionError,runNeoDependencyDag,type NeoDagScope,type NeoDagPlan,type NeoDagNode,type NeoDagAction,type NeoDagVerification,type NeoDagReport,type NeoDagOptions} from './neoDependencyDag'
+import {NEO_DAG_LIMITS,NEO_SITE_DAG_LIMITS,NeoDagExecutionError,runNeoDependencyDagTranches,type NeoDagScope,type NeoDagPlan,type NeoDagNode,type NeoDagAction,type NeoDagVerification,type NeoDagReport,type NeoDagOptions} from './neoDependencyDag'
 import {SITE_NEO_RECIPES,collapseSiteNeoNotes,evaluateSiteNeoLeaf,type SiteNeoInput,type SiteNeoNote,type SiteNeoLeafSnapshot} from './siteNeoDagRecipes'
 import type {Site} from './builderData'
 export type {SiteNeoInput,SiteNeoNote,SiteFinding,SiteStylePatch} from './siteNeoDagRecipes'
@@ -23,7 +23,7 @@ export async function bindSiteNeoDagScope(site:Site,projectId:string,revision:nu
 export function planSiteNeoDag(site:Site,scope:NeoDagScope,options:{mode:SiteNeoMode;nodeIds?:readonly string[]}):SiteNeoPlan{
  const graph=buildDependencyMap(site),requested=options.nodeIds??Object.values(graph.nodeMap).filter(n=>!n.accountRoute&&n.issues.length).map(n=>n.id),included=new Set<string>()
  const wanted=new Set<string>(requested.length?requested:[graph.root.id]);for(const id of wanted){const n=graph.nodeMap[id];if(!n||n.accountRoute||!safe(id))throw Error('Unknown or account-only dependency: '+id);let at:string|null=id;while(at){included.add(at);at=graph.parentMap[at]??null}}
- if(included.size>NEO_DAG_LIMITS.nodes)throw Error('This graph exceeds the bounded DAG tranche. Choose specific dependency branches; no work started.')
+ if(included.size>NEO_SITE_DAG_LIMITS.nodes)throw Error('This graph exceeds the 4,096-node foreground safety budget. No dependency started.')
  const nodes:NeoDagNode<SiteNeoInput>[]=[...included].sort().map(id=>{const n=graph.nodeMap[id],deps=n.children.filter(c=>included.has(c.id)).map(c=>c.id).sort();const repair=options.mode==='repair'&&wanted.has(id)&&n.issues.length;return {id,deps,recipe:repair?(mapLeafAction(site,n,{local:true,approved:false})?.kind==='local'?(n.issues.some(i=>i.code==='DOJO_PAGE_MISSING')?'site-page-route-repair':'site-style-repair'):'site-requirement-check'):wanted.has(id)?'site-node-check':'site-note-merge',input:{dependencyId:id}}})
  return {scope,nodes}
 }
@@ -62,7 +62,7 @@ function escalationsFor(plan:SiteNeoPlan,report:SiteNeoReport,graph:DependencyCo
  for(const o of report.outcomes){if(o.status==='failed'||o.status==='cancelled'){const id=plan.nodes.find(n=>n.id===o.nodeId)?.input.dependencyId??o.nodeId;add(o.nodeId,id,o.code)}else if(o.status==='verified'||o.status==='reused')for(const f of o.receipt.note.findings)if((f.status==='owner-input'||f.status==='unqualified')&&!rows.has(f.dependencyId))add(o.nodeId,f.dependencyId,f.status==='owner-input'?'owner-input-required':'dojo-decision-required')}
  return [...rows.values()]
 }
-/** One origin-wide Matrix lease for the bounded DAG; only each admitted leaf
+/** One origin-wide Matrix lease for all bounded tranches; only each admitted leaf
  * runs its own disposable Neo; a compatible foreground contrast leaf may use local WebGPU. All unresolved facts are handed back to
  * Dojo, never inferred by a worker. A verified observation is not a repair. */
 export async function runSiteNeoDependencyDag(site:Site,plan:SiteNeoPlan,options:NeoDagOptions<SiteNeoNote>&{projectId:string;revision:number;owner:string|null}){
@@ -71,7 +71,7 @@ export async function runSiteNeoDependencyDag(site:Site,plan:SiteNeoPlan,options
  for(const node of plan.nodes)if(!SITE_NEO_RECIPES.includes(node.recipe as typeof SITE_NEO_RECIPES[number])||!safe(node.input?.dependencyId))throw Error('Unknown deterministic site recipe. No dependency started.')
  const graph=buildDependencyMap(snapshot),leaves=new Map<string,SiteNeoLeafSnapshot|null>();const leafFor=(id:string)=>{if(!leaves.has(id))leaves.set(id,siteNeoLeafSnapshot(snapshot,graph.nodeMap[id]));return leaves.get(id)??null}
  return withLocalMatrixLease(async()=>{
-  const gpu=createForegroundContrastGpu(options.isCurrent,options.signal),gpuEvidence=new Map<string,ContrastGpuEvidence>();try{const report=await runNeoDependencyDag(plan,{
+  const gpu=createForegroundContrastGpu(options.isCurrent,options.signal),gpuEvidence=new Map<string,ContrastGpuEvidence>();try{const report=await runNeoDependencyDagTranches(plan,{
    run:async(action,context)=>{
     const leaf=leafFor(action.node.input.dependencyId);if(new TextEncoder().encode(canonicalJson({leaf,action})).length>NEO_DAG_LIMITS.nodeInputBytes)throw new NeoDagExecutionError('node-input-budget','Atomic leaf input exceeds the local Matrix byte budget.')
     const compute=action.node.recipe==='site-style-repair'&&leaf?.status==='repair-eligible'&&leaf.style?.backgroundColor&&leaf.issues.some(i=>i.code==='CONTRAST_FAIL'||i.code==='CONTRAST_LOW')?await gpu.choose(leaf.style.backgroundColor,context.signal):null;if(context.signal.aborted||!options.isCurrent())throw Error('cancelled');if(compute)gpuEvidence.set(action.node.id,compute);return runDisposableNeoWorker<NeoDagVerification<SiteNeoNote>>({createWorker:()=>new Worker(new URL('./siteNeoDependencyDag.worker.ts',import.meta.url),{type:'module',name:action.neoId}),requestId:context.executionId,payload:{requestId:context.executionId,leaf,action,...(compute?{compute}:{})},signal:context.signal,deadlineMs:context.deadlineMs,errorMessage:'Neo dependency unavailable: '+action.node.id,validateProgress:progress=>same(progress,{phase:'started',nodeId:action.node.id,neoId:action.neoId,executionId:context.executionId}),onProgress:()=>context.observeWorkerStart(),extractResult:data=>data.result as NeoDagVerification<SiteNeoNote>|undefined})
