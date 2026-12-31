@@ -189,3 +189,18 @@ test('official local emulator: exact signed-owner name and brand combined manife
   console.log('PASS actual official local Firestore SDK owner-direct atomic name/version/receipt manifest, exact readback, stale revision and foreign read denial; no actual auth or renderer in this fixture.')
  }finally{await close(em)}
 })
+
+test('official local emulator: legacy 50 to 51 revisions retain exact ordered history and immutable snapshots',async()=>{
+ const em=await start(renderStageDraftRules(template,uid))
+ try{
+  const db=dbFor(em.port,'history-owner',claims(uid)),direct=createDirectStageDraftClient(db,()=>user)
+  const seed={...createBlankProject('Synthetic long history'),id:'proj-history-50-to-51',messages:[{prompt:'fixture',reply:'retained'}]}
+  const versions=Array.from({length:51},(_,i)=>({...seed.versions[0],label:'Revision '+i,site:{...seed.versions[0].site,title:'Fixture '+i}}))
+  const old={...seed,versions:versions.slice(0,50),current:49},a=await direct.save(user,old),ref=doc(db,'stageDrafts',seed.id)
+  const oldRow=(await getDocFromServer(ref)).data(),oldRefs=JSON.parse(oldRow.manifest).versionRefs
+  assert.equal(oldRefs.length,50);assert.deepEqual((await direct.list(user))[0].versions.map(v=>v.label),old.versions.map(v=>v.label))
+  const next={...old,versions,current:50,cloudRevision:a.revision},b=await direct.save(user,next),row=(await getDocFromServer(ref)).data(),manifest=JSON.parse(row.manifest)
+  assert.equal(row.previousRevision,a.revision);assert.equal(row.revision,b.revision);assert.equal(manifest.versionRefs.length,51);assert.deepEqual(manifest.versionRefs.slice(0,50),oldRefs)
+  const [restored]=await direct.list(user);assert.equal(restored.cloudRevision,b.revision);assert.equal(restored.current,50);assert.deepEqual(restored.versions.map(v=>[v.label,v.site]),versions.map(v=>[v.label,v.site]));assert.deepEqual(restored.messages,seed.messages)
+ }finally{await close(em)}
+})

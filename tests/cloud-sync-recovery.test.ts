@@ -38,3 +38,12 @@ test('capacity, offline checkpoint and local quota distinguish Firebase confirma
  const failed=cloudFailureFor('save',Error('offline; encrypted browser checkpoint not confirmed'),'p')
  assert.match(failed.reason,/backup not confirmed/)
 })
+
+test('legacy 50-history failure and provider authorization are diagnosed without implying backup confirmation',()=>{
+ const limit=cloudFailureFor('save',Error('Private history exceeds supported storage limits; export a backup. No versions were discarded.'),'p')
+ assert(!limit.retryable);assert.match(limit.reason,/history or storage limit reached/);assert.match(limit.reason,/checkpoint not confirmed/);assert.match(limit.reason,/Export your private draft/)
+ const auth=cloudFailureFor('save',Error('authorization; encrypted browser checkpoint confirmed'),'p')
+ assert.match(auth.reason,/cloud access was not confirmed/)
+ const invalid=cloudFailureFor('save',Error('Invalid private project.'),'p')
+ assert(!invalid.retryable);assert.match(invalid.reason,/could not be validated/)
+})

@@ -1,3 +1,4 @@
+import {PRIVATE_MAX_VERSIONS,PRIVATE_MAX_MESSAGES} from './privateProjectLimits.ts'
 import type {ProjectRecord} from './projectStorage'
 import {preparePrivateProject} from './privateProjectManifest'
 import {checkedStageBundle,STAGE_PROJECT} from './stageOwnerProtocol'
@@ -28,8 +29,8 @@ export type OwnerPrimaryPreflight={state:'eligible';revision:string}|{state:'cap
 export async function preflightOwnerPrimarySave(project:ProjectRecord,staging=true):Promise<OwnerPrimaryPreflight>{
  if(!project||typeof project.id!=='string'||!project.id||(staging&&!STAGE_PROJECT.test(project.id))||typeof project.name!=='string'||!project.name.length||project.name.length>100||!Array.isArray(project.versions)||!project.versions.length||!Array.isArray(project.messages)||!Number.isSafeInteger(project.current)||project.current<0||project.current>=project.versions.length||(project.cloudRevision!==undefined&&!hash(project.cloudRevision)))return {state:'invalid'}
  if(project.versions.some(v=>!v||typeof v.label!=='string'||!v.site||typeof v.site.title!=='string'||!Array.isArray(v.site.sections)||!Array.isArray(v.site.journeys)||!v.site.styles||!v.site.textOverrides||!v.site.mediaOverrides)||project.messages.some(m=>!m||typeof m.prompt!=='string'||typeof m.reply!=='string'))return {state:'invalid'}
- if(project.versions.length>50)return {state:'capacity',reason:'versions'}
- if(project.messages.length>100)return {state:'capacity',reason:'messages'}
+ if(project.versions.length>PRIVATE_MAX_VERSIONS)return {state:'capacity',reason:'versions'}
+ if(project.messages.length>PRIVATE_MAX_MESSAGES)return {state:'capacity',reason:'messages'}
  try{const bundle=await preparePrivateProject(project);if(staging)await checkedStageBundle(bundle);return {state:'eligible',revision:bundle.revision}}catch(error){const {message}=cause(error);if(/private snapshot is too large/i.test(message))return {state:'capacity',reason:'snapshot'};if(/private history exceeds the atomic transaction limit/i.test(message))return {state:'capacity',reason:'manifest-or-transaction'};return {state:'invalid'}}
 }
 export type OwnerPrimarySavePort={

@@ -1,3 +1,4 @@
+import {PRIVATE_MAX_VERSIONS,PRIVATE_MAX_MESSAGES} from './privateProjectLimits.ts'
 import type { ProjectRecord } from './projectStorage'
 import type { Message, Version } from './builderData'
 import { canonicalJson, sha256 } from './releaseProtocol'
@@ -10,7 +11,7 @@ export type PrivateManifest = {
 }
 export async function preparePrivateProject(project: ProjectRecord) {
   if(typeof project.name!=='string'||!project.name.length||project.name.length>100)throw new Error('Private project name must contain 1–100 characters.')
-  if(!project.versions.length || project.versions.length>50 || project.messages.length>100 ||
+  if(!project.versions.length || project.versions.length>PRIVATE_MAX_VERSIONS || project.messages.length>PRIVATE_MAX_MESSAGES ||
     !Number.isSafeInteger(project.current)||project.current<0||project.current>=project.versions.length)
     throw new Error('Private history exceeds supported storage limits; export a backup. No versions were discarded.')
   const snapshots:PrivateSnapshot[]=[]
@@ -34,8 +35,8 @@ export async function preparePrivateProject(project: ProjectRecord) {
 export async function restorePrivateProject(id:string,body:string,revision:string,load:(digest:string)=>Promise<PrivateSnapshot>,updatedAt:string):Promise<ProjectRecord>{
   if(await sha256(body)!==revision)throw new Error('Private project manifest integrity failed.')
   const m=JSON.parse(body) as PrivateManifest
-  if(!m||typeof m.name!=='string'||!Array.isArray(m.versionRefs)||!m.versionRefs.length||m.versionRefs.length>50||
-    !Array.isArray(m.messageRefs)||m.messageRefs.length>100||!Number.isSafeInteger(m.current)||m.current<0||m.current>=m.versionRefs.length)
+  if(!m||typeof m.name!=='string'||!Array.isArray(m.versionRefs)||!m.versionRefs.length||m.versionRefs.length>PRIVATE_MAX_VERSIONS||
+    !Array.isArray(m.messageRefs)||m.messageRefs.length>PRIVATE_MAX_MESSAGES||!Number.isSafeInteger(m.current)||m.current<0||m.current>=m.versionRefs.length)
     throw new Error('Private history manifest is incomplete.')
   async function read(digest:string,kind:PrivateSnapshot['kind']) {
     if(!(/^[a-f0-9]{64}$/).test(digest))throw new Error('Invalid private snapshot identity.')
