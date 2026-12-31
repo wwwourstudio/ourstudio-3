@@ -1,3 +1,4 @@
+import {PRIVATE_MAX_VERSIONS,PRIVATE_MAX_MESSAGES} from '../privateProjectLimits.ts'
 // Review-only official SDK adapter. Not mounted or enabled by any server/environment flag.
 // It reads only one explicitly approved owner/project/current version and one approved plan message.
 import {applicationDefault,deleteApp,initializeApp} from 'firebase-admin/app'
@@ -30,7 +31,7 @@ export async function readApprovedStagingSnapshot(t:FirebaseDojoStagingTarget,re
  if(!doc||doc.ownerId!==owner||doc.schema!=='private-project-v2'||typeof doc.manifest!=='string'||new TextEncoder().encode(doc.manifest).length>120_000||!validHash(doc.revision)||await sha256(doc.manifest)!==doc.revision)return null
  try{
   const m=JSON.parse(doc.manifest) as PrivateManifest
-  if(canonicalJson(m)!==doc.manifest||!Array.isArray(m.versionRefs)||!m.versionRefs.length||m.versionRefs.length>50||!Array.isArray(m.messageRefs)||m.messageRefs.length>100||!Number.isSafeInteger(m.current)||m.current<0||m.current>=m.versionRefs.length||!validHash(m.versionRefs[m.current])||!m.messageRefs.includes(t.approvedPlanMessageDigest))return null
+  if(canonicalJson(m)!==doc.manifest||!Array.isArray(m.versionRefs)||!m.versionRefs.length||m.versionRefs.length>PRIVATE_MAX_VERSIONS||!Array.isArray(m.messageRefs)||m.messageRefs.length>PRIVATE_MAX_MESSAGES||!Number.isSafeInteger(m.current)||m.current<0||m.current>=m.versionRefs.length||!validHash(m.versionRefs[m.current])||!m.messageRefs.includes(t.approvedPlanMessageDigest))return null
   const readExact=async(digest:string,kind:'version'|'message')=>{
    const row=await read(path+'/snapshots/'+digest)
    if(!row||row.ownerId!==owner||row.kind!==kind||row.digest!==digest||typeof row.body!=='string'||new TextEncoder().encode(row.body).length>800_000||await sha256(kind+':'+row.body)!==digest)throw Error('Private snapshot integrity failed.')

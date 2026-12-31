@@ -1,3 +1,4 @@
+import {PRIVATE_MAX_VERSIONS,PRIVATE_MAX_MESSAGES,PRIVATE_MAX_SNAPSHOTS} from './privateProjectLimits.ts'
 // Private storage protocol for standalone owner-only staging. No runtime authorization.
 import {canonicalJson,sha256} from './releaseProtocol.ts'
 import type {PrivateSnapshot,PrivateManifest} from './privateProjectManifest'
@@ -13,13 +14,13 @@ export function checkedStageManifest(body:unknown):PrivateManifest {
  if(typeof body!=='string'||bytes(body)>120000)fail()
  const m=JSON.parse(body) as Record<string,unknown>
  if(!obj(m)||!keys(m,['name','current','versionRefs','messageRefs'],['initialPrompt','homePlanning'])||canonicalJson(m)!==body||typeof m.name!=='string'||m.name.length<1||m.name.length>100||
- !Array.isArray(m.versionRefs)||m.versionRefs.length<1||m.versionRefs.length>50||!Array.isArray(m.messageRefs)||m.messageRefs.length>100||
+ !Array.isArray(m.versionRefs)||m.versionRefs.length<1||m.versionRefs.length>PRIVATE_MAX_VERSIONS||!Array.isArray(m.messageRefs)||m.messageRefs.length>PRIVATE_MAX_MESSAGES||
  ![...m.versionRefs,...m.messageRefs].every(x=>typeof x==='string'&&STAGE_HASH.test(x))||!Number.isSafeInteger(m.current)||Number(m.current)<0||Number(m.current)>=m.versionRefs.length||
  (m.initialPrompt!==undefined&&typeof m.initialPrompt!=='string')||(m.homePlanning!==undefined&&typeof m.homePlanning!=='boolean'))fail()
  return m as unknown as PrivateManifest
 }
 export async function checkedStageBundle(raw:unknown):Promise<StageBundle>{
- if(!obj(raw)||!keys(raw,['manifest','revision','snapshots'])||typeof raw.manifest!=='string'||typeof raw.revision!=='string'||!STAGE_HASH.test(raw.revision)||!Array.isArray(raw.snapshots)||raw.snapshots.length>150)fail()
+ if(!obj(raw)||!keys(raw,['manifest','revision','snapshots'])||typeof raw.manifest!=='string'||typeof raw.revision!=='string'||!STAGE_HASH.test(raw.revision)||!Array.isArray(raw.snapshots)||raw.snapshots.length>PRIVATE_MAX_SNAPSHOTS)fail()
  const m=checkedStageManifest(raw.manifest)
  if(await sha256(raw.manifest)!==raw.revision)fail()
  const expected=new Map<string,'version'|'message'>()

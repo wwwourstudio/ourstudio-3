@@ -1,3 +1,4 @@
+import {PRIVATE_MAX_VERSIONS,PRIVATE_MAX_MESSAGES} from './privateProjectLimits.ts'
 import { original, type Message, type Site, type Version } from './builderData'
 import { elementGraphReference } from './elementGraph'
 
@@ -81,8 +82,8 @@ export function importProjectBackup(text: string, ownerScope = 'local-editor'): 
   const wrapper = JSON.parse(text) as {format?: string; project?: ProjectRecord}
   const p = wrapper.project
   if (wrapper.format !== 'ourstudio-private-project-v1' || !p || typeof p.name !== 'string' ||
-    !Array.isArray(p.versions) || !p.versions.length || p.versions.length > 50 ||
-    !Array.isArray(p.messages) || p.messages.length > 100 || !Number.isSafeInteger(p.current) ||
+    !Array.isArray(p.versions) || !p.versions.length || p.versions.length>PRIVATE_MAX_VERSIONS ||
+    !Array.isArray(p.messages) || p.messages.length>PRIVATE_MAX_MESSAGES || !Number.isSafeInteger(p.current) ||
     p.current < 0 || p.current >= p.versions.length || p.versions.some(v =>
       !v || typeof v.label !== 'string' || !v.site || typeof v.site.title !== 'string' ||
       !Array.isArray(v.site.sections) || !Array.isArray(v.site.journeys) ||
