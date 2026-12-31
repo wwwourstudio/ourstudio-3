@@ -52,6 +52,10 @@ export function createAdminRouter(authority?:AdminAuthority){
  router.get('/source-ci/run',async(req,res)=>{const {base,requestId}=req.query;if(!gitHash(base)||typeof requestId!=='string'||!/^[a-f0-9]{64}$/.test(requestId))return res.status(400).json({error:'Exact source request required.'});try{const result=await authority?.ownerCi?.status(base,requestId);return result?res.json(result):res.status(404).json({error:'Source request unavailable.'})}catch{return res.status(503).json({error:'Source run unavailable.'})}})
  // Native compute is separately registered and requires an owner-authenticated, exact
  // foreground local request. No source path, credentials or source write is exposed.
+ router.get('/native-neo/teacher/status',(req,res)=>{
+  const native=authority?.nativeNeo,host=req.get('host'),local=req.socket.remoteAddress==='127.0.0.1'&&(host==='127.0.0.1:'+req.socket.localPort||host==='localhost:'+req.socket.localPort)
+  return native&&authority?.mode==='runtime'&&local?res.json({available:true,revision:native.revision}):res.status(404).json({error:'Native Neo unavailable.'})
+ })
  router.post('/native-neo/teacher',express.json({limit:'1kb',strict:true}),async(req,res)=>{
   const native=authority?.nativeNeo,b=req.body,uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7)
   const host=req.get('host'),local=req.socket.remoteAddress==='127.0.0.1'&&(host==='127.0.0.1:'+req.socket.localPort||host==='localhost:'+req.socket.localPort)

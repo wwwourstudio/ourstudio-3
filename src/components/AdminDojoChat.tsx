@@ -1,3 +1,4 @@
+import {nativeNeoTeacherIntent,nativeNeoTeacherHelp,runNativeNeoTeacher} from '../nativeNeoChat'
 import {protectedChatIntent} from '../protectedChatIntent'
 import {queueExecutionStatuses} from '../queueExecutionStatus'
 import type {BrowserSourceStatus} from './BrowserSystemSource'
@@ -32,7 +33,7 @@ async function request(token:Token,path:string,question?:string,signal?:AbortSig
 export {checkAdminAccess} from '../adminAccess'
 export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,runnerConnected=false,onSourceLabelRequest,sourceStatus}:{getToken:Token;onClose:()=>void;embedded?:boolean;ownerGraphUser?:User;runnerConnected?:boolean;onSourceLabelRequest?:(request:SourceLabelRequest)=>void;sourceStatus?:BrowserSourceStatus}){
  const [ready,setReady]=useState(false),[failed,setFailed]=useState(false),[rows,setRows]=useState<Row[]>([]),[input,setInput]=useState(''),[busy,setBusy]=useState(false)
- const [composerFocus,setComposerFocus]=useState(false),[auditWorking,setAuditWorking]=useState(false)
+ const [composerFocus,setComposerFocus]=useState(false),[auditWorking,setAuditWorking]=useState(false),[nativeWorking,setNativeWorking]=useState(false)
  const composerInput=useRef<HTMLTextAreaElement>(null)
  const [engineering,setEngineering]=useState(false),[deviceState,setDeviceState]=useState<'hidden'|'locked'|'authorized'|'busy'|'unavailable'>('hidden'),[deviceRevision,setDeviceRevision]=useState(0),[deviceMessage,setDeviceMessage]=useState('')
  const loadEngineering=useCallback((path:string,signal:AbortSignal)=>request(getToken,path,undefined,signal),[getToken])
@@ -52,6 +53,16 @@ export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,ru
  async function send(text:string){
   if(!ready||busy||failed||!text.trim())return
   setInput('');setBusy(true);const c=new AbortController();controller.current=c
+  const nativeIntent=nativeNeoTeacherIntent(text)
+  if(nativeIntent.kind!=='other'){
+   const question=text.trim()
+   if(!ownerGraphUser||nativeIntent.kind==='clarify'){setRows(old=>[...old,{question,reply:ownerGraphUser?nativeNeoTeacherHelp:'The native GPU proposal is available only in the authorized OurStudio owner workspace.',nodes:[]}]);setBusy(false);return}
+   const current=()=>mounted.current&&!c.signal.aborted&&auth.currentUser===ownerGraphUser&&ownerGraphUser.emailVerified
+   setNativeWorking(true);setRows(old=>[...old,{question,reply:'Neo is running the measured-state proposal on your local GPU. No website or source will be changed.',nodes:[]}])
+   try{const result=await runNativeNeoTeacher(nativeIntent.state,{getToken,isCurrent:current,signal:c.signal});if(current())setRows(old=>[...old,{question:'',reply:'Native Metal: '+result.dispatches+' GPU dispatches checked against Rust CPU. Teacher proposal: '+result.subject+'. Proposal only; no source change. Receipt '+result.receiptSha256+'.',nodes:[]}])}
+   catch(e){if(current())setRows(old=>[...old,{question:'',reply:e instanceof Error?e.message:'The local GPU proposal did not complete.',nodes:[]}])}
+   finally{if(mounted.current&&!c.signal.aborted){setNativeWorking(false);setBusy(false)}}return
+  }
   if(ownerGraphUser&&!isGraphAuditCommand(text)&&/^(?:please )?(?:audit|check|verify)\b.*\b(?:dependency graph|dependencies|graph topology)\b/i.test(text.trim())){
    setRows(old=>[...old,{question:text.trim(),reply:'Which exact action do you want? Use “Audit dependency graph” for the checked read-only topology audit; ask for source changes separately. No worker has been dispatched.',nodes:[]}]);setBusy(false);return
   }
@@ -100,11 +111,11 @@ export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,ru
    {failed?<p role="alert">Private administration is unavailable. No platform information was retained.</p>:!ready?<p role="status">Checking authorized platform access…</p>:engineering?<AdminEngineeringGraph load={loadEngineering} onUnavailable={ownerGraphUser?()=>setEngineering(false):unavailable}/>:rows.map((row,i)=><div key={i} className="mb-5 min-w-0 space-y-4">{row.question&&<div className="ml-7 space-y-1"><p className="rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 wrap-break-word">{row.question}</p></div>}<Assistant showLabel><p className="leading-relaxed text-muted break-words">{row.reply}</p>{row.sourceCi&&<OwnerCiSourcePanel request={row.sourceCi}/>}
 {row.nodes.length>0&&<details className="os-admin-note"><summary>Platform evidence ({row.nodes.length})</summary><ul style={{listStyle:'none',padding:0}}>{row.nodes.map(n=><li key={n.id} style={{padding:'8px 0',borderBottom:'1px solid #333',overflowWrap:'anywhere'}}><strong>{n.label}</strong> · {n.status}<br/><small>Dependencies: {n.dependsOn.join(', ')||'none'}</small>{n.receipt&&<details><summary>Receipt reference</summary><code>{n.receipt}</code></details>}</li>)}</ul></details>}</Assistant></div>)}
    {!embedded&&ready&&!failed&&!engineering&&auth.currentUser?.emailVerified&&<ProtectedSystemProject key={auth.currentUser.uid+':'+deviceRevision} user={auth.currentUser} autoOpenQueue/>}
-   {deviceMessage&&<p role="status">{deviceMessage}</p>}{busy&&<p role="status">Reading platform evidence…</p>}
+   {deviceMessage&&<p role="status">{deviceMessage}</p>}{busy&&<p role="status">{nativeWorking?"Running local GPU proposal…":"Reading platform evidence…"}</p>}
   </main>
   {!engineering&&<div className="shrink-0 p-3"><StudioComposerFrame onSubmit={(e:FormEvent)=>{e.preventDefault();void send(input)}} onFocusCapture={()=>setComposerFocus(true)} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setComposerFocus(false)}}>
    {ready&&!failed&&composerFocus&&!busy&&<ComposerSuggestionRail label="Suggested next actions" className="px-2.5 pt-2.5 pb-1.5">{['Platform status','Compiler status','Release status','Hosting status',...(ownerGraphUser?['Audit dependency graph']:[])].map(q=><button type="button" key={q} onMouseDown={e=>e.preventDefault()} onClick={()=>{setInput(q);composerInput.current?.focus()}} className="os-composer-suggestion min-h-8 max-w-full rounded-full border border-white/10 bg-white/[0.025] px-2.5 text-left text-[11px] text-white/75 transition-colors hover:bg-white/[0.08] hover:text-white">{q}</button>)}</ComposerSuggestionRail>}
-   <div className={`flex min-w-0 gap-1 p-1.5 ${composerFocus||input?'flex-col':'items-center'}`}><div className="relative min-w-0 flex-1"><StudioComposerTextarea ref={composerInput} expanded={Boolean(composerFocus||input)} showTyping={!composerFocus&&!input&&!busy} aria-label="Ask Dojo" maxLength={ownerGraphUser?500:256} value={input} onChange={e=>setInput(e.target.value)} placeholder={composerFocus||input||busy?'Ask Dojo…':''} disabled={!ready||busy||failed} rows={1} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/>{!composerFocus&&!input&&!busy&&<HomeTypingPlaceholder phrases={['What should we improve in OurStudio?','Audit dependency graph','Check platform status']}/>}</div><div className="ml-auto flex shrink-0 items-center gap-0"><PromptAssistActions draft={input} alwaysVisible/><SendStopButton running={auditWorking} canSend={Boolean(input.trim()&&ready&&!busy&&!failed)} onStop={()=>{if(auditWorking){controller.current?.abort();setAuditWorking(false);setBusy(false);setRows(old=>[...old,{question:'',reply:'Graph audit stopped; no completed local receipt was reported.',nodes:[]}])}}}/></div></div>
+   <div className={`flex min-w-0 gap-1 p-1.5 ${composerFocus||input?'flex-col':'items-center'}`}><div className="relative min-w-0 flex-1"><StudioComposerTextarea ref={composerInput} expanded={Boolean(composerFocus||input)} showTyping={!composerFocus&&!input&&!busy} aria-label="Ask Dojo" maxLength={ownerGraphUser?500:256} value={input} onChange={e=>setInput(e.target.value)} placeholder={composerFocus||input||busy?'Ask Dojo…':''} disabled={!ready||busy||failed} rows={1} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/>{!composerFocus&&!input&&!busy&&<HomeTypingPlaceholder phrases={['What should we improve in OurStudio?','Audit dependency graph','Check platform status']}/>}</div><div className="ml-auto flex shrink-0 items-center gap-0"><PromptAssistActions draft={input} alwaysVisible/><SendStopButton running={auditWorking||nativeWorking} canSend={Boolean(input.trim()&&ready&&!busy&&!failed)} onStop={()=>{if(auditWorking||nativeWorking){controller.current?.abort();setAuditWorking(false);setNativeWorking(false);setBusy(false);setRows(old=>[...old,{question:'',reply:nativeWorking?'Local GPU proposal stopped; no completed receipt was reported.':'Graph audit stopped; no completed local receipt was reported.',nodes:[]}])}}}/></div></div>
   </StudioComposerFrame></div>}
 
  </div>
