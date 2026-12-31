@@ -1,4 +1,5 @@
 name: Qualify one OurStudio source change
+run-name: Qualify source ${{ inputs.recipe }} ${{ inputs.request_id }}
 
 # Manual GitHub-authorized dispatch only. No account tokens, prompt or private graph inputs.
 on:
@@ -10,13 +11,21 @@ on:
         type: choice
         options:
           - account-history-label
+      base:
+        description: Immutable source SHA supplied by the owner controller
+        required: false
+        type: string
+      request_id:
+        description: Exact source request correlation
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   qualify:
-    if: github.repository == 'wwwourstudio/ourstudio-3' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.actor == 'wwwourstudio' && github.triggering_actor == 'wwwourstudio'
+    if: github.repository == 'wwwourstudio/ourstudio-3' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && ((github.actor == 'wwwourstudio' && github.triggering_actor == 'wwwourstudio') || (vars.OURSTUDIO_SOURCE_ACTIONS_ACTOR != '' && github.actor == vars.OURSTUDIO_SOURCE_ACTIONS_ACTOR && github.triggering_actor == vars.OURSTUDIO_SOURCE_ACTIONS_ACTOR && inputs.base == github.sha && inputs.request_id != ''))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -34,6 +43,10 @@ jobs:
         env:
           SOURCE_RECIPE: ${{ inputs.recipe }}
           SOURCE_BASE: ${{ github.sha }}
+          EXPECTED_BASE: ${{ inputs.base }}
+          REQUEST_ID: ${{ inputs.request_id }}
         run: |
           test "$(node -p process.version)" = v24.24.0
+          test -z "$EXPECTED_BASE" || test "$EXPECTED_BASE" = "$SOURCE_BASE"
+          if test -n "$REQUEST_ID"; then [[ "$REQUEST_ID" =~ ^[0-9a-f]{64}$ ]]; fi
           node --import tsx scripts/qualify-owner-source.ts "$SOURCE_BASE" "$SOURCE_RECIPE"
