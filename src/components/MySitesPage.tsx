@@ -6,6 +6,7 @@ import { ChevronDown } from 'lucide-react'
 import type { User } from 'firebase/auth'
 import { isEmptyPlanningProject,type ProjectRecord } from '../projectStorage'
 import { auth } from '../firebase'
+import {checkOwnerAdminGraphAccess} from '../firebaseOwnerAdminAccess'
 import { listPublishedSites,type PublishedSiteSummary } from '../releaseClient'
 import { Icon } from './Icon'
 
@@ -18,7 +19,7 @@ export function MySitesPage({user,projects,onOpenProject,onCreateNew}:{user:User
   const [release,setRelease]=useState<Releases|null>(null)
   const [retry,setRetry]=useState(0)
   const [systemOwner,setSystemOwner]=useState<string|null>(null)
-  useEffect(()=>{setSystemOwner(null);if(!user?.emailVerified||auth.currentUser!==user)return;let active=true;void import('../firebaseOwnerAdminGraph').then(m=>m.checkOwnerAdminGraphAccess(user)).then(ok=>{if(active&&ok&&auth.currentUser===user)setSystemOwner(user.uid)}).catch(()=>{});return()=>{active=false}},[user])
+  useEffect(()=>{setSystemOwner(null);if(!user?.emailVerified||auth.currentUser!==user)return;let active=true;void checkOwnerAdminGraphAccess(user).then(ok=>{if(active&&ok&&auth.currentUser===user)setSystemOwner(user.uid)}).catch(()=>{});return()=>{active=false}},[user])
   useEffect(()=>{
     if(!user||!user.emailVerified||auth.currentUser?.uid!==user.uid){setRelease(null);return}
     let current=true

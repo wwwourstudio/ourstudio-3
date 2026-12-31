@@ -51,7 +51,7 @@ import {builderComposerDrafts,matchRequirementReview} from './builderComposerDra
 import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './components/DomainChoicePanel'
 import {detectReleaseChatAction,validReleaseChatAction} from './releaseChatAction'
 import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
-import {checkOwnerAdminGraphAccess} from './firebaseOwnerAdminGraph'
+import {checkOwnerAdminGraphAccess} from './firebaseOwnerAdminAccess'
 import {useSystemEditorScope,systemEditorIdentity,systemEditorPages} from './useSystemEditorScope'
 import {SYSTEM_PROJECT_ID} from './protectedSystemProject'
 import {PromptAssistActions} from './components/PromptAssistActions'
@@ -4827,11 +4827,11 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const expectedRank=useMemo(()=>rankDojoSuggestions(suggestionRequest),[suggestionRequest]);
   const [neoRank,setNeoRank]=useState<ReturnType<typeof rankDojoSuggestions>|null>(null)
   useEffect(()=>{
-    if(!hasDraft||builderComposerLocked||builderComposerDialog||!candidateDrafts.length||typeof Worker==='undefined'||document.visibilityState!=='visible')return
+    if(workspaceView!=='builder'||systemUser||isSystemGraphLocation(window.location)||!hasDraft||builderComposerLocked||builderComposerDialog||!candidateDrafts.length||typeof Worker==='undefined'||document.visibilityState!=='visible')return
     let live=true,worker:Worker|undefined;let timer:number|undefined;
     try{worker=new Worker(new URL('./neoComposerRank.worker.ts',import.meta.url),{type:'module',name:'Neo current suggestion ranking'});worker.onmessage=event=>{if(live&&JSON.stringify(event.data)===JSON.stringify(expectedRank))setNeoRank(event.data);worker?.terminate();if(timer!==undefined)window.clearTimeout(timer)};worker.onerror=()=>worker?.terminate();timer=window.setTimeout(()=>worker?.terminate(),3000);worker.postMessage(suggestionRequest)}catch{}
     return()=>{live=false;worker?.terminate();if(timer!==undefined)window.clearTimeout(timer)}
-  },[suggestionRequest,hasDraft,builderComposerLocked,builderComposerDialog])
+  },[workspaceView,systemUser,suggestionRequest,hasDraft,builderComposerLocked,builderComposerDialog])
   const rank=neoRank?.scope===suggestionKey?neoRank:expectedRank
   const builderDraftOptions=rank.keys.flatMap(key=>candidateDrafts.filter(d=>d.key===key))
   const builderComposerSuggestionsVisible=Boolean(!builderComposerLocked&&!builderComposerDialog&&!prompt.trim()&&!repairDraftRef.current&&!pendingAttachment)
@@ -5050,7 +5050,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
       onSignOut={() => {
         if(privateAdminActive)closePrivateAdmin(true);void signOutUser().then(() => setNotice('Signed out. Local drafts remain saved.'))
       }}
-    />} chat={systemUser?<Suspense fallback={<p role="status" className="p-4 text-muted">Loading Dojo…</p>}><OwnerScopeChat embedded getToken={privateAdminToken} ownerGraphUser={systemUser} sourceStatus={systemScope.sourceStatus} sourceJob={systemScope.sourceJob.state} onSourceLabelRequest={request=>{systemScope.prepare(request);setMobilePanel('preview')}} onClose={()=>closePrivateAdmin()}/></Suspense>:<>
+    />} chat={systemUser?<Suspense fallback={<p role="status" className="p-4 text-muted">Loading Dojo…</p>}><OwnerScopeChat embedded getToken={privateAdminToken} ownerGraphUser={systemUser} sourceStatus={systemScope.sourceStatus} sourceJob={systemScope.sourceJob.state} onSourceLabelRequest={request=>{systemScope.prepare(request);setMobilePanel('preview')}} onSourceImportRequest={path=>{systemScope.prepareImport(path);setMobilePanel('preview')}} onClose={()=>closePrivateAdmin()}/></Suspense>:<>
         <div ref={chat} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-[15px] text-[12px]">
           <div role="log" aria-label="Conversation" className="space-y-5">
             {hasDraft&&!logoStudioOpen&&<LiveDojoPass busy={localBuildBusy||Boolean(activeRun)} disabled={!goalPassOwnerReady(auth.currentUser?.uid??null)} onRun={text=>{if(prompt.trim()||repairDraftRef.current||localMessagesRef.current.some(m=>m.repairQuestion&&!m.clarifySubmitted&&m.clarifyingQuestions?.length&&resolveRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,m.repairQuestion))){setNotice('Finish or cancel the current chat input first. Your unsent prompt is preserved.');return false}const plan=parseGoalPass(text,siteRef.current);if(!plan){setNotice('This goal is outside the qualified local graph recipes. No changes made.');return false}void executeGoalPass(text,plan);return true}}/>}
@@ -5754,9 +5754,10 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
           onShowHidden={privateAdminActive?undefined:id=>setDraftElementVisibility(id,false)}
         />}
         <div className="relative flex min-h-0 flex-1 justify-center overflow-clip bg-panel p-2 sm:p-4 xl:p-5">
-          <WaveguideBackground pulseKey={wavePulse+routeParticleKey} active={routeScene!=='loading'} interactive={routeScene==='settled'} background="#101012" />
+          {/* The full-width protected homepage already renders the same moving field. Keep the visible surrounding gutter static instead of allocating a second animated canvas. */}
+          {systemUser&&systemScope.view==='preview'&&device==='desktop'&&routeScene==='settled'?<div aria-hidden="true" data-system-static-gutter className="pointer-events-none absolute inset-0 bg-[#101012]" style={{backgroundImage:'radial-gradient(circle at center,rgba(110,110,110,.35) 0 1px,transparent 1.3px)',backgroundSize:'22px 22px'}}/>:<WaveguideBackground pulseKey={wavePulse+routeParticleKey} active={routeScene!=='loading'} interactive={routeScene==='settled'} background="#101012" />}
           {systemUser?<Suspense fallback={<p role="status" className="relative z-10 p-4 text-muted">Loading…</p>}>
-            {systemScope.view==='preview'?<div className={`relative z-10 flex min-h-0 w-full min-w-0 flex-col overflow-auto rounded-xl border border-line bg-panel shadow-[0_12px_45px_#0007] ${device==='mobile'?'max-w-[390px]':device==='tablet'?'max-w-[768px]':''}`}><StudioHome readOnlyPreview projects={[]} authUser={null} onStart={scopeNoop} onOpenProject={scopeNoop} onRenameProject={async()=>{}} onCreateNew={scopeNoop} onOpenAccount={scopeNoop} onSignOut={scopeNoop}/></div>:<div className="relative z-10 w-full min-w-0 overflow-auto">{systemScope.view==='source'?<OwnerScopeSource key={systemUser.uid} user={systemUser} request={systemScope.request} publishRequested={systemScope.publishRequested} onStatus={systemScope.sourceResult} job={systemScope.sourceJob}/>:<>{systemScope.view==='dependencies'&&<OwnerScopeCapability allowSpecialist/>}<OwnerScopeQueue getToken={privateAdminToken} ownerGraphUser={systemUser} onUnavailable={systemScope.unavailable} view={systemScope.view==='todo'?'todo':'map'} onViewChange={next=>systemScope.navigate(next==='todo'?'todo':'dependencies')} allowTaskForm={false}/></>}</div>}
+            {systemScope.view==='preview'?<div className={`relative z-10 flex min-h-0 w-full min-w-0 flex-col overflow-auto rounded-xl border border-line bg-panel shadow-[0_12px_45px_#0007] ${device==='mobile'?'max-w-[390px]':device==='tablet'?'max-w-[768px]':''}`}><StudioHome readOnlyPreview projects={[]} authUser={null} onStart={scopeNoop} onOpenProject={scopeNoop} onRenameProject={async()=>{}} onCreateNew={scopeNoop} onOpenAccount={scopeNoop} onSignOut={scopeNoop}/></div>:<div className="relative z-10 w-full min-w-0 overflow-auto">{systemScope.view==='source'?<OwnerScopeSource key={systemUser.uid} user={systemUser} request={systemScope.request} importRequest={systemScope.importRequest} publishRequested={systemScope.publishRequested} onStatus={systemScope.sourceResult} job={systemScope.sourceJob}/>:<>{systemScope.view==='dependencies'&&<OwnerScopeCapability allowSpecialist/>}<OwnerScopeQueue getToken={privateAdminToken} ownerGraphUser={systemUser} onUnavailable={systemScope.unavailable} view={systemScope.view==='todo'?'todo':'map'} onViewChange={next=>systemScope.navigate(next==='todo'?'todo':'dependencies')} allowTaskForm={false}/></>}</div>}
           </Suspense>:!hasDraft ? (() => {
             const newerBuilt = resolveNewerBuiltVersion(versions, current, messages)
             return (

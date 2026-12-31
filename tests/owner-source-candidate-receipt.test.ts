@@ -13,3 +13,10 @@ test('verified source receipt exact request, run and candidate binding; no label
  assert(!JSON.stringify(receipt).includes(label.before));assert(!JSON.stringify(receipt).includes(label.after));assert(!JSON.stringify(receipt).includes('fixture-owner'))
  for(const bad of [{...run,state:'checks-passed'},{...run,requestId:'0'.repeat(64)},{...run,branch:'main'},{...run,commit:run.base},{...run,runId:124},{...run,label:{...label,after:'Other'}},{...run,url:'https://evil.test/run/123'}])await assert.rejects(makeOwnerSourceCandidateReceipt('fixture-owner',bad as OwnerCiRun))
 })
+
+test('verified import repair candidate retains exact path and run without a label',async()=>{
+ const request:OwnerCiDispatchRequest={recipe:'repair-import',base:'c'.repeat(40),path:'src/components/AccountSettingsMenu.tsx',candidateBranch:true}
+ const id=await sha256(ownerCiRequestIdentity(request)),run:OwnerCiRun={...request,schema:'ourstudio.owner-ci-run.v1',requestId:id,state:'candidate-branch-verified',runId:124,url:'https://github.com/wwwourstudio/ourstudio-3/actions/runs/124',branch:'dojo/source-'+id.slice(0,32),commit:'d'.repeat(40)}
+ const receipt=await makeOwnerSourceCandidateReceipt('fixture-owner',run);assert.equal(receipt.path,request.path);assert.equal(receipt.requestId,id);assert.equal(receipt.productionAuthorized,false)
+ await assert.rejects(makeOwnerSourceCandidateReceipt('fixture-owner',{...run,path:'src/components/Other.tsx'}))
+})

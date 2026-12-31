@@ -2,6 +2,7 @@ import {nativeNeoTeacherIntent,nativeNeoTeacherHelp,runNativeNeoTeacher} from '.
 import {protectedChatIntent} from '../protectedChatIntent'
 import {queueExecutionStatuses} from '../queueExecutionStatus'
 import type {BrowserSourceStatus} from './BrowserSystemSource'
+import {parseOwnerCiImportRequest} from '../ownerCiImport'
 import {parseSourceLabelRequest,resemblesSourceLabelRequest,explicitSourceTodoRequest,sourceLabelHelp,type SourceLabelRequest} from '../dojoSourceLabelRequest'
 import {OwnerSourceJobLinks} from './OwnerCiSourcePanel'
 import type {OwnerSourceJobState} from '../useOwnerSourceJob'
@@ -31,7 +32,7 @@ async function request(token:Token,path:string,question?:string,signal?:AbortSig
  return res.json()
 }
 export {checkAdminAccess} from '../adminAccess'
-export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,runnerConnected=false,onSourceLabelRequest,sourceStatus,sourceJob}:{getToken:Token;onClose:()=>void;embedded?:boolean;ownerGraphUser?:User;runnerConnected?:boolean;onSourceLabelRequest?:(request:SourceLabelRequest)=>void;sourceStatus?:BrowserSourceStatus;sourceJob?:OwnerSourceJobState|null}){
+export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,runnerConnected=false,onSourceLabelRequest,onSourceImportRequest,sourceStatus,sourceJob}:{getToken:Token;onClose:()=>void;embedded?:boolean;ownerGraphUser?:User;runnerConnected?:boolean;onSourceLabelRequest?:(request:SourceLabelRequest)=>void;onSourceImportRequest?:(path:string)=>void;sourceStatus?:BrowserSourceStatus;sourceJob?:OwnerSourceJobState|null}){
  const [ready,setReady]=useState(false),[failed,setFailed]=useState(false),[rows,setRows]=useState<Row[]>([]),[input,setInput]=useState(''),[busy,setBusy]=useState(false)
  const [composerFocus,setComposerFocus]=useState(false),[auditWorking,setAuditWorking]=useState(false),[nativeWorking,setNativeWorking]=useState(false)
  const composerInput=useRef<HTMLTextAreaElement>(null)
@@ -80,7 +81,9 @@ export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,ru
    finally{if(mounted.current&&!c.signal.aborted){setBusy(false);setAuditWorking(false)}}return
   }
   try{
-   const question=text.trim(),sourceLabel=parseSourceLabelRequest(question),explicitTodo=explicitSourceTodoRequest(question)
+   const question=text.trim(),sourceLabel=parseSourceLabelRequest(question),sourceImport=parseOwnerCiImportRequest(question),explicitTodo=explicitSourceTodoRequest(question)
+   if(!explicitTodo&&sourceImport){if(!ownerGraphUser||!onSourceImportRequest){setRows(old=>[...old,{question,reply:'Protected source access unavailable. No source changed.',nodes:[]}]);return}const access=await import('../firebaseOwnerAdminGraph').then(a=>a.checkOwnerAdminGraphAccess(ownerGraphUser));if(!mounted.current||c.signal.aborted||auth.currentUser!==ownerGraphUser)return;if(!access){setRows(old=>[...old,{question,reply:'Protected source access unavailable. No source changed.',nodes:[]}]);return}setRows(old=>[...old,{question,reply:'Dojo will verify one unresolved import in the selected source. Main stays unchanged.',nodes:[]}]);onSourceImportRequest(sourceImport);return}
+   if(!explicitTodo&&/\bfix\s+(?:the\s+|this\s+)?unresolved\s+import\b/i.test(question)){setRows(old=>[...old,{question,reply:'Choose a source file or say Fix the unresolved import in src/your-file.ts. No to-do was added.',nodes:[]}]);return}
    if(!explicitTodo&&sourceLabel){
     // A real source request enters the exact owner-scoped browser worker path;
     // it must never be admitted into the Firebase planned-task queue first.
