@@ -19,7 +19,7 @@ function actualCompiledCss(){
  }
  return rules.join('\n').replace(/<\/style/gi,'<\\/style')
 }
-export function compileSourceProjectDocument(editing:boolean,selected:string,candidate?:BrowserSourceStatus['candidate'],faultId?:string){
+export function compileSourceProjectDocument(editing:boolean,selected:string,candidate?:BrowserSourceStatus['candidate'],faultId?:string,embeddedBrandFont?:string){
  const html=renderToStaticMarkup(<StudioHome readOnlyPreview projects={[]} authUser={null} onStart={noop} onOpenProject={noop} onRenameProject={async()=>{}} onCreateNew={noop} onOpenAccount={noop} onSignOut={noop}/>)
  // React event handlers are not serialized. Inert is removed only inside
  // the sandbox so the existing selection overlay can inspect actual nodes.
@@ -39,13 +39,19 @@ export function compileSourceProjectDocument(editing:boolean,selected:string,can
   else if(node&&!r.kind&&node.childElementCount===0&&node.textContent===r.before){node.textContent=r.after;candidateShown=true}
  }
  const markup=parsed.body.innerHTML
- const htmlDocument=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; connect-src 'none'"><style>${actualCompiledCss()}html,body{margin:0;height:100%;min-height:100%;background:#101012}.os-home-layout{max-width:min(700px,100%)}[data-system-home-preview]{min-height:100%!important;background-image:radial-gradient(circle at center,rgba(110,110,110,.3) 0 1px,transparent 1.3px);background-size:22px 22px}</style></head><body data-el="body">${markup}<script>document.addEventListener('submit',e=>e.preventDefault(),true);document.addEventListener('click',e=>{if(e.target.closest('a'))e.preventDefault()},true);</script>${editScript(selected?[selected]:[],editing)}</body></html>`
+ // Reuse actual published OFL font bytes; keep the sandbox font-src data-only.
+ const fontCss=embeddedBrandFont&&/^data:font\/ttf;base64,[A-Za-z0-9+/=]+$/.test(embeddedBrandFont)?'@font-face{font-family:Kodchasan;src:url('+embeddedBrandFont+') format("truetype");font-style:normal;font-weight:700;font-display:swap}':''
+
+ const htmlDocument=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; connect-src 'none'"><style>${actualCompiledCss()}${fontCss}html,body{margin:0;height:100%;min-height:100%;background:#101012}.os-home-layout{max-width:min(700px,100%)}[data-system-home-preview]{min-height:100%!important;background-image:radial-gradient(circle at center,rgba(110,110,110,.3) 0 1px,transparent 1.3px);background-size:22px 22px}</style></head><body data-el="body">${markup}<script>document.addEventListener('submit',e=>e.preventDefault(),true);document.addEventListener('click',e=>{if(e.target.closest('a'))e.preventDefault()},true);</script>${editScript(selected?[selected]:[],editing)}</body></html>`
  return {html:htmlDocument,graph,candidateShown}
 }
 export function SourceProjectCanvas({device,editing,selected,onSelect,onGraph,candidate,onReviewCandidate,faultId,onGraphLeaf,onEditLeaf,onNotice}:{device:'desktop'|'tablet'|'mobile';editing:boolean;selected:string;onSelect:(id:string)=>void;onGraph?:(graph:{root:DepNode;elements:SourceProjectElement[];missingBindings:string[]})=>void;candidate?:BrowserSourceStatus['candidate'];onReviewCandidate?:()=>void;faultId?:string;onGraphLeaf?:(id:string)=>void;onEditLeaf?:(id:string,tab:ContextMenuTab)=>void;onNotice?:(message:string)=>void}){
  const frame=useRef<HTMLIFrameElement>(null)
+ const [brandFont,setBrandFont]=useState<string|undefined>()
+ useEffect(()=>{const c=new AbortController();void (async()=>{try{const response=await fetch('/fonts/kodchasan-700-latin.ttf',{credentials:'omit',cache:'force-cache',signal:c.signal,redirect:'error'});if(!response.ok)return;const bytes=new Uint8Array(await response.arrayBuffer());if(c.signal.aborted||!bytes.length||bytes.length>500000)return;let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);setBrandFont('data:font/ttf;base64,'+btoa(binary))}catch{/* Font load failure leaves the source preview usable. */}})();return()=>c.abort()},[])
+
  const [menu,setMenu]=useState<{x:number;y:number;element:SelectedElement}|null>(null)
- const artifact=useMemo(()=>compileSourceProjectDocument(false,'',candidate,faultId),[candidate,faultId])
+ const artifact=useMemo(()=>compileSourceProjectDocument(false,'',candidate,faultId,brandFont),[candidate,faultId,brandFont])
  useEffect(()=>{onGraph?.(artifact.graph)},[artifact])
  useEffect(()=>{const listener=(event:MessageEvent)=>{
   if(event.source!==frame.current?.contentWindow||!editing||typeof event.data!=='object'||!event.data)return
