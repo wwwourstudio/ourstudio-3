@@ -43,7 +43,7 @@ import {deriveProjectChecklist} from './projectChecklist'
 import {ProjectChecklistCard} from './components/ProjectChecklistCard'
 import {WorkspaceEditor} from './components/WorkspaceEditor'
 import {builderNextActions,isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
-import {availableFeaturePrompts,inspectDojoQuality,isFeaturesRequest,isFixSelected,isQualityRequest,qualityReply,selectedRepairIds} from './dojoQuality'
+import {availableFeaturePrompts,inspectDojoQuality,isFeaturesRequest,isFixSelected,isQualityRequest,qualityReply,selectedRepairIds,siteRepairChatIntent} from './dojoQuality'
 import {rankDojoSuggestions,type SuggestionRequest} from './neoComposerRank'
 import {builderComposerDrafts,matchRequirementReview} from './builderComposerDrafts'
 import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './components/DomainChoicePanel'
@@ -4382,9 +4382,26 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       void (async()=>{try{const receipt=await runAxiomChat(request,currentScope);if(currentScope())setMessages(prev=>[...prev,{prompt:text,reply:axiomChatReply(receipt),axiomChatReceipt:receipt}])}catch(e){if(currentScope())setMessages(prev=>[...prev,{prompt:text,reply:e instanceof Error?e.message:'Local model execution did not finish. Your draft is unchanged.'}])}finally{document.removeEventListener('visibilitychange',cancelIfHidden);localBuildLock.current=false;setLocalBuildBusy(false)}})();return
     }
 
+    // A whole-site repair request uses the same bounded, independently
+    // verified executor as Check & Fix. Do this before narrow edit parsing,
+    // which cannot infer a single element from an intentionally broad goal.
+    const siteRepair=siteRepairChatIntent(text)
+    if(siteRepair&&!pendingAttachment&&!repairDraftRef.current&&hasDraft){
+      const selection=overrideItems??selectedItems,base=siteRef.current
+      const graph=buildDependencyMap(base,undefined,responsiveEvidenceRef.current)
+      const explicitlyWholeSite=/\b(?:site|website|draft|everything|all)\b/i.test(text)
+      if(selection.length&&!explicitlyWholeSite&&siteRepair==='repair'){
+        const nodeIds=selectedRepairIds(base,graph,selection)
+        if(!nodeIds.length){setMessages(prev=>[...prev,{prompt:text,reply:'The selected element has no measured repair I can apply. What looks wrong with '+selection.map(item=>item.label).join(', ')+'? Your draft is unchanged.'}]);setPrompt('');setMobilePanel('chat');return}
+        void executeSiteNeoDag('repair',{source:'chat',text,submittedPrompt:incoming,scopeLabel:'selected elements',nodeIds});return
+      }
+      if(!selection.length||explicitlyWholeSite||siteRepair==='audit'){
+        void executeSiteNeoDag(siteRepair,{source:'chat',text,submittedPrompt:incoming,...(siteRepair==='audit'?{quality:true}:{scopeLabel:'the current website'})});return
+      }
+    }
     const compound=compoundRepairIntent(text)
     if(compound&&!pendingAttachment&&!repairDraftRef.current&&!(overrideItems??selectedItems).length&&hasDraft){
-      const notes=[...(compound.brand?[compound.brand===siteRef.current.title||compound.brand===activeProject.name?'The requested brand name is already present.':'Brand name requested: '+compound.brand+'. The exact rename is a separate verified leaf; no name was assumed or overwritten.']:[]),...compound.needs.map(goal=>goal.goal+' remains blocked at '+goal.leaf+'. No alternate model was used.')]
+      const notes=[...(compound.brand?[compound.brand===siteRef.current.title||compound.brand===activeProject.name?'The requested brand name is already present.':'Brand name requested: '+compound.brand+'. The exact rename is a separate verified leaf; no name was assumed or overwritten.']:[]),...compound.needs.map(goal=>'I cannot yet verify '+goal.goal+'. No replacement was made.')]
       void executeGoalPass(text,{kind:'repair',repair:'all'},undefined,notes.join(' '),incoming);setMobilePanel('chat');return
     }
     if(isNextPillQuestion(text)&&hasDraft&&!pendingAttachment&&!repairDraftRef.current){
@@ -4804,8 +4821,8 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
 
     // Dojo owns the entire composer. Unsupported edits ask for exact input,
     // rather than routing private project state to the legacy always-503 API.
-    const question=graphEdit?.question??'Which exact element or feature should I change? Describe one text replacement, color, font size, spacing, page, section, or named capability. I will not guess or change your draft without a qualified edit.'
-    setPrompt('');setMobilePanel('chat');setMessages(prev=>[...prev,{prompt:text,reply:question+' Dependency: axiom.website_edit (learned website head unavailable for this request). Your draft is unchanged.'}])
+    const question=graphEdit?.question??(snapshotItems.length?'What should change in '+snapshotItems.map(item=>item.label).join(', ')+'?':'I could not identify a change I can verify on '+getActivePage(snapshotSite).name+'. What should look or work differently? For a site-wide repair, say “Check and fix”.')
+    setPrompt('');setMobilePanel('chat');setMessages(prev=>[...prev,{prompt:text,reply:question+' Your draft is unchanged.'}])
 
   }
 
