@@ -547,6 +547,7 @@ type EditInspectorProps = {
   onAddFaq?: () => void
   onDuplicateFaq?: (faqId: string) => void
   onDeleteFaq?: (faqId: string) => void
+  onRequestImageEdit?: (targetId:string,prompt:string)=>Promise<{ok:boolean;message:string}>
   onRequestImagePair?: (targetId: string, prompt: string, aspectRatio: '16:9' | '4:3' | '1:1') => void
   savedStyles?: SavedElementStyle[]
   onSaveCurrentStyle?: (targetId: string, label: string, style: ElementStyle) => void
@@ -603,6 +604,7 @@ export function EditInspector({
   onDuplicateFaq,
   onDeleteFaq,
   onRequestImagePair,
+  onRequestImageEdit,
   savedStyles = [],
   onSaveCurrentStyle,
   onApplySavedStyle,
@@ -1847,6 +1849,7 @@ export function EditInspector({
             requestedTabToken={requestedTabToken}
             onMediaFile={onMediaFile}
             onMediaUrl={onMediaUrl}
+            onRequestImageEdit={onRequestImageEdit?(prompt)=>onRequestImageEdit(mediaTargetId,prompt):undefined}
             onRequestImagePair={
               onRequestImagePair
                 ? (prompt, aspectRatio) => onRequestImagePair(mediaTargetId, prompt, aspectRatio)
