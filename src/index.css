@@ -459,11 +459,11 @@
 @media (prefers-reduced-motion: reduce) { .os-thinking-composer::after { animation: none; } }
 
 /* Idle home prompts are decorative: graphemes appear one at a time, each
-   with a short soft reveal, then the whole prompt fades before the next one. */
+   with a short soft reveal, then dims without becoming unreadable. */
 .os-home-placeholder text { opacity:1; }
-.os-home-placeholder[data-typing-phase="fading"] text { opacity:0; transition:opacity 280ms ease-out; }
+.os-home-placeholder[data-typing-phase="fading"] text { opacity:.8; transition:opacity 280ms ease-out; }
 @keyframes os-home-letter-in {
-  from { opacity:0; transform:translateY(1px); }
+  from { opacity:.8; transform:translateY(1px); }
   to { opacity:1; transform:translateY(0); }
 }
 .os-home-placeholder .os-home-letter { animation:os-home-letter-in 150ms ease-out both; }

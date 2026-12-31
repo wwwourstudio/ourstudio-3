@@ -30,12 +30,27 @@ try{
   const phrases=['Build a business website','Build an online store','Create a photography site','Make a new app']
   const verifyPhrase=async index=>{await page.waitForFunction(i=>{const s=document.querySelector('[data-home-placeholder=true]');return s?.getAttribute('data-phrase-index')===String(i)&&s.getAttribute('data-typing-phase')==='holding'},index);assert.equal(await page.locator('[data-home-placeholder=true]').textContent(),phrases[index]);assert(await page.locator('[data-home-placeholder=true]').evaluate(s=>s.querySelector('text').getBBox().width<=s.clientWidth+1),'phrase must fit its unchanged idle input')}
   await verifyPhrase(0)
+  assert.equal(await page.getByText('Dojo capabilities and dependencies',{exact:true}).count(),0,'public homepage must not expose expert diagnostics')
+  // Measure the composited fill against the real opaque composer surface,
+  // including the text and grapheme opacity during the idle cycle.
+  const contrast=()=>page.locator('[data-home-placeholder=true]').evaluate(svg=>{
+   const text=svg.querySelector('text'),letter=text.querySelector('tspan'),form=svg.closest('form'),ctx=document.createElement('canvas').getContext('2d');
+   const read=()=>[...ctx.getImageData(0,0,1,1).data].slice(0,3);
+   ctx.fillStyle=getComputedStyle(form).backgroundColor;ctx.fillRect(0,0,1,1);const bg=read();
+   ctx.globalAlpha=Number(getComputedStyle(text).opacity)*Number(getComputedStyle(letter).opacity);ctx.fillStyle=getComputedStyle(svg).color;ctx.fillRect(0,0,1,1);const fg=read();
+   const lum=v=>v.map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4}).reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
+   return (lum(fg)+.05)/(lum(bg)+.05);
+  });
+  assert(await contrast()>=4.5,'idle prompt fill must be readable');
   const a=await measure();console.log('idle alignment',width,a)
   assert(a.form.height<=58)
   assert(Math.abs(a.svg.cy-a.send.cy)<=1);assert(Math.abs(a.input.cy-a.send.cy)<=1)
   assert(a.texts.every(t=>Math.abs(t.cy-a.send.cy)<=1),JSON.stringify(a))
   assert(a.selector.x-a.form.x>=0&&a.selector.x-a.form.x<12&&a.selector.y>=a.form.y+a.form.height)
   if(process.env.SCREENSHOT_DIR){await mkdir(process.env.SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:process.env.SCREENSHOT_DIR+'/idle-aligned-'+width+'.png'})}
+  await page.waitForFunction(()=>document.querySelector('[data-home-placeholder=true]')?.getAttribute('data-typing-phase')==='fading')
+  await page.waitForTimeout(230)
+  assert(await contrast()>=4.5,'fade must retain contrast, not vanish')
   await verifyPhrase(1)
   const b=await measure()
   assert(Math.abs(b.form.y-a.form.y)<1);assert(Math.abs(b.form.height-a.form.height)<1)
@@ -50,7 +65,13 @@ try{
   const pillsBox=await suggestions.boundingBox(),inputBox=await home.boundingBox()
   assert(pillsBox.y+pillsBox.height<=inputBox.y+1)
   const top=await home.locator('xpath=ancestor::form').boundingBox()
-  for(const button of await suggestions.getByRole('button').all()){const b=await button.boundingBox();assert(b.x>=top.x&&b.x+b.width<=top.x+top.width)}
+  // Pills deliberately remain on a single horizontally scrollable rail, not
+  // squeezed or wrapped inside the viewport. Every pill must be reachable.
+  assert(pillsBox.x>=top.x&&pillsBox.x+pillsBox.width<=top.x+top.width)
+  const pills=suggestions.getByRole('button'),ys=await pills.evaluateAll(es=>es.map(e=>e.getBoundingClientRect().y));assert(ys.every(y=>Math.abs(y-ys[0])<1))
+  assert(await suggestions.evaluate(e=>['auto','scroll'].includes(getComputedStyle(e).overflowX)))
+  await pills.last().focus();const last=await pills.last().boundingBox();assert(last.x>=pillsBox.x-1&&last.x+last.width<=pillsBox.x+pillsBox.width+1)
+  await pills.first().focus();const first=await pills.first().boundingBox();assert(first.x>=pillsBox.x-1&&first.x+first.width<=pillsBox.x+pillsBox.width+1)
   await suggestions.getByRole('button',{name:'Online store'}).click()
   assert.equal(await home.inputValue(),'Build an online store')
   assert.equal(await home.evaluate(e=>document.activeElement===e),true)

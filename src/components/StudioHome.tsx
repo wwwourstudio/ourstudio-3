@@ -1,5 +1,4 @@
 import {isAxiomChatCommand,parseAxiomChatCommand,runAxiomChat,axiomChatReply,specialistHelp,type AxiomChatReceipt} from '../axiomBrowserRuntime/chat'
-import {DojoCapabilityDisclosure} from './DojoCapabilityDisclosure'
 import {projectDisplayName} from '../projectDisplayName'
 import {OWNER_LOCAL_ONLY} from '../localOnlyMode'
 import {PromptAssistActions} from './PromptAssistActions'
@@ -236,7 +235,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
             <textarea ref={input} id="studio-first-prompt" rows={expanded?2:1} value={value} readOnly={sending||specialistBusy} maxLength={4096} onChange={event=>setValue(event.target.value)}
               onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}
               placeholder={showPlaceholder||focusInside?'':selected?(suggestions[0]?.label??'What should we improve next?'):'What would you like to build?'}
-              className={`block w-full min-w-0 resize-none bg-transparent px-2 py-2 ${expanded?"text-base":"text-sm sm:text-base"} leading-6 text-white outline-none ${showPlaceholder?"placeholder:text-transparent":"placeholder:text-white/55"} ${expanded?"field-sizing-content min-h-16 max-h-48":"[field-sizing:fixed] h-10 min-h-10 max-h-10 overflow-hidden"}`}/>
+              className={`block w-full min-w-0 resize-none bg-transparent px-2 py-2 ${expanded?"text-base":"text-sm sm:text-base"} leading-6 text-white outline-none ${showPlaceholder?"placeholder:text-transparent":"placeholder:text-white/75"} ${expanded?"field-sizing-content min-h-16 max-h-48":"[field-sizing:fixed] h-10 min-h-10 max-h-10 overflow-hidden"}`}/>
             {showPlaceholder&&<HomeTypingPlaceholder phrases={phrases}/>}
             </div>
             <div className={`flex min-w-0 items-center gap-1 ${expanded?'justify-between':'shrink-0 justify-end'}`}>
@@ -248,7 +247,6 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
           </form>
           {specialistBusy&&<p role="status" className="text-xs text-white/70">Dojo is running canonical Axiom locally…</p>}
           {specialist&&<div className="rounded-lg border border-white/10 p-3 text-xs" aria-label="Dojo home reply"><strong>Dojo</strong><p className="mt-1 text-white/80">{specialist.reply}</p>{specialist.receipt&&<details aria-label="Home canonical Axiom receipt"><summary>Canonical Axiom · {specialist.receipt.backend}</summary><pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(specialist.receipt.result,null,2)}</pre></details>}</div>}
-          <DojoCapabilityDisclosure/>
           <div ref={menu} className="os-home-project-chooser relative flex justify-start">
             <button ref={menuTrigger} type="button" aria-label="Choose site" aria-description={selected?"Current site: "+projectDisplayName(selected):"New site"} title={selected?"Choose site · "+projectDisplayName(selected):"Choose site · New site"} disabled={sending} aria-expanded={menuOpen} aria-controls="index-project-menu" onClick={()=>{if(menuOpen)closeMenu();else setMenuOpen(true)}} className="os-home-site-trigger relative inline-flex size-10 shrink-0 items-center justify-center gap-0.5 rounded-xl border-none text-white/65 transition-colors hover:text-white disabled:opacity-40">
               <Icon name="globe" size={17}/><Icon name="chevron" size={11}/>
