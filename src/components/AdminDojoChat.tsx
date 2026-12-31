@@ -31,7 +31,7 @@ import {asksEngineeringNotes,dojoEngineeringNotesReply} from '../dojoEngineering
 import {LiveDojoPass} from './LiveDojoPass'
 import {BrandKitSummary} from './BrandKitSummary'
 import type {Site} from '../builderData'
-import {planSourceModuleClosure,type SourceModuleGraph} from '../sourceModuleGraph'
+import {planSourceModuleClosure,sourceFunctionById,pathFromModuleId,type SourceModuleGraph} from '../sourceModuleGraph'
 import {planComponentCodeRequest,type DojoComponentGraph,type ComponentCodeArtifact} from '../dojoComponentGraph'
 import type {SourceProjectElement} from '../sourceProjectGraph'
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react'
@@ -45,8 +45,10 @@ async function request(token:Token,path:string,question?:string,signal?:AbortSig
  return res.json()
 }
 export {checkAdminAccess} from '../adminAccess'
-export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,runnerConnected=false,onSourceLabelRequest,onSourceImportRequest,onDiagnosticCandidate,sourceStatus,sourceJob,selectedSourceElement,selectedSourceTab='content',onClearSourceSelection,onPrepareVisualSource,liveFault,observedMissing,onStressLeaf,onRepairFault,sourceSite,sourceDiagnosticsChanged,requestedDojo,acknowledgeDojo,onComponentGraphCreated}:{getToken:Token;onClose:()=>void;embedded?:boolean;ownerGraphUser?:User;runnerConnected?:boolean;onSourceLabelRequest?:(request:SourceLabelRequest,expectedRevision?:string)=>void;onSourceImportRequest?:(path:string)=>void;onDiagnosticCandidate?:(path:string,revision:string)=>void;sourceStatus?:BrowserSourceStatus;sourceJob?:OwnerSourceJobState|null;selectedSourceElement?:SourceProjectElement;selectedSourceTab?:import('../PreviewContextMenu').ContextMenuTab;onClearSourceSelection?:()=>void;onPrepareVisualSource?:(request:SourceLabelRequest)=>void;liveFault?:string;observedMissing?:string[];onStressLeaf?:()=>boolean;onRepairFault?:()=>boolean;sourceSite?:Site;sourceDiagnosticsChanged?:(result:OwnerSourceDiagnostics)=>void;requestedDojo?:{id:string;prompt:string}|null;acknowledgeDojo?:(id:string)=>void;onComponentGraphCreated?:(candidate:{graph:DojoComponentGraph;files:ComponentCodeArtifact[];planDigest:string})=>void}){
+export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,runnerConnected=false,onSourceLabelRequest,onSourceImportRequest,onDiagnosticCandidate,sourceStatus,sourceJob,selectedSourceElement,selectedSourceTab='content',onClearSourceSelection,onPrepareVisualSource,liveFault,observedMissing,onStressLeaf,onRepairFault,sourceSite,sourceDiagnosticsChanged,requestedDojo,acknowledgeDojo,onComponentGraphCreated,onNavigateView,onInspectSourceLeaf,activeView}:{getToken:Token;onClose:()=>void;embedded?:boolean;ownerGraphUser?:User;runnerConnected?:boolean;onSourceLabelRequest?:(request:SourceLabelRequest,expectedRevision?:string)=>void;onSourceImportRequest?:(path:string)=>void;onDiagnosticCandidate?:(path:string,revision:string)=>void;sourceStatus?:BrowserSourceStatus;sourceJob?:OwnerSourceJobState|null;selectedSourceElement?:SourceProjectElement;selectedSourceTab?:import('../PreviewContextMenu').ContextMenuTab;onClearSourceSelection?:()=>void;onPrepareVisualSource?:(request:SourceLabelRequest)=>void;liveFault?:string;observedMissing?:string[];onStressLeaf?:()=>boolean;onRepairFault?:()=>boolean;sourceSite?:Site;sourceDiagnosticsChanged?:(result:OwnerSourceDiagnostics)=>void;requestedDojo?:{id:string;prompt:string}|null;acknowledgeDojo?:(id:string)=>void;onComponentGraphCreated?:(candidate:{graph:DojoComponentGraph;files:ComponentCodeArtifact[];planDigest:string})=>void;onNavigateView?:(view:import('../workspaceRoute').SystemWorkspaceView)=>void;activeView?:import('../workspaceRoute').SystemWorkspaceView;onInspectSourceLeaf?:(id:string)=>boolean}){
  const [pendingQuestion,setPendingQuestion]=useState('')
+ const navPending=useRef<{question:string;view:import('../workspaceRoute').SystemWorkspaceView}|null>(null)
+ useEffect(()=>{const n=navPending.current;if(n&&activeView===n.view){navPending.current=null;setRows(old=>[...old,{question:'',reply:'Opened '+n.view+' in the real project workspace.',nodes:[]}])}},[activeView])
  const [moduleGraph,setModuleGraph]=useState<SourceModuleGraph|null>(null)
  const [ready,setReady]=useState(false),[failed,setFailed]=useState(false),[rows,setRows]=useState<Row[]>([]),[input,setInput]=useState(''),[busy,setBusy]=useState(false)
  const [composerFocus,setComposerFocus]=useState(false),[auditWorking,setAuditWorking]=useState(false),[nativeWorking,setNativeWorking]=useState(false),[githubWorking,setGithubWorking]=useState(false),[sourceDiagnosticWorking,setSourceDiagnosticWorking]=useState(false),[locatorWorking,setLocatorWorking]=useState(false)
@@ -72,6 +74,16 @@ export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,ru
  async function send(text:string){
   if(!ready||busy||failed||!text.trim())return
   const displayQuestion=text.trim(),dotMarked=/^\[Dot\]\s+/i.test(displayQuestion);text=dotMarked?displayQuestion.replace(/^\[Dot\]\s+/i,''):displayQuestion;if(!text)return;setPendingQuestion(displayQuestion)
+  if(ownerGraphUser&&onNavigateView){
+   const q=text.trim().replace(/^dojo[,!:]\s*/i,'')
+   const nav=q.match(/^(?:open|show|go to|navigate to|switch to) (?:the )?(dependency map|dependency graph|map|to-do list|todo list|to-do|todo|code|source|source code|preview|visual editor|home)[.!]?$/i)
+   if(nav){const target=nav[1].toLowerCase(),view:import('../workspaceRoute').SystemWorkspaceView=/^(?:dependency|map)/.test(target)?'dependencies':/^(?:to-do|todo)/.test(target)?'todo':/^(?:code|source)/.test(target)?'source':'preview';setInput('');if(activeView===view){setRows(old=>[...old,{question:displayQuestion,reply:'The '+view+' workspace is already open.',nodes:[]}]);return}navPending.current={question:displayQuestion,view};setRows(old=>[...old,{question:displayQuestion,reply:'Navigating to '+view+' in the actual project workspace.',nodes:[]}]);onNavigateView(view);return}
+   const find=q.match(/^find (?:source |code )?leaf(?:s|es)? (.+)$/i)
+   if(find){setInput('');if(!moduleGraph){setRows(old=>[...old,{question:displayQuestion,reply:'Audit source code first to load the exact project graph.',nodes:[]}]);return}const term=find[1].toLowerCase(),hits=moduleGraph.files.flatMap(f=>[...(f.path.toLowerCase().includes(term)?[{id:'source-module:'+f.path,name:f.path}]:[]),...f.functions.filter(n=>n.name.toLowerCase().includes(term)||n.id.toLowerCase().includes(term)).map(n=>({id:n.id,name:f.path+' · '+n.name}))]).slice(0,25);setRows(old=>[...old,{question:displayQuestion,reply:hits.length?hits.map(h=>h.id+' — '+h.name).join('\n'):'No exact source graph leaf matched.',nodes:[]}]);return}
+   const leaf=q.match(/^open (?:code |source )?leaf (source-(?:function|module|region):[^\s]+)$/i)
+   if(leaf){setInput('');const id=leaf[1],found=moduleGraph&&(sourceFunctionById(moduleGraph,id)||moduleGraph.files.some(f=>f.path===pathFromModuleId(id)));const opened=Boolean(found&&onInspectSourceLeaf?.(id));setRows(old=>[...old,{question:displayQuestion,reply:opened?'Opening the exact pinned source leaf in Code.':'That leaf is absent from the current source graph. Audit source code first.',nodes:[]}]);return}
+  }
+
   if(ownerGraphUser&&/^(?:plan|map) (?:the )?(?:entire |whole )?(?:code|source|module|component) (?:dependency )?graph[.!]?$/i.test(text.trim())){if(!moduleGraph){setRows(old=>[...old,{question:displayQuestion,reply:'Audit source code first so Dojo can plan the exact current module dependencies.',nodes:[]}]);setInput('');return}const plan=planSourceModuleClosure(moduleGraph,moduleGraph.files.map(f=>f.path));setInput('');setRows(old=>[...old,{question:displayQuestion,reply:plan?'Dojo planned '+plan.modules+' actual project source modules in '+plan.nodes.length+' dependency groups. Each group waits for its prerequisite groups; cycles are grouped, not falsely certified. '+plan.unresolved.length+' modules have unresolved imports. No worker build or edit is claimed by the plan.':'Exact module graph unavailable.',nodes:[]}]);return}
   const newComponent=planComponentCodeRequest(text)
   if(ownerGraphUser&&sourceSite&&newComponent){
@@ -167,7 +179,7 @@ export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,ru
   if(liveFault)suggest('Repair broken leaf')
   if(!moduleGraph)suggest('Audit source code')
   else{
-   suggest('Plan entire source graph')
+   suggest('Plan entire source graph');suggest('Open dependency map','Open the dependency map');suggest('Show to-do','Open the to-do list')
    const diagnostic=rows.slice().reverse().find(r=>r.sourceDiagnostics)?.sourceDiagnostics
    const missing=diagnostic?.diagnostics.find(d=>d.repair==='relative-import')
    if(missing)suggest('Repair unresolved import','Fix the unresolved import in '+missing.path)
