@@ -75,8 +75,8 @@ export function sourceProjectCompileResult(root:DepNode):DependencyCompileResult
  walk(root,null);const nodes=Object.values(nodeMap),errorCount=nodes.reduce((n,node)=>n+node.issues.filter(i=>i.severity==='error').length,0),warningCount=nodes.reduce((n,node)=>n+node.issues.filter(i=>i.severity==='warning').length,0)
  return {root,nodeMap,parentMap,totalNodes:nodes.length,errorCount,warningCount,okCount:nodes.filter(n=>n.status==='ok').length,compiled:false}
 }
-export function sourceProjectLogs(root:DepNode):LogEntry[]{
- const t=sourceProjectCompileResult(root);return Object.values(t.nodeMap).flatMap(n=>n.issues.map(issue=>({level:issue.severity,source:'Dependency validation',message:n.label+': '+issue.message,time:'Current',depNodeId:n.id}))).map((row,id)=>({...row,id:id+1}))
+export function sourceProjectLogs(root:DepNode,compiled?:DependencyCompileResult):LogEntry[]{
+ const t=compiled??sourceProjectCompileResult(root);return Object.values(t.nodeMap).flatMap(n=>n.issues.map(issue=>({level:issue.severity,source:'Dependency validation',message:n.label+': '+issue.message,time:'Current',depNodeId:n.id}))).map((row,id)=>({...row,id:id+1}))
 }
 /** Brand metadata read from the actual running app's CSS declarations, not
  * another customer's project. Only used with the shared Admin Site DNA UI. */

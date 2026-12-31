@@ -1,5 +1,6 @@
 import type {DepNode} from './dependencyMap'
 import {MATRIX_SEED} from './matrixGraphSeed'
+import {EMPTY_MATRIX_DRAFT,matrixDraftRows,validateMatrixDraft,type MatrixDraft} from './matrixGraphDraft'
 
 /** Planned records describe the work; they are not executable or verified merely because they exist. */
 export function isMatrixPlan(node:DepNode){return /^design-|^matrix-v[45]-|^matrix-draft-/.test(node.id)}
@@ -9,10 +10,11 @@ export function matrixPlanLabel(node:DepNode):string {
  return isMatrixPlan(node)||node.id==='site-root'&&node.label==='Matrix'?'Planned':node.status==='ok'?'Static checks clear':'Not verified'
 }
 type Attachments={rendered:DepNode[];modules:DepNode|null;agents:DepNode[];tasks:DepNode|null;conversation:DepNode|null;candidates:DepNode[]}
-const records=new Map(MATRIX_SEED.map(row=>[row[0],row]))
+
 /** Super Admin only. This composes live, owner-authorized records with versioned architecture nodes.
  * No tenant graph, credentials or private source is read by the seed. */
-export function buildMatrixGraph(a:Attachments):DepNode{
+export function buildMatrixGraph(a:Attachments,draft:MatrixDraft=EMPTY_MATRIX_DRAFT):DepNode{
+ if(!validateMatrixDraft(draft))throw Error('Matrix draft did not pass validation');const rows=matrixDraftRows(draft),records=new Map(rows.map(r=>[r[0],r]));const contracts=new Map([...draft.records,...draft.overrides].map(r=>[r.id,{purpose:r.purpose,inputs:r.inputs,outputs:r.outputs,checks:r.checks}]))
  const attachments=new Map<string,DepNode[]>()
  const attach=(id:string,nodes:(DepNode|null)[])=>attachments.set(id,nodes.filter((n):n is DepNode=>n!==null))
  attach('design-278',[a.modules])
@@ -36,9 +38,9 @@ export function buildMatrixGraph(a:Attachments):DepNode{
   // Real issue counts roll up from every actual attachment; planned records do not invent compiler errors.
   const errorCount=children.reduce((n,c)=>n+c.errorCount,0),warningCount=children.reduce((n,c)=>n+c.warningCount,0)
   const requirementIds=[...requires,...(reference?[reference]:[])]
-  return {id:key,label,sublabel:key==='site-root'?'Shared capabilities and isolated project graphs. Planned records are not qualified runtime implementations.':reference?'Versioned '+scope+' · '+(records.get(reference)?.[1]??'Unresolved'):'Planned '+(childIds.length?'component branch':'function')+' · '+scope,kind:key==='site-root'?'site':children.length?'group':'leaf',status:errorCount?'error':warningCount?'warning':'ok',ownStatus:'ok',issues:[],issueCount:errorCount+warningCount,errorCount,warningCount,children,requirementIds}
+  return {id:key,label,sublabel:key==='site-root'?'Shared capabilities and isolated project graphs. Planned records are not qualified runtime implementations.':reference?'Versioned '+scope+' · '+(records.get(reference)?.[1]??'Unresolved'):'Planned '+(childIds.length?'component branch':'function')+' · '+scope,kind:key==='site-root'?'site':children.length?'group':'leaf',status:errorCount?'error':warningCount?'warning':'ok',ownStatus:'ok',issues:[],issueCount:errorCount+warningCount,errorCount,warningCount,children,requirementIds,...(contracts.has(key)?{matrixContract:contracts.get(key)}:{})}
  }
  const root=project('site-root')
- if(seen.size!==MATRIX_SEED.length)throw Error('Orphan Matrix seed records')
+ if(seen.size!==rows.length)throw Error('Orphan Matrix seed records')
  return root
 }

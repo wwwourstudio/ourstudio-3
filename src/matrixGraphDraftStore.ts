@@ -1,0 +1,34 @@
+import {openDB} from 'idb'
+import {auth} from './firebase'
+import {validOwnerGraphUid} from './ownerAdminGraphContract'
+import {EMPTY_MATRIX_DRAFT,validateMatrixDraft,type MatrixDraft} from './matrixGraphDraft'
+const encode=new TextEncoder()
+const toHex=(bytes:ArrayBuffer)=>Array.from(new Uint8Array(bytes)).map(v=>v.toString(16).padStart(2,'0')).join('')
+const hash=async(s:string)=>toHex(await crypto.subtle.digest('SHA-256',encode.encode(s)))
+type Stored={revision:number;iv:Uint8Array;body:ArrayBuffer}
+export async function openMatrixDraftStore(uid:string,current:()=>boolean){
+ const check=()=>{if(!validOwnerGraphUid(uid)||!current()||auth.currentUser?.uid!==uid)throw Error('Matrix draft owner access changed.')};check()
+ const identity=await hash(JSON.stringify(['system:ourstudio','matrix-draft',uid])),aad=encode.encode(identity);check()
+ const db=await openDB('ourstudio-matrix-draft-v1',1,{upgrade(d){d.createObjectStore('keys');d.createObjectStore('drafts')}})
+ try{
+  const fresh=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);check()
+  const kt=db.transaction('keys','readwrite'),old=await kt.store.get(identity);check();if(!old)await kt.store.add(fresh,identity);await kt.done
+  const key:CryptoKey=old??fresh
+  async function read():Promise<MatrixDraft>{check();const stored=await db.get('drafts',identity) as Stored|undefined;check();if(!stored)return structuredClone(EMPTY_MATRIX_DRAFT)
+   const decoded=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(stored.iv),additionalData:aad},key,stored.body);check()
+   const value=JSON.parse(new TextDecoder().decode(decoded));if(!validateMatrixDraft(value)||value.revision!==stored.revision)throw Error('Matrix draft integrity check failed.');return value
+  }
+  async function save(expectedRevision:number,candidate:MatrixDraft):Promise<MatrixDraft>{
+   check();if(!validateMatrixDraft(candidate)||candidate.revision!==expectedRevision+1)throw Error('Invalid Matrix draft revision.')
+   const prior=await read();if(prior.revision!==expectedRevision)throw Error('Matrix draft changed. Re-read before editing.')
+   const iv=crypto.getRandomValues(new Uint8Array(12)),plain=JSON.stringify(candidate),body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad},key,encode.encode(plain));check()
+   const tx=db.transaction('drafts','readwrite'),last=await tx.store.get(identity) as Stored|undefined
+   if((last?.revision??0)!==expectedRevision||!current()||auth.currentUser?.uid!==uid){tx.abort();throw Error('Matrix draft changed or owner access ended. No draft changed.')}
+   await tx.store.add({revision:candidate.revision,iv,body},identity+':revision:'+candidate.revision);await tx.store.put({revision:candidate.revision,iv,body},identity);await tx.done;check()
+   const stored=await read();if(await hash(JSON.stringify(stored))!==await hash(plain))throw Error('Matrix draft readback differs. Reload before editing.')
+   return stored
+  }
+  return {read,save,close:()=>db.close()}
+ }catch(error){db.close();throw error}
+}
+

@@ -138,13 +138,14 @@ export function DependencyMapView({
   onLog,
   projectGraph,
   projectGraphCommand,
-  projectLeafValue,
+  projectLeafValue,onGraphAuthoring,
   onEditGraphLeaf,
 }: {
   site: Site
   projectGraph?:DependencyCompileResult
   projectGraphCommand?:(mode:'audit'|'repair',nodeId:string)=>void
   projectLeafValue?:(node:DepNode)=>GraphLeafValue|null
+  onGraphAuthoring?: (prompt:string)=>void
   onEditGraphLeaf?:(plan:import('./dojoGraphEdit').GraphEditPlan,expectedBefore:string)=>Promise<boolean>
   active?: boolean
   accountContext?: AccountDepContext
@@ -197,7 +198,7 @@ export function DependencyMapView({
   const [inspectorOpen, setInspectorOpen] = useState(Boolean(initialFocusNodeId && initialFocusNodeId !== 'site-root'))
   const [inspectorMode, setInspectorMode] = useState<'todo'|'properties'>('properties')
   const [todoRootId,setTodoRootId]=useState<string|null>(initialTodo?initialFocusNodeId??'site-root':null)
-  const todo = useMemo(()=>projectFeatureTodo(tree, accountContext?.signedIn && accountContext.cloudStatus==='syncing'?'leaf-account-session':null,{...humanWork,site}),[tree,accountContext?.signedIn,accountContext?.cloudStatus,humanWork,site])
+  const todo = useMemo(()=>projectGraph?{open:[],clear:[],automatic:[],featureIds:[],assumptions:0,approvals:0,errors:0,warnings:0}:projectFeatureTodo(tree, accountContext?.signedIn && accountContext.cloudStatus==='syncing'?'leaf-account-session':null,{...humanWork,site}),[tree,projectGraph,accountContext?.signedIn,accountContext?.cloudStatus,humanWork,site])
   const [trace, setTrace] = useState<TraceState>({
     running: false,
     direction: 'idle',
@@ -644,7 +645,7 @@ export function DependencyMapView({
           </div>
 
           <div key="properties-panel" className={`min-h-0 min-w-0 flex-1 space-y-2 overflow-y-auto [overflow-wrap:anywhere] ${projectGraph?'p-4 sm:p-6 text-sm':'p-2.5 text-[11px]'}`}>
-            {projectGraph?<MatrixComponentDetails node={selectedNode} lookup={tree.nodeMap} onOpen={id=>{const node=tree.nodeMap[id];if(node)drillInto(node)}} onDetails={id=>{const node=tree.nodeMap[id];if(node)inspectNode(node)}} onSource={selectedNode.elementId&&/^(source-(function|region|module):|generated-code:)/.test(selectedNode.elementId)?()=>onInspectElement(selectedNode.elementId!,selectedNode.pageId):undefined}/>:<p className="break-words leading-relaxed text-muted">{selectedNode.sublabel}</p>}
+            {projectGraph?<MatrixComponentDetails key={selectedNode.id} node={selectedNode} onGraphAuthoring={onGraphAuthoring} lookup={tree.nodeMap} onOpen={id=>{const node=tree.nodeMap[id];if(node)drillInto(node)}} onDetails={id=>{const node=tree.nodeMap[id];if(node)inspectNode(node)}} onSource={selectedNode.elementId&&/^(source-(function|region|module):|generated-code:)/.test(selectedNode.elementId)?()=>onInspectElement(selectedNode.elementId!,selectedNode.pageId):undefined}/>:<p className="break-words leading-relaxed text-muted">{selectedNode.sublabel}</p>}
             {neoDagRun?.nodes[selectedNode.id]&&<details className="rounded-md border border-line p-2 text-[10px] text-muted"><summary className="cursor-pointer text-white">Neo dependency receipt</summary><p className="mt-1">{nodeNeoStatus(selectedNode.id)}</p><p className="break-all">{neoDagRun.nodes[selectedNode.id].neoId??'Pending admission'}</p>{neoDagRun.nodes[selectedNode.id].job&&<p>Job: {neoDagRun.nodes[selectedNode.id].job}</p>}{neoDagRun.nodes[selectedNode.id].summary&&<p className="break-words">{neoDagRun.nodes[selectedNode.id].summary}</p>}{neoDagRun.nodes[selectedNode.id].receiptDigest&&<p className="break-all">Receipt: {neoDagRun.nodes[selectedNode.id].receiptDigest}</p>}{neoDagRun.nodes[selectedNode.id].childReceipts?.map(c=><p key={c.nodeId} className="break-all">Child {c.nodeId}: {c.digest.slice(0,12)}</p>)}{neoDagRun.nodes[selectedNode.id].code&&<p className="text-white/75 break-words">{neoDagRun.nodes[selectedNode.id].code}</p>}{neoDagRun.nodes[selectedNode.id].blockedBy?.map(id=><p key={id}>Blocked by {id}</p>)}</details>}
             <details key={'summary-'+selectedNode.id} className="group min-w-0 rounded-md border border-line">
               <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between rounded-md px-2 text-[11px] font-medium text-muted [&::-webkit-details-marker]:hidden">Summary <ChevronRight aria-hidden="true" className="size-3 transition-transform group-open:rotate-90 motion-reduce:transition-none"/></summary>

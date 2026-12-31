@@ -69,6 +69,7 @@ export type DepNode = {
   pageId?: string
   accountRoute?: AccountViewId
   requirementIds?: string[]
+  matrixContract?: {purpose:string;inputs:string[];outputs:string[];checks:string[]}
   status: DepStatus
   ownStatus: DepStatus
   issues: DepIssue[]

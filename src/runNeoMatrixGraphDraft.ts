@@ -1,0 +1,13 @@
+import {applyMatrixCommand,validateMatrixDraft,type MatrixDraft,type MatrixGraphCommand} from './matrixGraphDraft'
+export async function runNeoMatrixGraphDraft(draft:MatrixDraft,command:MatrixGraphCommand,current:()=>boolean,signal:AbortSignal,onStart?:(id:string)=>void){
+ if(!current()||signal.aborted||!validateMatrixDraft(draft))throw Error('Graph authoring not admitted.')
+ const ids=Array.from({length:200},()=> 'matrix-draft-'+crypto.randomUUID()),workerId='neo-'+crypto.randomUUID()
+ let i=0;const expected=applyMatrixCommand(draft,command,()=>ids[i++]);const worker=new Worker(new URL('./neoMatrixGraphDraft.worker.ts',import.meta.url),{type:'module'})
+ try{
+  const proposal=await new Promise<unknown>((resolve,reject)=>{const timer=window.setTimeout(()=>reject(Error('Neo graph proposal timed out.')),10000);const cancel=()=>{clearTimeout(timer);reject(Error('Graph request cancelled.'))};signal.addEventListener('abort',cancel,{once:true});worker.onmessage=e=>{if(e.data?.kind==='started'){if(current()&&!signal.aborted)onStart?.(workerId);return}clearTimeout(timer);signal.removeEventListener('abort',cancel);if(e.data?.kind==='proposal')resolve(e.data.result);else reject(Error(e.data?.message??'Neo graph proposal failed.'))};worker.onerror=()=>{clearTimeout(timer);signal.removeEventListener('abort',cancel);reject(Error('Neo graph worker failed.'))};worker.postMessage({draft,command,ids})})
+  if(!current()||signal.aborted)throw Error('Graph request is no longer current.')
+  if(JSON.stringify(proposal)!==JSON.stringify(expected)||!validateMatrixDraft(expected.draft))throw Error('Independent graph record verification did not agree.')
+  const bytes=new TextEncoder().encode(JSON.stringify({workerId,base:draft.revision,command,result:expected}));const receiptDigest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(n=>n.toString(16).padStart(2,'0')).join('');return {...expected,workerId,receiptDigest}
+ }finally{worker.terminate()}
+}
+

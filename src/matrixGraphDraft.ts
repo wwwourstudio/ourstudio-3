@@ -1,0 +1,68 @@
+import {MATRIX_SEED,type MatrixSeedRow} from './matrixGraphSeed'
+export type MatrixDraftRecord={id:string;parent:string;label:string;purpose:string;inputs:string[];outputs:string[];checks:string[];requires:string[]}
+export type MatrixDraftOverride={id:string;label:string;purpose:string;inputs:string[];outputs:string[];checks:string[]}
+export type MatrixDraft={schema:'ourstudio.matrix-draft.v1';revision:number;records:MatrixDraftRecord[];overrides:MatrixDraftOverride[]}
+export const EMPTY_MATRIX_DRAFT:MatrixDraft={schema:'ourstudio.matrix-draft.v1',revision:0,records:[],overrides:[]}
+type Spec={name:string;purpose?:string;inputs?:string[];outputs?:string[];checks?:string[];requires?:string[];children?:Spec[]}
+const object=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x)
+const text=(x:unknown,max=160):x is string=>typeof x==='string'&&x.trim().length>0&&x.length<=max&&!/[\x00-\x1f\x7f]/.test(x)
+const strings=(x:unknown,max=160):x is string[]=>Array.isArray(x)&&x.length<=32&&x.every(s=>text(s,max))&&new Set(x).size===x.length
+const draftId=(x:unknown):x is string=>typeof x==='string'&&/^matrix-draft-[a-f0-9-]{36}$/.test(x)
+const seed=new Map(MATRIX_SEED.map(r=>[r[0],r]))
+const parentSeed=new Map(MATRIX_SEED.flatMap(r=>r[3].map(id=>[id,r[0]] as const)))
+export function matrixScope(id:string,draft:MatrixDraft):'protected'|'site-scoped'|null{
+ const by=new Map(draft.records.map(r=>[r.id,r.parent]));const seen=new Set<string>()
+ for(let n:string|undefined=id;n&&!seen.has(n);n=by.get(n)??parentSeed.get(n)){if(n==='design-1')return 'protected';if(n==='design-v2-10266')return 'site-scoped';seen.add(n)}
+ return null
+}
+export function matrixDraftRows(draft:MatrixDraft):MatrixSeedRow[]{
+ const overrides=new Map(draft.overrides.map(r=>[r.id,r]));const by=new Map<string,string[]>();for(const r of draft.records){const children=by.get(r.parent)??[];children.push(r.id);by.set(r.parent,children)}
+ return [...MATRIX_SEED.map(r=>[r[0],overrides.get(r[0])?.label??r[1],r[2],[...r[3],...(by.get(r[0])??[])],r[4],r[5]] as MatrixSeedRow),...draft.records.map(r=>[r.id,r.label,matrixScope(r.id,draft)??'unresolved',by.get(r.id)??[],null,r.requires] as MatrixSeedRow)]
+}
+export function validateMatrixDraft(raw:unknown):raw is MatrixDraft{
+ if(!object(raw)||Object.keys(raw).sort().join(',')!=='overrides,records,revision,schema'||raw.schema!=='ourstudio.matrix-draft.v1'||!Number.isInteger(raw.revision)||Number(raw.revision)<0||!Array.isArray(raw.records)||!Array.isArray(raw.overrides)||raw.overrides.length>1000||raw.records.length>8000||JSON.stringify(raw).length>6000000)return false
+ const draft=raw as unknown as MatrixDraft;const overrides=new Map<string,MatrixDraftOverride>();for(const r of draft.overrides){if(!object(r)||Object.keys(r).sort().join(',')!=='checks,id,inputs,label,outputs,purpose'||!seed.has(r.id)||['site-root','design-1','design-9','design-179','design-12','design-23'].includes(r.id)||overrides.has(r.id)||!text(r.label)||r.label!==r.label.trim()||!(r.purpose===''||text(r.purpose,1000))||!strings(r.inputs)||!strings(r.outputs)||!strings(r.checks))return false;overrides.set(r.id,r)}const ids=new Set<string>(seed.keys()),labels=new Map<string,Set<string>>()
+ for(const row of MATRIX_SEED){const names=row[3].map(id=>(overrides.get(id)?.label??seed.get(id)?.[1]??'').toLocaleLowerCase());if(new Set(names).size!==names.length)return false;labels.set(row[0],new Set(names))}
+ for(const r of draft.records){if(!object(r)||Object.keys(r).sort().join(',')!=='checks,id,inputs,label,outputs,parent,purpose,requires'||!draftId(r.id)||ids.has(r.id)||!text(r.parent,128)||!text(r.label)||r.label!==r.label.trim()||!(r.purpose===''||text(r.purpose,1000))||!strings(r.inputs)||!strings(r.outputs)||!strings(r.checks)||!strings(r.requires,128))return false;ids.add(r.id);const set=labels.get(r.parent)??new Set<string>();if(set.has(r.label.toLocaleLowerCase()))return false;set.add(r.label.toLocaleLowerCase());labels.set(r.parent,set)}
+ for(const r of draft.records){if(!ids.has(r.parent)||!matrixScope(r.id,draft)||seed.get(r.parent)?.[4]||r.requires.some(id=>!ids.has(id)||id===r.id||matrixScope(id,draft)!==matrixScope(r.id,draft)))return false}
+ const rows=matrixDraftRows(draft),by=new Map(rows.map(r=>[r[0],r]));const seen=new Set<string>();function containment(id:string,depth:number):boolean{if(depth>32||seen.has(id)||!by.has(id))return false;seen.add(id);return by.get(id)![3].every(c=>containment(c,depth+1))}if(!containment('site-root',0)||seen.size!==rows.length)return false
+ const active=new Set<string>(),done=new Set<string>();function cycles(id:string,depth:number):boolean{if(depth>128||active.has(id)||!by.has(id))return false;if(done.has(id))return true;active.add(id);const row=by.get(id)!;const ok=[...row[3],...row[5],...(row[4]?[row[4]]:[])].every(c=>cycles(c,depth+1));active.delete(id);done.add(id);return ok}
+ return rows.every(r=>cycles(r[0],0))
+}
+export function resolveMatrixNode(draft:MatrixDraft,query:string):string|null{
+ const rows=matrixDraftRows(draft),keys=new Map(rows.map(r=>[r[0],r]))
+ if(keys.has(query))return query
+ const compact=(s:string)=>s.toLowerCase().trim().replace(/\s*(?:\/|→|>)\s*/g,' / ')
+ const matches:string[]=[];function walk(id:string,path:string){const r=keys.get(id)!;const name=path?path+' / '+r[1]:r[1];if(compact(query)===compact(name)||compact(query)===compact(r[1]))matches.push(id);r[3].forEach(c=>walk(c,name))}
+ walk('site-root','');return matches.length===1?matches[0]:null
+}
+function isSpec(raw:unknown,depth=0,budget={count:0}):raw is Spec{
+ if(depth>12||++budget.count>200||!object(raw)||!Object.keys(raw).every(k=>['name','purpose','inputs','outputs','checks','requires','children'].includes(k))||!text(raw.name)||raw.name!==raw.name.trim()||raw.purpose!==undefined&&!text(raw.purpose,1000))return false
+ for(const k of ['inputs','outputs','checks','requires'])if(raw[k]!==undefined&&!strings(raw[k],k==='requires'?128:160))return false
+ return raw.children===undefined||Array.isArray(raw.children)&&raw.children.every(c=>isSpec(c,depth+1,budget))
+}
+export type MatrixGraphCommand={kind:'create';parent:string;spec:Spec}|{kind:'edit';target:string;patch:Partial<Omit<MatrixDraftRecord,'id'|'parent'|'requires'>>}|{kind:'invalid';reason:string}
+export function parseMatrixGraphCommand(prompt:string):MatrixGraphCommand|null{
+ const q=prompt.trim().replace(/^(?:hey )?dojo[,!: ]+/i,'')
+ const create=q.match(/^create (?:matrix |dependency )?graph\s*:\s*([\s\S]+)$/i)
+ if(create){try{const v=JSON.parse(create[1]);if(!object(v)||!text(v.parent,400)||!isSpec(v.graph))throw Error();return {kind:'create',parent:v.parent,spec:v.graph}}catch{return {kind:'invalid',reason:'Provide Create graph: {"parent":"unique branch ID or full path","graph":{"name":"Name","children":[{"name":"Function","purpose":"...","inputs":["..."],"outputs":["..."],"checks":["..."]}]}}.'}}}
+ const add=q.match(/^add (?:a |new )?(?:branch|leaf|function)\s+["“]?(.+?)["”]?\s+under\s+(.+?)\.?$/i)
+ if(add&&text(add[1])&&text(add[2],400))return {kind:'create',parent:add[2],spec:{name:add[1]}}
+ const edit=q.match(/^edit (?:matrix |dependency )?(?:node|leaf|branch)\s*:\s*([\s\S]+)$/i)
+ if(edit){try{const v=JSON.parse(edit[1]);if(!object(v)||!text(v.target,400)||!object(v.patch)||!Object.keys(v.patch).length||!Object.keys(v.patch).every(k=>['label','purpose','inputs','outputs','checks'].includes(k)))throw Error();return {kind:'edit',target:v.target,patch:v.patch}}catch{return {kind:'invalid',reason:'Provide Edit node: {"target":"draft node ID","patch":{"label":"Name","purpose":"...","inputs":[],"outputs":[],"checks":[]}}.'}}}
+ return null
+}
+export function applyMatrixCommand(draft:MatrixDraft,command:MatrixGraphCommand,makeId=()=>('matrix-draft-'+crypto.randomUUID())):{draft:MatrixDraft;id:string;created:number}{
+ if(!validateMatrixDraft(draft))throw Error('Current Matrix draft is invalid.')
+ if(command.kind==='invalid')throw Error(command.reason)
+ const next:MatrixDraft={schema:draft.schema,revision:draft.revision+1,records:structuredClone(draft.records),overrides:structuredClone(draft.overrides)};let id='',created=0
+ if(command.kind==='create'){const parent=resolveMatrixNode(draft,command.parent);if(!parent||!matrixScope(parent,draft))throw Error('Choose an exact unique parent inside Super Admin or the OurStudio Admin project.');if(!isSpec(command.spec))throw Error('Invalid nested graph specification.')
+  function add(parent:string,s:Spec):string{const id=makeId();const requires=(s.requires??[]).map(q=>resolveMatrixNode(next,q)??q);next.records.push({id,parent,label:s.name,purpose:s.purpose??'',inputs:s.inputs??[],outputs:s.outputs??[],checks:s.checks??[],requires});created++;(s.children??[]).forEach(c=>add(id,c));return id}
+  id=add(parent,command.spec)
+ }else{const target=resolveMatrixNode(draft,command.target);if(!target||!matrixScope(target,draft)||['site-root','design-1','design-9','design-179','design-12','design-23'].includes(target))throw Error('Choose an editable scoped component; protected root identities cannot change.');let r:MatrixDraftRecord|MatrixDraftOverride|undefined=next.records.find(c=>c.id===target)??next.overrides.find(c=>c.id===target);if(!r){const row=seed.get(target);if(!row)throw Error('Exact node is unavailable.');r={id:target,label:row[1],purpose:'',inputs:[],outputs:[],checks:[]};next.overrides.push(r)}Object.assign(r,command.patch);id=r.id}
+ if(!validateMatrixDraft(next))throw Error('Graph rejected: invalid scope, duplicate name, missing reference, cycle, invalid fields or capacity. No graph changed.')
+ return {draft:next,id,created}
+}
+
+
+export function inspectMatrixDraftGraph(draft:MatrixDraft,target:string){if(!validateMatrixDraft(draft))throw Error('Matrix graph record validation failed.');const id=resolveMatrixNode(draft,target);if(!id)throw Error('Choose an exact graph ID or full unique path.');const by=new Map(matrixDraftRows(draft).map(r=>[r[0],r])),seen=new Set<string>();let branches=0,leaves=0;const missing:string[]=[];function walk(key:string){if(seen.has(key))return;seen.add(key);const row=by.get(key)!;if(row[3].length)branches++;else{leaves++;if(missing.length<12)missing.push(row[1])}for(const child of row[3])walk(child);for(const required of row[5])walk(required);if(row[4])walk(row[4])}walk(id);return {id,label:by.get(id)![1],branches,leaves,missing,revision:draft.revision}}
