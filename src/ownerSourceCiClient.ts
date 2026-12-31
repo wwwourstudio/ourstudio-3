@@ -1,3 +1,4 @@
+import {gitHash} from './protectedSystemProject'
 import {validSourceDiagnostics,type OwnerSourceDiagnostics} from './ownerSourceDiagnostics'
 import type {User} from 'firebase/auth'
 import {auth} from './firebase'
@@ -30,3 +31,5 @@ export async function publishOwnerSource(user:User,r:OwnerSourcePublishRequest,s
 }
 
 export async function runOwnerSourceDiagnostics(user:User,signal:AbortSignal):Promise<OwnerSourceDiagnostics>{const response=await request(user,'/diagnostics',{method:'GET'},signal);if(!response.ok)throw Error(response.status===409?'The local source snapshot is stale or the compiler could not verify it. No source changed.':'The owner-local source diagnostic runner is unavailable. No source changed.');const result=await response.json();if(!validSourceDiagnostics(result))throw Error('Invalid source diagnostic receipt. No source changed.');return result}
+
+export async function readOwnerSourceMain(user:User,signal:AbortSignal):Promise<string>{const response=await request(user,'',{method:'GET'},signal);if(!response.ok)throw Error('The local source runner is not available.');const x=await response.json();if(x?.enabled!==true||!gitHash(x.base))throw Error('Exact GitHub main could not be verified.');return x.base}

@@ -1,3 +1,4 @@
+import {validOwnerSourcePublishRequest,type OwnerSourcePublishRequest} from './ownerSourcePublish'
 import {openDB} from 'idb'
 import {canonicalJson,sha256} from './releaseProtocol'
 import {ownerCiLabelRecipe,ownerCiRequestIdentity,validOwnerCiDispatchRequest} from './ownerSourceCi'
@@ -12,6 +13,10 @@ const runUrl=(id:number)=>'https://github.com/wwwourstudio/ourstudio-3/actions/r
 const safeRunId=(x:unknown):x is number=>typeof x==='number'&&Number.isSafeInteger(x)&&x>0
 type CandidateBody={schema:'ourstudio.local-source-candidate.v1';scopeDigest:string;requestId:string;recipe:string;path:string;base:string;runId:number;runUrl:string;branch:string;commit:string;state:'candidate-branch-verified';authority:'candidate-only';productionAuthorized:false;observedAt:string}
 export type OwnerSourceCandidateReceipt=CandidateBody&{receiptDigest:string}
+/** Reopen the immutable local history only as an exact candidate review request.
+ * It is not publication authority: the live local service independently verifies the prior provider candidate. */
+export async function recoveredSourcePublishRequest(uid:string,r:OwnerSourceCandidateReceipt):Promise<OwnerSourcePublishRequest|null>{if(!uid||!r||!['account-history-label','static-label','static-class','repair-import'].includes(r.recipe)||!await validReceipt(r,await sourceCandidateScopeDigest(uid),r.requestId))return null;const request={base:r.base,requestId:r.requestId,runId:r.runId,branch:r.branch,commit:r.commit,explicit:true};return validOwnerSourcePublishRequest(request)?request:null}
+
 type Envelope={iv:Uint8Array<ArrayBuffer>;body:ArrayBuffer}
 const check=(current:()=>boolean)=>{if(!current())throw Error('Owner session changed.')}
 const bodyDigest=(body:CandidateBody)=>sha256(canonicalJson(body))
