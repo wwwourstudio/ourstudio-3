@@ -4,24 +4,25 @@ import {execFileSync} from 'node:child_process'
 import {appendFileSync,lstatSync,readFileSync,realpathSync,writeFileSync} from 'node:fs'
 import {resolve,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {ownerCiLabelRecipe} from '../src/ownerSourceCi.ts'
+import {ownerCiLabelRecipe,ownerCiStaticRecipe,ownerCiLabelFor,ownerCiRequestIdentity,validOwnerCiDispatchRequest} from '../src/ownerSourceCi.ts'
+import {bindSourceLabelRequest} from '../src/dojoSourceLabelRequest.ts'
+import {applyScopedSourceChange} from '../src/protectedSystemProject.ts'
 const repo='wwwourstudio/ourstudio-3',repoId=1514777180,baseUrl='https://api.github.com/repos/'+repo
 const sha=x=>createHash('sha256').update(x).digest('hex'),gitBlob=bytes=>createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')
 const hex=(x,n)=>typeof x==='string'&&x.length===n&&/^[a-f0-9]+$/.test(x),keys=(x,k)=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===k.split(',').sort().join(',')
-export const candidateRequestId=base=>sha(JSON.stringify([repo,ownerCiLabelRecipe.id,base,'candidate-branch']))
+const requestFromReceipt=r=>({recipe:r.recipe,base:r.base,candidateBranch:true,...(r.recipe===ownerCiStaticRecipe?{label:r.label}:{})})
+export const candidateRequestId=(base,label)=>sha(ownerCiRequestIdentity({recipe:label?ownerCiStaticRecipe:ownerCiLabelRecipe.id,base,candidateBranch:true,...(label?{label}:{})}))
 export function readQualification(r,base){
- if(!hex(base,40)||!keys(r,'schema,repository,recipe,base,tree,path,blob,beforeSha256,candidateSha256,patchSha256,neoReceiptId,workerSha256,checks,status,mainChanged,id')||r.schema!=='ourstudio.owner-ci-source-qualification.v1'||r.repository!==repo||r.recipe!==ownerCiLabelRecipe.id||r.base!==base||r.path!==ownerCiLabelRecipe.path||!hex(r.tree,40)||!hex(r.blob,40)||!['beforeSha256','candidateSha256','patchSha256','neoReceiptId','workerSha256','id'].every(k=>hex(r[k],64))||r.beforeSha256===r.candidateSha256||r.status!=='verified-not-pushed'||r.mainChanged!==false||!Array.isArray(r.checks)||r.checks.map(x=>x.name).join(',')!=='typecheck,tests,build'||!r.checks.every(x=>keys(x,'name,passed,outputSha256')&&x.passed===true&&hex(x.outputSha256,64)))return null
+ if(!hex(base,40)||!keys(r,'schema,repository,recipe,base,tree,path,blob,beforeSha256,candidateSha256,patchSha256,neoReceiptId,workerSha256,checks,status,mainChanged,id'+(r?.recipe===ownerCiStaticRecipe?',label':''))||r.schema!=='ourstudio.owner-ci-source-qualification.v1'||r.repository!==repo||!validOwnerCiDispatchRequest(requestFromReceipt(r))||r.base!==base||r.path!==ownerCiLabelFor(requestFromReceipt(r)).path||!hex(r.tree,40)||!hex(r.blob,40)||!['beforeSha256','candidateSha256','patchSha256','neoReceiptId','workerSha256','id'].every(k=>hex(r[k],64))||r.beforeSha256===r.candidateSha256||r.status!=='verified-not-pushed'||r.mainChanged!==false||!Array.isArray(r.checks)||r.checks.map(x=>x.name).join(',')!=='typecheck,tests,build'||!r.checks.every(x=>keys(x,'name,passed,outputSha256')&&x.passed===true&&hex(x.outputSha256,64)))return null
  const {id,...body}=r;return sha(JSON.stringify(body))===id?r:null
 }
 export function deriveCandidate(source,r){
  if(!Buffer.isBuffer(source)||source.length>512000||gitBlob(source)!==r.blob||sha(source)!==r.beforeSha256)return null
  const text=source.toString('utf8');if(!Buffer.from(text).equals(source))return null
- const {before,after}=ownerCiLabelRecipe,needle='>'+before+'<',replacement='>'+after+'<';const occurrences=[needle,'aria-label="'+before+'"','title="'+before+'"'].reduce((n,x)=>n+text.split(x).length-1,0)
- if(occurrences!==1||!text.includes(needle))return null
- const candidate=Buffer.from(text.replace(needle,replacement));return sha(candidate)===r.candidateSha256?candidate:null
+ const request=requestFromReceipt(r);if(!validOwnerCiDispatchRequest(request))return null;const label=ownerCiLabelFor(request),file={schema:'ourstudio.protected-source-file.v1',revision:r.base,tree:r.tree,path:r.path,blob:r.blob,text},change=bindSourceLabelRequest(file,label),updated=change&&applyScopedSourceChange(text,change);if(updated===null)return null;const candidate=Buffer.from(updated);return sha(candidate)===r.candidateSha256?candidate:null
 }
 export async function promoteCandidate({receipt:r,base,requestId,candidate,token,fetcher=fetch}){
- if(!readQualification(r,base)||requestId!==candidateRequestId(base)||!Buffer.isBuffer(candidate)||sha(candidate)!==r.candidateSha256||typeof token!=='string'||!token)throw Error('Exact verified candidate promotion required.')
+ if(!readQualification(r,base)||requestId!==candidateRequestId(base,r.label)||!Buffer.isBuffer(candidate)||sha(candidate)!==r.candidateSha256||typeof token!=='string'||!token)throw Error('Exact verified candidate promotion required.')
  const branch='dojo/source-'+requestId.slice(0,32),ref='refs/heads/'+branch,branchPath='/git/ref/heads/'+branch,blobSha=gitBlob(candidate)
  const call=async(path,method='GET',body)=>{const q=await fetcher(baseUrl+path,{method,headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(10000)});return q}
  const data=async(q,status)=>{if(q.status!==status)throw Error('GitHub candidate operation not confirmed.');const t=await q.text();if(t.length>2500000)throw Error('Unexpected provider response.');return JSON.parse(t)}
@@ -46,7 +47,7 @@ export async function promoteCandidate({receipt:r,base,requestId,candidate,token
  const x=await data(await call(branchPath),200);if(x.ref!==ref||x.object?.type!=='commit'||x.object.sha!==commit||await recheck(commit)!==tree)throw Error('Exact branch readback unavailable.')
  return {schema:'ourstudio.owner-ci-candidate-branch.v1',repository:repo,requestId,qualificationId:r.id,base,path:r.path,blob:blobSha,candidateSha256:r.candidateSha256,patchSha256:r.patchSha256,commit,tree,branch,status:'candidate-branch-verified',mainWritePerformed:false,pullRequestCreated:false,mainStillAtBase:await main()}
 }
-async function main(){const base=process.env.SOURCE_BASE,requestId=process.env.REQUEST_ID,receipt=readQualification(JSON.parse(process.env.QUALIFICATION_RECEIPT??'null'),base),root=realpathSync(process.cwd());if(!receipt||requestId!==candidateRequestId(base)||process.env.GITHUB_REPOSITORY!==repo||process.env.GITHUB_REF!=='refs/heads/main'||process.env.GITHUB_SHA!==base||process.env.GITHUB_EVENT_NAME!=='workflow_dispatch')throw Error('Trusted exact workflow context required.')
+async function main(){const base=process.env.SOURCE_BASE,requestId=process.env.REQUEST_ID,receipt=readQualification(JSON.parse(process.env.QUALIFICATION_RECEIPT??'null'),base),root=realpathSync(process.cwd());if(!receipt||requestId!==candidateRequestId(base,receipt.label)||process.env.GITHUB_REPOSITORY!==repo||process.env.GITHUB_REF!=='refs/heads/main'||process.env.GITHUB_SHA!==base||process.env.GITHUB_EVENT_NAME!=='workflow_dispatch')throw Error('Trusted exact workflow context required.')
  const git=(...args)=>execFileSync('git',['-C',root,'-c','core.hooksPath=/dev/null',...args],{env:{PATH:process.env.PATH??'/usr/bin:/bin',HOME:process.env.RUNNER_TEMP??'/tmp',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',GIT_TERMINAL_PROMPT:'0',GIT_ALLOW_PROTOCOL:'file'},stdio:['ignore','pipe','pipe'],timeout:15000,maxBuffer:2000000})
  const text=(...args)=>git(...args).toString().trim(),clean=()=>!text('status','--porcelain','--untracked-files=all');if(!clean()||text('rev-parse','HEAD')!==base||text('rev-parse','HEAD^{tree}')!==receipt.tree||text('rev-parse','HEAD:'+receipt.path)!==receipt.blob||!text('ls-tree','HEAD','--',receipt.path).startsWith('100644 blob '+receipt.blob+'\t'))throw Error('Immutable checkout binding failed.')
  const path=resolve(root,receipt.path);if(!path.startsWith(root+sep)||realpathSync(path)!==path||!lstatSync(path).isFile()||lstatSync(path).isSymbolicLink())throw Error('Invalid candidate source path.')

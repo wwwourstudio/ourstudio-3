@@ -1,6 +1,7 @@
-import {allowedSystemSource,applyScopedSourceChange,type SourceFile,type SourceChange} from './protectedSystemProject'
+import {allowedSystemSource,applyScopedSourceChange,type SourceFile,type SourceChange} from './protectedSystemProject.ts'
 export type SourceLabelRequest={path:string;before:string;after:string}
-const validLabel=(s:string)=>s.trim()===s&&s.length>0&&s.length<=100&&/^[\p{L}\p{N} .,!?:;()/+&–—-]+$/u.test(s)&&!/[<&]/.test(s)
+const validLabel=(s:unknown):s is string=>typeof s==='string'&&s.trim()===s&&s.length>0&&s.length<=100&&/^[\p{L}\p{N} .,!?:;()/+&–—-]+$/u.test(s)&&!/[<&]/.test(s)
+export function validSourceLabelRequest(x:unknown):x is SourceLabelRequest{if(!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).sort().join(',')!=='after,before,path')return false;const r=x as SourceLabelRequest;return typeof r.path==='string'&&/^src\/components\/[A-Za-z0-9_/-]+\.tsx$/.test(r.path)&&allowedSystemSource(r.path)&&validLabel(r.before)&&validLabel(r.after)&&r.before!==r.after}
 export const sourceLabelHelp='Change the label "Old label" to "New label" in src/components/Name.tsx'
 const sourceCommand=(text:string)=>text.trim().replace(/^(?:(?:hey|hi|hello)\s+)?dojo[ ,!:]+/i,'').replace(/^(?:(?:please|(?:can|could|would|will) you|i (?:want|need) you to)\s+){1,2}/i,'').replace(/[“”]/g,'"').trim()
 /** Only bounded, quoted static label changes in a named component are admitted.
@@ -17,7 +18,7 @@ export function resemblesSourceLabelRequest(text:string){const q=sourceCommand(t
 /** Reuse the verified literal-change contract, requiring one exact JSX text
  * or static accessibility/title attribute, never a JS expression or code token. */
 export function bindSourceLabelRequest(file:SourceFile,request:SourceLabelRequest):SourceChange|null{
- if(file.path!==request.path||!validLabel(request.before)||!validLabel(request.after))return null
+ if(file.path!==request.path||!validSourceLabelRequest(request))return null
  const candidates=[['>'+request.before+'<','>'+request.after+'<'],['aria-label="'+request.before+'"','aria-label="'+request.after+'"'],['title="'+request.before+'"','title="'+request.after+'"']]
  const matches=candidates.flatMap(([before,after])=>{const change={revision:file.revision,tree:file.tree,path:file.path,blob:file.blob,before,after};return applyScopedSourceChange(file.text,change)===null?[]:[change]})
  // Reject duplicate recognized occurrences, even if one expression would match once.
