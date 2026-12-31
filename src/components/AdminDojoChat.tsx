@@ -3,7 +3,10 @@ import {addedAdminTask} from '../adminTaskSelection'
 import {isGraphAuditCommand} from '../ownerGraphAuditContract'
 import {runOwnerGraphAudit} from '../ownerGraphAuditClient'
 import type {User} from 'firebase/auth'
-import {ArrowUp,ShieldCheck} from 'lucide-react'
+import {ShieldCheck} from 'lucide-react'
+import {SendStopButton} from './SendStopButton'
+import {ComposerSuggestionRail} from './ComposerSuggestionRail'
+import {HomeTypingPlaceholder} from './HomeTypingPlaceholder'
 import './SuperAdminWorkspace.css'
 import {AccountRecoveryPanel} from './AccountRecoveryPanel'
 import {adminFetch} from '../adminLocalBridge'
@@ -24,6 +27,8 @@ async function request(token:Token,path:string,question?:string,signal?:AbortSig
 export async function checkAdminAccess(token:Token,signal?:AbortSignal){try{return (await request(token,'/session',undefined,signal)).authorized===true}catch{return false}}
 export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,runnerConnected=false,onSourceLabelRequest}:{getToken:Token;onClose:()=>void;embedded?:boolean;ownerGraphUser?:User;runnerConnected?:boolean;onSourceLabelRequest?:(request:SourceLabelRequest)=>void}){
  const [ready,setReady]=useState(false),[failed,setFailed]=useState(false),[rows,setRows]=useState<Row[]>([]),[input,setInput]=useState(''),[busy,setBusy]=useState(false)
+ const [composerFocus,setComposerFocus]=useState(false),[auditWorking,setAuditWorking]=useState(false)
+ const composerInput=useRef<HTMLTextAreaElement>(null)
  const [engineering,setEngineering]=useState(false),[deviceState,setDeviceState]=useState<'hidden'|'locked'|'authorized'|'busy'|'unavailable'>('hidden'),[deviceRevision,setDeviceRevision]=useState(0),[deviceMessage,setDeviceMessage]=useState('')
  const loadEngineering=useCallback((path:string,signal:AbortSignal)=>request(getToken,path,undefined,signal),[getToken])
  const unavailable=useCallback(()=>{setFailed(true);setReady(false);setRows([]);setEngineering(false)},[])
@@ -45,6 +50,7 @@ export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,ru
    setRows(old=>[...old,{question:text.trim(),reply:'Which exact action do you want? Use “Audit dependency graph” for the checked read-only topology audit; ask for source changes separately. No worker has been dispatched.',nodes:[]}]);setBusy(false);return
   }
   if(ownerGraphUser&&isGraphAuditCommand(text)){
+   setAuditWorking(true)
    const question=text.trim(),current=()=>mounted.current&&!c.signal.aborted&&auth.currentUser===ownerGraphUser&&ownerGraphUser.emailVerified
    try{
     const a=await import('../firebaseOwnerAdminGraph'),before=await a.readOwnerAdminGraph(ownerGraphUser),g=await a.addOwnerAdminTask(ownerGraphUser,question),created=addedAdminTask(before,g,question)
@@ -54,7 +60,7 @@ export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,ru
     const receipt=await runOwnerGraphAudit({graph:g,taskId:created.node.id,uid:ownerGraphUser.uid,current,readFresh:()=>a.readOwnerAdminGraph(ownerGraphUser),signal:c.signal,onProgress:p=>{if(current()&&p.phase==='verifier')setRows(old=>[...old,{question:'',reply:'Worker Atlas returned its result. Worker Vera independently checks the same graph.',nodes:[]}])}})
     if(current())setRows(old=>[...old,{question:'',reply:'Local audit complete: '+receipt.neo.result.nodes+' nodes, '+receipt.neo.result.leaves+' leaves and '+receipt.neo.result.prerequisites+' prerequisite edges checked. Both workers agreed; encrypted receipt saved. No source change; operator verification remains separate.',nodes:[]}])
    }catch(e){if(current())setRows(old=>[...old,{question,reply:e instanceof Error?e.message:'Graph audit did not complete.',nodes:[]}])}
-   finally{if(mounted.current&&!c.signal.aborted)setBusy(false)}return
+   finally{if(mounted.current&&!c.signal.aborted){setBusy(false);setAuditWorking(false)}}return
   }
   try{if(ownerGraphUser){const a=await import('../firebaseOwnerAdminGraph');const question=text.trim();const sourceLabel=parseSourceLabelRequest(question);if(!sourceLabel&&resemblesSourceLabelRequest(question)){setRows(old=>[...old,{question,reply:'Use one exact visible label: '+sourceLabelHelp+'.',nodes:[]}]);return}const status=/^(?:platform|compiler|release|hosting|graph|task|queue) status[?.]?$/i.test(question)||/^(?:what(?:'s| is| are)|how many|show me|list|why)\b/i.test(question);const before=await a.readOwnerAdminGraph(ownerGraphUser);const g=status?before:await a.addOwnerAdminTask(ownerGraphUser,question);const created=status?null:addedAdminTask(before,g,question);if(!mounted.current||c.signal.aborted)return;const counts=g.nodes.reduce((v,n)=>{v[n.status]=(v[n.status]??0)+1;return v},{} as Record<string,number>);const reply=status?'Cloud graph: '+g.nodes.length+' dependencies · '+(counts.verified??0)+' complete · '+(counts.working??0)+' working · '+(counts.error??0)+' errors. Compiler, hosting and live release are not inferred from this graph.':'Added to your private dependency graph as a planned task.'+(created?' '+created.plannedLeaves+' planned prerequisite leaves under '+created.node.label+'.':'')+' No source change or Neo execution has been reported.';setRows(old=>[...old,{question,reply,nodes:[]}]);if(!status)window.dispatchEvent(new Event('ourstudio-private-queue-changed'));if(sourceLabel&&onSourceLabelRequest){setRows(old=>[...old,{question:'',reply:'Opened the protected source request. Authorize your device, review the exact label and prepare the Neo source leaf. Nothing has been changed yet.',nodes:[]}]);onSourceLabelRequest(sourceLabel)}return}
    const result=await request(getToken,'/chat',text.trim(),c.signal)
@@ -75,9 +81,10 @@ export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,ru
    {!embedded&&ready&&!failed&&!engineering&&auth.currentUser?.emailVerified&&<ProtectedSystemProject key={auth.currentUser.uid+':'+deviceRevision} user={auth.currentUser} autoOpenQueue/>}
    {deviceMessage&&<p role="status">{deviceMessage}</p>}{busy&&<p role="status">Reading platform evidence…</p>}
   </main>
-  {!engineering&&<form onSubmit={(e:FormEvent)=>{e.preventDefault();void send(input)}} className="mx-auto flex w-full max-w-[760px] shrink-0 flex-col gap-2 border-t border-line p-3">
-   {ready&&!failed&&<div className="os-admin-pills flex gap-1.5 overflow-x-auto">{['Platform status','Compiler status','Release status','Hosting status',...(ownerGraphUser?['Audit dependency graph']:[])].map(q=><button type="button" key={q} disabled={busy} onClick={()=>void send(q)} className="shrink-0 rounded-lg border border-line px-2.5 py-1.5 text-[11px] hover:bg-white/5">{q}</button>)}</div>}
-   <div className="flex min-w-0 items-center gap-1.5 rounded-xl border border-line bg-shell p-1.5"><input aria-label="Ask Dojo" maxLength={ownerGraphUser?500:256} value={input} onChange={e=>setInput(e.target.value)} placeholder="Ask Dojo…" disabled={!ready||busy||failed} className="min-h-9 min-w-0 flex-1 bg-transparent px-2 text-sm text-white outline-none"/><PromptAssistActions draft={input}/><button type="submit" disabled={!input.trim()||!ready||busy||failed} aria-label="Send" className="grid size-9 shrink-0 place-items-center rounded-lg bg-white text-black disabled:opacity-40"><ArrowUp size={17}/></button></div>
-  </form>}
+  {!engineering&&<div className="shrink-0 p-3"><form data-builder-composer onSubmit={(e:FormEvent)=>{e.preventDefault();void send(input)}} onFocusCapture={()=>setComposerFocus(true)} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setComposerFocus(false)}} className="os-builder-composer relative isolate flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.06] transition-colors">
+   {ready&&!failed&&composerFocus&&!busy&&<ComposerSuggestionRail label="Suggested next actions" className="px-2.5 pt-2.5 pb-1.5">{['Platform status','Compiler status','Release status','Hosting status',...(ownerGraphUser?['Audit dependency graph']:[])].map(q=><button type="button" key={q} onMouseDown={e=>e.preventDefault()} onClick={()=>{setInput(q);composerInput.current?.focus()}} className="os-composer-suggestion min-h-8 max-w-full rounded-full border border-white/10 bg-white/[0.025] px-2.5 text-left text-[11px] text-white/75 transition-colors hover:bg-white/[0.08] hover:text-white">{q}</button>)}</ComposerSuggestionRail>}
+   <div className={`flex min-w-0 gap-1 p-1.5 ${composerFocus||input?'flex-col':'items-center'}`}><div className="relative min-w-0 flex-1"><textarea ref={composerInput} aria-label="Ask Dojo" maxLength={ownerGraphUser?500:256} value={input} onChange={e=>setInput(e.target.value)} placeholder={composerFocus||input||busy?'Ask Dojo…':''} disabled={!ready||busy||failed} rows={1} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit()}}} className={`block w-full min-w-0 resize-none bg-transparent px-2 py-2.5 text-[13px] leading-5 text-white outline-none placeholder:text-white/75 ${composerFocus||input?'field-sizing-content max-h-32':'h-10 overflow-hidden'}`}/>{!composerFocus&&!input&&!busy&&<HomeTypingPlaceholder phrases={['What should we improve in OurStudio?','Audit dependency graph','Check platform status']}/>}</div><div className="ml-auto flex shrink-0 items-center gap-0"><PromptAssistActions draft={input} alwaysVisible/><SendStopButton running={auditWorking} canSend={Boolean(input.trim()&&ready&&!busy&&!failed)} onStop={()=>{if(auditWorking){controller.current?.abort();setAuditWorking(false);setBusy(false);setRows(old=>[...old,{question:'',reply:'Graph audit stopped; no completed local receipt was reported.',nodes:[]}])}}}/></div></div>
+  </form></div>}
+
  </div>
 }

@@ -41,7 +41,7 @@ import {draftRepairQuestion,resolveRepairQuestion,applyRepairAnswer,validRepairA
 import {canRequestOwnerAnswer} from './dependencyMap'
 import {deriveProjectChecklist} from './projectChecklist'
 import {ProjectChecklistCard} from './components/ProjectChecklistCard'
-import {StudioSidebarDivider} from './components/StudioSidebarDivider'
+import {WorkspaceEditor} from './components/WorkspaceEditor'
 import {builderNextActions,isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
 import {availableFeaturePrompts,inspectDojoQuality,isFeaturesRequest,isFixSelected,isQualityRequest,qualityReply,selectedRepairIds} from './dojoQuality'
 import {rankDojoSuggestions,type SuggestionRequest} from './neoComposerRank'
@@ -50,7 +50,7 @@ import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './compo
 import {detectReleaseChatAction,validReleaseChatAction} from './releaseChatAction'
 import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
 import {checkOwnerAdminGraphAccess} from './firebaseOwnerAdminGraph'
-import {SuperAdminWorkspace} from './components/SuperAdminWorkspace'
+import {ProtectedEditorScope} from './components/ProtectedEditorScope'
 import {PromptAssistActions} from './components/PromptAssistActions'
 import {ComposerSuggestionRail} from './components/ComposerSuggestionRail'
 import {queueQuestionBlock as composerQuestionBlock} from './promptQueue'
@@ -149,7 +149,7 @@ import { graphTimelinePending, graphTimelineBlocked, timelineFromPlanResponse, r
 import { StudioLoader } from './components/StudioLoader'
 import { PortalTransition, type RouteEntrance } from './components/PortalTransition'
 import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE,isDojoUnavailableMessage } from './dojoCapabilities'
-import { readWorkspaceLocation, workspaceHref, isSystemGraphLocation } from './workspaceRoute'
+import { readWorkspaceLocation, workspaceHref, isSystemGraphLocation, SYSTEM_TODO_HREF, systemWorkspaceReturnState, systemWorkspaceReturnProject } from './workspaceRoute'
 import {
   assets,
   defaultFaq,
@@ -414,9 +414,10 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     if(auth.currentUser?.uid!==authUser.uid)throw Error('Account changed.')
     return token
   },[authUser])
-  const openPrivateAdmin=useCallback(()=>{if(!authUser||auth.currentUser?.uid!==authUser.uid)return;void (async()=>{const claimed=authUser.emailVerified&&typeof authUser.getIdTokenResult==='function'&&(await authUser.getIdTokenResult()).claims.platformAdmin===true;const allowed=claimed||await checkOwnerAdminGraphAccess(authUser);if(allowed&&auth.currentUser?.uid===authUser.uid){showRouteLoader({portal:false});setPrivateAdminOwner(authUser.uid)}})().catch(()=>{})},[authUser,privateAdminToken])
+  const adminRouteAttempt=useRef(0),[systemRouteEpoch,setSystemRouteEpoch]=useState(0)
+  const openPrivateAdmin=useCallback(()=>{if(!authUser||auth.currentUser?.uid!==authUser.uid)return;const attempt=++adminRouteAttempt.current,from=window.location.pathname+window.location.search;void checkOwnerAdminGraphAccess(authUser).then(allowed=>{if(adminRouteAttempt.current!==attempt||auth.currentUser?.uid!==authUser.uid||window.location.pathname+window.location.search!==from)return;if(!allowed){setVerifiedPlatformAdmin(false);setNotice('Verified Super Admin graph access is unavailable.');return}if(!isSystemGraphLocation(window.location)){const returnProject=workspaceViewRef.current==='builder'?workspaceProjectRef.current??undefined:undefined;window.history.pushState(systemWorkspaceReturnState(authUser.uid,returnProject),'',SYSTEM_TODO_HREF)}showRouteLoader({portal:false});setPrivateAdminOwner(authUser.uid)}).catch(()=>{})},[authUser])
   useEffect(()=>{setVerifiedPlatformAdmin(false);if(!authUser)return;let active=true;const check=()=>{void checkOwnerAdminGraphAccess(authUser).then(ok=>{if(active){setVerifiedPlatformAdmin(ok)}})};check();window.addEventListener('ourstudio-local-admin-paired',check);window.addEventListener('focus',check);return()=>{active=false;window.removeEventListener('ourstudio-local-admin-paired',check);window.removeEventListener('focus',check)}},[authUser?.uid,privateAdminToken])
-  const closePrivateAdmin=()=>{showRouteLoader({portal:false,waitForPreview:workspaceViewRef.current==='builder'});setPrivateAdminOwner(null);if(isSystemGraphLocation(window.location))window.history.replaceState(null,'',workspaceHref(workspaceViewRef.current==='builder'?activeProjectId:undefined))}
+  const closePrivateAdmin=(homeOnly=false)=>{adminRouteAttempt.current++;const requested=homeOnly||!authUser?undefined:systemWorkspaceReturnProject(window.history.state,authUser.uid);const target=requested&&(!cloudHydratedRef.current||projects.some(p=>p.id===requested))?requested:undefined;setPrivateAdminOwner(null);if(target&&projects.some(p=>p.id===target))switchProject(target,false);navigateWorkspace(target,true);showRouteLoader({portal:false,waitForPreview:Boolean(target)})}
 
   const [projectsOpen, setProjectsOpen] = useState(false)
   const [pagesOpen, setPagesOpen] = useState(false)
@@ -516,8 +517,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     setAuthModalView(view)
     setAuthModalOpen(true)
   }
-  const systemGraphRequest=useRef('')
-  useEffect(()=>{if(OWNER_LOCAL_ONLY||!isSystemGraphLocation(window.location))return;const id=(authUser?.uid??'guest')+':'+verifiedPlatformAdmin;if(systemGraphRequest.current===id||authUser&&!verifiedAccountReady)return;systemGraphRequest.current=id;if(authUser&&verifiedPlatformAdmin){setAuthModalOpen(false);openPrivateAdmin()}else if(!authUser){setAuthModalView('signin');setAuthModalOpen(true)}},[authUser?.uid,verifiedAccountReady,verifiedPlatformAdmin])
+  useEffect(()=>{if(OWNER_LOCAL_ONLY||!isSystemGraphLocation(window.location))return;if(!authUser){setAuthModalView('signin');setAuthModalOpen(true);return}if(verifiedAccountReady&&verifiedPlatformAdmin&&privateAdminOwner!==authUser.uid){setAuthModalOpen(false);openPrivateAdmin()}},[authUser?.uid,verifiedAccountReady,verifiedPlatformAdmin,privateAdminOwner,systemRouteEpoch,openPrivateAdmin])
   const cloudHydratedRef = useRef(false)
   const cloudSaveTimerRef = useRef<number | null>(null)
   const runTimersRef = useRef<number[]>([])
@@ -792,7 +792,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
         }
         const restored = recovered.projects.length ? recovered.projects : initialStore.projects
         const route = readWorkspaceLocation(window.location)
-        const chosen = restored.find(p => p.id === route.projectId) ?? restored[0]
+        const preferred=isSystemGraphLocation(window.location)?systemWorkspaceReturnProject(window.history.state,authUser.uid):route.projectId;const chosen=restored.find(p=>p.id===preferred)??restored[0]
         setProjects(restored)
         setActiveProjectId(chosen.id)
         setVersions(chosen.versions)
@@ -1037,9 +1037,10 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
 
   useEffect(() => {
     const onPopState = () => {
+      adminRouteAttempt.current++;if(isSystemGraphLocation(window.location)){setSystemRouteEpoch(n=>n+1);return}const leavingAdmin=privateAdminOwner!==null;setPrivateAdminOwner(null);
       const location = readWorkspaceLocation(window.location)
       if (location.view === 'home') {
-        if(transitionWorkspace('home',null))setPrivateAdminOwner(null)
+        if(!transitionWorkspace('home',null)&&leavingAdmin)showRouteLoader({portal:false})
         launchLockRef.current = false
         setWorkspaceView('home')
         return
@@ -1049,13 +1050,13 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
         navigateWorkspace(undefined, true)
         return
       }
-      if(transitionWorkspace('builder',targetId))setPrivateAdminOwner(null)
+      if(!transitionWorkspace('builder',targetId)&&leavingAdmin)showRouteLoader({portal:false,waitForPreview:true})
       switchProject(targetId, false)
       setWorkspaceView('builder')
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
-  }, [projects, activeProjectId])
+  }, [projects, activeProjectId, privateAdminOwner])
 
   function switchProject(projectId: string, navigate = true) {
     const target = projects.find(p => p.id === projectId)
@@ -4986,7 +4987,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
     : false
 
   if(authUser&&!verifiedAccountReady)return <main className="grid min-h-dvh place-items-center bg-shell px-4 text-sm text-ink"><div className="max-w-sm space-y-3 text-center"><h1 className="text-xl font-semibold">Verify your email</h1><p className="text-muted">Your account is signed in. Verify your email before using your private cloud workspace. Guest drafts remain on this device.</p><button type="button" onClick={()=>openAuthModal('verify')} className="rounded-lg bg-white px-4 py-2 font-medium text-black">Verify email</button><button type="button" onClick={()=>void signOutUser()} className="block w-full rounded-lg px-3 py-2 text-muted hover:text-white">Sign out to use local drafts</button></div><AuthModal open={authModalOpen} initialView="verify" authUser={authUser} cloudStatus="idle" onClose={()=>setAuthModalOpen(false)} onVerificationConfirmed={()=>{setVerifiedAccountReady(true);setAuthModalOpen(false);setAuthTick(t=>t+1)}} onProfileUpdated={()=>setAuthTick(t=>t+1)}/></main>
-  if (authUser && !cloudHydratedRef.current) {
+  if (authUser && !cloudHydratedRef.current && privateAdminOwner!==authUser.uid) {
     if (cloudStatus !== 'error') return <StudioLoader />
     return <main className="grid min-h-dvh place-items-center bg-shell text-sm text-ink">
       <div role="alert" className="space-y-3 text-center">
@@ -4998,7 +4999,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   const guestHandoffStatus=authUser&&(guestHandoffError||guestHandoff&&recoveryMessage)?<div role="status" className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-muted"><span className="flex-1">{guestHandoffError||recoveryMessage}</span>{guestHandoff&&!guestHandoffError&&<button type="button" disabled={recoveryBusy} onClick={()=>void recoverDeviceDraft()} className="rounded-md bg-white/10 px-3 py-2">Retry save</button>}</div>:null
   const privateAdminActive=Boolean(authUser&&privateAdminOwner===authUser.uid)
   const routeOverlay=routeLoading ? <PortalTransition key={routeLoading.id} entrance={routeLoading} ready={!routeLoading.waitForPreview||privateAdminActive||workspaceView==='home'||!hasDraft||routePreviewReady===routeLoading.id} target={routeTargetRef} onDone={()=>finishRouteLoader(routeLoading)} /> : null
-  if(authUser&&privateAdminActive)return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="admin" className="os-route-target min-h-dvh"><SuperAdminWorkspace key={authUser.uid} user={authUser} getToken={privateAdminToken} onExit={closePrivateAdmin} onSignOut={()=>{closePrivateAdmin();void signOutUser()}}/></div>{routeOverlay}</>
+  if(authUser&&privateAdminActive)return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="admin" className="os-route-target min-h-dvh"><ProtectedEditorScope key={authUser.uid} user={authUser} getToken={privateAdminToken} onExit={()=>closePrivateAdmin()} onSignOut={()=>{closePrivateAdmin(true);void signOutUser()}}/></div>{routeOverlay}</>
 
   if (workspaceView === 'home') {
     const resume = projects.find(p => p.id === activeProjectId && !isEmptyPlanningProject(p))
@@ -5035,7 +5036,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
   }
 
   return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="builder" className="os-route-target os-builder-viewport flex min-h-0 flex-col overflow-clip bg-shell text-sm text-ink">
-    <BuilderHeader
+    <WorkspaceEditor expanded={expanded} mobilePanel={mobilePanel} setMobilePanel={setMobilePanel} mobileChatToggle={mobileChatToggle} planning={!hasDraft&&!drawerOpen&&drawerView!=='map'} previewLabel={drawerView==='map'?'Compiler dependency map':'Live website preview'} header={<BuilderHeader
       projectsRef={projectsRef}
       accountRef={accountRef}
       activeProject={activeProject}
@@ -5074,14 +5075,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
       onSignOut={() => {
         void signOutUser().then(() => setNotice('Signed out. Local drafts remain saved.'))
       }}
-    />
-
-    <main className={`os-studio-workspace grid min-h-0 flex-1 grid-cols-1 ${expanded ? 'os-studio-expanded' : ''} ${mobilePanel === 'chat' ? 'os-studio-chat-open' : ''} ${!hasDraft&&!drawerOpen&&drawerView!=='map'?'os-studio-planning':''}`}>
-      <aside id="studio-chat-dock" aria-label="Studio chat" onKeyDown={event => {
-        if (event.key === 'Escape' && !event.defaultPrevented && !(event.target instanceof Element && event.target.closest('dialog[open]')) && window.matchMedia('(max-width:1023px)').matches) {
-          setMobilePanel('preview'); mobileChatToggle.current?.focus()
-        }
-      }} className={`os-studio-chat ${expanded ? 'hidden' : mobilePanel === 'chat' ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-col bg-panel lg:border-r lg:border-line`}>
+    />} chat={<>
         <div ref={chat} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-[15px] text-[12px]">
           <div role="log" aria-label="Conversation" className="space-y-5">
             {hasDraft&&!logoStudioOpen&&<LiveDojoPass busy={localBuildBusy||Boolean(activeRun)} disabled={!goalPassOwnerReady(auth.currentUser?.uid??null)} onRun={text=>{if(prompt.trim()||repairDraftRef.current||localMessagesRef.current.some(m=>m.repairQuestion&&!m.clarifySubmitted&&m.clarifyingQuestions?.length&&resolveRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,m.repairQuestion))){setNotice('Finish or cancel the current chat input first. Your unsent prompt is preserved.');return false}const plan=parseGoalPass(text,siteRef.current);if(!plan){setNotice('This goal is outside the qualified local graph recipes. No changes made.');return false}void executeGoalPass(text,plan);return true}}/>}
@@ -5741,11 +5735,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
             {repairDraftRef.current&&!builderComposerLocked?<div className="px-2 pb-1"><button type="button" onClick={()=>{repairDraftRef.current=null;setPrompt('');setNotice('Scoped repair canceled. No dependency changed.')}} className="min-h-8 rounded-md px-2 text-xs text-muted hover:text-white ">Cancel scoped repair</button></div>:null}
           </form>
         </div>
-      </aside>
-
-      <StudioSidebarDivider expanded={expanded}/>
-
-      <section aria-label={drawerView === 'map' ? 'Compiler dependency map' : 'Live website preview'} className="os-studio-preview relative flex min-h-0 min-w-0 flex-col bg-shell">
+      </>} preview={<>
         <div className="relative min-h-0 flex-1 overflow-clip">
           <div
             aria-hidden={drawerView === 'map'}
@@ -5921,12 +5911,7 @@ function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,o
           siteInstancePair={siteInstancePair}
           onReplayTour={() => setTourOpen(true)}
         />
-      </section>
-      {!expanded && <button ref={mobileChatToggle} type="button" aria-controls="studio-chat-dock" aria-expanded={mobilePanel === 'chat'} className="os-studio-chat-toggle lg:hidden" onClick={() => setMobilePanel(mobilePanel === 'chat' ? 'preview' : 'chat')}>
-        <Icon name="sparkle" size={17} /><span>{mobilePanel === 'chat' ? 'Collapse chat' : 'Open chat'}</span>
-        <span className="os-chat-toggle-caret" aria-hidden="true"><Icon name="chevron" size={16} /></span>
-      </button>}
-    </main>
+      </>} />
 
     <div
       aria-hidden={!historyOpen}
