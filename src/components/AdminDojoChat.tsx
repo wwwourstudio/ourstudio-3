@@ -1,5 +1,7 @@
 import {parseSourceLabelRequest,resemblesSourceLabelRequest,sourceLabelHelp,type SourceLabelRequest} from '../dojoSourceLabelRequest'
 import {addedAdminTask} from '../adminTaskSelection'
+import {isGraphAuditCommand} from '../ownerGraphAuditContract'
+import {runOwnerGraphAudit} from '../ownerGraphAuditClient'
 import type {User} from 'firebase/auth'
 import {ArrowUp,ShieldCheck} from 'lucide-react'
 import './SuperAdminWorkspace.css'
@@ -39,6 +41,21 @@ export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,ru
  async function send(text:string){
   if(!ready||busy||failed||!text.trim())return
   setInput('');setBusy(true);const c=new AbortController();controller.current=c
+  if(ownerGraphUser&&!isGraphAuditCommand(text)&&/^(?:please )?(?:audit|check|verify)\b.*\b(?:dependency graph|dependencies|graph topology)\b/i.test(text.trim())){
+   setRows(old=>[...old,{question:text.trim(),reply:'Which exact action do you want? Use “Audit dependency graph” for the checked read-only topology audit; ask for source changes separately. No worker has been dispatched.',nodes:[]}]);setBusy(false);return
+  }
+  if(ownerGraphUser&&isGraphAuditCommand(text)){
+   const question=text.trim(),current=()=>mounted.current&&!c.signal.aborted&&auth.currentUser===ownerGraphUser&&ownerGraphUser.emailVerified
+   try{
+    const a=await import('../firebaseOwnerAdminGraph'),before=await a.readOwnerAdminGraph(ownerGraphUser),g=await a.addOwnerAdminTask(ownerGraphUser,question),created=addedAdminTask(before,g,question)
+    if(!current())return
+    if(!created)throw Error('Task admission was ambiguous. Open your To-do list and select the exact planned audit.')
+    setRows(old=>[...old,{question,reply:'Saved the audit in your private dependency graph. Worker Atlas is checking that exact graph now.',nodes:[]}]);window.dispatchEvent(new Event('ourstudio-private-queue-changed'))
+    const receipt=await runOwnerGraphAudit({graph:g,taskId:created.node.id,uid:ownerGraphUser.uid,current,readFresh:()=>a.readOwnerAdminGraph(ownerGraphUser),signal:c.signal,onProgress:p=>{if(current()&&p.phase==='verifier')setRows(old=>[...old,{question:'',reply:'Worker Atlas returned its result. Worker Vera independently checks the same graph.',nodes:[]}])}})
+    if(current())setRows(old=>[...old,{question:'',reply:'Local audit complete: '+receipt.neo.result.nodes+' nodes, '+receipt.neo.result.leaves+' leaves and '+receipt.neo.result.prerequisites+' prerequisite edges checked. Both workers agreed; encrypted receipt saved. No source change; operator verification remains separate.',nodes:[]}])
+   }catch(e){if(current())setRows(old=>[...old,{question,reply:e instanceof Error?e.message:'Graph audit did not complete.',nodes:[]}])}
+   finally{if(mounted.current&&!c.signal.aborted)setBusy(false)}return
+  }
   try{if(ownerGraphUser){const a=await import('../firebaseOwnerAdminGraph');const question=text.trim();const sourceLabel=parseSourceLabelRequest(question);if(!sourceLabel&&resemblesSourceLabelRequest(question)){setRows(old=>[...old,{question,reply:'Use one exact visible label: '+sourceLabelHelp+'.',nodes:[]}]);return}const status=/^(?:platform|compiler|release|hosting|graph|task|queue) status[?.]?$/i.test(question)||/^(?:what(?:'s| is| are)|how many|show me|list|why)\b/i.test(question);const before=await a.readOwnerAdminGraph(ownerGraphUser);const g=status?before:await a.addOwnerAdminTask(ownerGraphUser,question);const created=status?null:addedAdminTask(before,g,question);if(!mounted.current||c.signal.aborted)return;const counts=g.nodes.reduce((v,n)=>{v[n.status]=(v[n.status]??0)+1;return v},{} as Record<string,number>);const reply=status?'Cloud graph: '+g.nodes.length+' dependencies · '+(counts.verified??0)+' complete · '+(counts.working??0)+' working · '+(counts.error??0)+' errors. Compiler, hosting and live release are not inferred from this graph.':'Added to your private dependency graph as a planned task.'+(created?' '+created.plannedLeaves+' planned prerequisite leaves under '+created.node.label+'.':'')+' No source change or Neo execution has been reported.';setRows(old=>[...old,{question,reply,nodes:[]}]);if(!status)window.dispatchEvent(new Event('ourstudio-private-queue-changed'));if(sourceLabel&&onSourceLabelRequest){setRows(old=>[...old,{question:'',reply:'Opened the protected source request. Authorize your device, review the exact label and prepare the Neo source leaf. Nothing has been changed yet.',nodes:[]}]);onSourceLabelRequest(sourceLabel)}return}
    const result=await request(getToken,'/chat',text.trim(),c.signal)
    if(c.signal.aborted||!mounted.current)return
@@ -59,7 +76,7 @@ export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,ru
    {deviceMessage&&<p role="status">{deviceMessage}</p>}{busy&&<p role="status">Reading platform evidence…</p>}
   </main>
   {!engineering&&<form onSubmit={(e:FormEvent)=>{e.preventDefault();void send(input)}} className="mx-auto flex w-full max-w-[760px] shrink-0 flex-col gap-2 border-t border-line p-3">
-   {ready&&!failed&&<div className="os-admin-pills flex gap-1.5 overflow-x-auto">{['Platform status','Compiler status','Release status','Hosting status'].map(q=><button type="button" key={q} disabled={busy} onClick={()=>void send(q)} className="shrink-0 rounded-lg border border-line px-2.5 py-1.5 text-[11px] hover:bg-white/5">{q}</button>)}</div>}
+   {ready&&!failed&&<div className="os-admin-pills flex gap-1.5 overflow-x-auto">{['Platform status','Compiler status','Release status','Hosting status',...(ownerGraphUser?['Audit dependency graph']:[])].map(q=><button type="button" key={q} disabled={busy} onClick={()=>void send(q)} className="shrink-0 rounded-lg border border-line px-2.5 py-1.5 text-[11px] hover:bg-white/5">{q}</button>)}</div>}
    <div className="flex min-w-0 items-center gap-1.5 rounded-xl border border-line bg-shell p-1.5"><input aria-label="Ask Dojo" maxLength={ownerGraphUser?500:256} value={input} onChange={e=>setInput(e.target.value)} placeholder="Ask Dojo…" disabled={!ready||busy||failed} className="min-h-9 min-w-0 flex-1 bg-transparent px-2 text-sm text-white outline-none"/><PromptAssistActions draft={input}/><button type="submit" disabled={!input.trim()||!ready||busy||failed} aria-label="Send" className="grid size-9 shrink-0 place-items-center rounded-lg bg-white text-black disabled:opacity-40"><ArrowUp size={17}/></button></div>
   </form>}
  </div>
