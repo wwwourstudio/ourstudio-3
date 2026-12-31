@@ -1,4 +1,4 @@
-import {PRIVATE_MAX_VERSIONS,PRIVATE_MAX_MESSAGES} from './privateProjectLimits.ts'
+import {PRIVATE_MAX_VERSIONS,PRIVATE_MAX_MESSAGES,PRIVATE_MAX_SNAPSHOT_BYTES,PRIVATE_MAX_MANIFEST_BYTES,PRIVATE_MAX_HISTORY_BYTES} from './privateProjectLimits.ts'
 import type { ProjectRecord } from './projectStorage'
 import type { Message, Version } from './builderData'
 import { canonicalJson, sha256 } from './releaseProtocol'
@@ -17,7 +17,7 @@ export async function preparePrivateProject(project: ProjectRecord) {
   const snapshots:PrivateSnapshot[]=[]
   async function add(kind:PrivateSnapshot['kind'],payload:unknown){
     const body=canonicalJson(payload)
-    if(new TextEncoder().encode(body).length>800_000) throw new Error('A private snapshot is too large for the configured database. Export a backup; nothing was truncated.')
+    if(new TextEncoder().encode(body).length>PRIVATE_MAX_SNAPSHOT_BYTES) throw new Error('A private snapshot is too large for the configured database. Export a backup; nothing was truncated.')
     const digest=await sha256(kind+':'+body)
     snapshots.push({digest,kind,body})
     return digest
@@ -29,7 +29,7 @@ export async function preparePrivateProject(project: ProjectRecord) {
   // No publish status, owner credentials, or account ID are accepted from the client project.
   const manifest:PrivateManifest={name:project.name,current:project.current,versionRefs,messageRefs,initialPrompt:project.initialPrompt,homePlanning:project.homePlanning}
   const body=canonicalJson(manifest)
-  if(new TextEncoder().encode(body).length>120_000 || snapshots.reduce((n,s)=>n+new TextEncoder().encode(s.body).length,0)>8_000_000) throw new Error('Private history exceeds the atomic transaction limit. Export a backup; nothing was truncated.')
+  if(new TextEncoder().encode(body).length>PRIVATE_MAX_MANIFEST_BYTES || snapshots.reduce((n,s)=>n+new TextEncoder().encode(s.body).length,0)>PRIVATE_MAX_HISTORY_BYTES) throw new Error('Private history exceeds the atomic transaction limit. Export a backup; nothing was truncated.')
   return {manifest:body,revision:await sha256(body),snapshots:[...new Map(snapshots.map(s=>[s.digest,s])).values()]}
 }
 export async function restorePrivateProject(id:string,body:string,revision:string,load:(digest:string)=>Promise<PrivateSnapshot>,updatedAt:string):Promise<ProjectRecord>{
