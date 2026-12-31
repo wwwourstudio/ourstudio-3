@@ -95,7 +95,7 @@ export function AccountSettingsMenu({accountRef,authUser,accountOpen,dialogOpen=
       <button type="button" role="menuitem" onClick={()=>action('security')} className={item}><Icon name="settings" size={15}/>Security &amp; password</button></>}
 
       {!superAdmin&&<><div className="my-1 h-px bg-line"/>
-      {onOpenHistory&&<button type="button" role="menuitem" onClick={()=>{close();onOpenHistory()}} className={item}><Icon name="history" size={15}/>History changelog</button>}
+      {onOpenHistory&&<button type="button" role="menuitem" onClick={()=>{close();onOpenHistory()}} className={item}><Icon name="history" size={15}/>History</button>}
       {onOpenPublish&&<button type="button" role="menuitem" onClick={()=>{close();onOpenPublish()}} className={item}><Icon name="globe" size={15}/>Publish{versionLabel?` ${versionLabel}`:''}</button>}
       {onReplayTour&&<button type="button" role="menuitem" onClick={()=>{close();onReplayTour()}} className={item}><Icon name="sparkle" size={15}/>Replay tour</button>}</>}
       <button type="button" role="menuitem" onClick={()=>{close();if(onOpenDepMapAccount)onOpenDepMapAccount();else onOpenAccount('my-sites')}} className={item}><Icon name="check" size={15}/>To-do list</button>
