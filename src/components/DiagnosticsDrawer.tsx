@@ -24,6 +24,9 @@ export type DiagnosticsDrawerProps = {
   canAskOwnerInput?: (entry:LogEntry)=>boolean
   onAskOwnerInput?: (entry:LogEntry)=>void
   onShowMap: (entry: LogEntry) => void
+  onOpenDependencyMap?:()=>void
+  onOpenTodo?:()=>void
+  dependencyView?:'dependencies'|'todo'
   currentVersionNumber: number
   versionLabel?:string
   responsiveStatus?: "verified" | "failed" | "pending"
@@ -51,6 +54,7 @@ export function DiagnosticsDrawer({
   canAskOwnerInput,
   onAskOwnerInput,
   onShowMap,
+  onOpenDependencyMap,onOpenTodo,dependencyView,
   currentVersionNumber,
   versionLabel,
   responsiveStatus,
@@ -244,6 +248,8 @@ export function DiagnosticsDrawer({
               <Icon name="chevron" size={14} />
             </span>
           </button>
+          {onOpenDependencyMap&&<button type="button" title="Dependency map" aria-label="Dependency map" aria-pressed={dependencyView==='dependencies'} onClick={onOpenDependencyMap} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted hover:bg-raised hover:text-white aria-pressed:bg-raised aria-pressed:text-white"><Icon name="map" size={14}/><span className="sr-only xl:not-sr-only">Map</span></button>}
+          {onOpenTodo&&<button type="button" title="Project to-do list" aria-label="Project to-do list" aria-pressed={dependencyView==='todo'} onClick={onOpenTodo} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted hover:bg-raised hover:text-white aria-pressed:bg-raised aria-pressed:text-white"><Icon name="checklist" size={14}/><span className="sr-only xl:not-sr-only">To-do</span></button>}
           {responsiveStatus && <button type="button" data-responsive-status={responsiveStatus} aria-label="Responsive layout check" title={responsiveStatus === 'verified' ? 'Open responsive dependency map' : responsiveStatus === 'failed' ? 'Responsive layout failed' : 'Responsive layout pending'} onClick={onShowResponsive} className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] hover:bg-raised ${responsiveStatus === 'verified' ? 'text-muted hover:text-white' : responsiveStatus === 'failed' ? 'text-red-300' : 'text-amber-300'}`}>
             <Icon name={responsiveStatus === 'verified' ? 'map' : 'warning'} size={14} />
             {responsiveStatus !== 'verified' && <span className="sr-only xl:not-sr-only">{responsiveStatus === 'failed' ? 'Responsive layout failed' : 'Responsive layout pending'}</span>}

@@ -1,3 +1,4 @@
+import {parseWorkflowBinding,instantiateWorkflowTask} from './workflowLibrary'
 import type {QueueNode,QueueScope,QueueView} from './server/adminWorkQueue'
 import {BROWSER_SKILL_IDS,findSkill} from './neoSkillRegistry'
 import {isGraphAuditCommand,GRAPH_AUDIT_LEAVES} from './ownerGraphAuditContract'
@@ -7,7 +8,7 @@ import {isGraphAuditCommand,GRAPH_AUDIT_LEAVES} from './ownerGraphAuditContract'
  * Only the private OurStudio schema may use its canonical IDs. Every ID is also
  * checked against the actual current snapshot label/scope; absent/ambiguous
  * references become required input, never invented graph leaves. */
-export type OwnerTaskIntent='graph-audit'|'research-intake'|'training-evaluation'|'source-repair'|'chat'|'preview'|'account'|'publish'|'dashboard'|'public-pages'|'clarify'
+export type OwnerTaskIntent='graph-audit'|'research-intake'|'training-evaluation'|'source-repair'|'chat'|'preview'|'account'|'publish'|'dashboard'|'public-pages'|'clarify'|'workflow'
 type Row={id:string;label:string}
 type Ref={name:string;id:string|null}
 type Step={label:string;refs?:Ref[];after?:number[];input?:boolean}
@@ -30,6 +31,7 @@ const urlCount=(label:string)=>{const values=label.match(/https:\/\/[^\s<>"']+/g
 function recipeFor(label:string){const s=text(label),matches=BROWSER_SKILL_IDS.filter(id=>new RegExp('(?:^|[^a-z0-9])'+id.replace(/-/g,' ')+'(?:$|[^a-z0-9])').test(s));if(matches.length===1){const found=findSkill(matches[0]);if(found?.availability==='browser-numeric')return {name:found.title,runner:'pinned numeric skill' as const}}if(matches.length===0&&/\bcontrast polarity\b/.test(s))return {name:'Contrast polarity v1',runner:'foreground contrast leaf' as const};return null}
 export function planOwnerAdminTask(snapshot:QueueView,row:Row):OwnerTaskGraphPlan{
  if(!/^task-[a-f0-9-]{36}$/.test(row.id)||typeof row.label!=='string'||!row.label.trim()||row.label.length>500||/[\x00-\x1f]/.test(row.label))throw Error('Invalid private task row.')
+ const binding=parseWorkflowBinding(row.label);if(binding){const g=existingGraph(snapshot);return {intent:'workflow',parentId:g.root('dojo')?.id??snapshot.root,nodes:instantiateWorkflowTask(row,binding),references:[],missing:[]}}
  const g=existingGraph(snapshot),intent=intentFor(row.label);
  const placement:{target:QueueNode|null;scope:QueueScope|undefined}={target:null,scope:undefined};let steps:Step[]=[]
  const at=(scope:keyof typeof scopeRoots)=>{placement.scope=scope;placement.target=g.root(scope)};const branch=(name:string,id:string,p:RegExp,s?:QueueScope)=>g.ref(name,id,p,s)

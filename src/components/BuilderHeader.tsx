@@ -180,8 +180,8 @@ export function BuilderHeader({
                 )}
               </div>
               <div className="mb-1.5 flex items-center justify-between px-1">
-                <span className="text-[10px] font-semibold tracking-wider text-muted/75 uppercase">Sites</span>
-                <span className="text-[10px] text-muted/60 tabular-nums">{protectedProject?'Protected':`${projects.length} editable`}</span>
+                <span className="text-[10px] font-semibold tracking-wider text-muted/75 uppercase">My sites</span>
+                <span className="text-[10px] text-muted/60 tabular-nums">{projects.filter(p=>!('protected' in p)).length} editable</span>
               </div>
               <div className="max-h-52 space-y-1 overflow-y-auto">
                 {projects.map(proj => {
@@ -199,9 +199,9 @@ export function BuilderHeader({
                         aria-current={isCurrent ? 'true' : undefined}
                         className="min-w-0 flex-1 text-left"
                       >
-                        <div className="truncate text-[12px] font-medium">{displayName(proj)}</div>
+                        <div className="flex items-center gap-2 text-[12px] font-medium"><span className="min-w-0 truncate">{displayName(proj)}</span>{'protected' in proj&&<span className="shrink-0 text-[10px] text-muted">Protected · Super Admin</span>}</div>
                       </button>
-                      {!protectedProject&&(projects.length > 1 || Boolean(authUser&&'cloudRevision' in proj&&proj.cloudRevision&&firebaseTarget.mode==='staging'&&firebaseTarget.draftStorage==='firebase-owner-direct')) && (
+                      {!protectedProject&&!('protected' in proj)&&(projects.filter(p=>!('protected' in p)).length > 1 || Boolean(authUser&&'cloudRevision' in proj&&proj.cloudRevision&&firebaseTarget.mode==='staging'&&firebaseTarget.draftStorage==='firebase-owner-direct')) && (
                         <button
                           type="button"
                           onClick={() => onDeleteProject(proj.id)}

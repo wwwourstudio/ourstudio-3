@@ -354,7 +354,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const systemScope=useSystemEditorScope(systemUser)
   const sourceProjectSite=useMemo(()=>{if(!systemUser)return null;try{return sourceProjectMetadata()}catch{return null}},[systemUser])
   const sourceTree=useMemo(()=>{const root=systemScope.renderedGraph?.root??sourceProjectDependencyRoot(),modules=systemScope.sourceDiagnostics?.moduleGraph?sourceModulesAsDependencyTree(systemScope.sourceDiagnostics.moduleGraph):null;const candidates:import('./dependencyMap').DepNode[]=systemScope.generatedComponents.map(c=>({id:'draft-component:'+c.graph.component,label:c.graph.component,sublabel:'Neo-generated reusable source graph · pending project compilation',kind:'group',status:'warning',ownStatus:'warning',issues:[],issueCount:c.files.length,errorCount:0,warningCount:c.files.length,children:c.files.map(file=>({id:'generated-code:'+file.path,label:file.path.split('/').at(-1)??file.path,sublabel:file.path,kind:'leaf',elementId:'generated-code:'+file.path,requirementIds:(c.graph.leaves.find(n=>n.id===file.leafId)?.children??[]).flatMap(id=>{const dependency=c.files.find(f=>f.leafId===id);return dependency?['generated-code:'+dependency.path]:[]}),status:'warning',ownStatus:'warning',issues:[{id:'generated-code:'+file.path+':compile',severity:'warning',code:'SOURCE_COMPONENT_NOT_COMPILED',message:'Neo code generated and independently checked as a leaf; source project compilation and publication are pending.',fixLabel:'Review code'}],issueCount:1,errorCount:0,warningCount:1,children:[]}))}))
- const tasks=systemScope.queue?sourceProjectTaskGraph(systemScope.queue):null,children=[...root.children,...(modules?[modules]:[]),...(tasks?[tasks]:[]),...candidates],warningCount=root.warningCount+(modules?.warningCount??0)+(tasks?.warningCount??0)+candidates.reduce((n,c)=>n+c.warningCount,0);return sourceProjectCompileResult({...root,children,warningCount,issueCount:root.errorCount+warningCount,status:root.errorCount?'error':warningCount?'warning':'ok'})},[systemScope.renderedGraph,systemScope.sourceDiagnostics,systemScope.generatedComponents,systemScope.queue])
+ const tasks=systemScope.queue?sourceProjectTaskGraph(systemScope.queue):null,children=[...root.children,...(modules?[modules]:[]),...(tasks?[tasks]:[]),...(systemScope.conversationGraph?[systemScope.conversationGraph]:[]),...candidates],warningCount=root.warningCount+(modules?.warningCount??0)+(tasks?.warningCount??0)+candidates.reduce((n,c)=>n+c.warningCount,0);return sourceProjectCompileResult({...root,children,warningCount,issueCount:root.errorCount+warningCount,status:root.errorCount?'error':warningCount?'warning':'ok'})},[systemScope.renderedGraph,systemScope.sourceDiagnostics,systemScope.generatedComponents,systemScope.queue,systemScope.conversationGraph])
   const sourceLogs=useMemo(()=>[...sourceProjectLogs(sourceTree.root),...(systemScope.sourceDiagnostics?.diagnostics??[]).map((d,i)=>({id:10000+i,level:'error' as const,source:'Local source compiler',message:d.path+':'+d.line+':'+d.column+' · TS'+d.code,time:'Current',depNodeId:'site-root'})),...(systemScope.sourceStatus?[{id:20000,level:'info' as const,source:'Dojo / Neo',message:systemScope.sourceStatus.message,time:'Current'}]:[])],[sourceTree,systemScope.sourceDiagnostics,systemScope.sourceStatus])
   const editSourceGraphLeaf=(node:import('./dependencyMap').DepNode):GraphLeafValue|null=>{
     const element=systemScope.renderedGraph?.elements.find(e=>e.id===(node.elementId??node.id));if(!element)return null
@@ -757,7 +757,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
         setMessages(chosen.messages)
         setPrompt(chosen.messages.length === 0 ? chosen.initialPrompt ?? '' : '')
         setMobilePanel(mobilePlanningPanel(chosen.versions[chosen.current]?.site,chosen.messages,chosen.id,chosen.current))
-        if (route.view === 'builder') navigateWorkspace(chosen.id, true)
+        if (route.view === 'builder'&&!isSystemGraphLocation(window.location)) navigateWorkspace(chosen.id, true)
         setRevision(r => r + 1)
         cloudHydratedRef.current = true
         if (!remote) return
@@ -5053,7 +5053,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
       accountRef={accountRef}
       activeProject={privateAdminActive?systemEditorIdentity:activeProject}
       activeProjectId={privateAdminActive?SYSTEM_PROJECT_ID:activeProjectId}
-      projects={privateAdminActive?[systemEditorIdentity]:projects}
+      projects={privateAdminActive||verifiedPlatformAdmin&&authUser&&auth.currentUser?.uid===authUser.uid?[systemEditorIdentity,...(verifiedAccountReady&&cloudHydratedRef.current?projects.filter(p=>p.id!==SYSTEM_PROJECT_ID):[])]:projects}
       currentVersionIndex={privateAdminActive?0:current}
       projectsOpen={projectsOpen}
       setProjectsOpen={setProjectsOpen}
@@ -5062,7 +5062,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
       editingProjectName={privateAdminActive?'':editingProjectName}
       setEditingProjectName={privateAdminActive?scopeNoop:setEditingProjectName}
       onRenameActiveProject={privateAdminActive?scopeNoop:renameActiveProject}
-      onSwitchProject={privateAdminActive?()=>{systemScope.navigate('preview');setProjectsOpen(false)}:switchProject}
+      onSwitchProject={id=>{if(id===SYSTEM_PROJECT_ID){setProjectsOpen(false);if(privateAdminActive)systemScope.navigate('preview');else if(verifiedPlatformAdmin)openPrivateAdmin();return}if(privateAdminActive){if(!authUser||auth.currentUser?.uid!==authUser.uid||!verifiedAccountReady||!cloudHydratedRef.current||!projects.some(p=>p.id===id))return;adminRouteAttempt.current++;setPrivateAdminOwner(null);switchProject(id,false);navigateWorkspace(id,true);setProjectsOpen(false);showRouteLoader({portal:false,waitForPreview:true});return}switchProject(id)}}
       onDeleteProject={privateAdminActive?scopeNoop:deleteProject}
       onCreateProject={privateAdminActive?scopeNoop:()=>finishHomePlanning(false)}
       onHome={privateAdminActive?()=>systemScope.navigate('preview'):()=>navigateWorkspace()}
@@ -5082,14 +5082,14 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
       onOpenAdmin={privateAdminActive?()=>closePrivateAdmin():undefined}
       protectedProject={privateAdminActive}
       showAdminMode={verifiedPlatformAdmin}
-      onOpenAccount={privateAdminActive?scopeNoop:view=>openAuthModal(view)}
+      onOpenAccount={privateAdminActive?view=>{if(view==='my-sites')setProjectsOpen(true)}:view=>openAuthModal(view)}
       onOpenDepMapAccount={privateAdminActive?()=>systemScope.navigate('todo'):()=>openSiteTodo()}
       onReplayTour={privateAdminActive?undefined:()=>setTourOpen(true)}
       onSignIn={privateAdminActive?scopeNoop:()=>openAuthModal('signin')}
       onSignOut={() => {
         if(privateAdminActive)closePrivateAdmin(true);void signOutUser().then(() => setNotice('Signed out. Local drafts remain saved.'))
       }}
-    />} chat={systemUser?<Suspense fallback={<p role="status" className="p-4 text-muted">Loading Dojo…</p>}><OwnerScopeChat embedded getToken={privateAdminToken} ownerGraphUser={systemUser} ownerQueue={systemScope.queue} activeView={systemScope.view} onNavigateView={view=>{systemScope.selectElement('');systemScope.navigate(view);setMobilePanel('preview')}} onInspectSourceLeaf={id=>{const fn=systemScope.sourceDiagnostics?.moduleGraph?sourceFunctionById(systemScope.sourceDiagnostics.moduleGraph,id):null,path=fn?.path??pathFromModuleId(id);if(!path)return false;systemScope.inspectSourceFile(path,fn??undefined);setMobilePanel('preview');return true}} selectedSourceTab={systemScope.selectionTab} selectedSourceElement={systemScope.renderedGraph?.elements.find(e=>e.id===systemScope.selectedElement)??sourceProjectElement(systemScope.selectedElement)} onClearSourceSelection={()=>systemScope.selectElement('')} onPrepareVisualSource={request=>{systemScope.prepare(request);setMobilePanel('preview')}} liveFault={systemScope.faultElement} observedMissing={systemScope.renderedGraph?.missingBindings??[]} onStressLeaf={systemScope.stressLeaf} onRepairFault={systemScope.repairFault} sourceSite={sourceProjectSite??undefined} onComponentGraphCreated={systemScope.retainGenerated} sourceDiagnosticsChanged={systemScope.setSourceDiagnostics} requestedDojo={systemScope.requestedDojo} acknowledgeDojo={systemScope.acknowledgeDojo} sourceStatus={systemScope.sourceStatus} sourceJob={systemScope.sourceJob.state} onSourceLabelRequest={(request,revision)=>{systemScope.prepare(request,revision);setMobilePanel('preview')}} onSourceImportRequest={path=>{systemScope.prepareImport(path);setMobilePanel('preview')}} onDiagnosticCandidate={(path,revision)=>{systemScope.prepareImport(path);systemScope.sourceJob.startImport({path,revision});setMobilePanel('preview')}} onClose={()=>closePrivateAdmin()}/></Suspense>:<>
+    />} chat={systemUser?<Suspense fallback={<p role="status" className="p-4 text-muted">Loading Dojo…</p>}><OwnerScopeChat embedded getToken={privateAdminToken} ownerGraphUser={systemUser} ownerQueue={systemScope.queue} onConversationGraph={systemScope.setConversationGraph} activeView={systemScope.view} onNavigateView={view=>{systemScope.selectElement('');systemScope.navigate(view);setMobilePanel('preview')}} onInspectSourceLeaf={id=>{const fn=systemScope.sourceDiagnostics?.moduleGraph?sourceFunctionById(systemScope.sourceDiagnostics.moduleGraph,id):null,path=fn?.path??pathFromModuleId(id);if(!path)return false;systemScope.inspectSourceFile(path,fn??undefined);setMobilePanel('preview');return true}} selectedSourceTab={systemScope.selectionTab} selectedSourceElement={systemScope.renderedGraph?.elements.find(e=>e.id===systemScope.selectedElement)??sourceProjectElement(systemScope.selectedElement)} onClearSourceSelection={()=>systemScope.selectElement('')} onPrepareVisualSource={request=>{systemScope.prepare(request);setMobilePanel('preview')}} liveFault={systemScope.faultElement} observedMissing={systemScope.renderedGraph?.missingBindings??[]} onStressLeaf={systemScope.stressLeaf} onRepairFault={systemScope.repairFault} sourceSite={sourceProjectSite??undefined} onComponentGraphCreated={systemScope.retainGenerated} sourceDiagnosticsChanged={systemScope.setSourceDiagnostics} requestedDojo={systemScope.requestedDojo} acknowledgeDojo={systemScope.acknowledgeDojo} sourceStatus={systemScope.sourceStatus} sourceJob={systemScope.sourceJob.state} onSourceLabelRequest={(request,revision)=>{systemScope.prepare(request,revision);setMobilePanel('preview')}} onSourceImportRequest={path=>{systemScope.prepareImport(path);setMobilePanel('preview')}} onDiagnosticCandidate={(path,revision)=>{systemScope.prepareImport(path);systemScope.sourceJob.startImport({path,revision});setMobilePanel('preview')}} onClose={()=>closePrivateAdmin()}/></Suspense>:<>
         <ProjectChatTranscript scrollRef={chat}>
             {hasDraft&&!logoStudioOpen&&<LiveDojoPass busy={localBuildBusy||Boolean(activeRun)} disabled={!goalPassOwnerReady(auth.currentUser?.uid??null)} onRun={text=>{if(prompt.trim()||repairDraftRef.current||localMessagesRef.current.some(m=>m.repairQuestion&&!m.clarifySubmitted&&m.clarifyingQuestions?.length&&resolveRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,m.repairQuestion))){setNotice('Finish or cancel the current chat input first. Your unsent prompt is preserved.');return false}const plan=parseGoalPass(text,siteRef.current);if(!plan){setNotice('This goal is outside the qualified local graph recipes. No changes made.');return false}void executeGoalPass(text,plan);return true}}/>}
             {messages.length === 0 && !activeRun && (
@@ -5763,9 +5763,6 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
         {(privateAdminActive||hasDraft) && <PreviewToolbar
           protectedProject={privateAdminActive}
           onOpenSource={privateAdminActive?()=>systemScope.navigate('source'):undefined}
-          onOpenDependencyMap={privateAdminActive?()=>{systemScope.selectElement('');systemScope.navigate('dependencies')}:()=>openDepMapForNode()}
-          onOpenTodo={privateAdminActive?()=>{systemScope.selectElement('');systemScope.navigate('todo')}:()=>openSiteTodo()}
-          dependencyView={privateAdminActive?(systemScope.view==='dependencies'||systemScope.view==='todo'?systemScope.view:undefined):drawerView==='map'?mapInitialTodo?'todo':'dependencies':undefined}
           editMode={privateAdminActive?systemScope.visualEditing&&systemScope.view==='preview':editMode}
           editDirty={!privateAdminActive&&editDirty}
           onToggleEditMode={privateAdminActive?systemScope.toggleVisualEdit:toggleEditMode}
@@ -5905,7 +5902,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
           logs={sourceLogs} visibleLogs={sourceLogFilter==='all'?sourceLogs:sourceLogs.filter(l=>l.level===sourceLogFilter)}
           errorCount={sourceLogs.filter(l=>l.level==='error').length} warningCount={sourceLogs.filter(l=>l.level==='warning').length} infoCount={sourceLogs.filter(l=>l.level==='info').length}
           onClearLogs={()=>{systemScope.setSourceDiagnostics(null)}} onQuickFix={entry=>{if(entry.level==='error'){systemScope.askDojo(systemScope.faultElement?'Repair broken leaf':'Fix the code');setMobilePanel('chat')}else if(entry.depNodeId){systemScope.inspectElement(entry.depNodeId);setMobilePanel('chat')}}}
-          getQuickActionLabel={entry=>entry.level==='error'?'Fix with Dojo':'Inspect'} onShowMap={()=>{systemScope.navigate('dependencies');setSourceDrawerOpen(false)}} currentVersionNumber={1} versionLabel={systemScope.sourceStatus?.candidate?.revision.slice(0,8)??'Source project'} responsiveStatus="pending" onShowResponsive={()=>systemScope.navigate('dependencies')} hostInstancePair={hostInstancePair} siteInstancePair={siteInstancePair} />:<DiagnosticsDrawer
+          getQuickActionLabel={entry=>entry.level==='error'?'Fix with Dojo':'Inspect'} onShowMap={()=>{systemScope.navigate('dependencies');setSourceDrawerOpen(false)}} onOpenDependencyMap={()=>{systemScope.selectElement('');systemScope.navigate('dependencies');setSourceDrawerOpen(false)}} onOpenTodo={()=>{systemScope.selectElement('');systemScope.navigate('todo');setSourceDrawerOpen(false)}} dependencyView={systemScope.view==='dependencies'||systemScope.view==='todo'?systemScope.view:undefined} currentVersionNumber={1} versionLabel={systemScope.sourceStatus?.candidate?.revision.slice(0,8)??'Source project'} responsiveStatus="pending" onShowResponsive={()=>systemScope.navigate('dependencies')} hostInstancePair={hostInstancePair} siteInstancePair={siteInstancePair} />:<DiagnosticsDrawer
           drawerOpen={drawerOpen}
           setDrawerOpen={setDrawerOpen}
           logFilter={logFilter}
@@ -5925,6 +5922,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
           }}
 
           onShowMap={openDepMapForNode}
+          onOpenDependencyMap={()=>openDepMapForNode()} onOpenTodo={()=>openSiteTodo()} dependencyView={drawerView==='map'?mapInitialTodo?'todo':'dependencies':undefined}
           currentVersionNumber={current + 1}
           responsiveStatus={hasDraft ? layoutVerified ? 'verified' : responsiveEvidence?.key === layoutKey && responsiveEvidence.state === 'failed' ? 'failed' : 'pending' : undefined}
           onShowResponsive={() => openDepMapForNode({level:layoutVerified ? 'info' : 'error',depNodeId:RESPONSIVE_LEAF_ID})}

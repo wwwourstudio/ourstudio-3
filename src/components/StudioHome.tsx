@@ -262,6 +262,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
                 </form>:<div className="flex items-center justify-between gap-1 rounded-md bg-white/[0.06] px-2 py-1"><span className="min-w-0 flex-1 truncate text-xs font-semibold text-white">{projectDisplayName(selected)}</span><button type="button" aria-label="Rename active site" onClick={()=>{setRename({id:selected.id,name:projectDisplayName(selected)});setRenameError('')}} className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] font-medium text-muted hover:bg-white/10 hover:text-white"><Icon name="pencil" size={11}/>Edit</button></div>}
                 {renameError&&<p role="alert" className="mt-1 break-words px-1 text-[11px] text-red-300">{renameError}</p>}
               </div>}
+              {showAdminMode&&onOpenPrivateAdmin&&<button type="button" onClick={onOpenPrivateAdmin} className="mb-1 flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-[12px] hover:bg-white/10"><span>OurStudio</span><span className="text-[10px] text-muted">Protected · Super Admin</span></button>}
               {projects.length>0&&<div className="mb-1.5 flex items-center justify-between px-1"><span className="text-[10px] font-semibold uppercase tracking-wider text-muted/75">In progress</span><span className="text-[10px] text-muted/60 tabular-nums">{projects.length} editable</span></div>}
               {projects.map(p=><div key={p.id} className="min-w-0">
                 <div className="flex min-w-0 items-center gap-1 rounded-lg">

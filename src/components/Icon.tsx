@@ -34,6 +34,7 @@ export const icons = {
   copy: 'M8 8h12v12H8zM16 4H4v12',
   reuse: 'M4 5h16v11H9l-5 4V5Zm4 4h8m-8 3h5',
   map: 'M6 3v12m12-9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm12-12a9 9 0 0 1-9 9',
+  checklist: 'm3 6 2 2 4-4M12 6h9M3 13l2 2 4-4m3 2h9M3 20l2 2 4-4m3 2h9',
   pencil: 'M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z',
 }
 
