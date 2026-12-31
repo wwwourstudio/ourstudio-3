@@ -1,3 +1,4 @@
+import {validSourceLocatorResult,validUnscopedSourceLabelRequest,sourceLocatorIdentity,type UnscopedSourceLabelRequest,type SourceLocatorResult} from './dojoSourceLabelRequest'
 import {gitHash} from './protectedSystemProject'
 import {validSourceDiagnostics,type OwnerSourceDiagnostics} from './ownerSourceDiagnostics'
 import type {User} from 'firebase/auth'
@@ -33,3 +34,5 @@ export async function publishOwnerSource(user:User,r:OwnerSourcePublishRequest,s
 export async function runOwnerSourceDiagnostics(user:User,signal:AbortSignal):Promise<OwnerSourceDiagnostics>{const response=await request(user,'/diagnostics',{method:'GET'},signal);if(!response.ok)throw Error(response.status===409?'The local source snapshot is stale or the compiler could not verify it. No source changed.':'The owner-local source diagnostic runner is unavailable. No source changed.');const result=await response.json();if(!validSourceDiagnostics(result))throw Error('Invalid source diagnostic receipt. No source changed.');return result}
 
 export async function readOwnerSourceMain(user:User,signal:AbortSignal):Promise<string>{const response=await request(user,'',{method:'GET'},signal);if(!response.ok)throw Error('The local source runner is not available.');const x=await response.json();if(x?.enabled!==true||!gitHash(x.base))throw Error('Exact GitHub main could not be verified.');return x.base}
+
+export async function locateOwnerSource(user:User,query:UnscopedSourceLabelRequest,signal:AbortSignal):Promise<SourceLocatorResult>{if(!validUnscopedSourceLabelRequest(query))throw Error('Exact quoted static label or class required.');const response=await request(user,'/locate',{method:'POST',body:JSON.stringify(query)},signal);if(!response.ok)throw Error('Exact local source lookup unavailable. No source changed.');const result=await response.json(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(sourceLocatorIdentity(query)))),x=>x.toString(16).padStart(2,'0')).join('');if(!validSourceLocatorResult(result)||result.requestId!==hash)throw Error('Source lookup receipt not verified.');return result}
