@@ -5,6 +5,9 @@ import { Icon, minimalIcon } from './Icon'
 export type PreviewToolbarProps = {
   protectedProject?:boolean
   onOpenSource?:()=>void
+  onOpenDependencyMap?:()=>void
+  onOpenTodo?:()=>void
+  dependencyView?:'dependencies'|'todo'
   editMode: boolean
   editDirty: boolean
   onToggleEditMode: () => void
@@ -38,6 +41,7 @@ export type PreviewToolbarProps = {
 export function PreviewToolbar({
   protectedProject=false,
   onOpenSource,
+  onOpenDependencyMap,onOpenTodo,dependencyView,
   editMode,
   editDirty,
   onToggleEditMode,
@@ -264,6 +268,8 @@ export function PreviewToolbar({
         >
           <Icon name="redo" size={15} />
         </button>
+        {onOpenDependencyMap&&<button type="button" title="Dependency map" aria-label="Dependency map" aria-pressed={dependencyView==='dependencies'} onClick={onOpenDependencyMap} className="inline-flex h-7 items-center rounded-md px-2 text-[11px] text-muted hover:bg-white/10 hover:text-white aria-pressed:bg-white/10 aria-pressed:text-white">Map</button>}
+        {onOpenTodo&&<button type="button" title="Project to-do list" aria-label="Project to-do list" aria-pressed={dependencyView==='todo'} onClick={onOpenTodo} className="inline-flex h-7 items-center rounded-md px-2 text-[11px] text-muted hover:bg-white/10 hover:text-white aria-pressed:bg-white/10 aria-pressed:text-white">To-do</button>}
         <button
           type="button"
           aria-label="History changelog"
