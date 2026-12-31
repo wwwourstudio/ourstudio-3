@@ -11,6 +11,22 @@ export const FEATURES_PROMPT='Add New Features'
 export const FIX_PROMPT='Fix all eligible issues'
 export const FIX_SELECTED_PROMPT='Fix the selected element'
 export const isQualityRequest=(p:string)=>/^(?:review this site for incomplete content and layout issues|make (?:this|it|the site|my site|this page) better|improve (?:this|it|the site|my site|this page)|(?:audit|review|check) (?:the |this |my )?(?:site|website)(?: quality)?|what(?:['’]s| is) wrong with (?:the |this |my )?(?:site|website)|why (?:does|is) (?:the |this |my )?(?:site|website) (?:look )?(?:bad|incomplete|poor))[?!.]*$/i.test(p.trim())
+/** Recognize whole-draft repair requests before the narrower text/graph edit and
+ * evidence routes. Accept only an explicit complete clause, never a substring
+ * inside a publish, delete, redesign or quoted copy request. */
+export function siteRepairChatIntent(prompt:string):'repair'|'audit'|null{
+ const p=prompt.trim().replace(/^(?:(?:please|(?:can|could|would|will) you)\s+){1,2}/i,'').replace(/[?!.]+$/,'').replace(/\s+/g,' ').trim()
+ const site='(?:(?:the|this|my|our) )?(?:(?:current|entire|whole) )?(?:site|website|draft)'
+ const issues='(?:(?:all|the|those|these|any|every|remaining|known|eligible|verified) )*(?:errors?|issues?|problems?|leaves|warnings?|dependencies)'
+ const scope='(?:'+site+'|'+issues+'(?: (?:in|on|with) '+site+')?|everything)'
+ const action='(?:fix|repair|resolve|correct)'
+ const check='(?:check|audit|review|inspect)'
+ if(new RegExp('^'+action+' '+scope+'$','i').test(p))return 'repair'
+ if(new RegExp('^'+check+'(?: '+site+')? (?:and|&) '+action+'(?: '+scope+')?$','i').test(p))return 'repair'
+ if(new RegExp('^'+check+' '+site+' for (?:incomplete|missing) content and layout(?: issues)?(?: (?:and|then) '+action+'(?: '+issues+')?)?$','i').test(p)&&new RegExp('(?: (?:and|then) '+action+'(?: '+issues+')?)$','i').test(p))return 'repair'
+ if(new RegExp('^'+check+'(?: '+site+')? for (?:incomplete|missing) content and layout(?: issues)?$','i').test(p)||isQualityRequest(p))return 'audit'
+ return null
+}
 export const isFeaturesRequest=(p:string)=>/^add new features[?!.]*$/i.test(p.trim())
 export const isFixSelected=(p:string)=>/^fix (?:the )?selected element[.!]?$/i.test(p.trim())
 export type QualityLeaf={id:string;label:string;pageId?:string;codes:string[];kind:'repair'|'owner'|'unqualified';details:string[]}
