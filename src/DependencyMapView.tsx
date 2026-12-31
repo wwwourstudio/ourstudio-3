@@ -337,7 +337,7 @@ export function DependencyMapView({
   function actualError(node:DepNode):boolean{return !node.accountRoute&&(node.issues.some(issue=>issue.severity==='error'&&!isOwnerAssumption(issue,node))||node.children.some(actualError))}
   function fixBranch(node:DepNode){if(projectGraph){projectGraphCommand?.('repair',node.id);return}const ids=Object.values(tree.nodeMap).filter(n=>n.issues.length&&!n.accountRoute&&getNodeAncestors(tree.parentMap,n.id).includes(node.id)).map(n=>n.id);if(onRunNeoDag)void runNeoTrace('repair',ids.length?ids:[node.id]);else handleFixLeaf(node)}
   function todoAction(id:string){const n=tree.nodeMap[id];if(!n||neoDagRun?.running)return;if(projectGraph){if(n.issues.some(i=>i.severity==='error'))projectGraphCommand?.('repair',id);else if(n.elementId)onInspectElement(n.elementId,n.pageId);return}const action=actionFor(n),target=resolveTodoContext(site,elementGraph,n,action);if(target?.kind==='element'){onInspectElement(target.elementId,target.pageId,target.tab,target.mediaTab);return}if(target?.kind==='page'&&onReviewPage){onReviewPage(target.pageId);return}if(n.accountRoute&&action&&onOpenAccountView){handleFixLeaf(n);return}if(n.issues.length)onAskDojoLeaf?.(id)}
-  function nodeNeoStatus(id:string){const n=neoDagRun?.nodes[id];return n?<span data-neo-node={id} data-neo-status={n.status} className={`inline-flex items-center gap-1 text-[9px] ${n.status==='failed'||n.status==='blocked'?'text-amber-200':n.status==='running'?'text-white':'text-muted'}`}>{n.status==='running'&&<Loader2 className="size-2.5 animate-spin"/>}Neo · {n.label??n.status}</span>:null}
+  function nodeNeoStatus(id:string){const n=neoDagRun?.nodes[id];return n?<span data-neo-node={id} data-neo-status={n.status} className={`inline-flex items-center gap-1 text-[9px] ${n.status==='failed'||n.status==='blocked'?'text-white/75':n.status==='running'?'text-white':'text-muted'}`}>{n.status==='running'&&<Loader2 className="size-2.5 animate-spin"/>}Neo · {n.label??n.status}</span>:null}
   async function runNeoTrace(mode:SiteNeoMode,nodeIds?:readonly string[]){
     if(!onRunNeoDag||neoDagRun?.running||trace.running)return
     const id=nodeIds?.[0]??'site-root';clearTimers();setTrace({running:true,direction:'down',message:'Dojo is admitting ready Neo nodes. Parents wait for verified child receipts.',activePath:getNodeAncestors(tree.parentMap,id),focusedId:id,fixesApplied:0})
@@ -508,8 +508,8 @@ export function DependencyMapView({
           <GitBranch className="size-4 shrink-0 text-white" />
           <span className="text-xs font-semibold text-white">Dependency Map</span>
           {tree.errorCount>0&&<span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-red-300"><span className="size-1.5 rounded-full bg-red-400"/>{tree.errorCount} {tree.errorCount===1?'error':'errors'}</span>}
-          {tree.warningCount>0&&<span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200"><span className="size-1.5 rounded-full bg-amber-400"/>{tree.warningCount} {tree.warningCount===1?'warning':'warnings'}</span>}
-          {tree.errorCount===0&&tree.warningCount===0&&<span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-white/80"><span className="size-1.5 rounded-full bg-white/65"/>Static checks clear</span>}
+          {tree.warningCount>0&&<span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-white/75"><span className="size-1.5 rounded-full bg-white/50"/>{tree.warningCount} {tree.warningCount===1?'warning':'warnings'}</span>}
+          {tree.errorCount===0&&tree.warningCount===0&&<span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-white/80"><span className="size-1.5 rounded-full bg-white/65"/>{projectGraph?"No observed diagnostics":"Static checks clear"}</span>}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -534,7 +534,7 @@ export function DependencyMapView({
             className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white">
             {inspectorOpen&&inspectorMode==='properties' ? (projectGraph?'Close component':'Hide properties') : (projectGraph?'Open component':'View properties')}
           </button>
-          {tree.errorCount === 0 && tree.warningCount === 0&&<details className="relative">
+          {!projectGraph&&tree.errorCount === 0 && tree.warningCount === 0&&<details className="relative">
             <summary className="flex h-8 cursor-pointer list-none items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white [&::-webkit-details-marker]:hidden">Advanced <ChevronRight className="size-3" /></summary>
             <div className="absolute right-0 top-full z-20 mt-1 w-44 rounded-lg border border-line bg-panel p-1 shadow-xl">
               <button type="button" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');injectDemoCheckError()}} title="Introduce a test contrast error on Hero Headline" className="flex w-full items-center gap-1.5 rounded-md px-2 py-2 text-left text-[11px] text-muted hover:bg-white/10"><ShieldAlert className="size-3" /> Test Error</button>
@@ -591,7 +591,7 @@ export function DependencyMapView({
         <div
           className={`flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px] ${
             trace.direction === 'down'&&selectedNode.status!=='ok'
-              ? selectedNode.status==='warning'?'border-amber-400/25 bg-panel text-amber-100':'border-red-500/30 bg-panel text-red-200'
+              ? selectedNode.status==='warning'?'border-white/15 bg-panel text-white/75':'border-red-500/30 bg-panel text-red-200'
               : 'border-line bg-panel text-white/80'
           }`}
         >
@@ -620,7 +620,7 @@ export function DependencyMapView({
           {/* Root of current dependency map */}
           <DependencyGraphCanvas focusNode={focusNode} selectedNodeId={selectedNodeId} inspectorOpen={inspectorOpen} inspectorMode="properties" traceIds={selectedNode.status!=='ok'?getNodeAncestors(tree.parentMap,selectedNode.id):trace.running?trace.activePath:[]} traceStatus={selectedNode.status==='ok'?undefined:selectedNode.status} inspectNode={inspectNode} drillInto={drillInto} actionFor={runtimeBlocked?()=>null:node=>actualError(node)?{kind:'local',label:'Fix',detail:'Check eligible failing leaves in this branch.'}:actionFor(node)} handleFixLeaf={node=>actualError(node)?fixBranch(node):handleFixLeaf(node)} shortAction={shortAction} customStatus={projectGraph?matrixPlanLabel:undefined} renderNodeStatus={nodeNeoStatus}/>
           {focusId === 'site-root' && !runtimeBlocked && !projectGraph&&<div className="mx-auto mt-3 w-full max-w-4xl min-w-0">
-            {elementGraph ? <GraphInventory graph={elementGraph} onStyleCommit={commitGraphStyle}/> : <p className="text-xs text-amber-300">Rendered parameter graph unavailable; no verification inferred.</p>}
+            {elementGraph ? <GraphInventory graph={elementGraph} onStyleCommit={commitGraphStyle}/> : <p className="text-xs text-white/75">Rendered parameter graph unavailable; no verification inferred.</p>}
           </div>}
         </div>}
 
@@ -633,9 +633,9 @@ export function DependencyMapView({
               <button type="button" aria-label="Close dependency details" onClick={() => closeInspector()} className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-white/10 hover:text-white "><XCircle className="size-3.5" /></button>
             </div>
             {inspectorMode==='properties'&&<div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] tabular-nums text-muted">
-              <span>{selectedNode.children.length} {selectedNode.children.length===1?'child':'children'}</span><span className={selectedNode.errorCount?'text-red-300':'text-muted'}>{selectedNode.errorCount} {selectedNode.errorCount===1?'error':'errors'}</span><span className={selectedNode.warningCount?'text-amber-200':'text-muted'}>{selectedNode.warningCount} {selectedNode.warningCount===1?'warning':'warnings'}</span>
+              <span>{selectedNode.children.length} {selectedNode.children.length===1?'child':'children'}</span><span className={selectedNode.errorCount?'text-red-300':'text-muted'}>{selectedNode.errorCount} {selectedNode.errorCount===1?'error':'errors'}</span><span className={selectedNode.warningCount?'text-white/75':'text-muted'}>{selectedNode.warningCount} {selectedNode.warningCount===1?'warning':'warnings'}</span>
             </div>}
-            <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-md bg-black/20 p-0.5" aria-label="Dependency sidebar view">
+            <div className={projectGraph?"hidden":"mt-1.5 grid grid-cols-2 gap-1 rounded-md bg-black/20 p-0.5"} aria-label="Dependency sidebar view">
               {(['todo','properties'] as const).map(mode=><button key={mode} type="button" aria-pressed={mode==='todo'?Boolean(todoRootId):!todoRootId}
                 onClick={()=>{if(mode==='todo'){setTodoRootId(projectGraph?'site-root':selectedNode.id);if(projectGraph)setInspectorOpen(false)}else{setTodoRootId(null);if(projectGraph)setInspectorOpen(false)}setInspectorMode('properties')}} className={`min-h-7 rounded px-1 text-[10px] font-medium ${(mode==='todo'?Boolean(todoRootId):!todoRootId)?'bg-white/10 text-white':'text-muted hover:text-white'}`}>
                 {mode==='todo'?(projectGraph?'Graph Navigation':'To-do · '+branchTodoCount):(projectGraph?'Graph View':'Dependencies')}
@@ -645,7 +645,7 @@ export function DependencyMapView({
 
           <div key="properties-panel" className={`min-h-0 min-w-0 flex-1 space-y-2 overflow-y-auto [overflow-wrap:anywhere] ${projectGraph?'p-4 sm:p-6 text-sm':'p-2.5 text-[11px]'}`}>
             {projectGraph?<MatrixComponentDetails node={selectedNode} lookup={tree.nodeMap} onOpen={id=>{const node=tree.nodeMap[id];if(node)drillInto(node)}} onDetails={id=>{const node=tree.nodeMap[id];if(node)inspectNode(node)}} onSource={selectedNode.elementId&&/^(source-(function|region|module):|generated-code:)/.test(selectedNode.elementId)?()=>onInspectElement(selectedNode.elementId!,selectedNode.pageId):undefined}/>:<p className="break-words leading-relaxed text-muted">{selectedNode.sublabel}</p>}
-            {neoDagRun?.nodes[selectedNode.id]&&<details className="rounded-md border border-line p-2 text-[10px] text-muted"><summary className="cursor-pointer text-white">Neo dependency receipt</summary><p className="mt-1">{nodeNeoStatus(selectedNode.id)}</p><p className="break-all">{neoDagRun.nodes[selectedNode.id].neoId??'Pending admission'}</p>{neoDagRun.nodes[selectedNode.id].job&&<p>Job: {neoDagRun.nodes[selectedNode.id].job}</p>}{neoDagRun.nodes[selectedNode.id].summary&&<p className="break-words">{neoDagRun.nodes[selectedNode.id].summary}</p>}{neoDagRun.nodes[selectedNode.id].receiptDigest&&<p className="break-all">Receipt: {neoDagRun.nodes[selectedNode.id].receiptDigest}</p>}{neoDagRun.nodes[selectedNode.id].childReceipts?.map(c=><p key={c.nodeId} className="break-all">Child {c.nodeId}: {c.digest.slice(0,12)}</p>)}{neoDagRun.nodes[selectedNode.id].code&&<p className="text-amber-200 break-words">{neoDagRun.nodes[selectedNode.id].code}</p>}{neoDagRun.nodes[selectedNode.id].blockedBy?.map(id=><p key={id}>Blocked by {id}</p>)}</details>}
+            {neoDagRun?.nodes[selectedNode.id]&&<details className="rounded-md border border-line p-2 text-[10px] text-muted"><summary className="cursor-pointer text-white">Neo dependency receipt</summary><p className="mt-1">{nodeNeoStatus(selectedNode.id)}</p><p className="break-all">{neoDagRun.nodes[selectedNode.id].neoId??'Pending admission'}</p>{neoDagRun.nodes[selectedNode.id].job&&<p>Job: {neoDagRun.nodes[selectedNode.id].job}</p>}{neoDagRun.nodes[selectedNode.id].summary&&<p className="break-words">{neoDagRun.nodes[selectedNode.id].summary}</p>}{neoDagRun.nodes[selectedNode.id].receiptDigest&&<p className="break-all">Receipt: {neoDagRun.nodes[selectedNode.id].receiptDigest}</p>}{neoDagRun.nodes[selectedNode.id].childReceipts?.map(c=><p key={c.nodeId} className="break-all">Child {c.nodeId}: {c.digest.slice(0,12)}</p>)}{neoDagRun.nodes[selectedNode.id].code&&<p className="text-white/75 break-words">{neoDagRun.nodes[selectedNode.id].code}</p>}{neoDagRun.nodes[selectedNode.id].blockedBy?.map(id=><p key={id}>Blocked by {id}</p>)}</details>}
             <details key={'summary-'+selectedNode.id} className="group min-w-0 rounded-md border border-line">
               <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between rounded-md px-2 text-[11px] font-medium text-muted [&::-webkit-details-marker]:hidden">Summary <ChevronRight aria-hidden="true" className="size-3 transition-transform group-open:rotate-90 motion-reduce:transition-none"/></summary>
               <p className="px-2 pb-2 leading-relaxed text-muted">{describeNodeRole(selectedNode)}</p>
@@ -660,7 +660,7 @@ export function DependencyMapView({
                   <div className="space-y-1.5 px-1.5 pb-1.5">
                     {selectedNode.issues.map(issue => (
                       <div key={issue.id} className={`rounded-md px-2 py-1.5 ${issue.severity==='error'?'bg-panel':'bg-panel'}`}>
-                        <div className={`break-words text-[10px] font-semibold ${issue.severity==='error'?'text-red-300':'text-amber-200'}`}>{issue.code}</div>
+                        <div className={`break-words text-[10px] font-semibold ${issue.severity==='error'?'text-red-300':'text-white/75'}`}>{issue.code}</div>
                         <p className="mt-0.5 leading-relaxed text-ink">{issue.message}</p>
                       </div>
                     ))}
@@ -685,7 +685,7 @@ export function DependencyMapView({
 
               </div>
             ) : selectedNode.errorCount > 0 || selectedNode.warningCount > 0 ? (
-              <div className="rounded-lg border border-amber-400/30 bg-panel p-2.5 text-amber-100">
+              <div className="rounded-lg border border-white/15 bg-panel p-2.5 text-white/75">
                 <p className="leading-relaxed">
                   Issue originates inside a lower-level dependency map. Open the sub-map or run <strong>Fix</strong> to locate the exact leaf.
                 </p>
@@ -745,7 +745,7 @@ export function DependencyMapView({
           </div>
 
           <div className="shrink-0 border-t border-line px-2.5 py-1 text-[10px] text-muted/70 tabular-nums">
-            {tree.okCount}/{tree.totalNodes} nodes clear
+            {projectGraph?<> {Object.values(tree.nodeMap).filter(isMatrixPlan).length} planned architecture records · {tree.totalNodes} total mapped nodes </>:<>{tree.okCount}/{tree.totalNodes} nodes clear</>}
           </div>
         </aside>}
       </div>

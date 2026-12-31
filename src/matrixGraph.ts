@@ -2,7 +2,7 @@ import type {DepNode} from './dependencyMap'
 import {MATRIX_SEED} from './matrixGraphSeed'
 
 /** Planned records describe the work; they are not executable or verified merely because they exist. */
-export function isMatrixPlan(node:DepNode){return /^design-|^matrix-v4-/.test(node.id)}
+export function isMatrixPlan(node:DepNode){return /^design-|^matrix-v[45]-|^matrix-draft-/.test(node.id)}
 export function matrixPlanLabel(node:DepNode):string {
  if(node.errorCount)return node.errorCount+' '+(node.errorCount===1?'error':'errors')
  if(node.warningCount)return node.warningCount+' '+(node.warningCount===1?'warning':'warnings')

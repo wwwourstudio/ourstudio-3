@@ -5899,7 +5899,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
             />
           </div>}
         </div>
-        {privateAdminActive?<DiagnosticsDrawer
+        {privateAdminActive?<DiagnosticsDrawer matrixWorkspace
           drawerOpen={sourceDrawerOpen} setDrawerOpen={setSourceDrawerOpen} logFilter={sourceLogFilter} setLogFilter={setSourceLogFilter}
           onToggleFilter={filter=>{setSourceDrawerOpen(open=>!(open&&sourceLogFilter===filter));setSourceLogFilter(filter)}}
           logs={sourceLogs} visibleLogs={sourceLogFilter==='all'?sourceLogs:sourceLogs.filter(l=>l.level===sourceLogFilter)}

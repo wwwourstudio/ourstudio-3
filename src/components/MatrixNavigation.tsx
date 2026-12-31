@@ -3,14 +3,14 @@ import type {DepNode} from '../dependencyMap'
 import {isMatrixPlan,matrixPlanLabel} from '../matrixGraph'
 type Open=(id:string)=>void
 function label(n:DepNode){return n.errorCount?'Failed · '+n.errorCount:n.warningCount?'Warning · '+n.warningCount:isMatrixPlan(n)?'Planned':n.status==='ok'?'Static clear':'Not verified'}
-function Pill({node,onClick}:{node:DepNode;onClick?:()=>void}){const cls=node.errorCount?'border-red-400/40 text-red-300':node.warningCount?'border-amber-400/35 text-amber-200':'border-white/15 text-muted';return <button type="button" onClick={onClick} className={'shrink-0 rounded-full border px-2 py-1 text-[10px] '+cls} aria-label={label(node)}>{label(node)}</button>}
+function Pill({node,onClick}:{node:DepNode;onClick?:()=>void}){const cls=node.errorCount?'border-red-400/40 text-red-300':node.warningCount?'border-white/20 text-white/75':'border-white/15 text-muted';return <button type="button" onClick={onClick} className={'shrink-0 rounded-full border px-2 py-1 text-[10px] '+cls} aria-label={label(node)}>{label(node)}</button>}
 function failing(n:DepNode):string{if(n.issues.some(i=>i.severity==='error'))return n.id;const child=n.children.find(c=>c.errorCount>0);return child?failing(child):n.id}
 function Row({node,depth,onOpen,onDetails}:{node:DepNode;depth:number;onOpen:Open;onDetails:Open}){
  const [expanded,setExpanded]=useState(depth===0),[limit,setLimit]=useState(100)
- return <li className="min-w-0" data-matrix-nav={node.id}><div className="flex min-w-0 items-center gap-2 rounded-lg border border-white/10 bg-panel px-3 py-2.5">
+ return <li className="min-w-0" data-matrix-nav={node.id}><div className="flex min-w-0 items-center gap-2 rounded-lg border border-white/10 bg-panel px-3 py-3">
  {node.children.length>0?<button type="button" className="grid size-7 shrink-0 place-items-center rounded border border-white/15 text-white/70" aria-label={(expanded?'Collapse ':'Expand ')+node.label} aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?'−':'+'}</button>:<span className="w-7 shrink-0 text-center text-muted">·</span>}
  <button type="button" onClick={()=>onOpen(node.id)} className="min-w-0 flex-1 break-words text-left text-sm font-medium text-white hover:text-white/75">{node.label}<span className="block text-[10px] text-muted">{node.children.length?node.children.length+' dependencies':'Function'}</span></button>
- <Pill node={node} onClick={()=>onDetails(node.errorCount?failing(node):node.id)}/><button type="button" onClick={()=>onDetails(node.id)} className="shrink-0 text-[11px] text-muted hover:text-white">Details</button>
+ <Pill node={node} onClick={()=>onDetails(node.errorCount?failing(node):node.id)}/><button type="button" onClick={()=>onDetails(node.id)} className="shrink-0 rounded-md border border-white/10 px-2.5 py-1.5 text-[11px] text-muted hover:bg-white/5 hover:text-white">Details</button>
  </div>{expanded&&node.children.length>0&&<ul className="mt-1.5 list-none space-y-1.5 border-l border-white/10 pl-2 sm:pl-4">{node.children.slice(0,limit).map(c=><Row key={c.id} node={c} depth={depth+1} onOpen={onOpen} onDetails={onDetails}/>)}{node.children.length>limit&&<li><button type="button" onClick={()=>setLimit(v=>v+100)} className="rounded-lg border border-line px-3 py-2 text-xs">Show {Math.min(100,node.children.length-limit)} more</button></li>}</ul>}</li>
 }
 export function MatrixNavigation({root,selectedId,onOpen,onDetails}:{root:DepNode;selectedId:string;onOpen:Open;onDetails:Open}){

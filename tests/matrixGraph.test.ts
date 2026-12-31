@@ -10,7 +10,7 @@ test('Matrix maps all named records once, validates references and acyclic prere
  const seen=new Set<string>();const active=new Set<string>();let depth=0
  function visit(id:string,d:number){assert(!seen.has(id),'duplicate containment '+id);seen.add(id);depth=Math.max(depth,d);const row=rows.get(id)!;assert(row);assert.equal(new Set(row[3].map(i=>rows.get(i)?.[1])).size,row[3].length);row[3].forEach(c=>visit(c,d+1))}
  visit('site-root',0);assert.equal(seen.size,rows.size);assert(depth>=10)
- const done=new Set<string>();function check(id:string){assert(!active.has(id),'cycle '+id);if(done.has(id))return;active.add(id);const row=rows.get(id)!;assert(row);for(const dep of [...row[5],...(row[4]?[row[4]]:[])]){assert(rows.has(dep));check(dep)}active.delete(id);done.add(id)}
+ const done=new Set<string>();function check(id:string){assert(!active.has(id),'cycle '+id);if(done.has(id))return;active.add(id);const row=rows.get(id)!;assert(row);for(const dep of [...row[3],...row[5],...(row[4]?[row[4]]:[])]){assert(rows.has(dep));check(dep)}active.delete(id);done.add(id)}
  for(const id of rows.keys())check(id)
 })
 test('Actual graph attachments roll failures upward; planned components do not invent results',()=>{

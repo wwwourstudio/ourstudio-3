@@ -27,6 +27,7 @@ export type DiagnosticsDrawerProps = {
   onOpenDependencyMap?:()=>void
   onOpenTodo?:()=>void
   dependencyView?:'dependencies'|'todo'
+  matrixWorkspace?:boolean
   currentVersionNumber: number
   versionLabel?:string
   responsiveStatus?: "verified" | "failed" | "pending"
@@ -54,7 +55,7 @@ export function DiagnosticsDrawer({
   canAskOwnerInput,
   onAskOwnerInput,
   onShowMap,
-  onOpenDependencyMap,onOpenTodo,dependencyView,
+  onOpenDependencyMap,onOpenTodo,dependencyView,matrixWorkspace=false,
   currentVersionNumber,
   versionLabel,
   responsiveStatus,
@@ -79,7 +80,7 @@ export function DiagnosticsDrawer({
               {([
                 { id: 'all', label: 'All', count: logs.length, dot: '' },
                 { id: 'error', label: 'Errors', count: errorCount, dot: 'bg-red-400' },
-                { id: 'warning', label: 'Warnings', count: warningCount, dot: 'bg-amber-400' },
+                { id: 'warning', label: 'Warnings', count: warningCount, dot: 'bg-white/45' },
                 { id: 'info', label: 'Info', count: infoCount, dot: 'bg-sky-400' },
               ] as const).map(tab => (
                 <button
@@ -136,7 +137,7 @@ export function DiagnosticsDrawer({
                   entry.level === 'error'
                     ? 'text-red-400'
                     : entry.level === 'warning'
-                      ? 'text-amber-400'
+                      ? 'text-white/70'
                       : 'text-sky-400'
                 return (
                   <div key={entry.id} className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2 sm:flex-nowrap sm:px-4">
@@ -210,9 +211,9 @@ export function DiagnosticsDrawer({
             title="Show warnings"
             className={`inline-flex h-7 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-raised ${
               drawerOpen && logFilter === 'warning'
-                ? 'bg-raised text-amber-400'
+                ? 'bg-raised text-white/70'
                 : warningCount > 0
-                  ? 'text-amber-400'
+                  ? 'text-white/70'
                   : 'text-muted hover:text-ink'
             }`}
           >
@@ -248,16 +249,16 @@ export function DiagnosticsDrawer({
               <Icon name="chevron" size={14} />
             </span>
           </button>
-          {onOpenDependencyMap&&<button type="button" title="Dependency map" aria-label="Dependency map" aria-pressed={dependencyView==='dependencies'} onClick={onOpenDependencyMap} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted hover:bg-raised hover:text-white aria-pressed:bg-raised aria-pressed:text-white"><Icon name="map" size={14}/><span className="sr-only xl:not-sr-only">Map</span></button>}
-          {onOpenTodo&&<button type="button" title="Project to-do list" aria-label="Project to-do list" aria-pressed={dependencyView==='todo'} onClick={onOpenTodo} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted hover:bg-raised hover:text-white aria-pressed:bg-raised aria-pressed:text-white"><Icon name="checklist" size={14}/><span className="sr-only xl:not-sr-only">To-do</span></button>}
-          {responsiveStatus && <button type="button" data-responsive-status={responsiveStatus} aria-label="Responsive layout check" title={responsiveStatus === 'verified' ? 'Open responsive dependency map' : responsiveStatus === 'failed' ? 'Responsive layout failed' : 'Responsive layout pending'} onClick={onShowResponsive} className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] hover:bg-raised ${responsiveStatus === 'verified' ? 'text-muted hover:text-white' : responsiveStatus === 'failed' ? 'text-red-300' : 'text-amber-300'}`}>
+          {!matrixWorkspace&&onOpenDependencyMap&&<button type="button" title="Dependency map" aria-label="Dependency map" aria-pressed={dependencyView==='dependencies'} onClick={onOpenDependencyMap} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted hover:bg-raised hover:text-white aria-pressed:bg-raised aria-pressed:text-white"><Icon name="map" size={14}/><span className="sr-only xl:not-sr-only">Map</span></button>}
+          {!matrixWorkspace&&onOpenTodo&&<button type="button" title="Project to-do list" aria-label="Project to-do list" aria-pressed={dependencyView==='todo'} onClick={onOpenTodo} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted hover:bg-raised hover:text-white aria-pressed:bg-raised aria-pressed:text-white"><Icon name="checklist" size={14}/><span className="sr-only xl:not-sr-only">To-do</span></button>}
+          {responsiveStatus && (!matrixWorkspace || responsiveStatus==="failed") && <button type="button" data-responsive-status={responsiveStatus} aria-label="Responsive layout check" title={responsiveStatus === 'verified' ? 'Open responsive dependency map' : responsiveStatus === 'failed' ? 'Responsive layout failed' : 'Responsive layout pending'} onClick={onShowResponsive} className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] hover:bg-raised ${responsiveStatus === 'verified' ? 'text-muted hover:text-white' : responsiveStatus === 'failed' ? 'text-red-300' : 'text-white/70'}`}>
             <Icon name={responsiveStatus === 'verified' ? 'map' : 'warning'} size={14} />
             {responsiveStatus !== 'verified' && <span className="sr-only xl:not-sr-only">{responsiveStatus === 'failed' ? 'Responsive layout failed' : 'Responsive layout pending'}</span>}
           </button>}
         </div>
-        <span className="min-w-0 truncate text-right tabular-nums" aria-label={versionLabel??`Version ${currentVersionNumber} · Local session`}>
+        {matrixWorkspace&&onOpenDependencyMap?<button type="button" title="Dependency map" aria-label="Dependency map" aria-pressed={Boolean(dependencyView)} onClick={onOpenDependencyMap} className="ml-auto inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted hover:bg-raised hover:text-white aria-pressed:bg-raised aria-pressed:text-white"><Icon name="map" size={15}/><span>Map</span></button>:<span className="min-w-0 truncate text-right tabular-nums" aria-label={versionLabel??`Version ${currentVersionNumber} · Local session`}>
           <span className="sm:hidden" aria-hidden="true">{versionLabel??("V"+currentVersionNumber)}</span><span className="hidden sm:inline" aria-hidden="true">{versionLabel??("Version "+currentVersionNumber+" · Local session")}</span>
-        </span>
+        </span>}
       </footer>
     </div>
   )
