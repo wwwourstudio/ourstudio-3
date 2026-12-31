@@ -1,10 +1,11 @@
 import {PromptAssistActions} from './components/PromptAssistActions'
 import { useEffect, useRef, useState } from 'react'
 import { Film, ImagePlus, Loader2, Sparkles, Upload, Wand2, X } from 'lucide-react'
-import { requestAiEditImage, requestAiSingleImage } from './aiClient'
+import { requestAiSingleImage } from './aiClient'
+import { IMAGE_APPEARANCE_PRESETS, imageAppearanceFilter, imageAppearanceHelp } from './localImageAppearance'
 import type { ElementAnimation } from './builderData'
 import { auth } from './firebase'
-import { compressImageDataUrl, estimateBytes, formatBytes } from './imageCompression'
+import { compressImageDataUrl, formatBytes } from './imageCompression'
 
 export type MediaStudioTab = 'library' | 'generate' | 'edit' | 'video'
 
@@ -45,34 +46,6 @@ const STYLE_DIRECTIONS = [
   { label: 'Nordic', value: 'soft overcast minimalist composition, muted slate and mist' },
 ]
 
-const EDIT_PRESETS = [
-  'Transform lighting to warm golden hour sunset',
-  'Shift mood to cinematic blue-hour twilight',
-  'Enhance crisp editorial daylight and depth',
-  'Add soft atmospheric mist in the distance',
-]
-
-async function imageUrlToBase64(src: string): Promise<{ imageData: string; mimeType: string }> {
-  if (src.startsWith('data:')) {
-    const match = src.match(/^data:([^;]+);base64,(.+)$/)
-    if (!match) throw new Error('Unsupported inline image format.')
-    return { mimeType: match[1], imageData: match[2] }
-  }
-  const res = await fetch(src)
-  if (!res.ok) throw new Error(`Could not read current image (${res.status}).`)
-  const blob = await res.blob()
-  const mimeType = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/png'
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result || ''))
-    reader.onerror = () => reject(new Error('Failed to encode current image.'))
-    reader.readAsDataURL(blob)
-  })
-  const base64 = dataUrl.split(',')[1] || ''
-  if (!base64) throw new Error('Encoded image was empty.')
-  return { imageData: base64, mimeType }
-}
-
 type MediaStudioPanelProps = {
   mediaTargetId: string
   currentSrc: string
@@ -82,6 +55,7 @@ type MediaStudioPanelProps = {
   requestedTabToken?: number
   onMediaFile: (id: string, file: File) => void
   onMediaUrl: (id: string, url: string) => void
+  onRequestImageEdit?: (prompt: string) => Promise<{ ok: boolean; message: string }>
   onRequestImagePair?: (prompt: string, aspectRatio: '16:9' | '4:3' | '1:1') => void
   onApplyMotionLoop?: (id: string, anim: Partial<ElementAnimation>) => void
 }
@@ -96,6 +70,7 @@ export function MediaStudioPanel({
   onMediaFile,
   onMediaUrl,
   onRequestImagePair,
+  onRequestImageEdit,
   onApplyMotionLoop,
 }: MediaStudioPanelProps) {
   const [guest] = useState(() => auth.currentUser === null)
@@ -248,40 +223,18 @@ export function MediaStudioPanel({
   }
 
   async function handleEditCurrent() {
-    const trimmed = editPrompt.trim()
-    if (!trimmed) {
-      setError('Describe how to edit the current image.')
-      return
-    }
-    if (!currentSrc || currentKind === 'video') {
-      setError('Select an image slot (not a video) to edit with AI.')
-      return
-    }
-    setBusy('edit')
-    setError('')
+    if(busy) return
+    const trimmed=editPrompt.trim()
+    if (!trimmed) { setError('Describe the image appearance you want to adjust.'); return }
+    if (!currentSrc || currentKind === 'video') { setError('Select an image, not a video.'); return }
+    if (!imageAppearanceFilter(trimmed) || !onRequestImageEdit) { setError(imageAppearanceHelp); return }
+    setBusy('edit');setError('')
     try {
-      const { imageData, mimeType } = await imageUrlToBase64(currentSrc)
-      const result = await requestAiEditImage({
-        imageData,
-        mimeType,
-        prompt: trimmed,
-        aspectRatio: defaultAspect,
-      })
-      const compressed = await compressImageDataUrl(result.src, {
-        maxDimension: 1440,
-        targetBytes: 240_000,
-      })
-      onMediaUrl(mediaTargetId, compressed.dataUrl)
-      await saveImageToLibraryCompressed(compressed.dataUrl, trimmed.slice(0, 24))
-      setEditPrompt('')
-      if (estimateBytes(compressed.dataUrl) >= 360_000) {
-        setError(`Edited image is large (${formatBytes(estimateBytes(compressed.dataUrl))}) and may compress further when syncing to cloud.`)
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Image edit failed.')
-    } finally {
-      setBusy(null)
-    }
+      const result=await onRequestImageEdit(trimmed)
+      if(result.ok)setEditPrompt('')
+      setError(result.message)
+    } catch { setError('The image adjustment could not be checked. Your draft is unchanged.') }
+    finally {setBusy(null)}
   }
 
   const tabs: Array<{ id: MediaStudioTab; label: string; icon: typeof ImagePlus }> = [
@@ -549,7 +502,7 @@ export function MediaStudioPanel({
             <div className="min-w-0 flex-1">
               <div className="truncate text-[11px] font-medium text-white">Edit active image</div>
               <div className="truncate text-[10px] text-muted/65">
-                {currentKind === 'video' ? 'Switch to an image first' : 'Describe lighting, mood, or object edits'}
+                {currentKind === 'video' ? 'Switch to an image first' : 'Adjust color, brightness or contrast'}
               </div>
             </div>
           </div>
@@ -563,19 +516,19 @@ export function MediaStudioPanel({
               }
             }}
             rows={2}
-            placeholder="Make the sky golden hour, add gentle fog…"
+            placeholder="Brighten image or make it black and white…"
             aria-label="AI image edit instruction"
             className="flex-1 min-w-0 resize-none rounded-xl bg-white/[0.04] px-2.5 py-2 text-[11.5px] leading-relaxed text-white outline-none placeholder:text-muted/45 focus-visible:bg-white/[0.06] "
           /><PromptAssistActions draft={editPrompt}/></div>
           <div className="flex flex-wrap gap-1">
-            {EDIT_PRESETS.map(preset => (
+            {IMAGE_APPEARANCE_PRESETS.map(preset => (
               <button
-                key={preset}
+                key={preset.prompt}
                 type="button"
-                onClick={() => setEditPrompt(preset)}
+                onClick={() => setEditPrompt(preset.prompt)}
                 className="rounded-md bg-white/[0.04] px-2 py-0.5 text-[10px] text-muted/80 transition-colors hover:bg-white/[0.1] hover:text-white"
               >
-                {preset.replace(/^Transform lighting to |^Shift mood to |^Enhance |^Add /, '')}
+                {preset.label}
               </button>
             ))}
           </div>
@@ -589,7 +542,7 @@ export function MediaStudioPanel({
             <span>{busy === 'edit' ? 'Editing image…' : 'Apply AI edit'}</span>
           </button>
           <p className="text-[10.5px] leading-snug text-muted/75">
-            AI image editing requires a qualified local model. Existing media remains unchanged.
+            Local image adjustments preserve the original image. Generating or replacing objects is not available yet.
           </p>
         </div>
       )}
