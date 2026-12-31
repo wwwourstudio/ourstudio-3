@@ -1,3 +1,4 @@
+import {imageAppearanceFilter,imageAppearanceHelp} from './localImageAppearance'
 import {canPageScopeText,pageTextOverrideKey} from './pageTextOverrides'
 import {getActivePage,getElementLabel,type Site,type SitePage,type SelectedElement,type ElementStyle} from './builderData'
 import {buildElementGraph,findGraphInstances,verifyElementGraph,type ElementGraph,type ParameterInstance} from './elementGraph'
@@ -75,11 +76,19 @@ function styleValue(key:WritableCssKey,raw:string){
  if(key==='opacity'&&/^\d{1,3}%$/.test(v))v=String(Number(v.slice(0,-1))/100)
  return checkedCssValue(key,v)
 }
+/** Only an actual unique image in the current renderer may receive this filter. */
+export function planImageAppearanceEdit(site:Site,id:string,prompt:string,graph=buildElementGraph(site)):GraphEditDecision{
+ const value=imageAppearanceFilter(prompt),page=getActivePage(site)
+ if(!value)return clarify(imageAppearanceHelp)
+ if(site.buildPhase==='awaiting-clarification'||!safeId(id)||hiddenOnPage(site,page.id).includes(id)||findGraphInstances(graph,id).length!==1||graphSelectionShape(graph,id,page.id)?.mediaKind!=='image')return clarify('Select one visible image on the current page. Shared images and videos are not changed.')
+ return {plan:{kind:'style',id,key:'filter',value,shared:false}}
+}
 export function planDojoGraphEdit(site:Site,selection:SelectedElement[],prompt:string,graph=buildElementGraph(site)):GraphEditDecision|null{
  const p=prompt.trim().replace(/^please\s+/i,'').trim()
  if(p.length>700||/[\x00-\x1f\x7f]/.test(p))return clarify('Enter one short, exact edit. Your draft is unchanged.')
  const page=getActivePage(site)
  if(site.buildPhase==='awaiting-clarification')return null
+ if(selection.length===1&&selection[0].kind==='media'&&imageAppearanceFilter(p))return planImageAppearanceEdit(site,selection[0].id,p,graph)
  const structural=/^(?:add|create|make) (?:an? |the )?(about(?: us)?|contact) (section|page)(?: (?:with|saying|that says) (?:"([^"\n]+)"|“([^”\n]+)”))?[.!]?$/i.exec(p)
  if(structural){
  const section: 'about'|'contact'=structural[1].toLowerCase().startsWith('about')?'about':'contact',placement=structural[2].toLowerCase() as 'page'|'section',body=(structural[3]??structural[4])?.trim()
@@ -128,7 +137,7 @@ export function planDojoGraphEdit(site:Site,selection:SelectedElement[],prompt:s
 function validPlan(plan:GraphEditPlan){
  if(!plan||typeof plan!=='object')return false
  if(plan.kind==='accent')return Object.keys(plan).sort().join(',')==='kind,value'&&typeof plan.value==='string'&&hex.test(plan.value)
- if(plan.kind==='style')return Object.keys(plan).sort().join(',')==='id,key,kind,shared,value'&&safeId(plan.id)&&typeof plan.shared==='boolean'&&isWritableCssKey(plan.key)&&typeof plan.value==='string'&&checkedCssValue(plan.key,plan.value)===plan.value&&(!plan.shared||sharedName(plan.id))
+ if(plan.kind==='style')return Object.keys(plan).sort().join(',')==='id,key,kind,shared,value'&&safeId(plan.id)&&typeof plan.shared==='boolean'&&isWritableCssKey(plan.key)&&typeof plan.value==='string'&&checkedCssValue(plan.key,plan.value)===plan.value&&(!plan.shared||sharedName(plan.id))&&(plan.key!=='filter'||!plan.shared)
  if(plan.kind==='text')return ['id,kind,shared,value','id,kind,pageId,shared,value'].includes(Object.keys(plan).sort().join(','))&&safeId(plan.id)&&typeof plan.shared==='boolean'&&safeText(plan.value)&&(!plan.shared||sharedName(plan.id))&&(plan.pageId===undefined||!plan.shared&&safeId(plan.pageId)&&!!pageTextOverrideKey(plan.pageId,plan.id))
  if(plan.kind==='structure')return ['kind,placement,section','body,kind,placement,section'].includes(Object.keys(plan).sort().join(','))&&['about','contact'].includes(plan.section)&&['section','page'].includes(plan.placement)&&(plan.body===undefined||safeText(plan.body))
  return false
@@ -206,6 +215,7 @@ export function verifyDojoGraphRenderer(before:Site,after:Site,plan:GraphEditPla
  if(!x.length||x.length!==y.length||(!plan.shared&&x.length!==1))return false
  if(x.some(n=>!y.some(m=>m.id===n.id&&m.definitionId===n.definitionId&&m.pageId===n.pageId)))return false
  if(plan.kind==='style'){
+ if(plan.key==='filter'&&(plan.shared||x.length!==1||a.definitions[x[0].definitionId]?.tag!=='img'||!same(before.mediaOverrides,after.mediaOverrides)))return false
  const prop=writableCssProperties[plan.key],expected=document.createElement('div').style;expected.setProperty(prop,plan.value)
  if(!expected.getPropertyValue(prop)||!y.every(n=>{const style=document.createElement('div').style;style.cssText=n.inlineCss;return n.declaredStyle[plan.key]===plan.value&&style.getPropertyValue(prop)===expected.getPropertyValue(prop)}))return false
  }else if(!y.every(n=>n.directText.trim()===plan.value||n.directText.trim()==='“'+plan.value+'”'))return false
@@ -215,6 +225,7 @@ export function verifyDojoGraphRenderer(before:Site,after:Site,plan:GraphEditPla
  }catch{return false}
 }
 export function graphEditReply(plan:GraphEditPlan){
+ if(plan.kind==='style'&&plan.key==='filter')return 'Updated the displayed image appearance. The original image remains unchanged.'
  if(plan.kind==='accent')return 'Updated the site-wide accent to '+plan.value+'.'
  if(plan.kind==='structure')return 'Added the '+plan.section+' '+plan.placement+'. '+(plan.body?'Your supplied copy is included.':'Add your approved public information; I left unknown facts unresolved.')
  return 'Updated '+getElementLabel(plan.id)+(plan.kind==='style'?' · '+plan.key+' '+plan.value:' text')+(plan.shared?' across its shared site occurrences.':plan.kind==='text'&&plan.pageId?' on this page only.':'.')
