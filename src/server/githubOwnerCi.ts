@@ -3,6 +3,7 @@ import {applyScopedSourceChange,gitHash,SYSTEM_PROJECT_REPO} from '../protectedS
 import {ownerCiLabelFor,ownerCiRequestIdentity,ownerCiStaticRecipe,validOwnerCiDispatchRequest,type OwnerCiDispatchRequest} from '../ownerSourceCi.ts'
 import {bindSourceLabelRequest,type SourceLabelRequest} from '../dojoSourceLabelRequest.ts'
 import type {PrivateAdminStore} from './firebasePrivateAdmin.ts'
+import {createOwnerSourcePublishPort,type OwnerSourcePublishPort} from './githubOwnerSourcePublish.ts'
 const repoId=1514777180,repoPath='/repos/'+SYSTEM_PROJECT_REPO,workflow='qualify-source.yml',api='https://api.github.com'
 const sha=(value:string)=>createHash('sha256').update(value).digest('hex')
 const id=(x:unknown)=>typeof x==='number'&&Number.isSafeInteger(x)&&x>0
@@ -12,7 +13,7 @@ const scoped=(x:unknown)=>!!x&&typeof x==='object'&&Object.keys(x).sort().join('
 export type OwnerCiGrant={token:string;actor:string;expiresAt:number;repositoryId:number;permissions:typeof grantPermissions}
 export type OwnerCiTokenProvider=()=>Promise<OwnerCiGrant|null>
 export type OwnerCiRun={schema:'ourstudio.owner-ci-run.v1';recipe:OwnerCiDispatchRequest['recipe'];label?:SourceLabelRequest;base:string;requestId:string;state:'reserved'|'accepted-not-confirmed'|'queued'|'running'|'checks-passed'|'checks-failed'|'candidate-branch-verified'|'unknown';runId?:number;url?:string;candidateBranch?:true;branch?:string;commit?:string}
-export type OwnerCiPort={base():Promise<string|null>;dispatch(request:OwnerCiDispatchRequest,recheck:()=>Promise<boolean>):Promise<OwnerCiRun|null>;status(base:string,requestId:string):Promise<OwnerCiRun|null>}
+export type OwnerCiPort=Partial<OwnerSourcePublishPort>&{base():Promise<string|null>;dispatch(request:OwnerCiDispatchRequest,recheck:()=>Promise<boolean>):Promise<OwnerCiRun|null>;status(base:string,requestId:string):Promise<OwnerCiRun|null>}
 const validRequestId=(x:unknown):x is string=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const runTitle=(recipe:string,requestId:string)=>'Qualify source '+recipe+' '+requestId
 async function request(fetcher:typeof fetch,path:string,token:string,method='GET',body?:unknown){
@@ -44,7 +45,7 @@ export function createOwnerCiPort(config:{uid:string;root:string;store:PrivateAd
  const body=(r:OwnerCiDispatchRequest,state:OwnerCiRun['state']):OwnerCiRun=>({schema:'ourstudio.owner-ci-run.v1',recipe:r.recipe,base:r.base,requestId:requestId(r),state,...(r.recipe===ownerCiStaticRecipe?{label:r.label}:{}),...(r.candidateBranch?{candidateBranch:true as const}:{})})
  const read=(x:Record<string,unknown>|null,base:string,rid:string):OwnerCiDispatchRequest|null=>{if(!x||x.ownerKey!==ownerKey||x.base!==base||x.requestId!==rid||!['reserved','accepted-not-confirmed','unknown'].includes(String(x.state)))return null;const r={recipe:x.recipe,base,...(x.label!==undefined?{label:x.label}:{}),...(x.candidateBranch!==undefined?{candidateBranch:x.candidateBranch}:{})};return validOwnerCiDispatchRequest(r)&&requestId(r)===rid?r:null}
  const fetchSource=async(g:OwnerCiGrant,label:SourceLabelRequest,revision:string)=>{const f=await json(await request(fetcher,repoPath+'/contents/'+label.path+'?ref='+revision,g.token));if(f.type!=='file'||f.path!==label.path||f.encoding!=='base64'||typeof f.content!=='string'||!gitHash(f.sha))return null;const bytes=Buffer.from(f.content,'base64'),text=bytes.toString('utf8');if(bytes.length>512000||!Buffer.from(text).equals(bytes)||createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')!==f.sha)return null;return {bytes,text,blob:f.sha as string}}
- return {async base(){try{const g=await verifiedGrant();return g?await ref(g):null}catch{return null}},async dispatch(r,recheck){if(!validOwnerCiDispatchRequest(r)||!await recheck())return null;const g=await verifiedGrant();if(!g||await ref(g)!==r.base||!await recheck())return null
+ const port:OwnerCiPort={async base(){try{const g=await verifiedGrant();return g?await ref(g):null}catch{return null}},async dispatch(r,recheck){if(!validOwnerCiDispatchRequest(r)||!await recheck())return null;const g=await verifiedGrant();if(!g||await ref(g)!==r.base||!await recheck())return null
   const rid=requestId(r),p=path(rid),reservation=body(r,'reserved'),first=await store.transaction(async tx=>{const old=await tx.get(p);if(old){if(!read(old,r.base,rid))throw Error('Existing dispatch reservation invalid.');return false}tx.create(p,{ownerKey,...reservation});return true});if(!first)return body(r,'unknown')
   let state:OwnerCiRun['state']='unknown';try{if(!await recheck()||await ref(g)!==r.base)return body(r,state);const response=await request(fetcher,repoPath+'/actions/workflows/'+workflow+'/dispatches',g.token,'POST',{ref:'main',inputs:{recipe:r.recipe,base:r.base,request_id:rid,...(r.recipe===ownerCiStaticRecipe?{source_path:r.label.path,source_before:r.label.before,source_after:r.label.after}:{}),...(r.candidateBranch?{candidate_branch:true}:{})}});if(response.status===204)state='accepted-not-confirmed'}finally{await store.transaction(async tx=>{const old=await tx.get(p);if(!read(old,r.base,rid))throw Error('Dispatch reservation missing.');tx.set(p,{ownerKey,...body(r,state)})})}return body(r,state)
  },async status(base,rid){if(!gitHash(base)||!validRequestId(rid))return null;const old=read(await store.get(path(rid)),base,rid);if(!old)return null;const g=await verifiedGrant();if(!g)return null;const data=await json(await request(fetcher,repoPath+'/actions/workflows/'+workflow+'/runs?event=workflow_dispatch&branch=main&head_sha='+base+'&per_page=100',g.token));if(!Array.isArray(data.workflow_runs))return null
@@ -61,4 +62,5 @@ export function createOwnerCiPort(config:{uid:string;root:string;store:PrivateAd
    }
   }return {...body(old,state),runId:r.id,url:r.html_url}
  }}
+ return Object.assign(port,createOwnerSourcePublishPort({uid,root,store,grant:verifiedGrant,readCandidate:(base,id)=>port.status(base,id),readMain:ref,fetcher}))
 }
