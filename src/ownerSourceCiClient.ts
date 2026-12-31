@@ -1,3 +1,4 @@
+import {validLeafCandidate,validLeafCompileReceipt,leafCandidateIdentity,type LeafCandidate} from './dojoSourceLeafPlan'
 import {validSourceLocatorResult,validUnscopedSourceLabelRequest,sourceLocatorIdentity,type UnscopedSourceLabelRequest,type SourceLocatorResult} from './dojoSourceLabelRequest'
 import {gitHash} from './protectedSystemProject'
 import {validSourceDiagnostics,type OwnerSourceDiagnostics} from './ownerSourceDiagnostics'
@@ -36,3 +37,11 @@ export async function runOwnerSourceDiagnostics(user:User,signal:AbortSignal):Pr
 export async function readOwnerSourceMain(user:User,signal:AbortSignal):Promise<string>{const response=await request(user,'',{method:'GET'},signal);if(!response.ok)throw Error('The local source runner is not available.');const x=await response.json();if(x?.enabled!==true||!gitHash(x.base))throw Error('Exact GitHub main could not be verified.');return x.base}
 
 export async function locateOwnerSource(user:User,query:UnscopedSourceLabelRequest,signal:AbortSignal):Promise<SourceLocatorResult>{if(!validUnscopedSourceLabelRequest(query))throw Error('Exact quoted static label or class required.');const response=await request(user,'/locate',{method:'POST',body:JSON.stringify(query)},signal);if(!response.ok)throw Error('Exact local source lookup unavailable. No source changed.');const result=await response.json(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(sourceLocatorIdentity(query)))),x=>x.toString(16).padStart(2,'0')).join('');if(!validSourceLocatorResult(result)||result.requestId!==hash)throw Error('Source lookup receipt not verified.');return result}
+
+export async function qualifyOwnerSourceLeaves(user:User,candidate:LeafCandidate,signal:AbortSignal){
+ if(!validLeafCandidate(candidate))throw Error('Exact source leaf candidate required.')
+ const response=await request(user,'/qualify-leaves',{method:'POST',body:JSON.stringify(candidate)},signal);if(!response.ok)throw Error('Local exact leaf qualification unavailable; no source changed.')
+ const r=await response.json(),id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(leafCandidateIdentity(candidate)))),n=>n.toString(16).padStart(2,'0')).join('')
+ if(!validLeafCompileReceipt(r)||r.revision!==candidate.revision||r.tree!==candidate.tree||r.candidateDigest!==id)throw Error('Compiler receipt not bound to this exact candidate.')
+ return r
+}
