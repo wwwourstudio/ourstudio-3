@@ -3,20 +3,36 @@ import type {DepNode} from './dependencyMap'
 /** Immutable authored source modules are project leaves, not separately wired
  * endpoints. Module references describe dependencies, never grant execution. */
 export type SourceFunctionLeaf={id:string;name:string;kind:string;start:number;end:number;sha256:string;parent:string|null;dependencies:string[]}
-export type SourceModuleLeaf={path:string;blob:string;imports:string[];unresolved:string[];functions:SourceFunctionLeaf[];syntax:'parsed'|'non-typescript'|'unavailable'}
-export type SourceModuleGraph={schema:'ourstudio.source-module-graph.v1';revision:string;tree:string;files:SourceModuleLeaf[];edgeCount:number;functionCount:number;complete:boolean}
+export type SourceCodeRegion={start:number;end:number;kind:string;sha256:string}
+export type SourceModuleLeaf={path:string;blob:string;imports:string[];unresolved:string[];functions:SourceFunctionLeaf[];sourceLength?:number;regions?:SourceCodeRegion[];syntax:'parsed'|'non-typescript'|'unavailable'}
+export type SourceModuleGraph={schema:'ourstudio.source-module-graph.v1';revision:string;tree:string;files:SourceModuleLeaf[];edgeCount:number;functionCount:number;regionCount?:number;complete:boolean}
 export const sourceModulePath=(x:unknown):x is string=>typeof x==='string'&&x.length<=240&&/^(?:(?:src|tools|scripts)\/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:tsx?|jsx?|mjs|css|rs|swift)|(?:server(?:\.render-staging)?|vite\.config)\.ts)$/.test(x)&&!x.split('/').some(k=>/^\.?env|^(?:private|secrets?|credentials?|private[-_]keys?)(?:\.|$)/i.test(k))
 export function validSourceModuleGraph(g:unknown):g is SourceModuleGraph{
  if(!g||typeof g!=='object'||Array.isArray(g))return false
  const v=g as SourceModuleGraph
  if(v.schema!=='ourstudio.source-module-graph.v1'||!gitHash(v.revision)||!gitHash(v.tree)||!Array.isArray(v.files)||!v.files.length||v.files.length>1500||typeof v.complete!=='boolean'||!Number.isSafeInteger(v.edgeCount)||v.edgeCount<0||v.edgeCount>25000||!Number.isSafeInteger(v.functionCount)||v.functionCount<0||v.functionCount>30000)return false
  if(v.files.some(f=>!f||typeof f!=='object'||!Array.isArray(f.functions)||f.functions.some(n=>!n||typeof n!=='object')))return false
+ // A region inventory is an exact, contiguous partition of the decoded source.
+ // Older receipts remain readable but do not qualify complete region coverage.
+ if(v.regionCount!==undefined){
+  if(!Number.isSafeInteger(v.regionCount)||v.regionCount<0||v.regionCount>150000)return false
+  let total=0
+  for(const f of v.files){
+   if(!Number.isSafeInteger(f.sourceLength)||f.sourceLength!<0||f.sourceLength!>16_000_000||!Array.isArray(f.regions)||f.regions.length>20000)return false
+   let offset=0
+   for(const r of f.regions){if(!r||r.start!==offset||!Number.isSafeInteger(r.end)||r.end<=offset||r.end>f.sourceLength!||typeof r.kind!=='string'||!r.kind.length||r.kind.length>64||!(/^[a-f0-9]{64}$/).test(r.sha256))return false;offset=r.end}
+   if(offset!==f.sourceLength)return false
+   total+=f.regions.length
+  }
+  if(total!==v.regionCount)return false
+ }
  const paths=new Set(v.files.map(f=>f.path));if(paths.size!==v.files.length)return false
  const fnIds=new Set(v.files.flatMap(f=>(Array.isArray(f.functions)?f.functions:[]).map(n=>n.id)));if(fnIds.size!==v.functionCount)return false
  return v.files.every(f=>sourceModulePath(f.path)&&gitHash(f.blob)&&['parsed','non-typescript','unavailable'].includes(f.syntax)&&Array.isArray(f.imports)&&f.imports.length<=400&&new Set(f.imports).size===f.imports.length&&f.imports.every(p=>sourceModulePath(p)&&paths.has(p))&&Array.isArray(f.functions)&&f.functions.length<=3000&&f.functions.every(n=>typeof n.name==='string'&&n.name.length>0&&n.name.length<=120&&typeof n.kind==='string'&&n.kind.length<=40&&Number.isSafeInteger(n.start)&&Number.isSafeInteger(n.end)&&n.start>=0&&n.end>n.start&&n.end<=16_000_000&&n.id==='source-function:'+f.path+':'+n.start&&/^[a-f0-9]{64}$/.test(n.sha256)&&(n.parent===null||fnIds.has(n.parent)&&n.parent.startsWith('source-function:'+f.path+':'))&&Array.isArray(n.dependencies)&&n.dependencies.length<=400&&n.dependencies.every(id=>fnIds.has(id)))&&Array.isArray(f.unresolved)&&f.unresolved.length<=100&&f.unresolved.every(p=>typeof p==='string'&&p.length<=240&&/^(?:\.\.?\/|@\/)[A-Za-z0-9_.@/-]+$/.test(p)))&&v.edgeCount===v.files.reduce((n,f)=>n+f.imports.length,0)
 }
 const moduleId=(path:string)=>'source-module:'+path
-export function sourceFunctionById(graph:SourceModuleGraph,id:string){for(const file of graph.files){const fn=file.functions.find(n=>n.id===id);if(fn)return {path:file.path,blob:file.blob,...fn}}return null}
+const regionId=(path:string,start:number)=>'source-region:'+path+':'+start
+export function sourceFunctionById(graph:SourceModuleGraph,id:string){for(const file of graph.files){const fn=file.functions.find(n=>n.id===id);if(fn)return {path:file.path,blob:file.blob,...fn};const r=file.regions?.find(n=>regionId(file.path,n.start)===id);if(r)return {path:file.path,blob:file.blob,id,name:r.kind+' @'+r.start,kind:r.kind,start:r.start,end:r.end,sha256:r.sha256,parent:null,dependencies:[]}}return null}
 export const pathFromModuleId=(id:string)=>id.startsWith('source-module:')&&sourceModulePath(id.slice(14))?id.slice(14):null
 /** Present the actual modules and directed import references with the same
  * ordinary dependency node contract. Each file is exactly one code leaf. */
@@ -28,6 +44,13 @@ export function sourceModulesAsDependencyTree(graph:SourceModuleGraph):DepNode|n
  for(const f of graph.files){const parent=f.path.includes('/')?f.path.slice(0,f.path.lastIndexOf('/')):'.',issues=f.unresolved.map((spec,i)=>({id:moduleId(f.path)+':import:'+i,severity:'warning' as const,code:'SOURCE_IMPORT_UNRESOLVED',message:'Static import dependency not uniquely resolved in this source manifest: '+spec,fixLabel:'Inspect source'}));if(f.syntax==='unavailable')issues.push({id:moduleId(f.path)+':syntax',severity:'warning',code:'SOURCE_GRAPH_PARSE_UNAVAILABLE',message:'Module source dependency parse unavailable; no proof inferred.',fixLabel:'Inspect source'})
   const functions=new Map<string,DepNode>(f.functions.map(n=>[n.id,{id:n.id,label:n.name,sublabel:f.path+' · '+n.kind+' · source '+n.start+'–'+n.end+' · '+n.sha256.slice(0,12)+' · observed call references',kind:'leaf',elementId:n.id,requirementIds:n.dependencies,status:'ok',ownStatus:'ok',issues:[],issueCount:0,errorCount:0,warningCount:0,children:[]}]))
   const roots:DepNode[]=[];for(const fn of f.functions){const node=functions.get(fn.id)!;const parent=fn.parent?functions.get(fn.parent):undefined;if(parent)parent.children.push(node);else roots.push(node)}
+  if(f.regions?.length){
+   // Range leaves never overlap; functions remain semantic navigation groups.
+   // Chunk groups keep navigation responsive for large modules.
+   const chunks:DepNode[]=[]
+   for(let i=0;i<f.regions.length;i+=100){const children:DepNode[]=f.regions.slice(i,i+100).map(r=>({id:regionId(f.path,r.start),label:r.kind+' @'+r.start,sublabel:'Exact code range '+r.start+'–'+r.end+' · '+r.sha256.slice(0,12),kind:'leaf',elementId:regionId(f.path,r.start),status:'ok',ownStatus:'ok',issues:[],issueCount:0,errorCount:0,warningCount:0,children:[]}));chunks.push({id:'source-region-group:'+f.path+':'+i,label:'Regions '+(i+1)+'–'+(i+children.length),sublabel:f.path,kind:'group',status:'ok',ownStatus:'ok',issues:[],issueCount:0,errorCount:0,warningCount:0,children})}
+   roots.push({id:'source-regions:'+f.path,label:'Exact source regions ('+f.regions.length+')',sublabel:'Contiguous source partition · '+f.sourceLength+' UTF-16 units',kind:'group',status:'ok',ownStatus:'ok',issues:[],issueCount:0,errorCount:0,warningCount:0,children:chunks})
+  }
   group(parent).children.push({id:moduleId(f.path),label:f.path.split('/').at(-1)??f.path,sublabel:f.path+' · '+f.blob.slice(0,12)+' · '+f.functions.length+' functions',kind:'leaf',elementId:moduleId(f.path),requirementIds:f.imports.map(moduleId),status:issues.length?'warning':'ok',ownStatus:issues.length?'warning':'ok',issues,issueCount:issues.length,errorCount:0,warningCount:issues.length,children:roots})
  }
  function count(n:DepNode){for(const c of n.children)count(c);n.warningCount=n.issues.length+n.children.reduce((s,c)=>s+c.warningCount,0);n.issueCount=n.warningCount;n.status=n.warningCount?'warning':'ok';n.children.sort((a,b)=>a.kind===b.kind?a.label.localeCompare(b.label):a.kind==='group'?-1:1)}count(root);return root

@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto'
 import {join,posix} from 'node:path'
 import {API,ScriptKind} from 'typescript/sync'
 import {SyntaxKind,type Node,type ImportDeclaration,type ExportDeclaration,type CallExpression,type StringLiteral} from 'typescript/ast'
-import {sourceModulePath,validSourceModuleGraph,type SourceModuleGraph,type SourceModuleLeaf,type SourceFunctionLeaf} from '../sourceModuleGraph.ts'
+import {sourceModulePath,validSourceModuleGraph,type SourceModuleGraph,type SourceModuleLeaf,type SourceFunctionLeaf,type SourceCodeRegion} from '../sourceModuleGraph.ts'
 import {verifyExactLocalSource,type ExactSourceManifest} from './localSourceDiagnostics.ts'
 /** The actual pinned source snapshot supplies the complete module inventory.
  * Extract real native syntax-tree imports without executing candidate code. */
@@ -13,14 +13,22 @@ export function buildExactSourceModuleGraph(root:string,manifest:ExactSourceMani
  try{api=new API()
  for(const f of tracked){
   if(signal.aborted)return null
+  const source=readFileSync(join(root,f.path),'utf8'),boundaries=new Map<number,string>([[0,'File preamble'],[source.length,'End of module']]);
   const imports=new Set<string>(),unresolved=new Set<string>(),functions:SourceFunctionLeaf[]=[],calls=new Map<string,Set<string>>();let syntax:SourceModuleLeaf['syntax']='non-typescript'
   if(/\.(?:tsx?|jsx?|mjs)$/.test(f.path)){
-   try{const source=readFileSync(join(root,f.path),'utf8'),lease=api.createSourceFile(join(root,f.path),source,{scriptKind:f.path.endsWith('.tsx')?ScriptKind.TSX:f.path.endsWith('.jsx')?ScriptKind.JSX:/\.(?:js|mjs)$/.test(f.path)?ScriptKind.JS:ScriptKind.TS})
+   try{const lease=api.createSourceFile(join(root,f.path),source,{scriptKind:f.path.endsWith('.tsx')?ScriptKind.TSX:f.path.endsWith('.jsx')?ScriptKind.JSX:/\.(?:js|mjs)$/.test(f.path)?ScriptKind.JS:ScriptKind.TS})
     try{const fs=lease.sourceFile;function add(spec:string){if(!/^(?:\.\.?\/|@\/)[A-Za-z0-9_.@/-]+$/.test(spec))return
       const base=spec.startsWith('@/')?posix.normalize('src/'+spec.slice(2)):posix.normalize(posix.join(posix.dirname(f.path),spec)),candidates=[base,...['.ts','.tsx','.js','.jsx','.mjs','.css'].map(ext=>base+ext),...['index.ts','index.tsx','index.js','index.mjs'].map(name=>base+'/'+name)]
       const found=[...new Set(candidates.filter(p=>known.has(p)))];if(found.length===1)imports.add(found[0]);else unresolved.add(spec)}
      const functionKinds=new Map([[SyntaxKind.FunctionDeclaration,'Function'],[SyntaxKind.FunctionExpression,'Function expression'],[SyntaxKind.ArrowFunction,'Arrow function'],[SyntaxKind.MethodDeclaration,'Method'],[SyntaxKind.GetAccessor,'Getter'],[SyntaxKind.SetAccessor,'Setter'],[SyntaxKind.Constructor,'Constructor']])
      function visit(n:Node,parent:Node|null=null,outer:string|null=null){
+      // Partition source on real AST statements, functions and control-flow
+      // branches. Intervening syntax/trivia belongs to a contiguous range.
+      const kindName=String(SyntaxKind[n.kind]??'Syntax')
+      if(parent===fs||functionKinds.has(n.kind)||/(?:Statement|Clause|Block|ConditionalExpression|CaseClause|DefaultClause|JsxElement|JsxSelfClosingElement|VariableDeclaration)$/.test(kindName)){
+       const start=n.getStart(fs),end=n.end
+       if(start>=0&&end>start&&end<=source.length){boundaries.set(start,kindName.slice(0,64));if(!boundaries.has(end))boundaries.set(end,'Intervening syntax')}
+      }
       let owner=outer
       if(functionKinds.has(n.kind)){
        // All executable functions, methods, arrow functions and nested code
@@ -47,9 +55,11 @@ export function buildExactSourceModuleGraph(root:string,manifest:ExactSourceMani
     }finally{lease.dispose()}
    }catch{syntax='unavailable';complete=false}
   }
-  files.push({path:f.path,blob:f.sha,imports:[...imports].sort(),unresolved:[...unresolved].sort(),functions,syntax})
+  const offsets=[...boundaries.keys()].sort((a,b)=>a-b),regions:SourceCodeRegion[]=[]
+  for(let i=0;i+1<offsets.length;i++){const start=offsets[i],end=offsets[i+1];regions.push({start,end,kind:boundaries.get(start)??'Source',sha256:createHash('sha256').update(source.slice(start,end),'utf8').digest('hex')})}
+  files.push({sourceLength:source.length,regions,path:f.path,blob:f.sha,imports:[...imports].sort(),unresolved:[...unresolved].sort(),functions,syntax})
  }
- const graph:SourceModuleGraph={schema:'ourstudio.source-module-graph.v1',revision:manifest.revision,tree:manifest.tree,files,edgeCount:files.reduce((n,f)=>n+f.imports.length,0),functionCount:files.reduce((n,f)=>n+f.functions.length,0),complete}
+ const graph:SourceModuleGraph={schema:'ourstudio.source-module-graph.v1',revision:manifest.revision,tree:manifest.tree,files,edgeCount:files.reduce((n,f)=>n+f.imports.length,0),functionCount:files.reduce((n,f)=>n+f.functions.length,0),regionCount:files.reduce((n,f)=>n+(f.regions?.length??0),0),complete}
  return !signal.aborted&&verifyExactLocalSource(root,manifest)&&validSourceModuleGraph(graph)?graph:null
  }catch{return null}finally{api?.close()}
 }
