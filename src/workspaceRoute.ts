@@ -16,3 +16,6 @@ export function workspaceHref(projectId?: string) {
     ? '/builder?' + new URLSearchParams({ project: projectId }).toString()
     : '/'
 }
+
+export function systemWorkspaceReturnState(ownerUid:string,projectId?:string){return {ourstudioSystemReturn:{ownerUid,projectId:projectId??null}}}
+export function systemWorkspaceReturnProject(state:unknown,ownerUid:string):string|undefined{if(!state||typeof state!=='object')return;const entry=(state as {ourstudioSystemReturn?:unknown}).ourstudioSystemReturn;if(!entry||typeof entry!=='object')return;const {ownerUid:owner,projectId}=entry as {ownerUid?:unknown;projectId?:unknown};return owner===ownerUid&&typeof projectId==='string'&&projectId.length>0&&projectId.length<=256?projectId:undefined}

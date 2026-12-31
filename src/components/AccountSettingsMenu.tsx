@@ -33,12 +33,13 @@ type Props = {
   getAdminToken?:()=>Promise<string>
   onOpenPrivateAdmin?:()=>void
   onReplayTour?:()=>void
+  verifiedPlatformAdmin?:boolean
   superAdmin?:boolean
   onOpenAdmin?:()=>void
   versionLabel?:string
 }
 
-export function AccountSettingsMenu({accountRef,authUser,accountOpen,dialogOpen=false,setAccountOpen,cloudStatus,onOpenAccount,onSignIn,onSignOut,onOpenDepMapAccount,onOpenHistory,onOpenPublish,versionLabel,getAdminToken,onOpenPrivateAdmin,onReplayTour,superAdmin=false,onOpenAdmin}:Props){
+export function AccountSettingsMenu({accountRef,authUser,accountOpen,dialogOpen=false,setAccountOpen,cloudStatus,onOpenAccount,onSignIn,onSignOut,onOpenDepMapAccount,onOpenHistory,onOpenPublish,versionLabel,getAdminToken,onOpenPrivateAdmin,onReplayTour,verifiedPlatformAdmin,superAdmin=false,onOpenAdmin}:Props){
   const trigger=useRef<HTMLButtonElement>(null)
   const menu=useRef<HTMLDivElement>(null)
   const webAppState=useSyncExternalStore(subscribeInstall,installState,()=> 'unavailable' as const)
@@ -62,14 +63,15 @@ export function AccountSettingsMenu({accountRef,authUser,accountOpen,dialogOpen=
   async function pair(){setBridgeError('');try{await pairLocalAdmin(bridgeCode.trim());setBridgeCode('');setBridgePairing(false);setBridgeVersion(v=>v+1)}catch(e){setBridgeError(e instanceof Error?e.message:'Local connection failed.')}}
   useEffect(()=>{
     setVerifiedAdminOwner(null)
-    if(!accountOpen||!authUser||!getAdminToken||(!onOpenPrivateAdmin&&!superAdmin))return
+    if(verifiedPlatformAdmin!==undefined||superAdmin||!accountOpen||!authUser||!getAdminToken||!onOpenPrivateAdmin)return
     const controller=new AbortController()
     void (platformClaimOwner===authUser.uid?import('../firebaseOwnerAdminGraph').then(m=>m.checkOwnerAdminGraphAccess(authUser)):checkAdminAccess(getAdminToken,controller.signal)).then(allowed=>{
       if(!controller.signal.aborted&&allowed)setVerifiedAdminOwner(authUser.uid)
     })
     return()=>controller.abort()
-  },[accountOpen,authUser?.uid,getAdminToken,onOpenPrivateAdmin,bridgeVersion,superAdmin,platformClaimOwner])
+  },[accountOpen,authUser?.uid,getAdminToken,onOpenPrivateAdmin,bridgeVersion,superAdmin,platformClaimOwner,verifiedPlatformAdmin])
 
+  const canOpenSuperAdmin=verifiedPlatformAdmin!==undefined?verifiedPlatformAdmin:verifiedAdminOwner===authUser?.uid
   const close=()=>{setAccountOpen(false);trigger.current?.focus()}
   useEffect(()=>{
     if(!accountOpen)return
@@ -88,13 +90,13 @@ export function AccountSettingsMenu({accountRef,authUser,accountOpen,dialogOpen=
     }}>
       <div className="px-2.5 py-2"><div className="truncate text-xs font-semibold text-white">{authUser.displayName||'Account'}</div><div className="truncate text-[11px] text-muted">{authUser.email||getProviderLabel(authUser)}</div><div className="mt-1 text-[10px] text-muted/75">{cloudStatus==='syncing'?'Syncing…':cloudStatus==='synced'?'Cloud synced':cloudStatus==='error'?'Sync error':'Signed in'}</div></div>
       <div className="my-1 h-px bg-line"/>
-      {(platformClaimOwner===authUser.uid||verifiedAdminOwner===authUser.uid||superAdmin)&&<div className="px-2 py-1"><WorkspaceModeTabs superAdmin={superAdmin} onAdmin={()=>{if(superAdmin){close();onOpenAdmin?.()}}} onSuperAdmin={()=>{if(!superAdmin){close();onOpenPrivateAdmin?.()}}}/></div>}
+      {(canOpenSuperAdmin||superAdmin)&&<div className="px-2 py-1"><WorkspaceModeTabs superAdmin={superAdmin} onAdmin={()=>{if(superAdmin){close();onOpenAdmin?.()}}} onSuperAdmin={()=>{if(!superAdmin){close();onOpenPrivateAdmin?.()}}}/></div>}
       {!superAdmin&&<><button type="button" role="menuitem" onClick={()=>action('profile')} className={item}><Icon name="user" size={15}/>Profile</button>
       <button type="button" role="menuitem" onClick={()=>action('my-sites')} className={item}><Icon name="layers" size={15}/>My sites</button>
       
       {!authUser.emailVerified&&<button type="button" role="menuitem" onClick={()=>action('verify')} className={item}><Icon name="check" size={15}/>Verify email</button>}
       <button type="button" role="menuitem" onClick={()=>action('security')} className={item}><Icon name="settings" size={15}/>Security &amp; password</button></>}
-      {localBridgeAvailable()&&platformClaimOwner===authUser.uid&&<><button type="button" role="menuitem" onClick={()=>{if(localBridgeConnected()){disconnectLocalAdmin();setBridgeVersion(v=>v+1)}else setBridgePairing(v=>!v)}} className={item}><Icon name="monitor" size={15}/>{localBridgeConnected()?'Disconnect source device':'Connect source device'}</button>{bridgePairing&&<div className="space-y-2 p-2"><a href="http://127.0.0.1:8795/local-private-admin-pair" target="_blank" rel="noopener noreferrer" className="text-xs underline">Open local pairing code</a><input aria-label="Local pairing code" type="password" value={bridgeCode} onChange={e=>setBridgeCode(e.target.value)} autoComplete="off" className="w-full rounded bg-white/10 p-2 text-xs"/><button type="button" className={item} disabled={!bridgeCode} onClick={()=>void pair()}>Connect</button>{bridgeError&&<p role="alert" className="text-xs text-amber-200">{bridgeError}</p>}</div>}</>}
+      {localBridgeAvailable()&&platformClaimOwner===authUser.uid&&canOpenSuperAdmin&&<><button type="button" role="menuitem" onClick={()=>{if(localBridgeConnected()){disconnectLocalAdmin();setBridgeVersion(v=>v+1)}else setBridgePairing(v=>!v)}} className={item}><Icon name="monitor" size={15}/>{localBridgeConnected()?'Disconnect source device':'Connect source device'}</button>{bridgePairing&&<div className="space-y-2 p-2"><a href="http://127.0.0.1:8795/local-private-admin-pair" target="_blank" rel="noopener noreferrer" className="text-xs underline">Open local pairing code</a><input aria-label="Local pairing code" type="password" value={bridgeCode} onChange={e=>setBridgeCode(e.target.value)} autoComplete="off" className="w-full rounded bg-white/10 p-2 text-xs"/><button type="button" className={item} disabled={!bridgeCode} onClick={()=>void pair()}>Connect</button>{bridgeError&&<p role="alert" className="text-xs text-amber-200">{bridgeError}</p>}</div>}</>}
 
       {!superAdmin&&<><div className="my-1 h-px bg-line"/>
       {onOpenHistory&&<button type="button" role="menuitem" onClick={()=>{close();onOpenHistory()}} className={item}><Icon name="history" size={15}/>History changelog</button>}

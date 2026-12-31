@@ -237,7 +237,7 @@ export function BuilderHeader({
       </div>
       <div className="flex shrink-0 items-center gap-2.5 rounded-lg">
         
-        <AccountSettingsMenu accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} superAdmin={protectedProject} onOpenAdmin={onOpenAdmin} onOpenAccount={onOpenAccount} onSignIn={onSignIn} onSignOut={onSignOut} onOpenDepMapAccount={onOpenDepMapAccount} onOpenHistory={onOpenHistory} onOpenPublish={onOpenPublish} onReplayTour={onReplayTour} versionLabel={protectedProject?undefined:`V${currentVersionIndex+1}`} />
+        <AccountSettingsMenu verifiedPlatformAdmin={showAdminMode} accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} superAdmin={protectedProject} onOpenAdmin={onOpenAdmin} onOpenAccount={onOpenAccount} onSignIn={onSignIn} onSignOut={onSignOut} onOpenDepMapAccount={onOpenDepMapAccount} onOpenHistory={onOpenHistory} onOpenPublish={onOpenPublish} onReplayTour={onReplayTour} versionLabel={protectedProject?undefined:`V${currentVersionIndex+1}`} />
         {!OWNER_LOCAL_ONLY&&<button
           type="button"
           onClick={onOpenPublish}
