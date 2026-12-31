@@ -4,18 +4,18 @@ import {execFileSync} from 'node:child_process'
 import {appendFileSync,lstatSync,readFileSync,realpathSync,writeFileSync} from 'node:fs'
 import {resolve,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {ownerCiLabelRecipe,ownerCiStaticRecipe,ownerCiImportRecipe,ownerCiLabelFor,ownerCiSourcePath,ownerCiRequestIdentity,validOwnerCiDispatchRequest} from '../src/ownerSourceCi.ts'
+import {ownerCiLabelRecipe,ownerCiStaticRecipe,ownerCiClassRecipe,isOwnerCiStaticRecipe,ownerCiImportRecipe,ownerCiLabelFor,ownerCiSourcePath,ownerCiRequestIdentity,validOwnerCiDispatchRequest} from '../src/ownerSourceCi.ts'
 import {bindSourceLabelRequest} from '../src/dojoSourceLabelRequest.ts'
 import {applyScopedSourceChange} from '../src/protectedSystemProject.ts'
 import {validOwnerCiImportProof,ownerCiImportTargets} from '../src/ownerCiImport.ts'
 const repo='wwwourstudio/ourstudio-3',repoId=1514777180,baseUrl='https://api.github.com/repos/'+repo
 const sha=x=>createHash('sha256').update(x).digest('hex'),gitBlob=bytes=>createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')
 const hex=(x,n)=>typeof x==='string'&&x.length===n&&/^[a-f0-9]+$/.test(x),keys=(x,k)=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===k.split(',').sort().join(',')
-const requestFromReceipt=r=>({recipe:r.recipe,base:r.base,candidateBranch:true,...(r.recipe===ownerCiStaticRecipe?{label:r.label}:r.recipe===ownerCiImportRecipe?{path:r.path}:{})})
-export const candidateRequestId=(base,label)=>sha(ownerCiRequestIdentity({recipe:label?ownerCiStaticRecipe:ownerCiLabelRecipe.id,base,candidateBranch:true,...(label?{label}:{})}))
+const requestFromReceipt=r=>({recipe:r.recipe,base:r.base,candidateBranch:true,...(isOwnerCiStaticRecipe(r.recipe)?{label:r.label}:r.recipe===ownerCiImportRecipe?{path:r.path}:{})})
+export const candidateRequestId=(base,label)=>sha(ownerCiRequestIdentity({recipe:label?(label.kind==='className'?ownerCiClassRecipe:ownerCiStaticRecipe):ownerCiLabelRecipe.id,base,candidateBranch:true,...(label?{label}:{})}))
 export const requestIdForReceipt=r=>sha(ownerCiRequestIdentity(requestFromReceipt(r)))
 export function readQualification(r,base){
- if(!hex(base,40)||!keys(r,'schema,repository,recipe,base,tree,path,blob,beforeSha256,candidateSha256,patchSha256,neoReceiptId,workerSha256,checks,status,mainChanged,id'+(r?.recipe===ownerCiStaticRecipe?',label':r?.recipe===ownerCiImportRecipe?',repair':''))||r.schema!=='ourstudio.owner-ci-source-qualification.v1'||r.repository!==repo||!validOwnerCiDispatchRequest(requestFromReceipt(r))||r.base!==base||r.path!==ownerCiSourcePath(requestFromReceipt(r))||(r.recipe===ownerCiImportRecipe&&!validOwnerCiImportProof(r.repair,r.path))||!hex(r.tree,40)||!hex(r.blob,40)||!['beforeSha256','candidateSha256','patchSha256','neoReceiptId','workerSha256','id'].every(k=>hex(r[k],64))||r.beforeSha256===r.candidateSha256||r.status!=='verified-not-pushed'||r.mainChanged!==false||!Array.isArray(r.checks)||r.checks.map(x=>x.name).join(',')!=='typecheck,tests,build'||!r.checks.every(x=>keys(x,'name,passed,outputSha256')&&x.passed===true&&hex(x.outputSha256,64)))return null
+ if(!hex(base,40)||!keys(r,'schema,repository,recipe,base,tree,path,blob,beforeSha256,candidateSha256,patchSha256,neoReceiptId,workerSha256,checks,status,mainChanged,id'+(isOwnerCiStaticRecipe(r?.recipe)?',label':r?.recipe===ownerCiImportRecipe?',repair':''))||r.schema!=='ourstudio.owner-ci-source-qualification.v1'||r.repository!==repo||!validOwnerCiDispatchRequest(requestFromReceipt(r))||r.base!==base||r.path!==ownerCiSourcePath(requestFromReceipt(r))||(r.recipe===ownerCiImportRecipe&&!validOwnerCiImportProof(r.repair,r.path))||!hex(r.tree,40)||!hex(r.blob,40)||!['beforeSha256','candidateSha256','patchSha256','neoReceiptId','workerSha256','id'].every(k=>hex(r[k],64))||r.beforeSha256===r.candidateSha256||r.status!=='verified-not-pushed'||r.mainChanged!==false||!Array.isArray(r.checks)||r.checks.map(x=>x.name).join(',')!=='typecheck,tests,build'||!r.checks.every(x=>keys(x,'name,passed,outputSha256')&&x.passed===true&&hex(x.outputSha256,64)))return null
  const {id,...body}=r;return sha(JSON.stringify(body))===id?r:null
 }
 export function deriveCandidate(source,r){

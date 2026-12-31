@@ -5,5 +5,5 @@ import {useOwnerSourceJob} from '../src/useOwnerSourceJob'
 import {auth} from '../src/firebase'
 import '../src/index.css'
 const user=auth.currentUser!
-function Fixture(){const job=useOwnerSourceJob(user);return <BrowserSystemSource job={job} user={user} publishRequested={false} request={new URLSearchParams(location.search).has('request')?{path:'src/components/Fixture.tsx',before:'Original label',after:'Updated label'}:undefined}/>}
+function Fixture(){const job=useOwnerSourceJob(user);return <BrowserSystemSource job={job} user={user} publishRequested={false} request={new URLSearchParams(location.search).has('class')?{path:'src/components/Fixture.tsx',before:'bg-[#101012] px-2',after:'bg-[#111113] px-3 rounded-md',kind:'className'}:new URLSearchParams(location.search).has('request')?{path:'src/components/Fixture.tsx',before:'Original label',after:'Updated label'}:undefined}/>}
 createRoot(document.getElementById('root')!).render(<Fixture/>)

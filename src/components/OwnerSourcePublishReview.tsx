@@ -4,7 +4,7 @@ import {auth} from '../firebase'
 import type {OwnerCiRun} from '../server/githubOwnerCi'
 import {validOwnerSourcePublishRequest,type OwnerSourcePublishRequest,type OwnerSourcePublishRun} from '../ownerSourcePublish'
 export function sourcePublicationCandidate(run:OwnerCiRun|null|undefined):OwnerSourcePublishRequest|null{
- if(run?.state!=='candidate-branch-verified'||!['account-history-label','static-label','repair-import'].includes(run.recipe))return null
+ if(run?.state!=='candidate-branch-verified'||!['account-history-label','static-label','static-class','repair-import'].includes(run.recipe))return null
  const r={base:run.base,requestId:run.requestId,runId:run.runId,branch:run.branch,commit:run.commit,explicit:true};return validOwnerSourcePublishRequest(r)?r:null
 }
 export function OwnerSourcePublishReview({user,run,currentBase}:{user:User;run:OwnerCiRun;currentBase:string|null}){
