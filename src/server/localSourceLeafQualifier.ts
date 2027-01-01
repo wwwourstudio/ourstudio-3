@@ -5,6 +5,7 @@ import {validLeafCandidate,leafCandidateIdentity,validLeafCompileReceipt,type Le
 import {materializeCanonicalSource,verifyExactLocalSource,parseSourceCompilerOutput,runLocalNoEmit,type ExactSourceManifest} from './localSourceDiagnostics.ts'
 import {buildExactSourceModuleGraph} from './sourceModuleGraphReader.ts'
 import {sourceFunctionById} from '../sourceModuleGraph.ts'
+import {sourceSizeIssueForText} from './sourceSizePolicy.mjs'
 const sha=(s:string)=>createHash('sha256').update(s).digest('hex')
 const blob=(b:Buffer)=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex')
 /** No live writes, Git pushes, command selection or candidate execution.
@@ -27,6 +28,7 @@ export function createLocalSourceLeafQualifier(deps:string,readManifest:()=>Prom
     const bytes=readFileSync(join(temp.root,path)),text=bytes.toString('utf8');if(blob(bytes)!==source.sha||!Buffer.from(text).equals(bytes))return null
     let out=text
     for(const edit of candidate.edits.filter(e=>e.path===path).sort((a,b)=>b.start-a.start)){if(edit.blob!==source.sha||edit.end>text.length||sha(text.slice(edit.start,edit.end))!==edit.beforeSha256||text.slice(edit.start,edit.end)===edit.replacement)return null;out=out.slice(0,edit.start)+edit.replacement+out.slice(edit.end)}
+    const sizeIssue=sourceSizeIssueForText(path,text,out);if(sizeIssue){console.warn('SOURCE SIZE ERROR '+sizeIssue);return null}
     const after=Buffer.from(out);if(after.length>512000)return null
     writeFileSync(join(temp.root,path),after);changed.set(path,blob(after))
    }

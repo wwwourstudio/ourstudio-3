@@ -1,0 +1,133 @@
+{
+  "schema": "ourstudio.source-size-adoption.v1",
+  "acceptedBases": [
+    "1da80acf56be66930e12b561e4ba6dd964668cac"
+  ],
+  "legacy": {
+    "kits/axiom-site-dojo-scoped-companion-v1/registry.mjs": {
+      "physical": 371,
+      "logical": 531,
+      "sha256": "d63adbb85eecbbbe3f53b3c7b3078e831034e2cca2d994d2b2f48730166a983c"
+    },
+    "src/App.tsx": {
+      "physical": 6210,
+      "logical": 8146,
+      "sha256": "1de89e2d5c200c8b8c5a690d1378d7aaa44392b0e12c31b61bebbf8d3aae7f83"
+    },
+    "src/DependencyMapView.tsx": {
+      "physical": 784,
+      "logical": 1217,
+      "sha256": "a9df4adda06ef8ae6e56efd9f203728fd3c70043fba8c6f8dae387feff6cfdda"
+    },
+    "src/EditInspector.tsx": {
+      "physical": 2045,
+      "logical": 2016,
+      "sha256": "d5a4892f0e5ca00c1019331193b029611e1987787b27c00f901a7c04690b93aa"
+    },
+    "src/MediaStudioPanel.tsx": {
+      "physical": 625,
+      "logical": 526,
+      "sha256": "5e0f2dcbf455dedc5fb9ef29810b35aacca0869f4ac6d43d142fe91bb8db98aa"
+    },
+    "src/PublishModal.tsx": {
+      "physical": 337,
+      "logical": 630,
+      "sha256": "c4db648e957543049612b47d7da20962c606eb8a33b4a444230958425d2efddf"
+    },
+    "src/SiteBrandingCard.tsx": {
+      "physical": 1161,
+      "logical": 796,
+      "sha256": "79de41c769b38e6d856cf1c25304ce44787072a6b1304ae22571e64005624c74"
+    },
+    "src/SiteDna.css": {
+      "physical": 77,
+      "logical": 697,
+      "sha256": "3507367a6a6734120d586184002e7d496aa2ea43c8ee0e3c534f55ac20aa605f"
+    },
+    "src/aiClient.ts": {
+      "physical": 716,
+      "logical": 737,
+      "sha256": "e28a2d80f537b7d7c6f3cbfe5b698a537a9ffe0abec440169833453e61419958"
+    },
+    "src/builderData.ts": {
+      "physical": 2738,
+      "logical": 3034,
+      "sha256": "1a45b60f7c676e793529462aa290c3f81cff4cd9a26c39d9d72932d96ca77ae1"
+    },
+    "src/capabilityRegistry.ts": {
+      "physical": 290,
+      "logical": 548,
+      "sha256": "b25e9c8dc5660f3d4aedfd7b60bad2873ed26e2ec025d4dc0a16394093ab0edb"
+    },
+    "src/components/AdminDojoChat.tsx": {
+      "physical": 395,
+      "logical": 1597,
+      "sha256": "5452b737ca53c5f50f20c9ceca82d247260f68d9a7777dff8e2a67e5e39b5151"
+    },
+    "src/components/AdminWorkQueue.tsx": {
+      "physical": 68,
+      "logical": 611,
+      "sha256": "3d8c7c31812ff38a8b29a0e33e367cb6ec7fe95cfe6cab6e28a3766141f2befa"
+    },
+    "src/components/AuthModal.tsx": {
+      "physical": 1207,
+      "logical": 1036,
+      "sha256": "77f4eff96f0b3ac9c2ba9ae0f091e385b5b8c482a7274156e979d2f440e41123"
+    },
+    "src/components/ProtectedSystemProject.tsx": {
+      "physical": 51,
+      "logical": 697,
+      "sha256": "7c8c009e573513f1dd44a2dd0f2a83a9af6809350babe251e42726163250290c"
+    },
+    "src/components/StudioHome.tsx": {
+      "physical": 296,
+      "logical": 569,
+      "sha256": "29f7b5d6bd515024884ecf2cf0db53716ddec9a7f4bb78a7f7042dc05f8a5200"
+    },
+    "src/dependencyMap.ts": {
+      "physical": 1771,
+      "logical": 1883,
+      "sha256": "a28e38e0a89fe9217879d423362b023766d6767f384cd2cdbeb935069d04a33d"
+    },
+    "src/elementGraph.ts": {
+      "physical": 811,
+      "logical": 880,
+      "sha256": "2d4769136a1519dd57ea0898cd0501f0ca65f110956acdea929e51c21b97d443"
+    },
+    "src/index.css": {
+      "physical": 945,
+      "logical": 1468,
+      "sha256": "3d13219f6252b9a4e15fcdb5b733b405cda7ab7f13bdb91ef469707394d25b0f"
+    },
+    "src/modules.ts": {
+      "physical": 1377,
+      "logical": 1437,
+      "sha256": "3800139f1c549049a79264bbbcd28589005c2b0db551f02bcecc4ec469a9f8a7"
+    },
+    "src/motionRuntime.ts": {
+      "physical": 600,
+      "logical": 599,
+      "sha256": "b4368413c72419e3c0c0cb81392c72883a8e62cb317240558a71699db0734011"
+    },
+    "src/ownerDrafts.ts": {
+      "physical": 343,
+      "logical": 557,
+      "sha256": "4280a4f9a54daa386208ef405db9847da5b7e37446b89d3c6ee2f10e4e56bd70"
+    },
+    "src/server/adminRoutes.ts": {
+      "physical": 173,
+      "logical": 777,
+      "sha256": "257a121929a622833afe54e701741a28d105b649515b077ecda314efe3636d35"
+    },
+    "src/server/axiomImageMaker.ts": {
+      "physical": 799,
+      "logical": 815,
+      "sha256": "ec6d0e01d405567a235b2678a816eeb63d58f2d74230c2153c6142825117fec3"
+    },
+    "tests/owner-source-publish.test.ts": {
+      "physical": 124,
+      "logical": 561,
+      "sha256": "94729f5b9c9cfa15eb47b27aedbe0a3b31d4088144e83711506fdd78f0d2ece4"
+    }
+  }
+}

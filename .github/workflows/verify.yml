@@ -23,6 +23,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '24.24.0'
@@ -32,6 +33,10 @@ jobs:
           test "$(node -p process.version)" = v24.24.0
           npm --version
           npm ci --include=dev --no-audit --no-fund
+      - name: Exact prior-revision source-size ratchet
+        env:
+          SOURCE_SIZE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/check-source-size.mjs --base "$SOURCE_SIZE_BASE"
       - name: Typecheck and production build
         run: |
           npm run lint

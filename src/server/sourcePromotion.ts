@@ -5,6 +5,7 @@ import {join,sep} from 'node:path'
 import {SYSTEM_PROJECT_REPO,gitHash} from '../protectedSystemProject.ts'
 import type {ProtectedSourcePort} from './protectedGitSource.ts'
 import type {IsolatedChecks,SourceCheck} from './isolatedSourceChecks.ts'
+import {sourceSizeIssueForText} from './sourceSizePolicy.mjs'
 const digest=(x:string|Buffer)=>createHash('sha256').update(x).digest('hex')
 const sha=(x:unknown):x is string=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 export type SourceQualification={schema:'ourstudio.source-qualification.v1';id:string;proposalId:string;base:string;commit:string;tree:string;path:string;candidateSha256:string;branch:string;bundleSha256:string;checks:SourceCheck[];status:'verified-not-pushed'}
@@ -36,6 +37,7 @@ export function createSourcePromotion(config:{source:ProtectedSourcePort;checkou
   git(checkout,'init','--quiet');git(checkout,'fetch','--no-tags','--depth=1',sourceRoot,change.revision);git(checkout,'checkout','--detach',change.revision)
   if(git(checkout,'rev-parse','HEAD^{tree}')!==change.tree||git(checkout,'status','--porcelain')||git(checkout,'rev-parse','HEAD:'+change.path)!==change.blob)return null
   const path=join(checkout,change.path);if(lstatSync(path).isSymbolicLink()||!realpathSync(path).startsWith(checkout+sep))return null
+  const sizeIssue=sourceSizeIssueForText(change.path,readFileSync(path,'utf8'),candidate);if(sizeIssue){console.warn('SOURCE SIZE ERROR '+sizeIssue);return null}
   writeFileSync(path,candidate,'utf8');git(checkout,'add','--',change.path);if(git(checkout,'diff','--cached','--name-only')!==change.path)return null
   git(checkout,'commit','--quiet','-m','Dojo verified source leaf '+id.slice(0,16));const commit=git(checkout,'rev-parse','HEAD'),tree=git(checkout,'rev-parse','HEAD^{tree}'),branch='dojo/source-'+id.slice(0,32)
   if(git(checkout,'rev-parse','HEAD^')!==change.revision||git(checkout,'status','--porcelain'))return null
