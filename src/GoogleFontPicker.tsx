@@ -126,6 +126,7 @@ type GoogleFontPickerProps = {
   suggestKind?: 'display' | 'body'
   sampleText?: string
   defaultOpen?: boolean
+  disabled?: boolean
   onPreviewFont?: (cssStack: string | null, family: string | null) => void
   onCommitFont: (cssStack: string, family: string) => void
   onResetFont?: () => void
@@ -138,6 +139,7 @@ export function GoogleFontPicker({
   suggestKind = 'body',
   sampleText = 'Aa',
   defaultOpen = false,
+  disabled = false,
   onPreviewFont,
   onCommitFont,
   onResetFont,
@@ -151,8 +153,8 @@ export function GoogleFontPicker({
   const activeStack = formatGoogleFontStack(displayName)
 
   useEffect(() => {
-    if (displayName) ensureGoogleFontLoaded(displayName, false)
-  }, [displayName])
+    if (!disabled&&displayName) ensureGoogleFontLoaded(displayName, false)
+  }, [displayName,disabled])
 
   const suggestedEntries = useMemo(
     () => getSuggestedGoogleFonts(suggestKind),
@@ -203,6 +205,7 @@ export function GoogleFontPicker({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            disabled={disabled}
             onClick={() => setOpen(v => !v)}
             aria-expanded={open}
             className="flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl bg-white/[0.04] px-2.5 text-left transition-colors duration-150 hover:bg-white/[0.08]"

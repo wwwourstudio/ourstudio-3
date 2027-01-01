@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { AlertCircle, Check, ChevronDown, Clock, RotateCcw } from 'lucide-react'
 import type { TodoStepItem, TodoStepStatus } from './builderData'
 
@@ -23,28 +23,30 @@ export function ThinkingTodo({
   run,
   onRetry,
   retryDisabled = false,
+  stepDetails,
 }: {
   run: TodoRunState
   onRetry?: () => void
   retryDisabled?: boolean
+  stepDetails?: (step:TodoStepItem,index:number) => ReactNode
 }) {
   const [expanded, setExpanded] = useState(Boolean(run.failed))
-  const [liveElapsed, setLiveElapsed] = useState(run.elapsedMs??0)
+  const [liveElapsed, setLiveElapsed] = useState<number|undefined>(run.elapsedMs)
   const doneCount = run.steps.filter(s => s.status === 'done').length
   const totalCount = run.steps.length
   const hasFailure = Boolean(run.failed || run.steps.some(s => s.status === 'failed'))
   const hasWaiting = !run.running && !hasFailure && !run.stopped && run.steps.some(s => s.status === 'waiting')
 
   useEffect(() => {
-    if (!run.running) {
-      setLiveElapsed(run.elapsedMs??0)
+    if (!run.running || typeof run.startedAt!=='number'||!Number.isFinite(run.startedAt)||run.startedAt<0||run.startedAt>performance.now()) {
+      setLiveElapsed(run.elapsedMs)
       return
     }
-    const base = typeof run.startedAt === 'number' ? run.startedAt : performance.now() - (run.elapsedMs??0)
-    setLiveElapsed(Math.max(0, performance.now() - base))
+    const base=run.startedAt
+    setLiveElapsed(performance.now() - base)
     const timer = window.setInterval(() => {
-      setLiveElapsed(Math.max(0, performance.now() - base))
-    }, 100)
+      setLiveElapsed(performance.now() - base)
+    }, 250)
     return () => window.clearInterval(timer)
   }, [run.running, run.startedAt, run.elapsedMs])
 
@@ -136,9 +138,9 @@ export function ThinkingTodo({
 
       <div className={`relative overflow-hidden rounded-2xl bg-white/[0.03] ring-1 ${hasFailure ? 'ring-red-400/25' : 'ring-white/[0.09]'}`}>
         <ul className="divide-y divide-white/[0.05] px-3.5 py-1" aria-label="Task progress">
-          {run.steps.map((step, index) => (
-            <li key={index} className="py-2 text-[12px]">
-              <div className="flex items-start gap-2.5">
+          {run.steps.map((step, index) => {
+            const details=stepDetails?.(step,index)
+            const row=<div className="flex items-start gap-2.5">
                 {step.status === 'in_progress' && (
                   <span aria-hidden="true" className="relative mt-0.5 inline-flex size-4 shrink-0 items-center justify-center">
                     <svg className="size-4 animate-spin" viewBox="0 0 20 20" fill="none">
@@ -218,7 +220,7 @@ export function ThinkingTodo({
                               : ''}
                     </span>
                   </div>
-                  {(step.error || ((expanded || step.status === 'in_progress' || step.status === 'waiting') && step.detail)) && (
+                  {(step.error || ((details || expanded || step.status === 'in_progress' || step.status === 'waiting') && step.detail)) && (
                     <p
                       className={`mt-1 text-[11px] leading-relaxed ${
                         step.error ? 'text-red-300/90' : 'text-muted/65'
@@ -228,9 +230,10 @@ export function ThinkingTodo({
                     </p>
                   )}
                 </div>
+                {details&&<ChevronDown aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none"/>}
               </div>
-            </li>
-          ))}
+            return <li key={index} className="py-2 text-[12px]">{details?<details className="group min-w-0"><summary className="list-none cursor-pointer rounded focus-visible:outline focus-visible:outline-white [&::-webkit-details-marker]:hidden">{row}</summary><div className="min-w-0 pt-2">{details}</div></details>:row}</li>
+          })}
         </ul>
 
         {(hasFailure || run.stopped) && onRetry && (

@@ -3,7 +3,7 @@ import type {Site,LogEntry} from './builderData'
 import {validSourceLabelRequest,validUnscopedSourceLabelRequest,type SourceLabelRequest} from './dojoSourceLabelRequest'
 /** The same graph vocabulary as a generated website. Source-backed elements
  * refer to the actual authored component, not a cloned mock or customer site. */
-export type SourceProjectElement={id:string;label:string;path:string;value?:string;kind?:'className';textValue?:string;classValue?:string;children?:SourceProjectElement[]}
+export type SourceProjectElement={id:string;label:string;path:string;value?:string;kind?:'className';textValue?:string;classValue?:string;previewTag?:string;children?:SourceProjectElement[]}
 export const ourStudioSourceElements:SourceProjectElement[]=[
  {id:'source-home',label:'Home',path:'src/components/StudioHome.tsx',children:[
   {id:'source-home-brand',label:'Brand wordmark',path:'src/components/BrandLogo.tsx',value:'OurStudio'},
@@ -18,7 +18,7 @@ export const ourStudioSourceElements:SourceProjectElement[]=[
 export function flattenSourceProjectElements(nodes=ourStudioSourceElements):SourceProjectElement[]{return nodes.flatMap(n=>[n,...flattenSourceProjectElements(n.children??[])])}
 export function sourceProjectElement(id:string){return flattenSourceProjectElements().find(n=>n.id===id)}
 export function sourceProjectSelectionRequest(element:SourceProjectElement,value:string):SourceLabelRequest|null{
- const n=sourceProjectElement(element.id);if(!n?.value||element.path!==n.path||element.kind!==n.kind||!element.value||!value.trim()||value===element.value)return null
+ const n=sourceProjectElement(element.id);if(!n?.value||!element.previewTag||element.value!==(element.kind==='className'?element.classValue:element.textValue)||element.path!==n.path||element.kind!==n.kind||!element.value||!value.trim()||value===element.value)return null
  const request={path:n.path,before:element.value,after:value,...(n.kind?{kind:n.kind}:{})};return validSourceLabelRequest(request)?request:null
 }
 /** A rendered element is a source lookup hint, never an authorization to
@@ -57,7 +57,7 @@ export function deriveRenderedProjectGraph(document:Document,registered=ourStudi
   const children=Array.from(el.children).flatMap((child,i)=>{const node=walk(child,indexPath+'-'+i);return node?[node]:[]})
   const actualValue=binding?.value?(binding.kind==='className'?el.getAttribute('class'):(el.childElementCount===0?el.textContent?.trim():undefined)):undefined
   const textValue=(el.getAttribute('aria-label')??(el.childElementCount===0?el.textContent:undefined))?.trim(),classValue=el.getAttribute('class')??undefined
-  const node:SourceProjectElement={id,label,textValue,classValue,path:binding?.path??'Source binding not yet mapped',...(actualValue?{value:actualValue}:{}),...(binding?.kind?{kind:binding.kind}:{}),...(children.length?{children}:{})}
+  const node:SourceProjectElement={id,label,textValue,classValue,previewTag:tag,path:binding?.path??'Source binding not yet mapped',...(actualValue?{value:actualValue}:{}),...(binding?.kind?{kind:binding.kind}:{}),...(children.length?{children}:{})}
   rendered.push(node);return node
  }
  const view=walk(root,'0')

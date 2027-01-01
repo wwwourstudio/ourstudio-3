@@ -2,10 +2,10 @@ import {useEffect,useRef,useState,type RefObject,type ReactNode,type KeyboardEve
 import {Check, Circle, XCircle, ExternalLink, ArrowLeft, Wrench, X} from 'lucide-react'
 import {BrandLogo} from './BrandLogo'
 import {releaseSteps,type ReleaseProgress} from '../releaseProgress'
-function Status({message,blocked}:{message:string;blocked:boolean}){
+function Status({message,blocked,animated}:{message:string;blocked:boolean;animated:boolean}){
  const last=useRef(message);const [previous,setPrevious]=useState('')
- useEffect(()=>{if(last.current!==message){setPrevious(blocked?'':last.current);last.current=message}},[message,blocked])
- return <div className="relative min-h-7 w-full overflow-hidden text-center pt-1">{previous&&!blocked&&<span className="os-release-out absolute inset-x-0 top-1 text-xs text-white/40" aria-hidden="true" onAnimationEnd={()=>setPrevious('')}>{previous}</span>}<p key={message} role={blocked?'alert':'status'} aria-live="polite" className={blocked?'text-xs leading-relaxed text-white/80':'os-release-in relative text-xs leading-relaxed text-white/75'}>{message}</p></div>
+ useEffect(()=>{if(last.current!==message){setPrevious(blocked||!animated?'':last.current);last.current=message}},[message,blocked,animated])
+ return <div className="relative min-h-7 w-full overflow-hidden text-center pt-1">{previous&&!blocked&&animated&&<span className="os-release-out absolute inset-x-0 top-1 text-xs text-white/40" aria-hidden="true" onAnimationEnd={()=>setPrevious('')}>{previous}</span>}<p key={message} role={blocked?'alert':'status'} aria-live="polite" className={blocked?'text-xs leading-relaxed text-white/80':(animated?'os-release-in ':'')+'relative text-xs leading-relaxed text-white/75'}>{message}</p></div>
 }
 export function PublishingDrawerFrame({dialogRef,label,heading,onClose,busy=false,onKeyDown,children}:{dialogRef:RefObject<HTMLDialogElement|null>;label:string;heading:string;onClose:()=>void;busy?:boolean;onKeyDown?:(event:KeyboardEvent<HTMLDialogElement>)=>void;children:ReactNode}){
  return <dialog ref={dialogRef} aria-label={label} onKeyDown={onKeyDown} onCancel={event=>{event.preventDefault();onClose()}} onClick={event=>{if(event.target===event.currentTarget)onClose()}} className="os-publish-drawer os-release-slide fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-dvh w-full max-w-sm rounded-none border-l border-white/10 bg-[#111111] text-white backdrop:bg-black/65 open:flex open:flex-col">
@@ -18,15 +18,17 @@ export function PublishingDrawerFrame({dialogRef,label,heading,onClose,busy=fals
   </div>
  </dialog>
 }
-export function ReleaseProgressPanel({state,onBack,onPublish,onRetry,failed=false,fixDescription,projectName,versionLabel,publishedAt,onRepublish,stepLabels=releaseSteps,heading,children,showActions=true}:{state:ReleaseProgress;onBack:()=>void;onPublish:()=>void;onRetry:()=>void;failed?:boolean;fixDescription?:string;projectName?:string;versionLabel?:string;publishedAt?:string;onRepublish?:()=>void;stepLabels?:readonly string[];heading?:string;children?:ReactNode;showActions?:boolean}){
+export function ReleaseProgressPanel({state,onBack,onPublish,onRetry,failed=false,fixDescription,projectName,versionLabel,publishedAt,onRepublish,stepLabels=releaseSteps,heading,children,details,showActions=true}:{state:ReleaseProgress;onBack:()=>void;onPublish:()=>void;onRetry:()=>void;failed?:boolean;fixDescription?:string;projectName?:string;versionLabel?:string;publishedAt?:string;onRepublish?:()=>void;stepLabels?:readonly string[];heading?:string;children?:ReactNode;details?:ReactNode;showActions?:boolean}){
  const total=stepLabels.length,checked=state.steps.filter(s=>s==='checked').length,progress=total?checked/total:0
- const success=state.phase==='confirmed'&&!!state.url,busy=state.phase==='checking'||state.phase==='publishing',blocked=state.phase==='blocked'
+ const success=state.phase==='confirmed'&&!!state.url,busy=state.phase==='checking'||state.phase==='publishing',blocked=state.phase==='blocked',publishing=state.phase==='publishing'
+ const active=state.steps.indexOf('working'),obstruction=state.steps.indexOf('blocked'),pending=state.steps.indexOf('pending'),currentStep=active>=0?active:obstruction>=0?obstruction:pending
  return <section aria-label="Release progress" data-release-phase={state.phase} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-5">
  <div className="flex flex-col items-center justify-center gap-2 px-2 pt-5 pb-3 text-center">
- {success?<div className="relative os-publish-mark"><BrandLogo size="lg" showWordmark={false}/><svg aria-hidden="true" viewBox="0 0 24 24" className="absolute -right-1 -bottom-1 size-6 rounded-full bg-white p-0.5 text-black" fill="none"><path className="os-release-check" d="m5 12 5 5 9-11" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" pathLength="1"/></svg></div>:blocked?<XCircle aria-hidden="true" strokeWidth={1.2} className="size-12 text-white/75"/>:<div className="os-publish-mark"><BrandLogo size="lg" animated={busy} showWordmark={false}/></div>}
+ {success?<div className="relative os-publish-mark"><BrandLogo size="lg" showWordmark={false}/><svg aria-hidden="true" viewBox="0 0 24 24" className="absolute -right-1 -bottom-1 size-6 rounded-full bg-white p-0.5 text-black" fill="none"><path className="os-release-check" d="m5 12 5 5 9-11" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" pathLength="1"/></svg></div>:blocked?<XCircle aria-hidden="true" strokeWidth={1.2} className="size-12 text-white/75"/>:<div className="os-publish-mark"><BrandLogo size="lg" animated={publishing} showWordmark={false}/></div>}
  <h3 className="mt-1 text-base font-medium text-white">{heading??(success?(projectName?projectName+' is published':'Published successfully'):busy?(state.phase==='publishing'?'Publishing your site':'Checking your release'):blocked?(failed?'Publish failed':'Publish blocked'):'Ready to publish')}</h3>
- {!success&&<Status message={state.message} blocked={blocked}/>}
- {busy&&<div role="progressbar" aria-label="Verified stages" aria-valuemin={0} aria-valuemax={total} aria-valuenow={checked} className="h-1.5 w-full overflow-hidden rounded-full bg-white/10"><div aria-hidden="true" className="h-full rounded-full bg-white transition-[width] duration-300 motion-reduce:transition-none" style={{width:progress*100+'%'}}/></div>}
+ {!success&&<Status message={state.message} blocked={blocked} animated={publishing}/>}
+ {!success&&currentStep>=0&&<p className="text-xs font-medium text-white/65" aria-label="Current step">Step {currentStep+1} of {total} · {stepLabels[currentStep]}</p>}
+ {busy&&<div role="progressbar" aria-label="Verified stages" aria-valuemin={0} aria-valuemax={total} aria-valuenow={checked} className="h-1.5 w-full overflow-hidden rounded-full bg-white/10"><div aria-hidden="true" className={'h-full rounded-full bg-white motion-reduce:transition-none'+(publishing?' transition-[width] duration-300':'')} style={{width:progress*100+'%'}}/></div>}
  {busy&&<p className="text-[11px] tabular-nums text-white/55">{checked} of {total} verified</p>}
  </div>
  <div className="space-y-3">
@@ -36,6 +38,7 @@ export function ReleaseProgressPanel({state,onBack,onPublish,onRetry,failed=fals
  <section aria-label="Publishing steps" className="border-t border-white/10 pt-2">
  <ol className="divide-y divide-white/10">{stepLabels.map((label,i)=><li key={label} data-stage-state={state.steps[i]} className="flex min-h-8 items-center justify-between gap-2 py-1.5 text-xs"><span className="flex min-w-0 items-center gap-2">{state.steps[i]==='checked'?<Check className="size-3.5 shrink-0"/>:state.steps[i]==='blocked'?<XCircle className="size-3.5 shrink-0"/>:<Circle className="size-3.5 shrink-0 text-white/40"/>}<span className="break-words">{label}</span></span><span className="shrink-0 text-[10px] text-white/60">{{checked:'Checked',working:'Checking',blocked:'Blocked',pending:'Pending'}[state.steps[i]]}</span></li>)}</ol></section>
  {children}
+ {details&&<details className="rounded-lg border border-white/10 px-3 py-2 text-xs"><summary className="cursor-pointer py-1 text-white/75">Technical details</summary><div className="space-y-3 pt-2">{details}</div></details>}
  {showActions&&!busy&&<button onClick={onBack} className="flex min-h-10 w-full items-center justify-center gap-2 rounded-md text-xs text-white/65 hover:bg-white/5"><ArrowLeft size={14}/>Back to connections</button>}
  </div></section>
 }

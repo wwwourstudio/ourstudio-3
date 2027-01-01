@@ -3,7 +3,7 @@ import { buildDependencyMap } from './dependencyMap'
 import { validResponsiveEvidence, type ResponsiveEvidence } from './responsiveVerification'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { User } from 'firebase/auth'
-import { Check, Copy, Download, ExternalLink, Globe, Loader2, Trash2, Wrench } from 'lucide-react'
+import { Check, Copy, Download, ExternalLink, Globe, Trash2, Wrench } from 'lucide-react'
 import {
   listPublishedSites,
   publishSiteToCloud,
@@ -283,7 +283,7 @@ export function PublishModal({
 
   return (
     <PublishingDrawerFrame dialogRef={dlg} label={startInConnections?'Site connections':'Publish site'} heading={startInConnections?'Site connections':'Publish '+versionLabel} onClose={close} busy={working.current} onKeyDown={keepFocus}>
-        {workflow?<ReleaseProgressPanel state={workflow} onBack={()=>setWorkflow(null)} onPublish={()=>void publishExact(workflow,attempt.current)} onRetry={fix} failed={failedAttempt} fixDescription={fixDescription} projectName={displayName} versionLabel={versionLabel} publishedAt={publishedList.find(item=>item.slug===slug&&item.versionLabel===versionSnapshot?.label)?.updatedAtLabel} onRepublish={()=>void review(chosen.current,false)}/>:<>
+        {workflow?<ReleaseProgressPanel state={workflow} onBack={()=>setWorkflow(null)} onPublish={()=>void publishExact(workflow,attempt.current)} onRetry={fix} failed={failedAttempt} fixDescription={fixDescription} projectName={displayName} versionLabel={versionLabel} publishedAt={publishedList.find(item=>item.slug===slug&&item.versionLabel===versionSnapshot?.label)?.updatedAtLabel} onRepublish={()=>void review(chosen.current,false)} details={<><p>Selected project: {displayName}</p><p className="break-all">Platform link: {chosen.current}</p><p>Qualification and public artifact readback use this exact selected project revision. Repository and optional domain connections remain separate.</p><p>Rollback requires an approved recovery path. No automatic rollback or additional domain change has been requested.</p></>}/>:<>
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 py-3">
             <section aria-label="Publish setup" className="space-y-3">
               <div className="flex min-w-0 items-center gap-3">{localLogo?<img src={localLogo} alt="Saved site logo" className="size-9 shrink-0 rounded-md object-contain grayscale"/>:<span className="grid size-9 shrink-0 place-items-center rounded-md bg-white/10 text-white/65" aria-label="Site icon preview unavailable"><Globe size={16}/></span>}<div className="min-w-0 flex-1"><h3 className="break-words text-sm font-semibold">{displayName}</h3><p className="mt-0.5 text-[11px] text-white/55">{newerDraft?'Unpublished changes':publishedUrl?'Published':versionLabel}</p></div></div>
@@ -294,9 +294,9 @@ export function PublishModal({
                 {!slugValid&&<p className="text-[10px] text-white/55">{needsExistingLink?'Choose an existing published link below, or enter a new name.':'Use 1–64 lowercase letters, numbers, hyphens or underscores.'}</p>}
                 {prior?.url&&<a href={prior.url} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center gap-1.5 text-[11px] text-white/75"><ExternalLink size={12} className="shrink-0"/><span className="break-all">{prior.url}</span></a>}
               </div>
-              <DomainChoicePanel key={projectId+':'+versionIndex+':'+(authUser?.uid??'guest')} draft={domainDraft} onDraftChange={onDomainDraftChange} integration={domainIntegration} authUser={authUser}/>
+              <details open={startInConnections||Boolean(domainDraft?.hostname)} className="border-y border-white/10 py-2"><summary className="cursor-pointer py-1 text-xs text-white/75">Domain (optional)</summary><div className="pt-2"><DomainChoicePanel key={projectId+':'+versionIndex+':'+(authUser?.uid??'guest')} draft={domainDraft} onDraftChange={onDomainDraftChange} integration={domainIntegration} authUser={authUser}/></div></details>
               <div className="flex min-w-0 items-center gap-2 border-t border-white/10 pt-3 text-xs text-white/65" role="status">
-                {authorityStatus==='checking'?<Loader2 className="size-3.5 shrink-0 animate-spin"/>:authorityStatus==='available'?<Check className="size-3.5 shrink-0"/>:<span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-white/50"/>}
+                {authorityStatus==='checking'?<span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-white/50"/>:authorityStatus==='available'?<Check className="size-3.5 shrink-0"/>:<span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-white/50"/>}
                 {authorityStatus==='checking'?'Checking release connection…':authorityStatus==='available'?'Release authority available':'Release connection unavailable'}
               </div>
               {releaseBlock&&<p className="rounded-lg bg-white/[.055] px-3 py-2 text-xs leading-relaxed text-white/75">{releaseBlock}</p>}

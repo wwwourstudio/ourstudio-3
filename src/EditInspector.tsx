@@ -1,5 +1,5 @@
 import {automaticPreviewHero} from './previewHeroRoles'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Bookmark, RefreshCw, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import {
   type ElementAnimation,
@@ -558,6 +558,7 @@ type EditInspectorProps = {
   requestedMediaTab?: MediaStudioTab
   requestedTabToken?: number
   motionScope?: { ownerScope: string; projectId: string; revision: number }
+  sourceEdit?: {text?:string;classValue?:string;selector?:string;path:string;disabled:boolean;onDraft?:(prompt:string)=>void;onPrepareClass:(value:string)=>void;canPrepare:(value:string)=>boolean}
 }
 
 type Tab = 'style' | 'layout' | 'content' | 'motion'
@@ -614,6 +615,7 @@ export function EditInspector({
   requestedMediaTab,
   requestedTabToken,
   motionScope,
+  sourceEdit,
 }: EditInspectorProps) {
   const isMedia = selected.kind === 'media'
   const isContainer = selected.kind === 'container'
@@ -627,7 +629,7 @@ export function EditInspector({
     selected.id === 'footer-top'
   const isPlainText = selected.kind === 'text' && !isButton
   const isSection = selected.id.startsWith('section-') || selected.tag === 'section'
-  const showContentTab = isPlainText || isButton || isLink || isMedia || selected.id === 'section-hero'
+  const showContentTab = Boolean(sourceEdit) || isPlainText || isButton || isLink || isMedia || selected.id === 'section-hero'
 
   const sitePages = site.pages ?? []
   const defaultLinkFor = (id: string): string => {
@@ -656,7 +658,8 @@ export function EditInspector({
   }
 
   const [tab, setTab] = useState<Tab>(requestedTab ?? (showContentTab ? 'content' : 'layout'))
-  const [draftText, setDraftText] = useState(selected.text)
+  const [draftText, setDraftText] = useState(sourceEdit?.text??selected.text)
+  const [draftSourceClass,setDraftSourceClass]=useState(sourceEdit?.classValue??'')
   const [linkMode, setLinkMode] = useState<'page' | 'section' | 'url'>(() => parseLinkMode(effectiveLink))
   const [draftUrl, setDraftUrl] = useState(() => (parseLinkMode(effectiveLink) === 'url' ? effectiveLink : ''))
   const styleState = site.styles[selected.id] ?? {}
@@ -689,7 +692,8 @@ export function EditInspector({
     const ca = cs.animation ?? {}
     const linkVal = (site.linkOverrides?.[selected.id] ?? defaultLinkFor(selected.id)).trim()
     const nextMode = parseLinkMode(linkVal)
-    setDraftText(selected.text)
+    setDraftText(sourceEdit?.text??selected.text)
+    setDraftSourceClass(sourceEdit?.classValue??'')
     setLinkMode(nextMode)
     setDraftUrl(nextMode === 'url' ? linkVal : '')
     setDraftColor(toHexColor(cs.color || selected.color, '#ffffff'))
@@ -718,6 +722,7 @@ export function EditInspector({
 
   const selectedGridCols = selected.id === 'journeys-grid' ? styleState.gridColumns || '3' : null
   const hasAbout = site.sections.includes('about' as SectionId) && site.about
+  const TabControls=sourceEdit?'fieldset':Fragment
   const availableTabs: Tab[] = ['motion', 'style', 'layout', ...(showContentTab ? (['content'] as Tab[]) : [])]
 
   function updateAnim(patch: Partial<ElementAnimation>, replay = false) {
@@ -816,8 +821,8 @@ export function EditInspector({
           <button
             type="button"
             onClick={onClearSelection}
-            aria-label="Clear selected element"
-            title="Edit entire page instead (Esc)"
+            aria-label={sourceEdit?"Collapse element inspector":"Clear selected element"}
+            title={sourceEdit?"Collapse inspector; keep selection":"Edit entire page instead (Esc)"}
             className="inline-flex size-7 items-center justify-center rounded-lg text-muted/80 transition-colors duration-150 hover:bg-white/[0.08] hover:text-white"
           >
             <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -856,10 +861,14 @@ export function EditInspector({
 
       {/* Tab Body */}
       <div className="space-y-3 p-3 text-[11px]">
+        {sourceEdit&&<div className="space-y-1 text-[10px] text-muted"><p className="break-all">{sourceEdit.path}</p>{sourceEdit.selector&&<div className="flex flex-wrap items-center gap-1"><code className="min-w-0 flex-1 break-all">{sourceEdit.selector}</code>{sourceEdit.onDraft&&<button type="button" disabled={sourceEdit.disabled} onMouseDown={e=>e.preventDefault()} onClick={()=>sourceEdit.onDraft?.('Inspect selected element: '+sourceEdit.selector)} className="rounded border border-line px-2 py-1 disabled:opacity-40">Use in chat</button>}</div>}<p role="note">{tab==='content'&&sourceEdit.text?'Static text can be prepared as an unpublished source candidate.':tab==='style'&&sourceEdit.classValue?'Only the exact static class recipe below is qualified; other style controls are read-only.':'These controls are not yet qualified for this protected source leaf. No draft or published source changes.'}</p></div>}
+        {sourceEdit&&tab==='style'&&sourceEdit.classValue&&<div className="space-y-1.5"><label className="block text-muted">Source CSS classes<input aria-label="Source CSS classes" value={draftSourceClass} onChange={e=>setDraftSourceClass(e.target.value)} disabled={sourceEdit.disabled} className="mt-1 w-full rounded-lg border border-line bg-shell px-2 py-1.5 text-white"/></label><button type="button" disabled={!sourceEdit.canPrepare(draftSourceClass)} onMouseDown={e=>e.preventDefault()} onClick={()=>sourceEdit.onPrepareClass(draftSourceClass)} className="rounded-lg border border-line px-3 py-1.5 disabled:opacity-40">Prepare change with Dojo</button></div>}
+        <TabControls {...(sourceEdit?{disabled:sourceEdit.disabled||tab!=='content'||!sourceEdit.text,className:'min-w-0 space-y-3'}:{})}>
         {/* STYLE TAB — dynamic per element type */}
         {tab === 'style' && isPlainText && (
           <>
             <GoogleFontPicker
+              disabled={Boolean(sourceEdit)}
               label="Font"
               value={styleState.fontFamily}
               defaultFamily={selected.tag === 'h1' || selected.tag === 'h2' ? site.branding?.displayFontName || 'Manrope' : site.branding?.bodyFontName || 'Manrope'}
@@ -1099,6 +1108,7 @@ export function EditInspector({
             </label>
             <div className="space-y-2.5 border-t border-white/[0.06] pt-2.5">
               <GoogleFontPicker
+                disabled={Boolean(sourceEdit)}
                 label="Font"
                 value={styleState.fontFamily}
                 defaultFamily={site.branding?.bodyFontName || 'Manrope'}
@@ -1683,6 +1693,7 @@ export function EditInspector({
             onChange={e => {
               const nextVal = e.target.value
               setDraftText(nextVal)
+              if(sourceEdit)return
               onPreviewText(selected.id, nextVal)
               if (textTimerRef.current) window.clearTimeout(textTimerRef.current)
               textTimerRef.current = window.setTimeout(() => {
@@ -1690,6 +1701,7 @@ export function EditInspector({
               }, 380)
             }}
             onBlur={() => {
+              if(sourceEdit)return
               if (textTimerRef.current) {
                 window.clearTimeout(textTimerRef.current)
                 textTimerRef.current = null
@@ -1697,6 +1709,7 @@ export function EditInspector({
               if (draftText !== selected.text) onCommitText(selected.id, draftText)
             }}
             onKeyDown={e => {
+              if(sourceEdit)return
               if (e.key === 'Enter' && !e.shiftKey && selected.tag !== 'h1') {
                 e.preventDefault()
                 if (textTimerRef.current) {
@@ -1711,6 +1724,7 @@ export function EditInspector({
           />
         )}
 
+        {sourceEdit&&tab==='content'&&sourceEdit.text&&<button type="button" disabled={!sourceEdit.canPrepare(draftText)} onMouseDown={e=>e.preventDefault()} onClick={()=>onCommitText(selected.id,draftText)} className="rounded-lg border border-line px-3 py-1.5 disabled:opacity-40">Prepare change with Dojo</button>}
         {tab === 'content' && isLink && onCommitLink && (
           <div className="space-y-2 rounded-xl border border-white/[0.06] bg-white/[0.025] p-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -1839,7 +1853,7 @@ export function EditInspector({
           </div>
         )}
 
-        {tab === 'content' && (isMedia || selected.id === 'section-hero') && (
+        {!sourceEdit&&tab === 'content' && (isMedia || selected.id === 'section-hero') && (
           <MediaStudioPanel
             mediaTargetId={mediaTargetId}
             currentSrc={site.mediaOverrides[mediaTargetId]?.src || selected.src || imageUrls[0] || ''}
@@ -2024,6 +2038,7 @@ export function EditInspector({
             )}
           </div>
         )}
+        </TabControls>
       </div>
     </div>
   )
