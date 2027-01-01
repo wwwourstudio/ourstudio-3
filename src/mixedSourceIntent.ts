@@ -1,0 +1,1 @@
+export function isMixedSourceRequest(text:string){const s=text.trim().replace(/^dojo[,!:]\s*/i,'');return /\b(?:combine|assemble|merge)\b/i.test(s)&&/\b(?:new module|synthesized module|component module)\b/i.test(s)&&/\b(?:source replacement|source edit|source candidate|existing source)\b/i.test(s)}

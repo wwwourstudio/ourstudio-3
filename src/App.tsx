@@ -1,9 +1,12 @@
-import {ProjectMessageCard} from './components/project-message/ProjectMessageCard'
-import {routeSpecialPrompt} from './workspace-prompt/routeSpecialPrompt'
-import {routeEvidencePrompt} from './workspace-prompt/routeEvidencePrompt'
-import {routeRequirementPrompt} from './workspace-prompt/routeRequirementPrompt'
-import {routeExactEditPrompt} from './workspace-prompt/routeExactEditPrompt'
-import {routeFeaturePrompt} from './workspace-prompt/routeFeaturePrompt'
+import {WorkspaceOrdinaryChat} from './components/ordinary-chat/WorkspaceOrdinaryChat'
+import {useWorkspaceRunLifecycle,useWorkspaceChatAutoScroll} from './useWorkspaceRunLifecycle'
+import {workspacePromptDispatcher} from './workspacePromptDispatcher'
+import {workspaceComposerActions} from './workspaceComposerActions'
+import {useWorkspaceComposerSuggestions} from './useWorkspaceComposerSuggestions'
+import {useWorkspaceHomePromptHandoff} from './useWorkspaceHomePromptHandoff'
+import {useWorkspaceComposerState} from './useWorkspaceComposerState'
+import {useWorkspaceRequestState} from './useWorkspaceRequestState'
+import {useWorkspaceConversation} from './useWorkspaceConversation'
 import {workspacePlanQuestionnaireActions} from './workspace-interaction/workspacePlanQuestionnaireActions'
 import {workspaceCapabilityQuestionnaireActions} from './workspace-interaction/workspaceCapabilityQuestionnaireActions'
 import {workspacePageActions} from './workspace-interaction/workspacePageActions'
@@ -12,49 +15,26 @@ import {workspaceMessageActions} from './workspace-interaction/workspaceMessageA
 import {workspaceProjectMaintenance} from './workspaceProjectMaintenance'
 import {workspaceMediaActions} from './workspaceMediaActions'
 import {workspaceProjectNavigation} from './workspaceProjectNavigation'
-import {normalizeDojoAddress} from './dojoEvidenceQuestion'
-import {createBuilderEditBrief,resolveBuilderEditBrief,type BuilderEditBrief} from './builderEditBrief'
-import {validAxiomChatReceipt} from './axiomBrowserRuntime/chat'
-import {researchProviderLabel,validResearchSource,verifyResearchReceipt} from './neoResearch'
-import {GithubAuditCard} from './GithubAuditCard'
-import {type GoalPassReceipt} from './localGoalPass'
-import {responsiveGeometryCandidates} from './responsiveGeometryRepair'
+import {type BuilderEditBrief} from './builderEditBrief'
 import {OWNER_LOCAL_ONLY} from './localOnlyMode'
-import {LocalDojoMotion} from './components/LocalDojoMotion'
-import {generalNewSiteScope} from './generalDojoIntent'
-import {originalLocalPrompt,advisoryPromptFor} from './promptBrief'
-import {detectCategory} from './plannerContract'
-import {startBlog} from './localBlog'
-import {BlogEditor} from './components/BlogEditor'
-import {verifySavedPreviewPair} from './initialPreviewVerifier'
-import {canonicalJson,sha256} from './releaseProtocol'
+import {canonicalJson} from './releaseProtocol'
 import {bindSiteNeoDagScope} from './siteNeoDependencyDag'
-import {neoDagSummary,type NeoDagExecution,type NeoDagMapRun} from './neoDagPresentation'
 import {neoIdForNode} from './neoDependencyDag'
 import {workspaceApprovedLocalPlanActions} from './workspaceApprovedLocalPlanActions'
-import { assistantPlainText, exactRewindVersion, messageTiming, timestampAppendedMessages } from './chatMessageActions'
-import {BrandKitWorkflowCard} from './components/BrandKitWorkflowCard'
-import {BRAND_KIT_LEAF} from './brandKitWorkflow'
 import {useCloudStatus} from './workspace-owner/useCloudStatus'
 import {useOwnerPersistence} from './workspace-owner/useOwnerPersistence'
 import {useGuestPersistence} from './workspace-owner/useGuestPersistence'
 import {useGuestRecovery} from './workspace-owner/useGuestRecovery'
-import {FooterSocialCard} from './components/FooterSocialCard'
-import {type RepairQuestionBinding} from './repairQuestion'
 import {deriveProjectChecklist} from './projectChecklist'
-import {ProjectChecklistCard} from './components/ProjectChecklistCard'
-import {WorkspaceEditorToolPanel} from './components/WorkspaceEditorToolPanel'
-import {WorkspaceEditingComposer} from './components/WorkspaceEditingComposer'
 import {workspaceMediaAttachmentActions} from './workspaceMediaAttachmentActions'
 import {WorkspaceEditor} from './components/WorkspaceEditor'
 import {ProjectPreviewCanvas} from './components/ProjectPreviewCanvas'
-import {ProjectChatTranscript,ProjectChatControls} from './components/ProjectChatSurface'
 import {useAccountDepContext} from './useAccountDepContext'
 import {useOwnedProjectGraphWorkspace} from './project-graph/useProjectGraphWorkspace'
 import {createSiteAdoptionPort} from './project-graph/site-adoption'
 import {commitWorkspaceSite} from './workspaceSiteCommit'
-import {ProjectGraphMapSurface,ProjectGraphChatTurns} from './project-graph/ProjectGraphSurface'
-import {parseProjectGraphRequest} from './project-graph/plan'
+import {WorkspaceSiteMap} from './components/WorkspaceSiteMap'
+import {WorkspaceSiteDiagnostics} from './components/WorkspaceSiteDiagnostics'
 import {useWorkspaceRouteEntrance,useWorkspaceInitialRoute} from './useWorkspaceRouteEntrance'
 import {WorkspaceHistoryDrawer} from './components/WorkspaceHistoryDrawer'
 import {useScopedHistory} from './useScopedHistory'
@@ -65,81 +45,38 @@ import {WorkspaceSystemDrawers} from './components/WorkspaceSystemDrawers'
 import {WorkspaceSystemUnavailable} from './components/WorkspaceSystemUnavailable'
 import {WorkspaceSystemChat} from './components/WorkspaceSystemChat'
 import {WorkspaceNotice} from './components/WorkspaceNotice'
-import {Assistant,OurStudioSparkle,projectAssistantPresentation,activeProjectAssistantPresentation} from './components/StudioAssistant'
-import {builderNextActions,isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
-import {rankDojoSuggestions,type SuggestionRequest} from './neoComposerRank'
-import {builderComposerDrafts} from './builderComposerDrafts'
+import {nextLeafAction,type BuilderNextAction} from './builderNextActions'
 import {exportWorkspaceSite} from './workspaceSiteExport'
 import {useWorkspaceReleaseState} from './useWorkspaceReleaseState'
-import {validReleaseChatAction} from './releaseChatAction'
-import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
 import {checkOwnerAdminGraphAccess} from './firebaseOwnerAdminAccess'
 import {useSystemEditorScope} from './useSystemEditorScope'
 import {SYSTEM_PROJECT_ID} from './protectedSystemProject'
 import {queueQuestionBlock as composerQuestionBlock} from './promptQueue'
-import {PrivateChatMemoryCard,useProjectChatRollup} from './components/PrivateChatMemoryCard'
-import {BrandKitSummary} from './components/BrandKitSummary'
-import { buildElementGraph } from './elementGraph'
-import {selectedElementRole} from './selectedElementRole'
-import {historicalProgress} from './chatProgressPresentation'
 import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, verifyResponsiveSite, type ResponsiveEvidence } from './responsiveVerification'
 import { GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type SetStateAction } from 'react'
-import { onAuthStateChanged, type User } from 'firebase/auth'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  requestAiImages,
-} from './aiClient'
-import { computeVariantDiff } from './abDiff'
-import { extractVariantVisualPreview } from './abScope'
-import { AssumptionChecklist } from './AssumptionChecklist'
-import { ChangeABCard } from './ChangeABCard'
-import { saveCloudProject } from './cloudProjects'
-import {
-  autoCompileSite,
   buildDependencyMap,
-  getNodeAncestors,
-  requiresOwnerInput,
-  type AccountDepContext,
   type AccountViewId,
 } from './dependencyMap'
-import { AuthModal } from './components/AuthModal'
 import {WorkspaceBuilderHeader} from './components/WorkspaceBuilderHeader'
 import {WorkspacePreviewToolbar} from './components/WorkspacePreviewToolbar'
 import {WorkspaceSitePublishReview} from './components/WorkspaceSitePublishReview'
 import {WorkspaceSiteAccountDialog} from './components/WorkspaceSiteAccountDialog'
 import {WorkspaceSelectionActionsMenu} from './components/WorkspaceSelectionActionsMenu'
-import { DiagnosticsDrawer } from './components/DiagnosticsDrawer'
-import { Icon, icons, minimalIcon } from './components/Icon'
-import { answerHomeContext, homeRevisionKey } from './homeComposerContext'
 import {mobilePlanningPanel} from './mobilePlanningPanel'
 import {PlanningWorkingMap} from './components/PlanningWorkingMap'
-import type {GraphNodeProgress} from './graphSiteCompiler'
-import {resolveNewerBuiltVersion,planningStarterSuggestions} from './revisionCoherence'
+import {resolveNewerBuiltVersion} from './revisionCoherence'
 import {bindAxiomInstancePair,type AxiomInstancePair} from './axiomSiteInstance'
 import {OnboardingTour,readTourPersistence} from './components/OnboardingTour'
 import {mapLeafAction} from './mapLeafAction'
-import { DependencyMapView } from './DependencyMapView'
-import type { SavedElementStyle } from './EditInspector'
-import { draftContent } from './ownerDrafts'
-import { auth, firebaseTarget, signOutUser } from './firebase'
-import { clearOtherVerificationRequest } from './emailVerificationFlow'
-import {
-  getFollowUpsForLogoChoice,
-  getFollowUpsForLogoTest,
-  getFollowUpsForLogoUpload,
-  type FollowUpOption,
-} from './followUps'
-import { ImageABCard, type AiImageOption } from './ImageABCard'
-import { LogoABCard } from './LogoABCard'
+import {auth,firebaseTarget} from './firebase'
+import {WorkspaceIdentityBoundary,type WorkspaceIdentityProps} from './workspaceIdentityBoundary'
+import { type AiImageOption } from './ImageABCard'
 import { type CustomLogoSpec, type LogoPairRequest } from './logoStudio'
-import { SiteBrandingCard, type BrandingTabId } from './SiteBrandingCard'
-import { readGuestHandoff, type GuestHandoff } from './guestDraftRecovery'
-import {projectDisplayName,projectNameAfterBuild,isPlaceholderProjectName} from './projectDisplayName'
-import { createBlankProject, isEmptyPlanningProject, loadProjectsState, saveProjectsState, exportProjectBackup, importProjectBackup, type ProjectRecord } from './projectStorage'
-import { PlanReviewCard } from './PlanReviewCard'
-import { CapabilityInstallCard } from './components/CapabilityInstallCard'
+import { type BrandingTabId } from './SiteBrandingCard'
+import {projectDisplayName} from './projectDisplayName'
 import {capabilityReleaseBlockers,type CapabilityBindings} from './capabilityInstallFlow'
-import {type ContextMenuMediaTab,type ContextMenuTab} from './PreviewContextMenu'
 import {workspaceVerifiedRepairActions} from './workspaceVerifiedRepairActions'
 import {workspaceMapOwnerInputActions} from './workspaceMapOwnerInputActions'
 import {workspaceResponsiveRepairActions} from './workspaceResponsiveRepairActions'
@@ -150,45 +87,32 @@ import {workspaceTypedGraphEditActions} from './workspaceTypedGraphEditActions'
 import {workspacePlanRunActions} from './workspacePlanRunActions'
 import {stopWorkspaceActiveRun} from './workspaceStopRun'
 import {workspaceContentActions} from './workspaceContentActions'
-import {workspaceElementSelectionActions} from './workspaceElementSelectionActions'
-import {workspaceElementMutationActions} from './workspaceElementMutationActions'
+import {useWorkspaceSelectionState} from './useWorkspaceSelectionState'
+import {workspaceEditorActions} from './workspaceEditorActions'
 import {workspaceGraphPairActions} from './workspaceGraphPairActions'
 import {workspacePreviewPairActions} from './workspacePreviewPairActions'
 import {workspaceFirstDraftPairActions} from './workspaceFirstDraftPairActions'
 import {useWorkspacePreviewEvents} from './useWorkspacePreviewEvents'
 import {useWorkspacePreviewBridge} from './useWorkspacePreviewBridge'
 import {useWorkspacePreviewDocument} from './useWorkspacePreviewDocument'
-import {getSelectedMoveMeta} from './editorSelectionOperations'
-import { ThinkingTodo, type TodoRunState } from './ThinkingTodo'
-import { VisualABCard, type VisualPreset } from './VisualABCard'
+import { type VisualPreset } from './VisualABCard'
 import { WaveguideBackground } from './WaveguideBackground'
-import { StudioHome } from './components/StudioHome'
-import { ImplementationPlanCard } from './components/ImplementationPlanCard'
-import { DependencyGraphTimeline } from './components/DependencyGraphTimeline'
-import { readSavedTimeline, type GraphTimelineSnapshot } from './dependencyTimeline'
-import { StudioLoader,LocalInventoryUnavailable } from './components/StudioLoader'
+import { readSavedTimeline } from './dependencyTimeline'
+import {StudioLoader} from './components/StudioLoader'
+import {renderWorkspaceEntryGate,renderGuestHandoffStatus} from './components/WorkspaceEntryGate'
+import {WorkspaceHomeRoute} from './components/WorkspaceHomeRoute'
 import { PortalTransition } from './components/PortalTransition'
 import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE,isDojoUnavailableMessage } from './dojoCapabilities'
-import { readWorkspaceLocation, workspaceRouteProject, workspaceHref, isSystemGraphLocation, SYSTEM_PREVIEW_HREF, SYSTEM_TODO_HREF, systemWorkspaceReturnState, systemWorkspaceReturnProject } from './workspaceRoute'
+import { readWorkspaceLocation, workspaceRouteProject, isSystemGraphLocation, SYSTEM_PREVIEW_HREF, systemWorkspaceReturnState, systemWorkspaceReturnProject } from './workspaceRoute'
 import {
   assets,
   getActivePage,
-  getElementLabel,
-  getParentElementId,
   normalizeSite,
   original,
-  sectionLabels,
-  type ElementStyle,
-  type HeroBlockId,
   type LogEntry,
   type LogFilter,
   type LogLevel,
-  type Message,
-  type RetryAction,
-  type SectionId,
-  type SelectedElement,
   type Site,
-  type TodoStepItem,
   type Version,
 } from './builderData'
 
@@ -198,17 +122,10 @@ function formatTime() {
 
 /** The owner is the lifecycle boundary for every editor state, ref, async callback and cache. */
 export default function App() {
-  const [identity, setIdentity] = useState<User | null | undefined>(OWNER_LOCAL_ONLY?null:undefined)
-  const [authError, setAuthError] = useState(false)
-  const [guestHandoff,setGuestHandoff]=useState<GuestHandoff|null>(null)
-  const [guestHandoffError,setGuestHandoffError]=useState<{owner:string;message:string}|null>(null)
-  useEffect(() => OWNER_LOCAL_ONLY?undefined:onAuthStateChanged(auth, user => { clearOtherVerificationRequest(user?.uid); setAuthError(false); setIdentity(user) }, () => setAuthError(true)), [])
-  if (authError) return <main className="grid min-h-dvh place-items-center bg-shell text-sm text-ink" role="alert">Account identity could not be confirmed. Reload to retry.</main>
-  if (identity === undefined) return <StudioLoader />
-  return <WorkspaceApp key={identity ? 'owner:'+identity.uid : 'guest'} authUser={identity} guestHandoff={identity?(guestHandoff?.owner===identity.uid?guestHandoff:readGuestHandoff(window.sessionStorage,identity.uid)):null} onGuestHandoff={h=>{setGuestHandoff(h);setGuestHandoffError(null)}} guestHandoffError={identity&&guestHandoffError?.owner===identity.uid?guestHandoffError.message:null} onGuestHandoffError={setGuestHandoffError} />
+  return <WorkspaceIdentityBoundary Workspace={WorkspaceApp}/>
 }
 
-export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,onGuestHandoffError }: { authUser: User | null;guestHandoff:GuestHandoff|null;onGuestHandoff:(h:GuestHandoff|null)=>void;guestHandoffError:string|null;onGuestHandoffError:(e:{owner:string;message:string})=>void }) {
+export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,onGuestHandoffError }: WorkspaceIdentityProps) {
   const guest = authUser === null
   const {initialStore,projects,setProjects,workspaceView,setWorkspaceView,activeProjectId,setActiveProjectId,guestInventoryUnavailable}=useWorkspaceInitialRoute(guest)
   const {workspaceViewRef,workspaceProjectRef,routeTargetRef,routeLoading,routePreviewReady,setRoutePreviewReady,routeParticleKey,routeScene,showRouteLoader,transitionWorkspace,finishRouteLoader}=useWorkspaceRouteEntrance(workspaceView,activeProjectId)
@@ -218,33 +135,8 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
 
   const [versions, setVersions] = useState<Version[]>(activeProject.versions)
   const [current, setCurrent] = useState<number>(activeProject.current)
-  const [messages, setStoredMessages] = useState<Message[]>(activeProject.messages)
-  const setMessages = useCallback((next:SetStateAction<Message[]>)=>{
-    if(typeof next!=='function'){setStoredMessages(next);return}
-    const now=Date.now()
-    setStoredMessages(previous=>timestampAppendedMessages(previous,next(previous),now))
-  },[])
-  const [messageClock,setMessageClock]=useState(()=>Date.now())
-  useEffect(()=>{const timer=window.setInterval(()=>setMessageClock(Date.now()),30000);return()=>window.clearInterval(timer)},[])
-  const memoryProject=useMemo(()=>({...activeProject,id:activeProjectId,versions,current,messages}),[activeProjectId,activeProject.cloudRevision,activeProject.initialPrompt,versions,current,messages])
-  const {memory:conversationMemory,rollup:chatRollup,expanded:memoryExpanded,setExpanded:setMemoryExpanded}=useProjectChatRollup(memoryProject,authUser?.uid??null)
-
-  const localMessagesRef = useRef(messages)
-  localMessagesRef.current = messages
-  const localBuildLock = useRef(false)
-  const [localBuildBusy,setLocalBuildBusy] = useState(false)
-  const [neoDagMapRun,setNeoDagMapRun]=useState<NeoDagMapRun|null>(null)
-  const neoDagUndo=useRef<{before:Site;execution:NeoDagExecution;projectId:string;version:number;owner:string|null}|null>(null)
-  const goalUndo=useRef<{before:Site;receipt:GoalPassReceipt;projectId:string;version:number;owner:string|null}|null>(null)
-  const [localBuildError,setLocalBuildError] = useState('')
-  const [planningProgress,setPlanningProgress]=useState<{projectId:string;revision:number;seal:string;nodes:GraphNodeProgress[]}|null>(null)
-  const [prompt, setPrompt] = useState(() => activeProject.messages.length === 0 ? activeProject.initialPrompt ?? '' : '')
-  const repairDraftRef=useRef<RepairQuestionBinding|null>(null)
-  const brandKitReviewSerial=useRef(0)
-  const brandKitApprovalLock=useRef(false)
-  const attemptedAutomaticRepairs=useRef(new Set<string>())
-  const [requestedTodo,setRequestedTodo]=useState<{projectId:string;revision:number;owner:string|null}|null>(null)
-  const [automaticRepairBlocked,setAutomaticRepairBlocked]=useState<{projectId:string;revision:number;ids:string[]}|null>(null)
+  const {messages,setMessages,messageClock,conversationMemory,chatRollup,memoryExpanded,setMemoryExpanded,localMessagesRef}=useWorkspaceConversation(activeProject,activeProjectId,versions,current,authUser)
+  const {localBuildLock,localBuildBusy,setLocalBuildBusy,neoDagMapRun,setNeoDagMapRun,neoDagUndo,goalUndo,localBuildError,setLocalBuildError,planningProgress,setPlanningProgress,prompt,setPrompt,repairDraftRef,brandKitReviewSerial,brandKitApprovalLock,attemptedAutomaticRepairs,requestedTodo,setRequestedTodo,automaticRepairBlocked,setAutomaticRepairBlocked}=useWorkspaceRequestState(activeProject)
   const [device, setDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop')
   const [mobilePanel, setMobilePanel] = useState<'chat' | 'preview'>(() => mobilePlanningPanel(activeProject.versions[activeProject.current]?.site,activeProject.messages,activeProject.id,activeProject.current))
   const [expanded, setExpanded] = useState(false)
@@ -255,9 +147,6 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     update(); small.addEventListener('change', update)
     return () => small.removeEventListener('change', update)
   }, [])
-  const [editMode, setEditMode] = useState(false)
-  const [selectedItems, setSelectedItems] = useState<SelectedElement[]>([])
-  const selected = selectedItems[selectedItems.length - 1] ?? null
   const [revision, setRevision] = useState(0)
   const [wavePulse, setWavePulse] = useState(0)
   const [notice, setNotice] = useState('')
@@ -292,19 +181,9 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const graphPairPreviewEpoch=useRef(0)
   const [graphPairFocus,setGraphPairFocus]=useState<{project:string;version:number;index:number;choice:'A'|'B'}|null>(null)
   const [abClickSpotlight, setAbClickSpotlight] = useState<{ label: string; ids: string[] } | null>(null)
-  const [savedElementStyles, setSavedElementStyles] = useState<SavedElementStyle[]>(() => {
-    try {
-      const raw = guest ? window.localStorage.getItem('ourstudio.guest.savedElementStyles.v2') : null
-      return raw ? (JSON.parse(raw) as SavedElementStyle[]) : []
-    } catch {
-      return []
-    }
-  })
   const [noticeUndoIndex, setNoticeUndoIndex] = useState<number | null>(null)
   const abSpotlightTimerRef = useRef<number | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [toolsOpen, setToolsOpen] = useState(false)
-  const lastSingleSelectedRef = useRef<SelectedElement | null>(null)
   const [logFilter, setLogFilter] = useState<LogFilter>('all')
   const [composerDragActive, setComposerDragActive] = useState(false)
   const [logoStudioOpen, setLogoStudioOpen] = useState(false)
@@ -321,15 +200,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const {publishModalOpen,setPublishModalOpen,publishConnectionsOpen,setPublishConnectionsOpen,domainDraftAt,updateDomainDraft,publishCompletion,setPublishCompletion,publishProgress,setPublishProgress,publishTarget,setPublishTarget}=useWorkspaceReleaseState(authUser?.uid??null,activeProjectId,current)
   const activeProjectIdRef = useRef(activeProjectId)
   activeProjectIdRef.current = activeProjectId
-  const [rewindConfirm,setRewindConfirm]=useState<{projectId:string;revision:number;messageIndex:number;message:Message;target:Version;targetIndex:number}|null>(null)
-  useEffect(()=>setRewindConfirm(null),[activeProjectId,current])
-  const [pendingAttachment, setPendingAttachment] = useState<{ name: string; kind: 'image' | 'video'; file: File } | null>(null)
-  const [activeRun, setActiveRun] = useState<{ prompt: string; target?: string; run: TodoRunState; dependencyTimeline?: GraphTimelineSnapshot } | null>(null)
-  const [builderComposerFocused,setBuilderComposerFocused]=useState(false)
-  const [builderAttachmentOpen,setBuilderAttachmentOpen]=useState(false)
-  const mediaTurnRef=useRef<{projectId:string;owner:string|null;revision:number}|null>(null)
-  const [mediaTurn,setMediaTurn]=useState<{projectId:string;owner:string|null;revision:number}|null>(null)
-  useEffect(()=>{setBuilderComposerFocused(false);setBuilderAttachmentOpen(false)},[activeProjectId])
+  const {rewindConfirm,setRewindConfirm,pendingAttachment,setPendingAttachment,activeRun,setActiveRun,builderComposerFocused,setBuilderComposerFocused,builderAttachmentOpen,setBuilderAttachmentOpen,mediaTurnRef,mediaTurn,setMediaTurn}=useWorkspaceComposerState(activeProjectId,current)
   const [authTick, setAuthTick] = useState(0)
   const {cloudStatus,setCloudStatus,cloudFailures,cloudFailuresRef,cloudRetryInFlight,settleCloudPhase,recordCloudFailure}=useCloudStatus(guest)
   const accountDepContext=useAccountDepContext(authUser,authTick,cloudStatus,cloudFailures,activeProjectId)
@@ -340,17 +211,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   }
   useEffect(()=>{if(OWNER_LOCAL_ONLY||!isSystemGraphLocation(window.location))return;if(!authUser){setAuthModalView('signin');setAuthModalOpen(true);return}if(verifiedAccountReady&&verifiedPlatformAdmin&&privateAdminOwner!==authUser.uid){setAuthModalOpen(false);openPrivateAdmin()}},[authUser?.uid,verifiedAccountReady,verifiedPlatformAdmin,privateAdminOwner,systemRouteEpoch,openPrivateAdmin])
   const {cloudHydratedRef,projectGraphWorkspace}=useOwnedProjectGraphWorkspace(authUser,{...activeProject,versions,current},activeProjectId,!!(authUser&&verifiedAccountReady&&privateAdminOwner!==authUser.uid&&workspaceView==='builder'),()=>activeProjectIdRef.current,createSiteAdoptionPort(()=>auth.currentUser===authUser&&authUser&&cloudHydratedRef.current&&versionsRef.current[currentRef.current]&&(siteRef.current===versionsRef.current[currentRef.current].site||canonicalJson(siteRef.current)===canonicalJson(normalizeSite(versionsRef.current[currentRef.current].site)))?{ownerUid:authUser.uid,projectId:activeProjectIdRef.current,index:currentRef.current,version:versionsRef.current[currentRef.current],nextIndex:versionsRef.current.length}:null,(next,label,leaf)=>{const old=currentRef.current;commitSite(next,label,'Dojo / Neo','Exact authorized graph candidate adopted in the draft. Private sync remains separate.',leaf);setNoticeUndoIndex(old);setMobilePanel('preview')}))
-  const runTimersRef = useRef<number[]>([])
-  const runIntervalRef = useRef<number | null>(null)
-  const activeAbortRef = useRef<AbortController | null>(null)
-  useEffect(() => () => {
-    activeAbortRef.current?.abort()
-    runTimersRef.current.forEach(id=>window.clearTimeout(id))
-    if (runIntervalRef.current) window.clearInterval(runIntervalRef.current)
-  }, [])
-  const activeRunMetaRef = useRef<{ prompt: string; target?: string; startedAt: number; retryBaseVersion?:number; retryAction?: RetryAction; steps: TodoStepItem[] } | null>(null)
-  const prevMsgCountRef = useRef(0)
-  const prevRunningRef = useRef(false)
+  const {runTimersRef,runIntervalRef,activeAbortRef,activeRunMetaRef}=useWorkspaceRunLifecycle()
   const [logs, setLogs] = useState<LogEntry[]>(() => {
     const latest = activeProject.messages.at(-1)
     const restoredRuntimeBlock = readSavedTimeline(latest?.dependencyTimeline)?.state === 'blocked' &&
@@ -371,14 +232,11 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const enhancedBuilderDraft=useRef<{brief:BuilderEditBrief;owner:string|null;projectId:string;version:number;site:string}|null>(null)
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const mapPreviewFocusRef=useRef<{projectId:string;version:number;pageId:string;elementId:string}|null>(null)
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; elementId: string } | null>(null)
-  const [inspectorFocus, setInspectorFocus] = useState<{ tab?: ContextMenuTab; mediaTab?: ContextMenuMediaTab; token: number }>({ token: 0 })
   const rawSite=versions[Math.min(current,versions.length-1)]?.site??original
   const site=useMemo(()=>normalizeSite(rawSite),[rawSite])
   const hasDraft = site.buildPhase !== 'awaiting-clarification'
   const activePage = getActivePage(site)
-  const selectionGraph=useMemo(()=>{if(!selected||selectedItems.length!==1)return null;try{return buildElementGraph(site)}catch{return null}},[versions,current,Boolean(selected),selectedItems.length===1,activePage.id])
-  const selectedRole=selected?selectedElementRole(selectionGraph,selected,activePage.id):'unknown'
+  const {editMode,setEditMode,editDirty,setEditDirty,selectedItems,setSelectedItems,selected,savedElementStyles,setSavedElementStyles,toolsOpen,setToolsOpen,lastSingleSelectedRef,contextMenu,setContextMenu,inspectorFocus,setInspectorFocus,selectionGraph,selectedRole,selectedRef,selectedItemsRef,editModeRef,moveMeta,parentLabel,hasSelectedOverrides}=useWorkspaceSelectionState({site,versions,current,pageId:activePage.id,guest})
   const sitePages = site.pages ?? []
   const [hostInstancePair,setHostInstancePair]=useState<AxiomInstancePair|null>(null)
   const [siteInstancePair,setSiteInstancePair]=useState<AxiomInstancePair|null>(null)
@@ -407,12 +265,6 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   versionsRef.current = versions
   const currentRef = useRef(current)
   currentRef.current = current
-  const selectedRef = useRef(selected)
-  selectedRef.current = selected
-  const selectedItemsRef = useRef(selectedItems)
-  selectedItemsRef.current = selectedItems
-  const editModeRef = useRef(editMode)
-  editModeRef.current = editMode
   const {waveSeqRef,pendingWaveRef,lastScrollYRef,liveManualPreviewSite,setAiSkeleton,clearAiSkeleton,queuePixelWave,handleIframeLoad}=useWorkspacePreviewBridge({iframeRef,mapPreviewFocusRef,siteRef,activeProjectIdRef,currentRef,selectedItemsRef,editModeRef,editMode,selectedItems,setToolsOpen,routeLoading,setRoutePreviewReady})
 
   const {persistGuestProjects,persistGuestStyles}=useGuestPersistence({guest,guestInventoryUnavailable,activeProjectId,versions,current,messages,setProjects,setNotice,formatTime})
@@ -537,9 +389,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     setLogs(prev => [{ id, level, source: blocked ? 'Dojo runtime' : source, message, time: formatTime(), depNodeId: blocked ? DOJO_RUNTIME_NODE_ID : depNodeId }, ...prev].slice(0, 100))
   }
 
-  const [editDirty, setEditDirty] = useState(false)
-  const {setSelectedSingle,patchSelectedItem,removeSelectedItem,focusSelectedItem,clearSelection,toggleAboutSection,selectParentElement,moveSelectedElement,toggleEditMode}=workspaceElementSelectionActions({site,siteRef,selected,selectedRef,selectedItemsRef,selectionGraph,activePage,iframeRef,setSelectedItems,editMode,editDirty,current,liveManualPreviewSite,setEditMode,setEditDirty,setWavePulse,setNotice,commitSite,addLog})
-  const {updateElementStyle,updateElementText,updateElementLink,applyMediaFile,previewElementStyle,previewElementAnimation,replayElementAnimation,previewElementText,applyMediaUrl,resetElementOverrides}=workspaceElementMutationActions({siteRef,selectedItemsRef,activeProjectIdRef,editModeRef,hoverPreviewSite,iframeRef,setEditDirty,setNotice,commitSite,addLog,patchSelectedItem})
+  const {setSelectedSingle,removeSelectedItem,focusSelectedItem,clearSelection,toggleAboutSection,selectParentElement,moveSelectedElement,toggleEditMode,updateElementStyle,updateElementText,updateElementLink,applyMediaFile,previewElementStyle,previewElementAnimation,replayElementAnimation,previewElementText,applyMediaUrl,resetElementOverrides}=workspaceEditorActions({site,siteRef,selected,selectedRef,selectedItemsRef,selectionGraph,activePage,iframeRef,setSelectedItems,editMode,editDirty,current,liveManualPreviewSite,setEditMode,setEditDirty,setWavePulse,setNotice,commitSite,addLog,activeProjectIdRef,editModeRef,hoverPreviewSite})
 
   function commitSite(nextSite: Site, label: string, source = 'Editor', logMessage?: string, depNodeId?: string, capabilityBindings?: CapabilityBindings, keepLivePreview=false) {
     commitWorkspaceSite({versionsRef,currentRef,siteRef,activeProjectIdRef,guest,projects,messages,formatTime,liveManualPreviewSite,pendingWaveRef,clearAiSkeleton,queuePixelWave,setHoverPreviewSite,setVersions,setCurrent,setWavePulse,setNotice,editModeRef,setEditDirty,addLog},nextSite,label,source,logMessage,depNodeId,capabilityBindings,keepLivePreview)
@@ -579,23 +429,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     }
   }, [])
 
-  useEffect(() => {
-    return () => {
-      runTimersRef.current.forEach(id => window.clearTimeout(id))
-      if (runIntervalRef.current) window.clearInterval(runIntervalRef.current)
-    }
-  }, [])
-
-  useEffect(() => {
-    const isRunning = Boolean(activeRun)
-    const msgIncreased = messages.length > prevMsgCountRef.current
-    const justStarted = isRunning && !prevRunningRef.current
-    prevMsgCountRef.current = messages.length
-    prevRunningRef.current = isRunning
-    if ((msgIncreased || justStarted) && chat.current) {
-      chat.current.scrollTop = chat.current.scrollHeight
-    }
-  }, [messages.length, activeRun, mobilePanel])
+  useWorkspaceChatAutoScroll({runTimersRef,runIntervalRef,activeRun,messages,mobilePanel,chat})
 
   useEffect(() => {
     if (!notice) return
@@ -753,91 +587,15 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   function workspaceTypedGraphEditActionsContext(){return workspaceTypedGraphEditActions({siteRef,activeProjectIdRef,currentRef,activeRunMetaRef,localBuildLock,mediaTurnRef,hasDraft,setNotice,setLocalBuildBusy,activeAbortRef,setActiveRun,setMessages,setPrompt,commitSite,setNoticeUndoIndex,setEditMode,setEditDirty,setSelectedItems,setMobilePanel,systemUser,authUser,verifiedAccountReady,cloudHydratedRef})}
   function executeTypedGraphEdit(...args:Parameters<ReturnType<typeof workspaceTypedGraphEditActions>['executeTypedGraphEdit']>){return workspaceTypedGraphEditActionsContext().executeTypedGraphEdit(...args)}
   function applyImageAppearanceEdit(...args:Parameters<ReturnType<typeof workspaceTypedGraphEditActions>['applyImageAppearanceEdit']>){return workspaceTypedGraphEditActionsContext().applyImageAppearanceEdit(...args)}
-  function runPrompt(rawText: string, overrideItems?: SelectedElement[], options?: { autoApply?: boolean }) {
-    const incoming=rawText.trim()
-    const enhanced=enhancedBuilderDraft.current
-    const normalized=resolveBuilderEditBrief(incoming,siteRef.current,overrideItems??selectedItems,enhanced?.brief,Boolean(enhanced&&enhanced.owner===(auth.currentUser?.uid??null)&&enhanced.projectId===activeProjectIdRef.current&&enhanced.version===currentRef.current&&enhanced.site===canonicalJson(siteRef.current)))
-    if(normalized.reason){setNotice(normalized.reason);return}
-    const text=normalizeDojoAddress(normalized.text??incoming)
-    if (!text) return
-    if(activeRun||localBuildBusy||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the current request to finish. Your draft is unchanged.');return}
-    const request={incoming,text,overrideItems}
-    if(routeSpecialPrompt({selectedItems,pendingAttachment,repairDraftRef,setPrompt,setMobilePanel,localBuildLock,setLocalBuildBusy,projectGraphWorkspace,setMessages,activeProjectIdRef,currentRef,siteRef,hasDraft,authUser,verifiedAccountReady,cloudHydratedRef,setNotice,startGraphPair,goalPassOwnerReady,commitSite},request))return
-    if(routeEvidencePrompt({selectedItems,pendingAttachment,repairDraftRef,hasDraft,siteRef,responsiveEvidenceRef,executeSiteNeoDag,setMessages,setPrompt,setMobilePanel,activeProject,executeGoalPass,checklistGraph,checklist,authUser,verifiedAccountReady,cloudHydratedRef,setNotice,activeProjectIdRef,currentRef,localBuildLock,setLocalBuildBusy},request))return
-    const snapshot=routeRequirementPrompt({siteRef,checklist,checklistGraph,guest,pendingAttachment,selectedItems,setMessages,setPrompt,setMobilePanel,repairDraftRef,activeRun,localBuildBusy,authUser,activeProjectIdRef,currentRef,setRequestedTodo,chat,localMessagesRef,revealMapQuestion,setNotice,openGuidedBrandKit,verifiedAccountReady,cloudHydratedRef,hasDraft,openMapOwnerInput,handleInspectFromDepMap,startFirstDraftPair,runPlanFlow,builderDraftOptions},request)
-    if(!snapshot)return
-    if(routeExactEditPrompt({pendingAttachment,activeProject,guest,authUser,verifiedAccountReady,cloudHydratedRef,ownerNameSave,setNotice,activeProjectIdRef,currentRef,siteRef,localBuildLock,setLocalBuildBusy,cloudSnapshotRef,acknowledgedCloud,conflicts,confirmed,cloudWrites,setCloudStatus,queuePixelWave,versionsRef,setProjects,setHoverPreviewSite,setVersions,setCurrent,setMessages,setWavePulse,setPrompt,setMobilePanel,settleCloudPhase,addLog,recordCloudFailure,reconnect,formatTime,localMessagesRef,updateElementStyle,updateElementText},request,snapshot))return
-    routeFeaturePrompt({pendingAttachment,hasDraft,executeTypedGraphEdit,setPrompt,setMobilePanel,setMessages,executeGoalPass,commitFooterSocialLinks,activeProjectIdRef,currentRef,commitSite,versionsRef,current,scopedModuleRemoval,setSelectedItems,setNoticeUndoIndex,setNotice,runPlanFlow,handleGenerateLogoPair,startAiImageTurn},request,snapshot)
+  function runPrompt(...args:Parameters<ReturnType<typeof workspacePromptDispatcher>['runPrompt']>){return workspacePromptDispatcher({enhancedBuilderDraft,siteRef,selectedItems,activeProjectIdRef,currentRef,setNotice,activeRun,localBuildBusy,activeRunMetaRef,localBuildLock,mediaTurnRef,pendingAttachment,repairDraftRef,setPrompt,setMobilePanel,setLocalBuildBusy,projectGraphWorkspace,setMessages,hasDraft,authUser,verifiedAccountReady,cloudHydratedRef,startGraphPair,goalPassOwnerReady,commitSite,responsiveEvidenceRef,executeSiteNeoDag,activeProject,executeGoalPass,checklistGraph,checklist,guest,setRequestedTodo,chat,localMessagesRef,revealMapQuestion,openGuidedBrandKit,openMapOwnerInput,handleInspectFromDepMap,startFirstDraftPair,runPlanFlow,builderDraftOptions,ownerNameSave,cloudSnapshotRef,acknowledgedCloud,conflicts,confirmed,cloudWrites,setCloudStatus,queuePixelWave,versionsRef,setProjects,setHoverPreviewSite,setVersions,setCurrent,setWavePulse,settleCloudPhase,addLog,recordCloudFailure,reconnect,formatTime,updateElementStyle,updateElementText,executeTypedGraphEdit,commitFooterSocialLinks,current,scopedModuleRemoval,setSelectedItems,setNoticeUndoIndex,handleGenerateLogoPair,startAiImageTurn}).runPrompt(...args)}
 
-  }
-
-  // Index prompts are consumed once, only after the exact owner/project editor is mounted.
-  useEffect(()=>{
-    const handoff=homeHandoffRef.current
-    if(!handoff||workspaceView!=='builder'||routeScene!=='settled'||activeRun)return
-    if(handoff.projectId!==activeProjectId||(auth.currentUser?.uid??null)!==handoff.owner){
-      homeHandoffRef.current=null;return
-    }
-    homeHandoffRef.current=null
-    const project=projects.find(p=>p.id===handoff.projectId)
-    if(!project)return
-    const scoped={...project,versions,current,messages}
-    if(homeRevisionKey(scoped)!==handoff.revisionKey){setPrompt(handoff.text);setNotice('The selected revision changed. Review your prompt before sending.');return}
-    if(handoff.kind==='new'){
-      if(messages.length||siteRef.current.buildPhase!=='awaiting-clarification'){setPrompt(handoff.text);setNotice('The draft changed. Review your saved brief before sending.');return}
-      const blog=startBlog(siteRef.current,handoff.text)
-      if(blog){
-        commitSite({...blog,dojoIntent:generalNewSiteScope(originalLocalPrompt(handoff.text))??{kind:'website',requested:['blog'],installed:[],reviewIntent:true}},'Created blog draft','Local editor')
-        setProjects(prev=>prev.map(p=>p.id===project.id?{...p,name:projectNameAfterBuild(p.name,blog.title)}:p))
-        setMessages([{prompt:handoff.text,reply:'Your blog draft is ready. Open Blog posts to write or edit articles. Search and the reader work in preview. Subscriptions and publishing are disconnected.',versionIndex:currentRef.current}])
-        setMobilePanel('preview')
-        return
-      }
-      if(generalNewSiteScope(originalLocalPrompt(handoff.text))){startFirstDraftPair(handoff.text,project.id,handoff.owner);return}
-      runPlanFlow('auto','new-site',handoff.text);return
-    }
-    const reply=answerHomeContext(scoped,handoff.text)
-    if(reply){
-      setMessages(prev=>[...prev,{prompt:handoff.text,reply}]);return
-    }
-    // A follow-up must not replace the original required-input questionnaire.
-    if(siteRef.current.buildPhase==='awaiting-clarification'&&messages.some(m=>m.clarifyingQuestions?.length&&!m.clarifySubmitted)){
-      setPrompt(handoff.text);setNotice('Finish the existing required details before sending this follow-up.');return
-    }
-    runPrompt(handoff.text,[])
-  },[workspaceView,activeProjectId,routeScene,activeRun])
+  useWorkspaceHomePromptHandoff({homeHandoffRef,workspaceView,routeScene,activeRun,activeProjectId,projects,versions,current,messages,setPrompt,setNotice,siteRef,commitSite,setProjects,setMessages,currentRef,setMobilePanel,startFirstDraftPair,runPlanFlow,runPrompt})
 
   const builderComposerLocked=Boolean(activeRun||localBuildBusy||mediaTurn)
   const builderComposerDialog=Boolean(authModalOpen||accountOpen||projectsOpen||pagesOpen||deviceOpen||tourOpen||historyOpen||publishModalOpen||publishConnectionsOpen||contextMenu||logoStudioOpen||(selected&&toolsOpen)||builderAttachmentOpen||(requestedTodo?.projectId===activeProjectId&&requestedTodo.revision===current&&requestedTodo.owner===(authUser?.uid??null))||composerQuestionBlock(messages))
   const builderComposerExpanded=Boolean(builderComposerFocused||prompt.trim()||pendingAttachment||builderAttachmentOpen||builderComposerLocked)
-  const candidateDrafts=useMemo(()=>hasDraft?builderComposerDrafts(site,checklist,selectedItems,selectedRole,checklistGraph):planningStarterSuggestions(),[hasDraft,site,checklist,selectedItems,selectedRole,checklistGraph])
-  const suggestionKey=JSON.stringify([activeProjectId,current,activePage.id,selectedItems.map(i=>i.id),authUser?.uid??null,candidateDrafts]);
-  const suggestionRequest:SuggestionRequest=useMemo(()=>({scope:suggestionKey,drafts:candidateDrafts}),[suggestionKey])
-  const expectedRank=useMemo(()=>rankDojoSuggestions(suggestionRequest),[suggestionRequest]);
-  const [neoRank,setNeoRank]=useState<ReturnType<typeof rankDojoSuggestions>|null>(null)
-  useEffect(()=>{
-    if(workspaceView!=='builder'||systemUser||isSystemGraphLocation(window.location)||!hasDraft||builderComposerLocked||builderComposerDialog||!candidateDrafts.length||typeof Worker==='undefined'||document.visibilityState!=='visible')return
-    let live=true,worker:Worker|undefined;let timer:number|undefined;
-    try{worker=new Worker(new URL('./neoComposerRank.worker.ts',import.meta.url),{type:'module',name:'Neo current suggestion ranking'});worker.onmessage=event=>{if(live&&JSON.stringify(event.data)===JSON.stringify(expectedRank))setNeoRank(event.data);worker?.terminate();if(timer!==undefined)window.clearTimeout(timer)};worker.onerror=()=>worker?.terminate();timer=window.setTimeout(()=>worker?.terminate(),3000);worker.postMessage(suggestionRequest)}catch{}
-    return()=>{live=false;worker?.terminate();if(timer!==undefined)window.clearTimeout(timer)}
-  },[workspaceView,systemUser,suggestionRequest,hasDraft,builderComposerLocked,builderComposerDialog])
-  const rank=neoRank?.scope===suggestionKey?neoRank:expectedRank
-  const builderDraftOptions=rank.keys.flatMap(key=>candidateDrafts.filter(d=>d.key===key))
-  const builderComposerSuggestionsVisible=Boolean(!builderComposerLocked&&!builderComposerDialog&&!prompt.trim()&&!repairDraftRef.current&&!pendingAttachment)
-  const builderDrafts=builderComposerSuggestionsVisible?builderDraftOptions:[]
-  const builderIdlePhrases=builderDraftOptions.map(suggestion=>suggestion.label)
-  const builderShowTyping=!builderComposerExpanded&&!builderComposerDialog&&!prompt&&builderIdlePhrases.length>0
-  function prefillBuilderDraft(text:string){
-    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||input.current?.value.trim()||
-      activeProjectIdRef.current!==activeProjectId||currentRef.current!==current||(auth.currentUser?.uid??null)!==(authUser?.uid??null))return
-    if(hasDraft&&(getActivePage(siteRef.current).id!==activePage.id||JSON.stringify(selectedItemsRef.current.map(item=>item.id))!==JSON.stringify(selectedItems.map(item=>item.id))))return
-    setPrompt(text);setMobilePanel('chat');setBuilderComposerFocused(true);requestAnimationFrame(()=>input.current?.focus())
-  }
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    if(builderComposerLocked||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current)return
-    runPrompt(prompt)
-  }
+  const {builderDraftOptions,builderDrafts,builderIdlePhrases,builderShowTyping,ranked}=useWorkspaceComposerSuggestions({hasDraft,site,checklist,selectedItems,selectedRole,checklistGraph,activeProjectId,current,activePage,authUser,workspaceView,systemUser,builderComposerLocked,builderComposerDialog,prompt,repairDraftRef,pendingAttachment,builderComposerExpanded})
+  const {prefillBuilderDraft,submit,onDraftChange,promptAssistProps}=workspaceComposerActions({activeRunMetaRef,localBuildLock,mediaTurnRef,input,activeProjectIdRef,activeProjectId,currentRef,current,authUser,hasDraft,siteRef,activePage,selectedItemsRef,selectedItems,setPrompt,setMobilePanel,setBuilderComposerFocused,builderComposerLocked,runPrompt,prompt,enhancedBuilderDraft,site,selectionGraph,messages,repairDraftRef,pendingAttachment,activeRun,localBuildBusy})
 
   const {routeMediaFile,handleAttachFile}=workspaceMediaAttachmentActions({builderComposerLocked,interactionLocked:()=>Boolean(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current),authUser,selected,editMode,setNotice,addLog,applyMediaFile,setPendingAttachment})
 
@@ -880,132 +638,20 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     }
   }
 
-  const moveMeta = getSelectedMoveMeta(site,selected)
-  const parentId = selected ? getParentElementId(selected.id) : null
-  const parentLabel = parentId ? getElementLabel(parentId) : null
-  const hasSelectedOverrides = selected
-    ? Boolean(site.styles[selected.id] || site.textOverrides[selected.id] || site.mediaOverrides[selected.id])
-    : false
 
-  if(guestInventoryUnavailable)return <LocalInventoryUnavailable/>
-  if(authUser&&!verifiedAccountReady)return <main className="grid min-h-dvh place-items-center bg-shell px-4 text-sm text-ink"><div className="max-w-sm space-y-3 text-center"><h1 className="text-xl font-semibold">Verify your email</h1><p className="text-muted">Your account is signed in. Verify your email before using your private cloud workspace. Guest drafts remain on this device.</p><button type="button" onClick={()=>openAuthModal('verify')} className="rounded-lg bg-white px-4 py-2 font-medium text-black">Verify email</button><button type="button" onClick={()=>void signOutUser()} className="block w-full rounded-lg px-3 py-2 text-muted hover:text-white">Sign out to use local drafts</button></div><AuthModal open={authModalOpen} initialView="verify" authUser={authUser} cloudStatus="idle" onClose={()=>setAuthModalOpen(false)} onVerificationConfirmed={()=>{setVerifiedAccountReady(true);setAuthModalOpen(false);setAuthTick(t=>t+1)}} onProfileUpdated={()=>setAuthTick(t=>t+1)}/></main>
-  if (authUser && !cloudHydratedRef.current && privateAdminOwner!==authUser.uid) {
-    if (cloudStatus !== 'error') return <StudioLoader />
-    return <main className="grid min-h-dvh place-items-center bg-shell text-sm text-ink">
-      <div role="alert" className="space-y-3 text-center">
-        <p>Your private cloud workspace could not be loaded.</p>
-        <button type="button" onClick={()=>void signOutUser()} className="rounded-lg border px-3 py-2">Sign out to use local drafts</button>
-      </div>
-    </main>
-  }
-  const guestHandoffStatus=authUser&&(guestHandoffError||guestHandoff&&recoveryMessage)?<div role="status" className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-muted"><span className="flex-1">{guestHandoffError||recoveryMessage}</span>{guestHandoff&&!guestHandoffError&&<button type="button" disabled={recoveryBusy} onClick={()=>void recoverDeviceDraft()} className="rounded-md bg-white/10 px-3 py-2">Retry save</button>}</div>:null
+  const entryGate=renderWorkspaceEntryGate({guestInventoryUnavailable,authUser,verifiedAccountReady,authModalOpen,openAuthModal,setAuthModalOpen,setVerifiedAccountReady,setAuthTick,cloudHydratedRef,privateAdminOwner,cloudStatus})
+  if(entryGate)return entryGate
+  const guestHandoffStatus=renderGuestHandoffStatus({authUser,guestHandoffError,guestHandoff,recoveryMessage,recoveryBusy,recoverDeviceDraft})
   const privateAdminActive=Boolean(authUser&&privateAdminOwner===authUser.uid)
   const routeOverlay=routeLoading ? <PortalTransition key={routeLoading.id} entrance={routeLoading} ready={!routeLoading.waitForPreview||privateAdminActive||workspaceView==='home'||!hasDraft||routePreviewReady===routeLoading.id} target={routeTargetRef} onDone={()=>finishRouteLoader(routeLoading)} /> : null
   if(privateAdminActive&&!systemScope.ready&&!systemScope.failed)return <StudioLoader brief />
   if(privateAdminActive&&!systemScope.ready)return <WorkspaceSystemUnavailable failed={systemScope.failed} onRetry={systemScope.retry} onClose={()=>closePrivateAdmin()}/>
 
-  if (!privateAdminActive && workspaceView === 'home') {
-    const resume = projects.find(p => p.id === activeProjectId && !isEmptyPlanningProject(p))
-      ?? projects.find(p => !isEmptyPlanningProject(p))
-    return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="home" className="min-h-dvh os-route-target"><StudioHome
-      onStart={startFromHome}
-      initialDraft={sourceHomeHandoff.current?.owner===authUser?.uid?sourceHomeHandoff.current??undefined:undefined}
-      onInitialDraftConsumed={()=>{sourceHomeHandoff.current=null}}
-      routeScene={routeScene}
-      routeParticlePulse={routeParticleKey}
-      projects={projects.filter(p => !isEmptyPlanningProject(p))}
-      onOpenProject={openHomeProject}
-      onRenameProject={renameHomeProject}
-      onCreateNew={() => { setPendingAttachment(null); finishHomePlanning(false) }}
-      authUser={authUser}
-      accountDialogOpen={authModalOpen}
-      getAdminToken={authUser?privateAdminToken:undefined}
-      onOpenPrivateAdmin={openPrivateAdmin}
-      showAdminMode={verifiedPlatformAdmin}
-      onOpenDepMapAccount={()=>resume?openSiteTodo(resume.id):openAuthModal('my-sites')}
-      onOpenAccount={view=>openAuthModal(view??(authUser?'profile':'signin'))}
-      cloudStatus={cloudStatus}
-      onSignOut={()=>void signOutUser().then(()=>setNotice('Signed out. Local drafts remain saved.'))}
-      busy={Boolean(activeRun || localBuildBusy)}
-      planningAttachment={pendingAttachment?.name}
-      onRemovePlanningAttachment={()=>setPendingAttachment(null)}
-      onResume={resume ? () => switchProject(resume.id) : undefined}
-      onImport={authUser ? file=>void importPrivateBackup(file) : undefined}
-      importError={backupError}
-    />
-    <AuthModal onGuestSignIn={beginGuestSignIn} guestHandoffStatus={guestHandoffStatus} open={authModalOpen} homeAlignedClose initialView={authModalView} authUser={authUser} cloudStatus={cloudStatus} projects={projects}
-      onOpenProject={switchProject} onCreateNew={()=>finishHomePlanning(false)}
-      onClose={()=>setAuthModalOpen(false)} onAuthenticated={provider=>{setAuthTick(t=>t+1);setNotice(`Signed in with ${provider}. Syncing projects…`)}}
-      onProfileUpdated={message=>{setAuthTick(t=>t+1);setNotice(message)}}/>
-    </div>{routeOverlay}</>
-  }
+  if (!privateAdminActive && workspaceView === 'home') return <WorkspaceHomeRoute projects={projects} activeProjectId={activeProjectId} routeTargetRef={routeTargetRef} routeScene={routeScene} startFromHome={startFromHome} sourceHomeHandoff={sourceHomeHandoff} authUser={authUser} routeParticleKey={routeParticleKey} openHomeProject={openHomeProject} renameHomeProject={renameHomeProject} setPendingAttachment={setPendingAttachment} finishHomePlanning={finishHomePlanning} authModalOpen={authModalOpen} privateAdminToken={privateAdminToken} openPrivateAdmin={openPrivateAdmin} verifiedPlatformAdmin={verifiedPlatformAdmin} openSiteTodo={openSiteTodo} openAuthModal={openAuthModal} cloudStatus={cloudStatus} setNotice={setNotice} activeRun={activeRun} localBuildBusy={localBuildBusy} pendingAttachment={pendingAttachment} switchProject={switchProject} importPrivateBackup={importPrivateBackup} backupError={backupError} beginGuestSignIn={beginGuestSignIn} guestHandoffStatus={guestHandoffStatus} authModalView={authModalView} setAuthModalOpen={setAuthModalOpen} setAuthTick={setAuthTick} routeOverlay={routeOverlay} />
 
-  const projectMessageScope={messages,current,activeRun,localBuildBusy,activeProjectIdRef,activeProjectId,currentRef,authUser,localMessagesRef,prompt,input,pendingAttachment,repairDraftRef,setNotice,handleRetryAction,setSelectedItems,setPrompt,setMobilePanel,saveFooterSocialRequest,setMessages,openDepMapForNode,prefillBuilderDraft,neoDagUndo,undoNeoDag,goalUndo,undoGoalPass,finishCapabilityQuestionnaire,confirmCapabilityRemoval,site,handleChooseLogo,handleNextLogoPair,addLog,handleChooseAiImage,startAiImageTurn,handleSwitchToCuratedVisual,applyMediaFile,imageUrls,handleChooseVisualPreset,graphPairFocus,cancelGraphPair,previewGraphPair,setHoverPreviewSite,handleChooseAB,rollbackToVersion,hasDraft,openCurrentReleaseReview,domainDraftAt,updateDomainDraft,guest,setLocalMotionPreview,approveLocalGraphPlan,handleApprovePlan,handleAdjustPlanAnswers,handleDismissPlan,verifiedAccountReady,cloudHydratedRef,acknowledgedCloud,conflicts,approveGuidedBrandKit,closeGuidedBrandKit,openGuidedBrandKit,handleAnswerClarifyingQuestion,handleSubmitClarifyingQuestions,handleEditClarifyingQuestions,versions,messageClock,rewindConfirm,requestRewind,copyAssistantMessage,reuseAssistantMessage,handleRewindPreview,handleRewindResetSiteAndChat,setRewindConfirm}
+
   return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="builder" data-workspace-mode={privateAdminActive?'super-admin':undefined} data-system-project={privateAdminActive?SYSTEM_PROJECT_ID:undefined} className="os-route-target os-builder-viewport flex min-h-0 flex-col overflow-clip bg-shell text-sm text-ink">
-    <WorkspaceEditor expanded={expanded} mobilePanel={mobilePanel} setMobilePanel={setMobilePanel} mobileChatToggle={mobileChatToggle} planning={!privateAdminActive&&!hasDraft&&!drawerOpen&&drawerView!=='map'} previewLabel={privateAdminActive?'OurStudio system workspace':drawerView==='map'?'Compiler dependency map':'Live website preview'} header={<WorkspaceBuilderHeader projectsRef={projectsRef} accountRef={accountRef} privateAdminActive={privateAdminActive} activeProject={activeProject} activeProjectId={activeProjectId} verifiedPlatformAdmin={verifiedPlatformAdmin} authUser={authUser} projects={projects} verifiedAccountReady={verifiedAccountReady} cloudHydratedRef={cloudHydratedRef} current={current} projectsOpen={projectsOpen} setProjectsOpen={setProjectsOpen} renamingActiveProject={renamingActiveProject} setRenamingActiveProject={setRenamingActiveProject} editingProjectName={editingProjectName} setEditingProjectName={setEditingProjectName} renameActiveProject={renameActiveProject} systemScope={systemScope} openPrivateAdmin={openPrivateAdmin} adminRouteAttempt={adminRouteAttempt} setPrivateAdminOwner={setPrivateAdminOwner} switchProject={switchProject} setMapInitialTodo={setMapInitialTodo} setIsolatedDepNodeId={setIsolatedDepNodeId} setMapFocusKey={setMapFocusKey} setMobilePanel={setMobilePanel} setDrawerOpen={setDrawerOpen} setDrawerView={setDrawerView} navigateWorkspace={navigateWorkspace} showRouteLoader={showRouteLoader} deleteProject={deleteProject} finishHomePlanning={finishHomePlanning} setHistoryOpen={setHistoryOpen} downloadPrivateBackup={downloadPrivateBackup} importPrivateBackup={importPrivateBackup} accountOpen={accountOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} publishProgress={publishProgress} publishCompletion={publishCompletion} openCurrentReleaseReview={openCurrentReleaseReview} setNotice={setNotice} setPublishProgress={setPublishProgress} setPublishCompletion={setPublishCompletion} setPublishTarget={setPublishTarget} siteRef={siteRef} currentRef={currentRef} setPublishConnectionsOpen={setPublishConnectionsOpen} setPublishModalOpen={setPublishModalOpen} privateAdminToken={privateAdminToken} closePrivateAdmin={closePrivateAdmin} openAuthModal={openAuthModal} openSiteTodo={openSiteTodo} setTourOpen={setTourOpen} />} chat={systemUser?<WorkspaceSystemChat systemUser={systemUser} systemScope={systemScope} sourceProjectSite={systemPresentation.sourceProjectSite} getToken={privateAdminToken} setMobilePanel={setMobilePanel} onClose={()=>closePrivateAdmin()}/>:<>
-        <ProjectChatTranscript scrollRef={chat}>
-            {messages.length === 0 && !activeRun && (
-              <Assistant showLabel>
-                <p className="leading-relaxed text-muted">{hasDraft ? 'Your saved website draft is ready to preview. Use Edit to select or rearrange its elements.' : activeProject.initialPrompt ? 'Planning has not finished. Your original prompt is saved below; send it when you are ready to resume.' : 'Describe what you would like to build. We will clarify the missing details before building.'}</p>
-              </Assistant>
-            )}
-            {hasDraft&&!logoStudioOpen&&<BlogEditor key={activeProjectId+':'+current} site={site} save={next=>commitSite(next,'Article added to draft')}/>}
-            {hasDraft&&<BrandKitSummary site={site} onOpen={()=>{setBrandingTab('parameters');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
-            {guest&&hasDraft&&!isEmptyPlanningProject(activeProject)&&<div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] px-2.5 py-2 text-[11px] text-muted" role="note"><span className="min-w-0 flex-1">{OWNER_LOCAL_ONLY?'Local draft stays on this device.':'Guest draft stays on this device.'}</span>{!OWNER_LOCAL_ONLY&&<button type="button" className="rounded-md px-1.5 py-1 font-medium text-white/80 hover:bg-white/5 hover:text-white " onClick={()=>openAuthModal('signin')}>Sign in to save your work</button>}</div>}
-            {conversationMemory&&chatRollup&&<PrivateChatMemoryCard key={activeProjectId+authUser?.uid} memory={conversationMemory} rollup={chatRollup} scope={activeProjectId} open={memoryExpanded} onToggle={()=>setMemoryExpanded(v=>!v)}/>}
-            {messages.map((message,i)=>!memoryExpanded&&chatRollup?.indices.has(i)?null:<ProjectMessageCard key={i} message={message} i={i} scope={projectMessageScope}/>)}
-            {requestedTodo?.projectId===activeProjectId&&requestedTodo.revision===current&&requestedTodo.owner===(authUser?.uid??null)&&!activeRun&&<ProjectChecklistCard key={activeProjectId+':'+current} checklist={checklist} onAction={item=>openNextAction({key:item.key,label:item.label,detail:item.detail,kind:'required',item})} disabled={localBuildBusy} onClose={()=>setRequestedTodo(null)}/>}
-            {activeRun && (
-              <div className="space-y-4">
-                <div className="ml-7 space-y-1">
-                  {activeRun.target && (
-                    <div className="inline-flex items-center gap-1 rounded-md border border-line bg-shell px-2 py-0.5 text-[10px] font-medium text-muted">
-                      <span>{activeRun.target}</span>
-                    </div>
-                  )}
-                  <p className="rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 wrap-break-word">{activeRun.prompt}</p>
-                </div>
-                <Assistant working showLabel presentation={activeProjectAssistantPresentation(activeRun.run,activeRun.dependencyTimeline)}>
-                  {activeRun.dependencyTimeline ? <DependencyGraphTimeline snapshot={activeRun.dependencyTimeline} /> : <ThinkingTodo run={activeRun.run} />}
-                </Assistant>
-              </div>
-            )}
-            <ProjectGraphChatTurns workspace={projectGraphWorkspace}/>
-        </ProjectChatTranscript>
-        <ProjectChatControls>
-          <WorkspaceEditorToolPanel branding={logoStudioOpen && !selected && (
-            <SiteBrandingCard
-              site={site}
-              initialTab={brandingTab}
-              scopeKey={activeProjectId+':'+current}
-              onApplyParameters={((guest&&!authUser)||Boolean(authUser&&verifiedAccountReady&&cloudHydratedRef.current&&auth.currentUser?.uid===authUser.uid&&acknowledgedCloud.current.has(activeProjectId)&&!conflicts.current.has(activeProjectId)))?(base,draft)=>approveBrandParameters(base,draft,activeProjectId,current):undefined}
-              onPreviewSite={setHoverPreviewSite}
-              onCommitSite={(nextSite, label, detail) => {
-                commitSite(nextSite, label, 'Brand Kit', detail)
-                setNotice(label)
-              }}
-              onGenerateLogoPair={handleGenerateLogoPair}
-              onUploadLogo={mediaActions().handleUploadCustomLogo}
-              onResetLogo={mediaActions().handleResetLogo}
-              onExportStatus={msg => {
-                setNotice(msg)
-                addLog('info', 'Logo', msg)
-              }}
-              onClose={() => {
-                setHoverPreviewSite(null)
-                setLogoStudioOpen(false)
-              }}
-            />
-          )}
-            selectedItems={selectedItems} selected={selected} lastSingleSelectedRef={lastSingleSelectedRef} toolsOpen={toolsOpen} inspectorProps={{site,imageUrls,parentLabel,hasOverrides:hasSelectedOverrides,canMoveUp:moveMeta.canMoveUp,canMoveDown:moveMeta.canMoveDown,onSelectParent:selectParentElement,onMove:moveSelectedElement,onClearSelection:clearSelection,onPreviewStyle:previewElementStyle,onCommitStyle:updateElementStyle,onPreviewAnimation:previewElementAnimation,onReplayAnimation:replayElementAnimation,onPreviewText:previewElementText,onCommitText:updateElementText,onCommitLink:updateElementLink,onNavigatePage:switchSitePage,onMediaFile:applyMediaFile,onMediaUrl:applyMediaUrl,onToggleAbout:toggleAboutSection,onAddCard:addJourneyCard,onDuplicateCard:duplicateJourneyCard,onDeleteCard:deleteJourneyCard,onAddPlan:addPricingPlan,onDuplicatePlan:duplicatePricingPlan,onDeletePlan:deletePricingPlan,onAddTestimonial:addTestimonial,onDuplicateTestimonial:duplicateTestimonial,onDeleteTestimonial:deleteTestimonial,onAddFaq:addFaqItem,onDuplicateFaq:duplicateFaqItem,onDeleteFaq:deleteFaqItem,onRequestImageEdit:applyImageAppearanceEdit,onRequestImagePair:(targetId,imgPrompt)=>startAiImageTurn(imgPrompt,targetId,getElementLabel(targetId)),requestedTab:inspectorFocus.tab,requestedMediaTab:inspectorFocus.mediaTab,requestedTabToken:inspectorFocus.token}}
-            savedElementStyles={savedElementStyles} messages={messages} setSavedElementStyles={setSavedElementStyles} persistGuestStyles={persistGuestStyles} setNotice={setNotice} resetElementOverrides={resetElementOverrides} resetElementGeometry={resetElementGeometry} updateElementStyle={updateElementStyle} remixElement={(label,el)=>{setMobilePanel('chat');runPrompt(`Remix ${label} with 2 fresh, distinct A/B style and layout variations`,[el])}} motionScope={()=>{const ownerScope=brandOwnerScope();return ownerScope?{ownerScope,projectId:activeProjectId,revision:current}:undefined}}/>
-          <WorkspaceEditingComposer submit={submit} builderComposerExpanded={builderComposerExpanded} builderDrafts={builderDrafts} ranked={neoRank?.scope===suggestionKey} builderComposerLocked={builderComposerLocked} builderComposerFocused={builderComposerFocused} setBuilderComposerFocused={setBuilderComposerFocused} interactionLocked={()=>Boolean(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current)} dragDepthRef={dragDepthRef} setComposerDragActive={setComposerDragActive} composerDragActive={composerDragActive} routeMediaFile={routeMediaFile}
-            selected={selected} selectedItems={selectedItems} editMode={editMode} prefillBuilderDraft={prefillBuilderDraft} focusSelectedItem={focusSelectedItem} setContextMenu={setContextMenu} removeSelectedItem={removeSelectedItem} setToolsOpen={setToolsOpen} toolsOpen={toolsOpen} clearSelection={clearSelection} pendingAttachment={pendingAttachment} applyMediaFile={applyMediaFile} setPendingAttachment={setPendingAttachment} setEditMode={setEditMode} setEditDirty={setEditDirty} setNotice={setNotice}
-            input={input} builderShowTyping={builderShowTyping} prompt={prompt} onDraftChange={value=>{if(!value.trim())enhancedBuilderDraft.current=null;setPrompt(value)}} builderIdlePhrases={builderIdlePhrases} handleAttachFile={handleAttachFile} signedIn={Boolean(authUser)} onSignIn={OWNER_LOCAL_ONLY?undefined:()=>openAuthModal('signin')} setBuilderAttachmentOpen={setBuilderAttachmentOpen}
-            promptAssistProps={{draft:prompt,alwaysVisible:true,scope:JSON.stringify([authUser?.uid??null,activeProjectId,current,activePage.id,selectedItems.map(i=>i.id)]),enhanceDraft:hasDraft?value=>value===enhancedBuilderDraft.current?.brief.text?null:createBuilderEditBrief(value,site,selectedItems,selectionGraph):undefined,onApply:(hasDraft||!messages.length&&!selectedItems.length)&&!repairDraftRef.current&&!pendingAttachment&&!activeRun&&!localBuildBusy?text=>{if(activeProjectIdRef.current===activeProjectId&&currentRef.current===current&&getActivePage(siteRef.current).id===activePage.id&&JSON.stringify(selectedItemsRef.current.map(i=>i.id))===JSON.stringify(selectedItems.map(i=>i.id))&&(auth.currentUser?.uid??null)===(authUser?.uid??null)&&input.current?.value===prompt){if(hasDraft){const brief=createBuilderEditBrief(prompt,site,selectedItems,selectionGraph);if(brief?.text!==text)return;enhancedBuilderDraft.current={brief,owner:authUser?.uid??null,projectId:activeProjectId,version:current,site:canonicalJson(siteRef.current)}}else enhancedBuilderDraft.current=null;setPrompt(text);input.current?.focus()}}:undefined}}
-            running={Boolean(activeRun)} stopActiveRun={stopActiveRun} repairPending={Boolean(repairDraftRef.current)} cancelRepair={()=>{repairDraftRef.current=null;setPrompt('');setNotice('Scoped repair canceled. No dependency changed.')}}/>
-        </ProjectChatControls>
-      </>} preview={<>
+    <WorkspaceEditor expanded={expanded} mobilePanel={mobilePanel} setMobilePanel={setMobilePanel} mobileChatToggle={mobileChatToggle} planning={!privateAdminActive&&!hasDraft&&!drawerOpen&&drawerView!=='map'} previewLabel={privateAdminActive?'OurStudio system workspace':drawerView==='map'?'Compiler dependency map':'Live website preview'} header={<WorkspaceBuilderHeader projectsRef={projectsRef} accountRef={accountRef} privateAdminActive={privateAdminActive} activeProject={activeProject} activeProjectId={activeProjectId} verifiedPlatformAdmin={verifiedPlatformAdmin} authUser={authUser} projects={projects} verifiedAccountReady={verifiedAccountReady} cloudHydratedRef={cloudHydratedRef} current={current} projectsOpen={projectsOpen} setProjectsOpen={setProjectsOpen} renamingActiveProject={renamingActiveProject} setRenamingActiveProject={setRenamingActiveProject} editingProjectName={editingProjectName} setEditingProjectName={setEditingProjectName} renameActiveProject={renameActiveProject} systemScope={systemScope} openPrivateAdmin={openPrivateAdmin} adminRouteAttempt={adminRouteAttempt} setPrivateAdminOwner={setPrivateAdminOwner} switchProject={switchProject} setMapInitialTodo={setMapInitialTodo} setIsolatedDepNodeId={setIsolatedDepNodeId} setMapFocusKey={setMapFocusKey} setMobilePanel={setMobilePanel} setDrawerOpen={setDrawerOpen} setDrawerView={setDrawerView} navigateWorkspace={navigateWorkspace} showRouteLoader={showRouteLoader} deleteProject={deleteProject} finishHomePlanning={finishHomePlanning} setHistoryOpen={setHistoryOpen} downloadPrivateBackup={downloadPrivateBackup} importPrivateBackup={importPrivateBackup} accountOpen={accountOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} publishProgress={publishProgress} publishCompletion={publishCompletion} openCurrentReleaseReview={openCurrentReleaseReview} setNotice={setNotice} setPublishProgress={setPublishProgress} setPublishCompletion={setPublishCompletion} setPublishTarget={setPublishTarget} siteRef={siteRef} currentRef={currentRef} setPublishConnectionsOpen={setPublishConnectionsOpen} setPublishModalOpen={setPublishModalOpen} privateAdminToken={privateAdminToken} closePrivateAdmin={closePrivateAdmin} openAuthModal={openAuthModal} openSiteTodo={openSiteTodo} setTourOpen={setTourOpen} />} chat={systemUser?<WorkspaceSystemChat systemUser={systemUser} systemScope={systemScope} sourceProjectSite={systemPresentation.sourceProjectSite} getToken={privateAdminToken} setMobilePanel={setMobilePanel} onClose={()=>closePrivateAdmin()}/>:<WorkspaceOrdinaryChat scope={{messages,current,activeRun,localBuildBusy,activeProjectIdRef,activeProjectId,currentRef,authUser,localMessagesRef,prompt,input,pendingAttachment,repairDraftRef,setNotice,handleRetryAction,setSelectedItems,setPrompt,setMobilePanel,saveFooterSocialRequest,setMessages,openDepMapForNode,prefillBuilderDraft,neoDagUndo,undoNeoDag,goalUndo,undoGoalPass,finishCapabilityQuestionnaire,confirmCapabilityRemoval,site,handleChooseLogo,handleNextLogoPair,addLog,handleChooseAiImage,startAiImageTurn,handleSwitchToCuratedVisual,applyMediaFile,imageUrls,handleChooseVisualPreset,graphPairFocus,cancelGraphPair,previewGraphPair,setHoverPreviewSite,handleChooseAB,rollbackToVersion,hasDraft,openCurrentReleaseReview,domainDraftAt,updateDomainDraft,guest,setLocalMotionPreview,approveLocalGraphPlan,handleApprovePlan,handleAdjustPlanAnswers,handleDismissPlan,verifiedAccountReady,cloudHydratedRef,acknowledgedCloud,conflicts,approveGuidedBrandKit,closeGuidedBrandKit,openGuidedBrandKit,handleAnswerClarifyingQuestion,handleSubmitClarifyingQuestions,handleEditClarifyingQuestions,versions,messageClock,rewindConfirm,requestRewind,copyAssistantMessage,reuseAssistantMessage,handleRewindPreview,handleRewindResetSiteAndChat,setRewindConfirm,chat,activeProject,logoStudioOpen,commitSite,setBrandingTab,setLogoStudioOpen,openAuthModal,conversationMemory,chatRollup,memoryExpanded,setMemoryExpanded,requestedTodo,checklist,openNextAction,setRequestedTodo,projectGraphWorkspace,selected,brandingTab,approveBrandParameters,handleGenerateLogoPair,mediaActions,selectedItems,lastSingleSelectedRef,toolsOpen,parentLabel,hasSelectedOverrides,moveMeta,selectParentElement,moveSelectedElement,clearSelection,previewElementStyle,updateElementStyle,previewElementAnimation,replayElementAnimation,previewElementText,updateElementText,updateElementLink,switchSitePage,applyMediaUrl,toggleAboutSection,addJourneyCard,duplicateJourneyCard,deleteJourneyCard,addPricingPlan,duplicatePricingPlan,deletePricingPlan,addTestimonial,duplicateTestimonial,deleteTestimonial,addFaqItem,duplicateFaqItem,deleteFaqItem,applyImageAppearanceEdit,inspectorFocus,savedElementStyles,setSavedElementStyles,persistGuestStyles,resetElementOverrides,resetElementGeometry,runPrompt,brandOwnerScope,submit,builderComposerExpanded,builderDrafts,ranked,builderComposerLocked,builderComposerFocused,setBuilderComposerFocused,activeRunMetaRef,localBuildLock,mediaTurnRef,dragDepthRef,setComposerDragActive,composerDragActive,routeMediaFile,editMode,focusSelectedItem,setContextMenu,removeSelectedItem,setToolsOpen,setPendingAttachment,setEditMode,setEditDirty,builderShowTyping,onDraftChange,builderIdlePhrases,handleAttachFile,setBuilderAttachmentOpen,promptAssistProps,stopActiveRun}}/>} preview={<>
         <div className="relative min-h-0 flex-1 overflow-clip">
           <div
             aria-hidden={!privateAdminActive&&drawerView === 'map'}
@@ -1073,72 +719,9 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
         </div>
           </div>
 
-          {!privateAdminActive&&<ProjectGraphMapSurface active={drawerView==='map'} workspace={projectGraphWorkspace} onPlan={parent=>{if(prompt.trim()){setNotice('Finish the current prompt first.');return}setDrawerView('logs');setDrawerOpen(false);setMobilePanel('chat');setPrompt('Plan a workflow for [name] under '+parent)}}>
-            <DependencyMapView
-              key={`${isolatedDepNodeId ?? 'site-root'}-${mapFocusKey}`}
-              site={site}
-              active={drawerView === 'map'}
-              accountContext={accountDepContext}
-              responsiveEvidence={responsiveEvidence}
-              onRecheckResponsive={() => { setResponsiveEvidence(null); setResponsiveRecheck(n => n+1) }}
-              onRepairResponsive={responsiveGeometryCandidates(site,responsiveEvidence).length?repairExactResponsiveLayout:undefined}
-              onRetryCloudSync={retryCloudSync}
-              onRequestOwnerInput={openMapOwnerInput}
-              onReviewBrand={openMapBrandReview}
-              localRepairAvailable={goalPassOwnerReady(auth.currentUser?.uid??null)}
-              neoDagRun={neoDagMapRun?.projectId===activeProjectId&&(neoDagMapRun.running&&neoDagMapRun.baseVersion===current||!neoDagMapRun.running&&neoDagMapRun.resultVersion===current)?neoDagMapRun:(()=>{const e=[...messages].reverse().find(m=>m.neoDagExecution?.scope.projectId===activeProjectId&&m.neoDagExecution.resultVersion===current)?.neoDagExecution;return e?{projectId:activeProjectId,baseVersion:e.scope.baseVersion,resultVersion:current,running:false,nodes:Object.fromEntries(e.nodes.map(n=>[n.nodeId,n])),summary:neoDagSummary(e),execution:e}:null})()}
-              neoBindings={neoBindings?.projectId===activeProjectId&&neoBindings.owner===(authUser?.uid??null)?neoBindings.ids:undefined}
-              onRunNeoDag={(mode,nodeIds)=>executeSiteNeoDag(mode,{source:'map',text:mode==='repair'?'Fix current dependencies':'Compile current dependencies',nodeIds})}
-              onAskDojoLeaf={id=>{setDrawerView('logs');setDrawerOpen(false);setMobilePanel('chat');const graph=buildDependencyMap(siteRef.current,undefined,responsiveEvidenceRef.current),node=graph.nodeMap[id];if(!node||node.accountRoute){setNotice('This dependency requires the current account or site context.');return}const ids=Object.values(graph.nodeMap).filter(n=>!n.accountRoute&&n.issues.length&&(n.id===id||getNodeAncestors(graph.parentMap,n.id).includes(id))).map(n=>n.id);if(!ids.length){setMessages(prev=>[...prev,{prompt:'Review '+node.label,reply:'No current direct issue was recorded on this branch. Rendered and service checks are separate.'}]);setMobilePanel('chat');return}const action=mapLeafAction(siteRef.current,node,{local:guest&&!auth.currentUser,approved:siteRef.current.sourceKind===GRAPH_RECIPE_VERSION});if(action?.kind==='answer'){openMapOwnerInput(id);return}if(action?.kind==='brand'){openMapBrandReview(id);return}void executeSiteNeoDag('repair',{source:'chat',text:'Fix '+node.label+' ['+id+']',nodeIds:ids,scopeLabel:node.label})}}
-              humanWork={{automaticRepairEnabled:guest&&!auth.currentUser||Boolean(authUser&&verifiedAccountReady&&cloudStatus==='synced'),automaticRepairBlocked:automaticRepairBlocked?.projectId===activeProjectId&&automaticRepairBlocked.revision===current?automaticRepairBlocked.ids:[],responsiveUnavailable:responsiveEvidence?.key===layoutKey&&responsiveEvidence.state==='unknown',approved:site.sourceKind===GRAPH_RECIPE_VERSION&&messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)}}
-              onReviewPage={(pageId)=>{switchSitePage(pageId);setDrawerView('logs');setDrawerOpen(false);setMobilePanel('preview');setEditMode(true);setNotice('Viewing the exact page. No content was changed.')}}
-              onApplyVerifiedRepair={(next,label,ids)=>commitVerifiedLocalRepair(site,next,label,ids)}
-              onEditGraphLeaf={async(plan,expected)=>{if(plan.kind!=='style'||siteRef.current.styles[plan.id]?.[plan.key]!==expected)return false;const result=await executeTypedGraphEdit(siteRef.current,plan,'Edit dependency leaf '+plan.id+' · '+plan.key);return result.ok}}
-
-              onRestoreApprovedLeaf={site.sourceKind===GRAPH_RECIPE_VERSION && messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)? (nodeId)=>handleQuickFixFromLog({id:0,level:'error',source:'Dependency Map',message:'Restore exact approved value',time:formatTime(),depNodeId:nodeId}) : undefined}
-              initialFocusNodeId={isolatedDepNodeId} initialTodo={mapInitialTodo}
-              onBackToSite={() => setDrawerView('logs')}
-              onApplySite={(nextSite, label, source, depNodeId) => {
-                if (siteRef.current.buildPhase === 'awaiting-clarification') {
-                  setNotice('Complete the plan before applying website repairs.')
-                  return
-                }
-                commitSite(nextSite, label, source, undefined, depNodeId)
-              }}
-              onInspectElement={handleInspectFromDepMap}
-              onOpenAccountView={view => openAuthModal(view)}
-              onLog={addLog}
-            />
-          </ProjectGraphMapSurface>}
+          {!privateAdminActive&&<WorkspaceSiteMap scope={{drawerView,projectGraphWorkspace,prompt,setNotice,setDrawerView,setDrawerOpen,setMobilePanel,setPrompt,isolatedDepNodeId,mapFocusKey,site,accountDepContext,responsiveEvidence,setResponsiveEvidence,setResponsiveRecheck,repairExactResponsiveLayout,retryCloudSync,openMapOwnerInput,openMapBrandReview,goalPassOwnerReady,neoDagMapRun,activeProjectId,current,messages,neoBindings,authUser,executeSiteNeoDag,siteRef,responsiveEvidenceRef,setMessages,guest,verifiedAccountReady,cloudStatus,automaticRepairBlocked,layoutKey,switchSitePage,setEditMode,commitVerifiedLocalRepair,executeTypedGraphEdit,handleQuickFixFromLog,formatTime,mapInitialTodo,commitSite,handleInspectFromDepMap,openAuthModal,addLog}}/>}
         </div>
-        {privateAdminActive?<WorkspaceSystemDiagnostics systemScope={systemScope} presentation={systemPresentation} setMobilePanel={setMobilePanel} hostInstancePair={hostInstancePair} siteInstancePair={siteInstancePair}/>:<DiagnosticsDrawer
-          drawerOpen={drawerOpen}
-          setDrawerOpen={setDrawerOpen}
-          logFilter={logFilter}
-          setLogFilter={setLogFilter}
-          onToggleFilter={toggleLogFilter}
-          logs={logs}
-          visibleLogs={visibleLogs}
-          errorCount={errorCount}
-          warningCount={warningCount}
-          infoCount={infoCount}
-          onClearLogs={() => setLogs([])}
-          onQuickFix={handleQuickFixFromLog}
-          getQuickActionLabel={entry=>{
-            if(entry.depNodeId===DOJO_RUNTIME_NODE_ID)return 'Inspect'
-            const node=entry.depNodeId?buildDependencyMap(siteRef.current,accountDepContext,responsiveEvidenceRef.current).nodeMap[entry.depNodeId]:undefined
-            return node?mapLeafAction(siteRef.current,node,{local:guest&&!auth.currentUser,approved:siteRef.current.sourceKind===GRAPH_RECIPE_VERSION&&messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)})?.label??'Review':'Review'
-          }}
-
-          onShowMap={openDepMapForNode}
-          onOpenDependencyMap={()=>openDepMapForNode()} onOpenTodo={()=>openSiteTodo()} dependencyView={drawerView==='map'?mapInitialTodo?'todo':'dependencies':undefined}
-          currentVersionNumber={current + 1}
-          responsiveStatus={hasDraft ? layoutVerified ? 'verified' : responsiveEvidence?.key === layoutKey && responsiveEvidence.state === 'failed' ? 'failed' : 'pending' : undefined}
-          onShowResponsive={() => openDepMapForNode({level:layoutVerified ? 'info' : 'error',depNodeId:RESPONSIVE_LEAF_ID})}
-          hostInstancePair={hostInstancePair}
-          siteInstancePair={siteInstancePair}
-          onReplayTour={() => setTourOpen(true)}
-        />}
+        {privateAdminActive?<WorkspaceSystemDiagnostics systemScope={systemScope} presentation={systemPresentation} setMobilePanel={setMobilePanel} hostInstancePair={hostInstancePair} siteInstancePair={siteInstancePair}/>:<WorkspaceSiteDiagnostics scope={{drawerOpen,setDrawerOpen,logFilter,setLogFilter,toggleLogFilter,logs,visibleLogs,errorCount,warningCount,infoCount,setLogs,handleQuickFixFromLog,siteRef,accountDepContext,responsiveEvidenceRef,guest,messages,openDepMapForNode,openSiteTodo,drawerView,mapInitialTodo,current,hasDraft,layoutVerified,responsiveEvidence,layoutKey,hostInstancePair,siteInstancePair,setTourOpen}}/>}
       </>} />
 
     {systemUser&&systemScope.ready?<WorkspaceSystemDrawers user={systemUser} systemScope={systemScope} presentation={systemPresentation} publishEnabled={privateAdminActive} historyOpen={historyOpen} onCloseHistory={()=>setHistoryOpen(false)}/>:!isSystemGraphLocation(window.location)&&<WorkspaceHistoryDrawer mode="site" historyOpen={historyOpen} versions={versions} current={current} onClose={()=>setHistoryOpen(false)} onRollback={rollbackToVersion} onPublish={(version,index)=>{

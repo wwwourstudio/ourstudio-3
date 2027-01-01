@@ -1,3 +1,4 @@
+import {validMixedSourceCompileReceipt,type MixedSourceAssembly} from './mixedSourceAssembly'
 import {validCompiledHomeRequest,readCompiledHomePreview,type CompiledHomePreviewRequest} from './compiledHomePreviewContract'
 import {validNewModuleCandidate,validNewModuleReceipt,newModuleIdentity,type NewModuleCandidate} from './sourceModuleCreation'
 import {digestSource} from './browserSystemSource'
@@ -61,3 +62,6 @@ export async function qualifyOwnerModuleCreation(user:User,candidate:NewModuleCa
 
 /** Explicit owner-local static preview only; no fallback or source publication. */
 export async function previewOwnerCompiledHome(user:User,input:CompiledHomePreviewRequest,signal:AbortSignal){if(!await validCompiledHomeRequest(user.uid,input))throw Error('Exact graph-bound clean Home candidate required.');const response=await request(user,'/preview-home',{method:'POST',body:JSON.stringify(input)},signal);if(!response.ok)throw Error(response.status===409?'No qualified exact Home visual change. No source changed.':'Exact owner-local compiled Home preview unavailable. No source changed.');const artifact=await readCompiledHomePreview(await response.json(),input);if(!artifact)throw Error('Compiled preview receipt not bound to exact candidate.');return artifact}
+
+/** Explicit reviewed exact mixed candidate, existing authorized owner loopback only. */
+export async function qualifyOwnerMixedSource(user:User,assembly:MixedSourceAssembly,signal:AbortSignal){const response=await request(user,'/qualify-mixed',{method:'POST',body:JSON.stringify({explicit:true,reviewDigest:assembly.digest,assembly})},signal);if(!response.ok)throw Error(response.status===409?'Exact mixed candidate could not qualify. No source changed.':'Owner-local mixed compiler is unavailable or not enabled. No source changed.');const receipt=await response.json();if(!validMixedSourceCompileReceipt(receipt,assembly))throw Error('Mixed compiler receipt did not match exact reviewed candidate.');return receipt}
