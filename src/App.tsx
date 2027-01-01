@@ -1,3 +1,6 @@
+import {workspaceProjectMaintenance} from './workspaceProjectMaintenance'
+import {workspaceMediaActions} from './workspaceMediaActions'
+import {workspaceProjectNavigation} from './workspaceProjectNavigation'
 import {parseTutorialSkillCommand,techniqueScope,intakeTutorialReference,applyVerifiedHeroTrace,requestedHeroTraceInBrief} from './neoTechniqueClient'
 import {classifyEvidenceQuestion,snapshotSiteEvidence,resolveEvidenceRepair,compoundRepairIntent,normalizeDojoAddress,isNextPillQuestion} from './dojoEvidenceQuestion'
 import {runDojoSiteEvidence} from './dojoSiteEvidenceClient'
@@ -910,33 +913,13 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     }
   }, [accountOpen, projectsOpen, pagesOpen, deviceOpen, current, versions.length,systemUser])
 
-  function navigateWorkspace(projectId?: string, replace = false, verifiedBuild = false, opening:'new'|'saved'='saved') {
-    const href = workspaceHref(projectId)
-    const nextView=projectId?'builder':'home'
-    transitionWorkspace(nextView,projectId??null,verifiedBuild,opening)
-    if (window.location.pathname + window.location.search !== href) {
-      if (replace) window.history.replaceState(null, '', href)
-      else window.history.pushState(null, '', href)
-    }
-    setWorkspaceView(nextView)
-    if (!projectId) launchLockRef.current = false
-  }
-
-  function cancelProjectRun() {
-    brandKitReviewSerial.current++
-    repairDraftRef.current=null
-    homeHandoffRef.current=null
-    setPendingAttachment(null)
-    activeAbortRef.current?.abort()
-    activeAbortRef.current = null
-    activeRunMetaRef.current = null
-    runTimersRef.current.forEach(id => window.clearTimeout(id))
-    runTimersRef.current = []
-    if (runIntervalRef.current) window.clearInterval(runIntervalRef.current)
-    runIntervalRef.current = null
-    clearAiSkeleton()
-    setActiveRun(null)
-  }
+  function navigationActions(){return workspaceProjectNavigation({transitionWorkspace,setWorkspaceView,launchLockRef,brandKitReviewSerial,repairDraftRef,homeHandoffRef,setPendingAttachment,activeAbortRef,activeRunMetaRef,runTimersRef,runIntervalRef,clearAiSkeleton,setActiveRun,projects,activeProjectId,authUser,setProjectsOpen,setPrompt,setMobilePanel,setPublishModalOpen,setPublishTarget,setDrawerView,setActiveProjectId,setVersions,setCurrent,setMessages,setSelectedItems,setEditMode,setEditDirty,setHoverPreviewSite,setRevision,setNotice,addLog,setLocalBuildError,siteRef,versionsRef,currentRef,setExpanded,setDrawerOpen,setProjects,activeProjectIdRef,persistGuestProjects})}
+  function navigateWorkspace(projectId?: string, replace=false, verifiedBuild=false, opening:'new'|'saved'='saved'){return navigationActions().navigateWorkspace(projectId,replace,verifiedBuild,opening)}
+  function cancelProjectRun(){return navigationActions().cancelProjectRun()}
+  function switchProject(projectId:string,navigate=true){return navigationActions().switchProject(projectId,navigate)}
+  function createProject(firstPrompt:string){return navigationActions().createProject(firstPrompt)}
+  function startFromHome(firstPrompt:string,attachment?:File){return navigationActions().startFromHome(firstPrompt,attachment)}
+  function openHomeProject(projectId:string,text?:string,attachment?:File){return navigationActions().openHomeProject(projectId,text,attachment)}
 
   useEffect(() => {
     const onPopState = () => {
@@ -960,105 +943,6 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [projects, activeProjectId, privateAdminOwner])
-
-  function switchProject(projectId: string, navigate = true) {
-    const target = projects.find(p => p.id === projectId)
-    if (!target) {
-      setProjectsOpen(false)
-      return
-    }
-    if (navigate) navigateWorkspace(target.id)
-    if (target.id === activeProjectId) {
-      setProjectsOpen(false)
-      return
-    }
-    cancelProjectRun()
-    setPrompt(target.messages.length === 0 ? target.initialPrompt ?? '' : '')
-    setMobilePanel(mobilePlanningPanel(target.versions[target.current]?.site,target.messages,target.id,target.current))
-    setPublishModalOpen(false)
-    setPublishTarget(null)
-    setDrawerView('logs')
-    setActiveProjectId(target.id)
-    setVersions(target.versions)
-    setCurrent(Math.min(target.current, target.versions.length - 1))
-    setMessages(target.messages)
-    setSelectedItems([])
-    setEditMode(false)
-    setEditDirty(false)
-    setHoverPreviewSite(null)
-    setRevision(r => r + 1)
-    setProjectsOpen(false)
-    setNotice(`Switched to ${target.name}.`)
-    addLog('info', 'Project', `Opened ${target.name} (V${target.current + 1}).`)
-  }
-
-  function createProject(firstPrompt: string) {
-    const text = firstPrompt.trim()
-    if (!text) return
-    const name = 'Untitled project'
-    setNotice('') // Clear stale notice before persisting; preserve a real storage failure.
-    setLocalBuildError('')
-    cancelProjectRun()
-    const created = { ...createBlankProject(name, text), homePlanning: false }
-    // Drop only unused empty placeholders, not actual customer projects.
-    const next = [created, ...projects.filter(p => !isEmptyPlanningProject(p))]
-    // Exact blank snapshot must be ready synchronously before the first request runs.
-    siteRef.current = created.versions[0].site
-    versionsRef.current = created.versions
-    currentRef.current = 0
-    setPrompt('')
-    setMobilePanel('chat')
-    setExpanded(false)
-    setDrawerOpen(false)
-    setPublishModalOpen(false)
-    setPublishTarget(null)
-    setDrawerView('logs')
-    setProjects(next)
-    activeProjectIdRef.current=created.id
-    setActiveProjectId(created.id)
-    setVersions(created.versions)
-    setCurrent(0)
-    setMessages([])
-    setSelectedItems([])
-    setEditMode(false)
-    setEditDirty(false)
-    setHoverPreviewSite(null)
-    setProjectsOpen(false)
-    setRevision(r => r + 1)
-    persistGuestProjects(next, created.id)
-    // Home is only the handoff. Persist the exact brief, then navigate. The
-    // first planning request starts once the exact builder is fully settled.
-    homeHandoffRef.current={kind:'new',projectId:created.id,owner:authUser?.uid??null,text,revisionKey:homeRevisionKey(created)}
-    navigateWorkspace(created.id,false,false,'new')
-    // Header identifies the new project; the diagnostic receipt is sufficient.
-    addLog('info', 'Project', `Created new project ${created.name}.`)
-  }
-
-  function startFromHome(firstPrompt: string, attachment?: File) {
-    if (!firstPrompt.trim() || launchLockRef.current) return
-    launchLockRef.current = true
-    createProject(firstPrompt)
-    if (attachment && !validateHomeAttachment(attachment)) setPendingAttachment({ name: attachment.name, kind: attachment.type.startsWith('video/')?'video':'image', file: attachment })
-  }
-
-  function openHomeProject(projectId: string, text?: string, attachment?: File) {
-    const project = projects.find(p => p.id === projectId && !isEmptyPlanningProject(p))
-    if (!project || (authUser ? auth.currentUser?.uid !== authUser.uid : !!auth.currentUser)) return
-    switchProject(projectId)
-    // Resuming an existing unresolved initial questionnaire must reveal it,
-    // even when the chosen project is already active behind the home route.
-    if(mobilePlanningPanel(project.versions[project.current]?.site,project.messages,project.id,project.current)==='chat'){setMobilePanel('chat');setExpanded(false);setDrawerOpen(false);setDrawerView('logs')}
-    if (text !== undefined) {
-      setPrompt('')
-      setMobilePanel('chat')
-      if(text.trim())homeHandoffRef.current={kind:'selected',projectId,owner:authUser?.uid??null,text:text.trim(),revisionKey:homeRevisionKey(project)}
-    }
-    setProjects(prev=>prev.map(p=>p.id===projectId&&p.homePlanning?{...p,homePlanning:false}:p))
-    if (attachment && !validateHomeAttachment(attachment)) {
-      setPendingAttachment({name: attachment.name,kind: attachment.type.startsWith('video/')?'video':'image',file:attachment})
-      setMobilePanel('chat')
-    } else if (projectId !== activeProjectId) setPendingAttachment(null)
-  }
 
   async function ownerStageToken() {
     if(!authUser||auth.currentUser?.uid!==authUser.uid||!verifiedAccountReady||!cloudHydratedRef.current)throw Error('Verified owner session required.')
@@ -1129,65 +1013,12 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     else navigateWorkspace()
   }
 
-  function renameActiveProject(rawName: string) {
-    const trimmed = rawName.trim()
-    if (isPlaceholderProjectName(trimmed)||trimmed.length>100) {
-      setNotice('Enter a distinct site name up to 100 characters.')
-      setRenamingActiveProject(false)
-      setEditingProjectName('')
-      return
-    }
-    const next = projects.map(proj =>
-      proj.id === activeProjectId ? { ...proj, name: trimmed, updatedAt: new Date().toISOString() } : proj,
-    )
-    setProjects(next)
-    persistGuestProjects(next, activeProjectId)
-    setRenamingActiveProject(false)
-    setEditingProjectName('')
-    setNotice(`Renamed site to ${trimmed}.`)
-    addLog('info', 'Project', `Renamed active site to "${trimmed}".`, 'site-root')
-  }
-
-  // The index selector does not change the active editor. Rename its exact owner-scoped
-  // record; signed-in inactive projects must be saved explicitly, not by the active autosave.
-  async function renameHomeProject(projectId: string, rawName: string): Promise<void> {
-    const name=rawName.trim()
-    if(isPlaceholderProjectName(name)||name.length>100)throw new Error('Enter a distinct site name up to 100 characters.')
-    if(activeRun||localBuildBusy)throw new Error('Wait for the current project action to finish.')
-    const project=projects.find(p=>p.id===projectId&&!isEmptyPlanningProject(p))
-    if(!project)throw new Error('This site is no longer in your workspace.')
-    if(name===project.name)return
-    const renamed={...project,name,updatedAt:new Date().toISOString(),
-      ...(projectId===activeProjectId?{versions,current,messages}:{})}
-    if(guest&&!auth.currentUser){
-      const next=projects.map(p=>p.id===projectId?renamed:p)
-      if(!saveProjectsState(next,activeProjectId))throw new Error('Local storage is full. The site name was not saved.')
-      setProjects(next)
-      return
-    }
-    if(!authUser||!verifiedAccountReady||!cloudHydratedRef.current||auth.currentUser?.uid!==authUser.uid)
-      throw new Error('Your private workspace is not ready. Reopen it before renaming.')
-    if(conflicts.current.has(projectId)) throw Error('Review your local and cloud copies before renaming.')
-    const owner=authUser.uid
-    const write=cloudWrites.current.catch(()=>{}).then(async()=>{
-      if(auth.currentUser?.uid!==owner||!cloudHydratedRef.current)throw new Error('Your private workspace changed. No rename was requested.')
-      const result=await saveCloudProject(authUser,{...renamed,cloudRevision:acknowledgedCloud.current.get(projectId)??renamed.cloudRevision})
-      if(auth.currentUser?.uid!==owner||!cloudHydratedRef.current)throw new Error('The workspace changed before the save could be displayed.')
-      confirmed.current.set(projectId,draftContent(renamed))
-      acknowledgedCloud.current.set(projectId,result.revision)
-      setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name,updatedAt:renamed.updatedAt,cloudRevision:result.revision}:p))
-    })
-    cloudWrites.current=write
-    await write
-  }
-
-  function downloadPrivateBackup() {
-    const snapshot={...activeProject,versions,current,messages}
-    const url=URL.createObjectURL(new Blob([exportProjectBackup(snapshot)],{type:'application/json'}))
-    const link=document.createElement('a')
-    link.href=url; link.download=slugifyPage(activeProject.name)+'-private-project.json'; link.click()
-    window.setTimeout(()=>URL.revokeObjectURL(url),1000)
-  }
+  function maintenanceActions(){return workspaceProjectMaintenance({projects,activeProject,activeProjectId,versions,current,messages,guest,authUser,setNotice,setRenamingActiveProject,setEditingProjectName,setProjects,persistGuestProjects,addLog,activeRun,localBuildBusy,verifiedAccountReady,cloudHydratedRef,conflicts,cloudWrites,acknowledgedCloud,confirmed,setBackupError,cancelProjectRun,setActiveProjectId,setVersions,setCurrent,setMessages,setSelectedItems,setEditMode,setEditDirty,setHoverPreviewSite,setRevision,setPrompt,navigateWorkspace,privateAdminOwner,deletingProjects,cloudSnapshotRef,activeProjectIdRef,activeRunMetaRef,localBuildLock,mediaTurnRef,drafts,settleCloudPhase})}
+  function renameActiveProject(rawName:string){return maintenanceActions().renameActiveProject(rawName)}
+  async function renameHomeProject(projectId:string,rawName:string):Promise<void>{return maintenanceActions().renameHomeProject(projectId,rawName)}
+  function downloadPrivateBackup(){return maintenanceActions().downloadPrivateBackup()}
+  async function importPrivateBackup(file:File){return maintenanceActions().importPrivateBackup(file)}
+  async function deleteProject(projectId:string){return maintenanceActions().deleteProject(projectId)}
 
   // Explicit Google sign-in from the current guest editor initiates transfer.
   // A restored signed-in session, unrelated guest history, or another account does not.
@@ -1270,96 +1101,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     finally{recoveryLock.current=false;setRecoveryBusy(false)}
   }
 
-  async function importPrivateBackup(file: File) {
-    if (!authUser || auth.currentUser?.uid!==authUser.uid || !cloudHydratedRef.current) return
-    setBackupError('')
-    try {
-      if(file.size>20_000_000) throw new Error('Project backup exceeds the import size limit.')
-      const project=importProjectBackup(await file.text(), authUser.uid)
-      if(auth.currentUser?.uid!==authUser.uid || !cloudHydratedRef.current) return
-      const saved=await saveCloudProject(authUser,project)
-      project.cloudRevision=saved.revision
-      acknowledgedCloud.current.set(project.id,saved.revision)
-      if(auth.currentUser?.uid!==authUser.uid || !cloudHydratedRef.current) return
-      cancelProjectRun()
-      setProjects(prev=>[project,...prev.filter(p=>!isEmptyPlanningProject(p))])
-      setActiveProjectId(project.id); setVersions(project.versions); setCurrent(project.current); setMessages(project.messages)
-      setSelectedItems([]);setEditMode(false);setEditDirty(false);setHoverPreviewSite(null);setRevision(r=>r+1)
-      navigateWorkspace(project.id);setNotice('Private project imported into this account.')
-    }catch(error){if(auth.currentUser?.uid===authUser.uid){const message=error instanceof Error?error.message:'Project import failed.';setNotice(message);setBackupError(message)}}
-  }
-
   const deletingProjects=useRef(new Set<string>())
-  async function deleteProject(projectId: string) {
-    if(authUser&&firebaseTarget.mode==='staging'){
-      if(firebaseTarget.draftStorage!=='firebase-owner-direct'||!verifiedAccountReady||!cloudHydratedRef.current||auth.currentUser?.uid!==authUser.uid||privateAdminOwner===authUser.uid){setNotice('Private deletion requires the verified owner workspace. No site was deleted.');return}
-      if(deletingProjects.current.has(projectId))return
-      const latest=()=>{const snap=cloudSnapshotRef.current,p=snap.projects.find(p=>p.id===projectId);return p&&activeProjectIdRef.current===projectId?{...p,versions:snap.versions,current:snap.current,messages:snap.messages}:p}
-      const before=latest(),expected=acknowledgedCloud.current.get(projectId)
-      if(!before||!expected||conflicts.current.has(projectId)||confirmed.current.get(projectId)!==draftContent(before)||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the exact site to finish saving before deleting it. No site was deleted.');return}
-      if(!window.confirm(`Delete ${projectDisplayName(before)} from My Sites? The saved history will be retained in private recovery.`))return
-      const sameOwner=()=>auth.currentUser?.uid===authUser.uid&&cloudHydratedRef.current
-      deletingProjects.current.add(projectId)
-      const store=drafts.current
-      try{
-        const work=cloudWrites.current.catch(()=>{}).then(async()=>{
-          const target=latest()
-          if(!sameOwner()||!target||draftContent(target)!==draftContent(before)||acknowledgedCloud.current.get(projectId)!==expected)throw Error('Site changed before deletion.')
-          await deleteCloudProject(authUser,projectId,expected)
-          if(!sameOwner())return
-          const retainConcurrentEdit=async()=>{
-            const after=latest()
-            if(after&&draftContent(after)===draftContent(before))return false
-            conflicts.current.add(projectId)
-            if(after)try{await store?.save(after,true)}catch{}
-            if(sameOwner())setNotice('The saved site was deleted, but an unsaved edit remains on this device. Export it before leaving.')
-            return true
-          }
-          if(await retainConcurrentEdit()||!sameOwner())return
-          // Keep the exact encrypted local checkpoint as nonpending, so normal
-          // hydration hides it with the tombstoned remote record, not as unsent work.
-          // Never physically remove local recovery bytes during this operation.
-          let checkpointConfirmed=true
-          try{if(!store)throw Error('Local recovery unavailable');await store.save({...before,cloudRevision:expected},false)}catch{checkpointConfirmed=false}
-          if(!sameOwner()||await retainConcurrentEdit()||!sameOwner())return
-          confirmed.current.delete(projectId);acknowledgedCloud.current.delete(projectId)
-          const remaining=cloudSnapshotRef.current.projects.filter(p=>p.id!==projectId)
-          if(!remaining.length)remaining.push(createBlankProject())
-          setProjects(remaining)
-          if(activeProjectIdRef.current===projectId){
-            const next=remaining[0];cancelProjectRun();setActiveProjectId(next.id);setVersions(next.versions);setCurrent(next.current);setMessages(next.messages);setPrompt(next.initialPrompt??'');setSelectedItems([]);setEditMode(false);setEditDirty(false);setHoverPreviewSite(null);navigateWorkspace(next.id,true);setRevision(r=>r+1)
-          }
-          setNotice('Deleted '+before.name+'.'+(!checkpointConfirmed?' Local recovery checkpoint could not be confirmed.':''));settleCloudPhase('save',undefined,projectId)
-        })
-        cloudWrites.current=work;await work
-      }catch{if(sameOwner())setNotice('Could not verify site deletion. No local project was removed; reload your sites to check.')}
-      finally{deletingProjects.current.delete(projectId)}
-      return
-    }
-    if (projects.length <= 1) return
-    const target = projects.find(p => p.id === projectId)
-    const remaining = projects.filter(p => p.id !== projectId)
-    setProjects(remaining)
-    const nextActive = activeProjectId === projectId ? remaining[0] : remaining.find(p => p.id === activeProjectId) ?? remaining[0]
-    if (activeProjectId === projectId) {
-      cancelProjectRun()
-      navigateWorkspace(nextActive.id, true)
-      setActiveProjectId(nextActive.id)
-      setVersions(nextActive.versions)
-      setCurrent(Math.min(nextActive.current, nextActive.versions.length - 1))
-      setMessages(nextActive.messages)
-      setSelectedItems([])
-      setRevision(r => r + 1)
-    }
-    persistGuestProjects(remaining, nextActive.id)
-    if (authUser) {
-      void deleteCloudProject(authUser, projectId).then(()=>drafts.current?.remove(projectId)).catch(() => {
-        setNotice('Deleted locally, could not delete from cloud.')
-      })
-    }
-    setNotice(`Deleted ${target?.name ?? 'project'}.`)
-  }
-
   function switchSitePage(pageId: string) {
     if(hoverPreviewSite&&messages.some(m=>m.abChoices?.kind==='local-preview'&&!m.abChoices.locked&&m.versionIndex===currentRef.current)){
       const target=hoverPreviewSite.pages?.find(p=>p.id===pageId)
@@ -2214,103 +1956,16 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     addLog('info', 'Editor', 'Enabled canvas edit mode (drag, select & Shift+click).')
   }
 
-  function handleGenerateLogoPair(request: LogoPairRequest) {
-    setLogoStudioOpen(false)
-    setSelectedItems([])
-    setWavePulse(p => p + 1)
-    setMessages(prev => [
-      ...prev,
-      {
-        prompt: `Create 2 A/B logos for “${request.text}”`,
-        reply: 'Here are 2 logo options to test — click Use A or Use B to apply one to your header and footer, or hit Next 2 for another pair.',
-        logoTest: { request, batch: 0 },
-        followUps: getFollowUpsForLogoTest(),
-      },
-    ])
-    setMobilePanel('chat')
-    addLog('info', 'Logo', `Generated A/B logo concepts for ${request.text}.`)
-  }
-
-  function handleChooseLogo(msgIndex: number, choice: 'A' | 'B', spec: CustomLogoSpec) {
-    setMessages(prev =>
-      prev.map((m, idx) =>
-        idx === msgIndex && m.logoTest
-          ? { ...m, logoTest: { ...m.logoTest, selected: choice } }
-          : m,
-      ),
-    )
-    const currentSite = siteRef.current
-    const nextLogoSite: Site = {
-      ...currentSite,
-      logo: spec,
-      textOverrides: { ...currentSite.textOverrides, brand: spec.text, 'footer-brand': spec.text },
-    }
-    commitSite(
-      nextLogoSite,
-      `Applied logo ${choice}: ${spec.name}`,
-      'Logo',
-      `Applied option ${choice} (${spec.name}) for ${spec.text}.`,
-    )
-    triggerAbSpotlight(`Logo ${choice}: ${spec.name}`, currentSite, nextLogoSite)
-    setMessages(prev => [
-      ...prev,
-      {
-        prompt: `Use logo ${choice} (${spec.name})`,
-        reply: `Applied ${spec.name} to your header and footer. You can still switch options above or roll back anytime in History.`,
-        followUps: getFollowUpsForLogoChoice(spec.accent),
-      },
-    ])
-  }
-
-  function handleNextLogoPair(msgIndex: number) {
-    setWavePulse(p => p + 1)
-    setMessages(prev =>
-      prev.map((m, idx) =>
-        idx === msgIndex && m.logoTest
-          ? { ...m, logoTest: { ...m.logoTest, batch: m.logoTest.batch + 1, selected: undefined } }
-          : m,
-      ),
-    )
-  }
-
-  function handleUploadCustomLogo(file: File) {
-    if (!file.type.startsWith('image/') && !/\.svg$/i.test(file.name)) {
-      setNotice('Upload a PNG, JPG, WebP, or SVG logo file.')
-      addLog('warning', 'Logo', `Unsupported logo file: ${file.name}.`)
-      return
-    }
-    const reader = new FileReader()
-    reader.onload = () => {
-      const src = String(reader.result)
-      const currentSite = siteRef.current
-      commitSite(
-        {
-          ...currentSite,
-          logo: { kind: 'upload', src, fileName: file.name, text: currentSite.textOverrides.brand || 'NORTHLINE' },
-        },
-        `Uploaded logo (${file.name})`,
-        'Logo',
-        `Replaced brand logo with ${file.name}.`,
-      )
-      setLogoStudioOpen(false)
-      setMessages(prev => [
-        ...prev,
-        {
-          prompt: `Upload custom logo: ${file.name}`,
-          reply: `Placed ${file.name} in both the header and footer.`,
-          followUps: getFollowUpsForLogoUpload(),
-        },
-      ])
-    }
-    reader.onerror = () => addLog('error', 'Logo', `Could not read ${file.name}.`)
-    reader.readAsDataURL(file)
-  }
-
-  function handleResetLogo() {
-    const currentSite = siteRef.current
-    commitSite({ ...currentSite, logo: null }, 'Reset brand logo', 'Logo', 'Restored default Northline mark.')
-    setNotice('Restored default brand logo.')
-  }
+  function mediaActions(){return workspaceMediaActions({setLogoStudioOpen,setSelectedItems,setWavePulse,setMessages,setMobilePanel,setNotice,addLog,siteRef,commitSite,triggerAbSpotlight,messages,current,imageUrls,activeRunMetaRef,localBuildLock,mediaTurnRef,setMediaTurn,activeProjectIdRef,currentRef})}
+  function handleGenerateLogoPair(request:LogoPairRequest){return mediaActions().handleGenerateLogoPair(request)}
+  function handleChooseLogo(msgIndex:number,choice:'A'|'B',spec:CustomLogoSpec){return mediaActions().handleChooseLogo(msgIndex,choice,spec)}
+  function handleNextLogoPair(msgIndex:number){return mediaActions().handleNextLogoPair(msgIndex)}
+  function handleUploadCustomLogo(file:File){return mediaActions().handleUploadCustomLogo(file)}
+  function handleResetLogo(){return mediaActions().handleResetLogo()}
+  function startAiImageTurn(imagePrompt:string,targetId:string,targetLabel:string,batch=0,existingIndex?:number){return mediaActions().startAiImageTurn(imagePrompt,targetId,targetLabel,batch,existingIndex)}
+  function handleChooseAiImage(msgIndex:number,choice:'A'|'B',option:AiImageOption){return mediaActions().handleChooseAiImage(msgIndex,choice,option)}
+  function handleSwitchToCuratedVisual(msgIndex:number){return mediaActions().handleSwitchToCuratedVisual(msgIndex)}
+  function handleChooseVisualPreset(msgIndex:number,choice:'A'|'B',preset:VisualPreset){return mediaActions().handleChooseVisualPreset(msgIndex,choice,preset)}
 
   function triggerAbSpotlight(label: string, baseSite: Site, nextSite: Site) {
     const ids = diffSiteChangedTargets(baseSite, nextSite)
@@ -2630,154 +2285,6 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
 
     setMobilePanel('chat')
     runPrompt(promptText, [])
-  }
-
-  function startAiImageTurn(imagePrompt: string, targetId: string, targetLabel: string, batch = 0, existingIndex?: number) {
-    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the current request to finish.');return}
-    const turn={projectId:activeProjectIdRef.current,owner:auth.currentUser?.uid??null,revision:currentRef.current}
-    mediaTurnRef.current=turn;setMediaTurn(turn)
-    const currentTurn=()=>mediaTurnRef.current===turn&&activeProjectIdRef.current===turn.projectId&&currentRef.current===turn.revision&&(auth.currentUser?.uid??null)===turn.owner
-    const aspectRatio: '16:9' | '4:3' | '1:1' = targetId === 'hero-img' ? '16:9' : '4:3'
-    const baseSnapshot = siteRef.current
-    const baseVersionIdx = current
-
-    let targetIndex = existingIndex
-    if (targetIndex === undefined) {
-      targetIndex = messages.length
-      setMessages(prev => [
-        ...prev,
-        {
-          prompt: imagePrompt,
-          reply: `Checking whether image generation is available for ${targetLabel}. No image has been generated yet.`,
-          target: targetLabel,
-          siteSnapshot: baseSnapshot,
-          versionIndex: baseVersionIdx,
-          imageTest: {
-            targetId,
-            targetLabel,
-            prompt: imagePrompt,
-            aspectRatio,
-            batch,
-            loading: true,
-          },
-        },
-      ])
-    } else {
-      setMessages(prev =>
-        prev.map((m, idx) =>
-          idx === targetIndex && m.imageTest
-            ? {
-                ...m,
-                imageTest: { ...m.imageTest, batch, loading: true, error: undefined, selected: undefined },
-              }
-            : m,
-        ),
-      )
-    }
-
-    const msgIdx = targetIndex
-    void requestAiImages({ prompt: imagePrompt, aspectRatio, batch })
-      .then(result => {
-        if(!currentTurn())return
-        setMessages(prev =>
-          prev.map((m, idx) =>
-            idx === msgIdx && m.imageTest
-              ? {
-                  ...m,
-                  imageTest: {
-                    ...m.imageTest,
-                    loading: false,
-                    error: undefined,
-                    a: result.a,
-                    b: result.b,
-                  },
-                }
-              : m,
-          ),
-        )
-        addLog('info', 'AI Images', `Generated A/B images for ${targetLabel} (batch ${batch + 1}).`)
-      })
-      .catch(err => {
-        if(!currentTurn())return
-        const message = err instanceof Error ? err.message : 'Unable to generate AI images.'
-        setMessages(prev =>
-          prev.map((m, idx) =>
-            idx === msgIdx && m.imageTest
-              ? { ...m, imageTest: { ...m.imageTest, loading: false, error: message } }
-              : m,
-          ),
-        )
-        addLog('warning', 'AI Images', message)
-      }).finally(()=>{if(mediaTurnRef.current===turn){mediaTurnRef.current=null;setMediaTurn(null)}})
-  }
-
-  function handleChooseAiImage(msgIndex: number, choice: 'A' | 'B', option: AiImageOption) {
-    const msg = messages[msgIndex]
-    if (!msg?.imageTest) return
-    const { targetId, targetLabel } = msg.imageTest
-    setMessages(prev =>
-      prev.map((m, idx) =>
-        idx === msgIndex && m.imageTest ? { ...m, imageTest: { ...m.imageTest, selected: choice } } : m,
-      ),
-    )
-    const currentSite = siteRef.current
-    const nextImgSite: Site = {
-      ...currentSite,
-      mediaOverrides: {
-        ...currentSite.mediaOverrides,
-        [targetId]: { src: option.src, kind: 'image' },
-      },
-    }
-    commitSite(nextImgSite, `Applied AI image ${choice} on ${targetLabel}`, 'AI Images')
-    triggerAbSpotlight(`Image ${choice} on ${targetLabel}`, currentSite, nextImgSite)
-  }
-
-  function handleSwitchToCuratedVisual(msgIndex: number) {
-    const msg = messages[msgIndex]
-    if (!msg?.imageTest) return
-    const { targetId, targetLabel } = msg.imageTest
-    setMessages(prev =>
-      prev.map((m, idx) =>
-        idx === msgIndex
-          ? {
-              ...m,
-              reply: `Switched to curated studio visuals for ${targetLabel}. Click an option to apply it or hit Show more.`,
-              imageTest: undefined,
-              visualTest: { targetId, targetLabel, batch: 0 },
-            }
-          : m,
-      ),
-    )
-  }
-
-  function handleChooseVisualPreset(msgIndex: number, choice: 'A' | 'B', preset: VisualPreset) {
-    const msg = messages[msgIndex]
-    if (!msg?.visualTest) return
-    const { targetId } = msg.visualTest
-    const src = imageUrls[preset.assetIndex] ?? imageUrls[0]
-    setMessages(prev =>
-      prev.map((m, idx) =>
-        idx === msgIndex && m.visualTest ? { ...m, visualTest: { ...m.visualTest, selected: choice } } : m,
-      ),
-    )
-    const currentSite = siteRef.current
-    const nextVisualSite: Site = {
-      ...currentSite,
-      mediaOverrides: {
-        ...currentSite.mediaOverrides,
-        [targetId]: { src, kind: 'image' },
-      },
-      styles: {
-        ...currentSite.styles,
-        [targetId]: {
-          ...(currentSite.styles[targetId] ?? {}),
-          filter: preset.filter,
-          objectFit: preset.objectFit,
-        },
-      },
-    }
-    commitSite(nextVisualSite, `Applied visual ${choice}: ${preset.title}`, 'Visuals')
-    triggerAbSpotlight(`Visual ${choice}: ${preset.title}`, currentSite, nextVisualSite)
   }
 
   function handleAnswerClarifyingQuestion(msgIndex: number, qIndex: number, answer: string, isCustom = false) {

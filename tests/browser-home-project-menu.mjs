@@ -30,7 +30,7 @@ try{
     assert(m.x>=0&&m.y>=0&&m.right<=width&&m.bottom<=height,JSON.stringify(m))
     assert(m.width<=250&&m.height<=320&&m.scrollHeight>m.clientHeight,JSON.stringify(m))
     await menu.getByRole('button',{name:/^Project 12 Draft/}).click()
-    assert.equal(await trigger.innerText(),'Project 12')
+    assert.equal(await trigger.getAttribute('aria-description'),'Current site: Project 12');assert.equal(await trigger.getAttribute('title'),'Choose site · Project 12');assert.equal(await trigger.innerText(),'')
     await trigger.click();await menu.waitFor()
     await page.waitForFunction(()=>getComputedStyle(document.querySelector('.os-home-project-menu')).opacity==='1')
     m=await menu.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height,scrollHeight:el.scrollHeight,clientHeight:el.clientHeight}})
