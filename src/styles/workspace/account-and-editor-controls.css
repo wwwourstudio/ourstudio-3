@@ -1,0 +1,126 @@
+/* A restrained once-per-interaction stroke reveal; matched cubic topology makes
+   the account-to-close morph smooth. The normal profile is motionless. */
+.os-account-glyph path {
+  transition: d 240ms cubic-bezier(.22,1,.36,1);
+}
+.os-account-glyph[data-account-glyph="profile"] .os-account-glyph-head { d: var(--os-account-profile-head); }
+.os-account-glyph[data-account-glyph="profile"] .os-account-glyph-shoulders { d: var(--os-account-profile-shoulders); }
+.os-account-glyph[data-account-glyph="close"] .os-account-glyph-head { d: var(--os-account-close-head); }
+.os-account-glyph[data-account-glyph="close"] .os-account-glyph-shoulders { d: var(--os-account-close-shoulders); }
+@keyframes os-account-reveal {
+  from { stroke-dasharray: .88 .12; stroke-dashoffset: .12; }
+  to { stroke-dasharray: 1 0; stroke-dashoffset: 0; }
+}
+.os-account-trigger:is(:hover,:focus-visible,[aria-expanded="true"]) .os-account-glyph[data-account-glyph="profile"] path {
+  animation: os-account-reveal 480ms cubic-bezier(.22,1,.36,1) both;
+}
+.os-account-trigger:is(:hover,:focus-visible,[aria-expanded="true"]) .os-account-glyph[data-account-glyph="profile"] .os-account-glyph-shoulders { animation-delay: 65ms; }
+@keyframes os-account-close-head {
+  from { d: var(--os-account-profile-head); }
+  to { d: var(--os-account-close-head); }
+}
+@keyframes os-account-close-shoulders {
+  from { d: var(--os-account-profile-shoulders); }
+  to { d: var(--os-account-close-shoulders); }
+}
+.os-account-glyph[data-account-enter="true"][data-account-glyph="close"] .os-account-glyph-head {
+  animation: os-account-close-head 240ms cubic-bezier(.22,1,.36,1) both;
+}
+.os-account-glyph[data-account-enter="true"][data-account-glyph="close"] .os-account-glyph-shoulders {
+  animation: os-account-close-shoulders 240ms cubic-bezier(.22,1,.36,1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .os-account-glyph path { animation: none !important; transition: none !important; }
+}
+
+@keyframes os-auth-check-draw {
+  from {
+    stroke-dashoffset: 30;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.os-auth-check-path {
+  stroke-dasharray: 30;
+  stroke-dashoffset: 30;
+  animation: os-auth-check-draw 420ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
+}
+
+
+
+
+/* The existing OurStudio SVG mark breathes while the route chunk/transition loads. */
+@keyframes os-studio-loader-pulse {
+  0%, 100% { opacity: 0.65; transform: scale(0.93); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+@keyframes os-studio-loader-trace {
+  0% { stroke-dasharray: 84; stroke-dashoffset: 84; }
+  72%, 100% { stroke-dasharray: 84; stroke-dashoffset: 0; }
+}
+.os-studio-loader { animation: os-studio-loader-pulse 1.3s ease-in-out infinite; }
+.os-studio-loader svg path { animation: os-studio-loader-trace 1.3s ease-out infinite; }
+.os-studio-loader-brief, .os-studio-loader-brief svg path { animation-duration: 380ms; animation-iteration-count: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .os-studio-loader, .os-studio-loader svg path { animation: none !important; }
+}
+
+/* One continuous mobile/tablet workspace: preview remains visible while chat is open. */
+.os-studio-workspace{grid-template-rows:minmax(0,1fr) auto;min-width:0}
+.os-studio-workspace.os-studio-chat-open{grid-template-rows:minmax(120px,1fr) auto minmax(0,min(46dvh,440px))}
+.os-studio-preview{grid-row:1}
+.os-studio-chat{grid-row:3;border-top:1px solid var(--color-line)}
+.os-studio-chat-toggle{grid-row:2;display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:8px 16px;background:var(--color-panel);color:var(--color-ink);border-top:1px solid var(--color-line);font-size:13px;font-weight:600}
+.os-chat-toggle-caret{display:flex;transition:transform 150ms ease;transform:rotate(180deg)}
+.os-studio-chat-open .os-chat-toggle-caret{transform:none}
+.os-studio-expanded{grid-template-rows:minmax(0,1fr)!important}
+@media(min-width:1024px){
+  .os-studio-workspace:not(.os-studio-expanded){grid-template-columns:minmax(300px,var(--os-studio-chat-width,28fr)) minmax(0,72fr);grid-template-rows:minmax(0,1fr)}
+  .os-studio-chat{grid-row:1;grid-column:1;border-top:0}
+  .os-studio-preview{grid-row:1;grid-column:2}
+  .os-studio-expanded .os-studio-preview{grid-column:1}
+  .os-studio-chat-toggle{display:none}
+}
+/* The desktop resize target overlaps the existing border, consuming no grid space.
+   Mobile and full-preview retain their original layout. */
+.os-studio-sidebar-divider{display:none}
+@media(min-width:1024px){
+  .os-studio-workspace:not(.os-studio-expanded) .os-studio-sidebar-divider{
+    display:block;position:relative;grid-row:1;grid-column:1;justify-self:end;align-self:stretch;
+    z-index:12;width:12px;transform:translateX(50%);cursor:col-resize;touch-action:none;user-select:none;
+  }
+  .os-studio-sidebar-divider::before{content:"";position:absolute;inset:0 auto 0 50%;width:2px;transform:translateX(-50%);background:rgba(255,255,255,.22);opacity:0;pointer-events:none}
+  .os-studio-sidebar-divider::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:28px;transform:translate(-50%,-50%);border-radius:8px;background:rgba(255,255,255,.65);opacity:0;pointer-events:none}
+  .os-studio-sidebar-divider:is(:hover,:focus-visible)::before,.os-studio-sidebar-divider:is(:hover,:focus-visible)::after,
+  [data-studio-sidebar-dragging] .os-studio-sidebar-divider::before,[data-studio-sidebar-dragging] .os-studio-sidebar-divider::after{opacity:1}
+  .os-studio-sidebar-divider:focus-visible{outline:none}
+  [data-studio-sidebar-dragging]{cursor:col-resize;user-select:none}
+  [data-studio-sidebar-dragging] .os-studio-preview iframe{pointer-events:none}
+}
+/* Keep toolbar controls touchable without forcing a horizontal scrollbar. */
+@media(max-width:1023px){
+  .os-preview-toolbar{flex-wrap:wrap;row-gap:4px}
+  .os-preview-toolbar button{min-height:36px}
+  .os-preview-toolbar [role="group"] button{min-width:34px}
+}
+@media(max-width:359px){
+  .os-preview-toolbar{justify-content:space-between}
+  .os-preview-toolbar [role="group"]{margin-left:auto}
+}
+
+/* Keep selected-item/media tools scrollable above the fixed composer. */
+.os-studio-chat-controls{display:flex;flex-direction:column;min-height:0;max-height:calc(100% - 48px)}
+.os-studio-tools-scroll{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.os-studio-chat-controls>form{flex-shrink:0}
+.os-media-panel{container-type:inline-size}
+.os-media-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+@container(min-width:300px){.os-media-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@keyframes os-release-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes os-release-out{from{opacity:.6;transform:translateY(0)}to{opacity:0;transform:translateY(-14px)}}
+@keyframes os-release-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes os-release-glow{0%,100%{box-shadow:0 0 12px 1px rgb(255 255 255 / .12)}50%{box-shadow:0 0 16px 1px rgb(180 196 232 / .25)}}
+@keyframes os-release-slide{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:translateX(0)}}
+.os-release-in{animation:os-release-in .24s ease-out both}.os-release-out{animation:os-release-out .24s ease-in both}.os-release-check{stroke-dasharray:1;animation:os-release-draw .5s ease-out both}.os-release-glow{animation:os-release-glow 2s ease-in-out infinite}.os-release-slide{animation:os-release-slide .3s ease-out both}
+@media(prefers-reduced-motion:reduce){.os-release-in,.os-release-out,.os-release-check,.os-release-glow,.os-release-slide{animation:none!important}.os-release-out{display:none}}

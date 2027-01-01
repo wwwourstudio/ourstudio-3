@@ -1,17 +1,20 @@
 import {openDB} from 'idb'
+import {listProjectSiteOperations,qualifyProjectSiteColor} from './site-operation'
+import {validSiteOperationReceipt,verifyStoredSiteOperationReceipt,type SiteOperationReceipt,type SiteColorOperation,type SavedSiteDescriptor} from './site-operation-contract'
 import {sha256} from '../releaseProtocol'
 import {emptyProjectGraph,validateProjectGraphDraft,type ProjectGraphDraft} from './draft'
 import {assertProjectGraphAccess,type ProjectGraphAccess} from './identity'
 import {runNeoProjectGraphDraft} from './run'
 import type {ProjectGraphCommand} from './blueprint-types'
 const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true})
-type MutationReceipt={kind:'neo-graph-edit';workerId:string;receiptDigest:string}|{kind:'restore-exact-revision';sourceRevision:number;sourceDigest:string}
+type MutationReceipt=SiteOperationReceipt|{kind:'neo-graph-edit';workerId:string;receiptDigest:string}|{kind:'restore-exact-revision';sourceRevision:number;sourceDigest:string}
 type Snapshot={draft:ProjectGraphDraft;receipt:MutationReceipt|null}
 type Stored={revision:number;iv:Uint8Array<ArrayBuffer>;body:ArrayBuffer}
 const digestPattern=/^[a-f0-9]{64}$/
-function validReceipt(r:unknown,revision:number):r is MutationReceipt{
+function validReceipt(r:unknown,revision:number,identity:ProjectGraphAccess['identity']):r is MutationReceipt{
  if(!r||typeof r!=='object'||Array.isArray(r))return false
  const v=r as MutationReceipt
+ if(v.kind==='neo-site-color-candidate')return validSiteOperationReceipt(v,identity,revision)
  if(v.kind==='neo-graph-edit')return Object.keys(v).sort().join(',')==='kind,receiptDigest,workerId'&&typeof v.workerId==='string'&&/^neo-[a-f0-9-]{36}$/.test(v.workerId)&&typeof v.receiptDigest==='string'&&digestPattern.test(v.receiptDigest)
  return v.kind==='restore-exact-revision'&&Object.keys(v).sort().join(',')==='kind,sourceDigest,sourceRevision'&&Number.isSafeInteger(v.sourceRevision)&&v.sourceRevision>=0&&v.sourceRevision<revision&&typeof v.sourceDigest==='string'&&digestPattern.test(v.sourceDigest)
 }
@@ -34,7 +37,7 @@ export async function openProjectGraphStore(access:ProjectGraphAccess){
    check();if(!stored||stored.revision!==revision||!(stored.iv instanceof Uint8Array)||stored.iv.length!==12||!(stored.body instanceof ArrayBuffer))throw Error('Invalid project graph record.')
    const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(stored.iv),additionalData:aad(revision)},key,stored.body);check()
    const snapshot=JSON.parse(decoder.decode(bytes)) as Snapshot
-   if(!snapshot||Object.keys(snapshot).sort().join(',')!=='draft,receipt'||!validateProjectGraphDraft(snapshot.draft,identity)||snapshot.draft.revision!==revision||!validReceipt(snapshot.receipt,revision))throw Error('Project graph receipt or scope integrity failed.')
+   if(!snapshot||Object.keys(snapshot).sort().join(',')!=='draft,receipt'||!validateProjectGraphDraft(snapshot.draft,identity)||snapshot.draft.revision!==revision||!validReceipt(snapshot.receipt,revision,identity)||snapshot.receipt.kind==='neo-site-color-candidate'&&!await verifyStoredSiteOperationReceipt(snapshot.receipt,identity,revision))throw Error('Project graph receipt or scope integrity failed.')
    return snapshot
   }
   async function read():Promise<Snapshot>{
@@ -48,20 +51,21 @@ export async function openProjectGraphStore(access:ProjectGraphAccess){
    if(!row)throw Error('Project graph history revision unavailable.')
    return unseal(row,revision)
   }
-  async function commit(expectedRevision:number,snapshot:Snapshot,signal?:AbortSignal){
-   check();if(signal?.aborted||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||!validateProjectGraphDraft(snapshot.draft,identity)||snapshot.draft.revision!==expectedRevision+1||!validReceipt(snapshot.receipt,snapshot.draft.revision))throw Error('Invalid project graph mutation.')
+  async function commit(expectedRevision:number,snapshot:Snapshot,signal?:AbortSignal,isCurrent?:()=>boolean){
+   const checkCommit=()=>{check();if(isCurrent&&!isCurrent())throw Error('Site version changed before candidate checkpoint.')}
+   checkCommit();if(signal?.aborted||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||!validateProjectGraphDraft(snapshot.draft,identity)||snapshot.draft.revision!==expectedRevision+1||!validReceipt(snapshot.receipt,snapshot.draft.revision,identity)||snapshot.receipt.kind==='neo-site-color-candidate'&&!await verifyStoredSiteOperationReceipt(snapshot.receipt,identity,snapshot.draft.revision))throw Error('Invalid project graph mutation.')
    const plain=JSON.stringify(snapshot),iv=crypto.getRandomValues(new Uint8Array(12)),body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(snapshot.draft.revision)},key,encoder.encode(plain))
-   await access.revalidate();check();if(signal?.aborted)throw Error('Project graph request cancelled.')
+   await access.revalidate();checkCommit();if(signal?.aborted)throw Error('Project graph request cancelled.')
    const tx=db.transaction(['latest','history'],'readwrite',{durability:'strict'})
    const abort=()=>{try{tx.abort()}catch{}};signal?.addEventListener('abort',abort,{once:true})
    try{
     const latest=tx.objectStore('latest'),prior=await latest.get(address) as Stored|undefined
-    check();if(signal?.aborted||(prior?.revision??0)!==expectedRevision)throw Error('Stale project graph revision. Re-read before editing.')
-    const row={revision:snapshot.draft.revision,iv,body};await tx.objectStore('history').add(row,history(row.revision));check()
+    checkCommit();if(signal?.aborted||(prior?.revision??0)!==expectedRevision)throw Error('Stale project graph revision. Re-read before editing.')
+    const row={revision:snapshot.draft.revision,iv,body};await tx.objectStore('history').add(row,history(row.revision));checkCommit()
     if(signal?.aborted)throw Error('Project graph request cancelled.')
-    await latest.put(row,address);check();if(signal?.aborted)throw Error('Project graph request cancelled.');await tx.done
+    await latest.put(row,address);checkCommit();if(signal?.aborted)throw Error('Project graph request cancelled.');await tx.done
    }catch(error){abort();await tx.done.catch(()=>{});throw error}finally{signal?.removeEventListener('abort',abort)}
-   check();const saved=await read()
+   checkCommit();const saved=await read();checkCommit()
    if(JSON.stringify(saved)!==plain)throw Error('Project graph readback differs. Reopen before further changes.')
    return saved
   }
@@ -75,6 +79,14 @@ export async function openProjectGraphStore(access:ProjectGraphAccess){
     const result=await runNeoProjectGraphDraft(access,prior.draft,command,signal,onStart);check()
     const saved=await commit(expectedRevision,{draft:result.draft,receipt:{kind:'neo-graph-edit',workerId:result.workerId,receiptDigest:result.receiptDigest}},signal)
     return {...result,draft:saved.draft}
+   },
+   async listSiteOperations(descriptor:SavedSiteDescriptor,current:()=>boolean){check();const value=await read();return listProjectSiteOperations(access,value.draft.revision,descriptor,current)},
+   async runSiteOperation(request:SiteColorOperation,descriptor:SavedSiteDescriptor,current:()=>boolean,signal:AbortSignal,onDispatch?:(id:string)=>void){
+    check();const prior=await read();if(request.graphRevision!==prior.draft.revision||signal.aborted||!current())throw Error('Stale or cancelled site operation; no worker assigned.')
+    const receipt=await qualifyProjectSiteColor(access,request,descriptor,()=>!closed&&current(),signal,onDispatch);check();if(!current())throw Error('Site operation scope changed.')
+    const saved=await commit(prior.draft.revision,{draft:{...prior.draft,revision:prior.draft.revision+1},receipt},signal,current)
+    if(saved.receipt?.kind!=='neo-site-color-candidate'||saved.receipt.receiptDigest!==receipt.receiptDigest||!current())throw Error('Site candidate checkpoint readback unavailable.')
+    return saved
    },
    async restore(expectedRevision:number,historicalRevision:number,explicit:true,signal?:AbortSignal){
     if(explicit!==true||!Number.isSafeInteger(historicalRevision)||historicalRevision<0||historicalRevision>=expectedRevision)throw Error('Explicit earlier project graph revision required.')

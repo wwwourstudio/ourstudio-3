@@ -19,6 +19,6 @@ function produce(goal:ComponentModelGoal):ComponentModelArtifact{
 }
 self.onmessage=(event:MessageEvent<{requestId:string;goal:ComponentModelGoal}>)=>{
  const port=event.ports[0];if(!port)return
- try{port.postMessage({requestId:event.data.requestId,result:produce(event.data.goal)})}
+ try{if(!validComponentModelGoal(event.data.goal))throw Error('Goal not admitted.');port.postMessage({requestId:event.data.requestId,progress:{phase:'started'}});port.postMessage({requestId:event.data.requestId,result:produce(event.data.goal)})}
  catch{port.postMessage({requestId:event.data.requestId,blocked:true})}finally{port.close()}
 }

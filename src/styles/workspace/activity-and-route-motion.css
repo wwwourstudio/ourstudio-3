@@ -1,0 +1,139 @@
+/* Real active planner/compiler work only; layout and hit targets remain unchanged. */
+@property --os-thinking-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.os-thinking-composer { position: relative; isolation: isolate; }
+.os-thinking-composer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1px;
+  background: conic-gradient(from var(--os-thinking-angle), #ffffff12, #ffffff24 30%, #7c91dfb0 48%, #e6e5fff0 54%, #aa7bd2a0 62%, #ffffff12 80%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: os-thinking-border 2s linear infinite;
+}
+@keyframes os-thinking-border { to { --os-thinking-angle: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .os-thinking-composer::after { animation: none; } }
+
+/* Idle home prompts are decorative: graphemes appear one at a time, each
+   with a short soft reveal, then dims without becoming unreadable. */
+.os-home-placeholder text { opacity:1; }
+.os-home-placeholder[data-typing-phase="fading"] text { opacity:.8; transition:opacity 280ms ease-out; }
+@keyframes os-home-letter-in {
+  from { opacity:.8; transform:translateY(1px); }
+  to { opacity:1; transform:translateY(0); }
+}
+.os-home-placeholder .os-home-letter { animation:os-home-letter-in 150ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .os-home-placeholder text { opacity:1; transition:none; }
+  .os-home-placeholder .os-home-letter { animation:none; }
+}
+
+/* Signature mark only: four exact existing logo pieces assemble with a
+   slow stroke draw, a tiny opposing translation and a completed hold. */
+@keyframes os-page-mark-reveal {
+  from {stroke-dashoffset:1;opacity:0;transform:translate(var(--mark-x,0px),var(--mark-y,0px)) rotate(var(--mark-turn,0deg))}
+  35% {opacity:.84}
+  to {stroke-dashoffset:0;opacity:1;transform:translate(0,0) rotate(0)}
+}
+@keyframes os-page-mark-outline {0% {opacity:0} 27% {opacity:.115} 100% {opacity:0}}
+.os-page-mark {animation:none;}
+.os-page-mark svg,.os-portal-mark-departure svg {width:clamp(112px,12vw,144px);height:clamp(112px,12vw,144px);}
+.os-page-mark svg rect,.os-portal-mark-departure svg rect {fill:transparent;}
+.os-page-mark svg .os-page-mark-outline {opacity:0;animation:os-page-mark-outline 1340ms ease-out both;animation-delay:calc(0ms - var(--os-mark-elapsed,0ms));}
+.os-page-mark svg .os-page-mark-stroke {stroke-dasharray:1;stroke-dashoffset:1;transform-box:view-box;transform-origin:18px 18px;animation:os-page-mark-reveal var(--mark-duration,900ms) cubic-bezier(.24,.65,.27,1) both;animation-delay:calc(var(--mark-delay,0ms) - var(--os-mark-elapsed,0ms));}
+.os-mark-outer-first {--mark-delay:0ms;--mark-duration:1000ms;--mark-x:-.6px;--mark-y:-.45px;--mark-turn:-5deg;}
+.os-mark-outer-second {--mark-delay:140ms;--mark-duration:1000ms;--mark-x:.6px;--mark-y:.45px;--mark-turn:5deg;}
+.os-mark-inner-first {--mark-delay:620ms;--mark-duration:850ms;--mark-x:-1.2px;--mark-y:1.2px;--mark-turn:-1deg;}
+.os-mark-inner-second {--mark-delay:730ms;--mark-duration:850ms;--mark-x:1.2px;--mark-y:-1.2px;--mark-turn:1deg;}
+@media(prefers-reduced-motion:reduce) {
+  .os-page-mark svg .os-page-mark-outline {opacity:0;animation:none!important;}
+  .os-page-mark svg .os-page-mark-stroke {animation:none!important;stroke-dashoffset:0;opacity:1;transform:none;}
+}
+/* Route entrance only. The logo-only cover never renders a wave before readiness. */
+.os-portal-cover {
+  position: fixed; inset: 0; z-index: 2147483000; isolation: isolate;
+  display: grid; place-items: center; overflow: hidden;
+  background: var(--os-studio-surface); pointer-events: auto; touch-action: none;
+  --portal-progress: 0; --portal-radius: 0vmax; --portal-fade: 1;
+}
+.os-portal-reveal { background:var(--os-studio-surface); }
+.os-portal-fade { background:var(--os-studio-surface); animation:os-portal-cover-fade 500ms ease-in-out both; }
+@keyframes os-portal-cover-fade { from {opacity:1} to {opacity:0} }
+.os-portal-cover .os-studio-loader { color: white; }
+.os-portal-fallback { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+/* Canvas2D is the same homepage field. A centered 22px CSS dot grid
+   provides a local one-shot approximation only if Canvas2D is unavailable. */
+.os-portal-fallback {
+  background-image:radial-gradient(circle at center,rgb(214 214 214 / .82) 0 1.8px,transparent 2.6px);
+  background-size:var(--portal-grid,22px) var(--portal-grid,22px); background-position:var(--portal-grid-offset,center);
+  mask-image:radial-gradient(circle at center,transparent max(0px,calc(var(--portal-radius) - 70px)),#000 var(--portal-radius),transparent calc(var(--portal-radius) + 70px));
+  opacity:var(--portal-fade);
+}
+.os-portal-reveal:not([data-portal-renderer="fallback"]) .os-portal-fallback { display:none; }
+.os-portal-reveal:not([data-portal-renderer="canvas2d"]) [data-wave-field="route-once"] { opacity:0; }
+.os-route-target:focus { outline:none; }
+@media (prefers-reduced-motion: reduce) {
+  .os-portal-cover .os-studio-loader { animation:none !important; }
+  .os-portal-reveal { background:transparent; }
+  .os-portal-fade { animation:none!important; }
+  .os-portal-cover [data-wave-field="route-once"],.os-portal-fallback { display:none !important; }
+}
+
+/* A different departure from the entrance stroke-draw: a liquid silver
+   ripple expands from the mark while it softly refracts and retracts. The
+   finite decorative layer survives the final cover fade, so there is no
+   empty black intermediary. No shader, extra frame loop or network work. */
+.os-portal-exit-ripple {
+  position:absolute; z-index:1; pointer-events:none;
+  left:50%; top:50%; width:150vmax; aspect-ratio:1; border-radius:50%;
+  background:radial-gradient(circle,transparent 42%,rgb(210 220 235 / .035) 43%,rgb(221 231 245 / .13) 45%,transparent 46.3%,rgb(238 242 255 / .24) 47.2%,rgb(210 220 235 / .05) 48.4%,transparent 50%);
+  animation:os-portal-ripple-out 1600ms cubic-bezier(.28,.57,.39,1) both;
+}
+@keyframes os-portal-ripple-out {
+  0% {transform:translate(-50%,-50%) scale(.065);opacity:0}
+  18% {opacity:.9}
+  70% {opacity:.55}
+  to {transform:translate(-50%,-50%) scale(1.12);opacity:0}
+}
+.os-portal-mark-departure {
+  position:relative; z-index:2; pointer-events:none;
+  animation:os-portal-mark-refract 1100ms cubic-bezier(.33,.1,.32,1) both;
+}
+@keyframes os-portal-mark-refract {
+  0% {transform:scale(1);opacity:1;filter:blur(0)}
+  24% {transform:scale(1.085,.975);opacity:1;filter:blur(.2px)}
+  52% {transform:scale(.975,1.055);opacity:.86;filter:blur(.6px)}
+  84% {transform:scale(1.13);opacity:.72;filter:blur(1.1px)}
+  to {transform:scale(1.18);opacity:.58;filter:blur(1.8px)}
+}
+.os-portal-mark-departure path {
+  stroke-dasharray:1;
+  stroke-dashoffset:clamp(0,calc((var(--portal-progress) - var(--stroke-delay)) * .82),1);
+}
+.os-depart-inner-first { --stroke-delay:.12; }
+.os-depart-inner-second { --stroke-delay:.19; }
+.os-depart-outer-first { --stroke-delay:.27; }
+.os-depart-outer-second { --stroke-delay:.34; }
+@media(prefers-reduced-motion:reduce) {
+  .os-portal-mark-departure,.os-portal-exit-ripple { display:none!important; animation:none!important; }
+}
+
+
+
+/* Shared plus-to-menu motion and confirmed local attachment stamp. */
+.os-attachment-plus { transition: transform 160ms ease; }
+.os-attachment-plus-open { transform: rotate(45deg); }
+.os-attachment-check { stroke-dasharray: 1; stroke-dashoffset: 0; animation: os-attachment-draw 260ms ease-out both; }
+@keyframes os-attachment-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .os-attachment-plus { transition: none; }
+  .os-attachment-check { animation: none; }
+}

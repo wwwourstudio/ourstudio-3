@@ -1,0 +1,9 @@
+import type {Router} from 'express'
+import type {AdminAuthority} from './adminAuthority.ts'
+export function registerDeviceRoutes(router:Router,authority?:AdminAuthority){
+ router.get('/device/status',async(req,res)=>{const device=authority?.protectedSource?.device;if(!device)return res.status(503).json({error:'Native device session unavailable.'});try{const uid=res.locals.adminUid as string,session=await device.verifyDeviceSession(req.get('authorization')!.slice(7),uid);return res.json({enrolled:true,authorized:Boolean(session),...(session?{expiresAt:session.expiresAt}:{})})}catch{return res.status(503).json({error:'Native device session unavailable.'})}})
+ router.post('/device/authorize',async(req,res)=>{const device=authority?.protectedSource?.device;if(!device)return res.status(503).json({error:'Native device session unavailable.'});try{const uid=res.locals.adminUid as string,token=req.get('authorization')!.slice(7),session=await device.authorize(token,uid),identity=await authority!.authenticate(token);if(!session||!identity?.verified||identity.uid!==uid||!identity.platformAdmin){device.revoke();return res.status(403).json({error:'Native device authorization denied.'})}return res.json({enrolled:true,authorized:true,expiresAt:session.expiresAt})}catch{device.revoke();return res.status(503).json({error:'Native device session unavailable.'})}})
+ router.post('/device/revoke',(_req,res)=>{const device=authority?.protectedSource?.device;if(!device)return res.status(503).json({error:'Native device session unavailable.'});device.revoke();return res.json({authorized:false})})
+}
+
+export function deviceAllowed(d:Awaited<ReturnType<NonNullable<AdminAuthority['protectedSource']>['verifyDeviceSession']>>,uid:string){return Boolean(d&&d.uid===uid&&d.verified===true&&d.enrolled===true&&Number.isFinite(d.expiresAt)&&d.expiresAt>Date.now())}

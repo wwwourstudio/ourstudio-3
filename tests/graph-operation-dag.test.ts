@@ -1,0 +1,18 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {buildGraphOperationDag} from '../src/graphOperationDagPlan'
+import {runCandidateDagKernel} from '../src/graphOperationDagKernel'
+import {EMPTY_MATRIX_DRAFT} from '../src/matrixGraphDraft'
+import type {NeoDagPlan} from '../src/neoDependencyDag'
+import type {SourceModuleGraph} from '../src/sourceModuleGraph'
+const scope={projectId:'system:ourstudio',baseVersion:2,ownerScope:'a'.repeat(64),pageId:'matrix:fixture',siteDigest:'b'.repeat(64),dojoInstanceId:'dojo-'+'c'.repeat(16),siteNeoInstanceId:'neo-'+'d'.repeat(16)}
+const fixture:NeoDagPlan<number>={scope,nodes:[{id:'fixture-parent',deps:['fixture-first','fixture-second'],recipe:'fixture.add.v1',input:3},{id:'fixture-first',deps:[],recipe:'fixture.add.v1',input:1},{id:'fixture-second',deps:['fixture-first'],recipe:'fixture.add.v1',input:2},{id:'fixture-unrelated',deps:[],recipe:'fixture.add.v1',input:4}]}
+const input={goal:{schema:'ourstudio.component-model-goal.v1',name:'ReleaseSummaryCard',heading:'Release summary',rows:[{kind:'count',id:'issues',label:'Issues',field:'count',fallback:'Unknown'}]},importerId:'source-region:src/components/Existing.ts:0'}
+const graph={revision:'a'.repeat(40),tree:'b'.repeat(40)} as SourceModuleGraph
+test('only exact production closure compiles to the existing candidate lane, with immutable scope digest',async()=>{const p=await buildGraphOperationDag(EMPTY_MATRIX_DRAFT,'design-26',new Map([['design-26',input]]),'owner',graph);assert.deepEqual(p.requiredIds,['design-26']);assert.equal(p.plan.nodes.length,1);assert.equal(p.plan.nodes[0].recipe,'axiom.component-model-candidate.v1');assert.deepEqual(p.plan.nodes[0].deps,[]);assert.equal(p.plan.nodes[0].input.sourceRevision,graph.revision);const q=await buildGraphOperationDag(EMPTY_MATRIX_DRAFT,'design-26',new Map([['design-26',input]]),'other',graph);assert.notEqual(q.plan.scope.ownerScope,p.plan.scope.ownerScope);await assert.rejects(buildGraphOperationDag(EMPTY_MATRIX_DRAFT,'design-23',new Map([['design-26',input]]),'owner',graph),/unbound-leaf/)})
+test('synthetic scheduler fixture: verified prerequisite receipts flow bottom-up and no parent rollup on first failure',async()=>{
+ const observed:string[]=[],run=await runCandidateDagKernel<number,number>('fixture-root',fixture.nodes.map(n=>n.id),fixture,{async run(a,c){c.observeWorkerStart();observed.push(a.node.id);return {status:'verified',note:a.node.input+a.children.reduce((n,r)=>n+r.note,0)}},verify:(a,r)=>r.status==='verified'&&r.note===a.node.input+a.children.reduce((n,c)=>n+c.note,0)},{isCurrent:()=>true})
+ assert(run.report.complete);assert(run.rollup);assert.equal(run.rollup.publishAuthorized,false);assert.equal(run.rollup.compileAuthorized,false);assert(observed.indexOf('fixture-first')<observed.indexOf('fixture-second'));assert(observed.indexOf('fixture-second')<observed.indexOf('fixture-parent'));assert.equal(run.report.outcomes.find(o=>o.nodeId==='fixture-parent')?.status,'verified')
+ const started:string[]=[],failed=await runCandidateDagKernel<number,number>('fixture-root',fixture.nodes.map(n=>n.id),fixture,{async run(a,c){c.observeWorkerStart();started.push(a.node.id);return {status:'verified',note:a.node.input}},verify:a=>a.node.id!=='fixture-first'},{isCurrent:()=>true})
+ assert.deepEqual(started,['fixture-first']);assert.equal(failed.stoppedAt,'fixture-first');assert.equal(failed.rollup,null);assert.deepEqual(failed.blockedBy['fixture-parent'],['fixture-first']);assert.deepEqual(failed.blockedBy['fixture-second'],['fixture-first']);assert.equal(failed.blockedBy['fixture-unrelated'],undefined)
+})

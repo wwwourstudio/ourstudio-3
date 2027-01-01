@@ -9,6 +9,11 @@ export type PrivateManifest = {
   name:string; current:number; versionRefs:string[]; messageRefs:string[];
   initialPrompt?:string; homePlanning?:boolean
 }
+/** Exact persisted version payload, shared with read-only site operation qualification. */
+export function privateVersionSnapshot({site,label,time,elementGraph,capabilityBindings}:Version){
+ return {site,label,time,elementGraph:elementGraph?elementGraphReference():undefined,capabilityBindings}
+}
+export async function privateVersionSnapshotDigest(version:Version){return sha256('version:'+canonicalJson(privateVersionSnapshot(version)))}
 export async function preparePrivateProject(project: ProjectRecord) {
   if(typeof project.name!=='string'||!project.name.length||project.name.length>100)throw new Error('Private project name must contain 1–100 characters.')
   if(!project.versions.length || project.versions.length>PRIVATE_MAX_VERSIONS || project.messages.length>PRIVATE_MAX_MESSAGES ||
@@ -23,7 +28,7 @@ export async function preparePrivateProject(project: ProjectRecord) {
     return digest
   }
   const versionRefs:string[]=[]
-  for(const {site,label,time,elementGraph,capabilityBindings} of project.versions) versionRefs.push(await add('version',{site,label,time,elementGraph:elementGraph?elementGraphReference():undefined,capabilityBindings}))
+  for(const version of project.versions) versionRefs.push(await add('version',privateVersionSnapshot(version)))
   const messageRefs:string[]=[]
   for(const message of project.messages) messageRefs.push(await add('message',message))
   // No publish status, owner credentials, or account ID are accepted from the client project.

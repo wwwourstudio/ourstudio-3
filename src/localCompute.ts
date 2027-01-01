@@ -120,7 +120,7 @@ export async function runLocalCopyEdit(site:Site,selection:SelectedElement[],pro
 
 export const STYLE_GRAPH_RECIPE='ourstudio.dojo.color-graph.v1' as const
 export const STYLE_GRAPH_NODES=[{id:'scope',deps:[]},{id:'literal-color',deps:['scope']},{id:'neo-style',deps:['literal-color']},{id:'independent-render-check',deps:['scope','literal-color','neo-style']}] as const
-export async function runLocalStyleEdit(site:Site,selection:SelectedElement[],prompt:string,expected:StyleEdit,projectId:string,baseVersion:number,owner:string|null){
+export async function runLocalStyleEdit(site:Site,selection:SelectedElement[],prompt:string,expected:StyleEdit,projectId:string,baseVersion:number,owner:string|null,options:{signal?:AbortSignal;onDispatch?:(id:string)=>void}={}){
  const scope=await copyScope(site,projectId,baseVersion,owner),action:StyleAction={op:'style',scope,site,selection,prompt}
  const allocation=planLocalMatrixGraph(STYLE_GRAPH_NODES,4,new TextEncoder().encode(JSON.stringify(action)).length),start=performance.now()
  try{return await withLocalMatrixLease(async leaseScope=>{
@@ -128,7 +128,8 @@ export async function runLocalStyleEdit(site:Site,selection:SelectedElement[],pr
   const {result,evidence}=await runScopedLeafGraph(action,expected,owner,STYLE_GRAPH_RECIPE,STYLE_GRAPH_NODES,
    (a,e)=>JSON.stringify(literalStyleProposal(a.site,a.selection,a.prompt))===JSON.stringify(e)&&verifyStyleRenderer(a.site,e),()=>
     runDisposableNeoWorker<StyleResult>({
-     createWorker:()=>new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'}),
+     createWorker:()=>{const worker=new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'});try{options.onDispatch?.(requestId)}catch{};return worker},
+     signal:options.signal,
      requestId,
      payload:{requestId,action} satisfies StyleJob,
      deadlineMs:allocation.deadlineMs,

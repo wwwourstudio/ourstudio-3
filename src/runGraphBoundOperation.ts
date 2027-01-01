@@ -1,30 +1,33 @@
-import {digestSource,readBrowserSourceSnapshot,readBrowserSourceFile} from './browserSystemSource'
-import {matrixDraftRows,type MatrixDraft} from './matrixGraphDraft'
-import {requireGraphOperationInput,type GraphOperationRequest} from './graphOperationCatalog'
-import {makeGraphOperationReceipt,graphOperationInputDigest} from './graphOperationReceipt'
-import type {SourceModuleGraph} from './sourceModuleGraph'
-import {admitGraphExecutionClosure,graphExecutionBlockers,assertGraphBoundCandidateCurrent} from './graphExecutionAdmission'
+import {canonicalJson,sha256} from './releaseProtocol'
+import {buildGraphOperationDag,type GraphDagInput} from './graphOperationDagPlan'
+import {runCandidateDagKernel} from './graphOperationDagKernel'
+import {assertGraphBoundCandidateCurrent} from './graphExecutionAdmission'
+import {runGraphAtomicModuleCandidate,type GraphBoundContext} from './runGraphAtomicModuleCandidate'
+import type {GraphOperationRequest} from './graphOperationCatalog'
 import type {ArchivedModuleCreation} from './ownerModuleCreationArchive'
-const sha=(x:string)=>digestSource('SHA-256',new TextEncoder().encode(x))
-type Archive={save:(v:ArchivedModuleCreation)=>Promise<void>;read:(digest:string)=>Promise<ArchivedModuleCreation|null>}
-/** Scope supplied by the existing protected owner workspace; untrusted input never selects a repository, backend or source authority. */
-export async function runGraphBoundOperation(request:Extract<GraphOperationRequest,{kind:'graph-operation-run'}>,context:{owner:string;graph:SourceModuleGraph;readDraft:()=>Promise<MatrixDraft>;archive:Archive;current:()=>boolean;signal:AbortSignal;onDispatch?:(id:string,role:'synthesis'|'artifact')=>void;sourcePorts?:{snapshot:typeof readBrowserSourceSnapshot;file:typeof readBrowserSourceFile}}){
- const check=()=>{if(!context.current()||context.signal.aborted)throw Error('Owner or operation scope changed. No candidate adopted.')};check()
- const draft=await context.readDraft();check();const admission=admitGraphExecutionClosure(draft,request.leaf,new Map([[request.leaf,request.input]]));if(!admission.admitted)throw Error('Executable qualification blocked: '+graphExecutionBlockers(admission));if(admission.operations.length!==1||admission.operations[0].leaf!==request.leaf)throw Error('Only one exact atomic operation is supported. Required operation receipts must be separately qualified.')
- const {descriptor,intent}=requireGraphOperationInput(request.leaf,request.input)
- const rows=matrixDraftRows(draft),byId=new Map(rows.map(r=>[r[0],r])),byParent=new Map(rows.flatMap(r=>r[3].map(c=>[c,r[0]] as const))),leaf=byId.get(descriptor.leaf)
- if(!leaf||leaf[3].length||leaf[4]||leaf[5].length)throw Error('Operation target no longer has the reviewed atomic contract. No worker assigned.')
- const ancestorIds:string[]=[];for(let id:string|undefined=leaf[0];id;id=byParent.get(id))ancestorIds.unshift(id)
- if(ancestorIds[0]!=='site-root'||!ancestorIds.includes('design-1'))throw Error('Exact protected operation ancestry unavailable.')
- const matrixDigest=await sha(JSON.stringify(draft)),inputDigest=await graphOperationInputDigest(intent),sourceRevision=context.graph.revision,sourceTree=context.graph.tree;check()
- const pinned=async()=>{check();const latest=await context.readDraft();check();if(latest.revision!==draft.revision||await sha(JSON.stringify(latest))!==matrixDigest)throw Error('Matrix draft changed. Replan the exact operation; no candidate adopted.')}
- await pinned();const executor=await descriptor.load();await pinned()
- const artifact=await executor.runNeoComponentModel(context.owner,context.graph,intent,context.current,context.signal,(id,role)=>context.onDispatch?.(id,role),context.sourcePorts)
- await pinned();if(artifact.candidate.revision!==sourceRevision||artifact.candidate.tree!==sourceTree)throw Error('Source scope changed; candidate rejected.')
- const binding=await makeGraphOperationReceipt(descriptor.leaf,draft.revision,matrixDigest,ancestorIds,artifact)
- if(binding.inputDigest!==inputDigest)throw Error('Graph operation input changed; candidate rejected.')
- const existing=await context.archive.read(artifact.candidateDigest);await pinned();if(existing?.binding){if(existing.binding.matrixDigest!==matrixDigest||existing.binding.inputDigest!==inputDigest||existing.binding.leaf!==descriptor.leaf)throw Error('An existing exact candidate has different graph binding. No evidence overwritten.');return existing}
- const record={...artifact,binding};await assertGraphBoundCandidateCurrent(record,{owner:context.owner,draft,graph:context.graph});await pinned();await context.archive.save(record);check();const saved=await context.archive.read(artifact.candidateDigest);await pinned()
- if(!saved||saved.binding?.receiptDigest!==binding.receiptDigest)throw Error('Graph operation receipt checkpoint readback differs.')
- return saved
+const drivers=new Map<string,{run:typeof runGraphAtomicModuleCandidate;supportsPrerequisites:boolean}>([['axiom.component-model-candidate.v1',{run:runGraphAtomicModuleCandidate,supportsPrerequisites:false}]])
+type Note={leaf:string;operationId:string;candidateDigest:string;bindingReceiptDigest:string;typedInputDigest:string;compileAuthorized:false;publishAuthorized:false}
+/** Actual protected operation coordinator. Current catalog contains one source
+ * module candidate adapter. Other qualified leaves can join through reviewed
+ * distinct drivers, never via arbitrary code or a generic fallback. */
+export async function coordinateGraphBoundCandidates(target:string,inputs:ReadonlyMap<string,unknown>,context:GraphBoundContext){
+ const check=()=>{if(!context.current()||context.signal.aborted)throw Error('Owner or operation scope changed. No candidate adopted.')};check();const draft=await context.readDraft();check()
+ const admitted=await buildGraphOperationDag(draft,target,inputs,context.owner,context.graph),artifacts=new Map<string,ArchivedModuleCreation>();check()
+ const pinned=async()=>{check();const current=await context.readDraft();check();if(current.revision!==draft.revision||await sha256(JSON.stringify(current))!==admitted.matrixDigest)throw Error('Matrix draft changed. No parent candidate adopted.')}
+ // A separate qualified module adapter is the only supported production binding today.
+ // Refuse unimplemented executor composition before starting any worker.
+ if(admitted.plan.nodes.some(n=>!drivers.has(n.recipe)||n.deps.length&&!drivers.get(n.recipe)!.supportsPrerequisites))throw Error('Exact operation adapter or prerequisite receipt composition unavailable. No worker assigned.')
+ const run=await runCandidateDagKernel<GraphDagInput,Note>(target,admitted.requiredIds,admitted.plan,{
+  async run(action,worker){await pinned();const record=await drivers.get(action.node.recipe)!.run({kind:'graph-operation-run',leaf:action.node.id,input:action.node.input.typedInput},{...context,signal:worker.signal,onDispatch:(id,role)=>{worker.observeWorkerStart();context.onDispatch?.(id,role)}});await pinned();if(!record.binding)throw Error('Required scoped receipt absent.');artifacts.set(action.node.id,record);return {status:'verified',note:{leaf:action.node.id,operationId:action.node.recipe,candidateDigest:record.candidateDigest,bindingReceiptDigest:record.binding.receiptDigest,typedInputDigest:action.node.input.inputDigest,compileAuthorized:false,publishAuthorized:false}}},
+  async verify(action,result){try{if(result.status!=='verified')return false;await pinned();const n=result.note,artifact=artifacts.get(action.node.id),record=await context.archive.read(n.candidateDigest);if(!artifact||!record||!record.binding||n.leaf!==action.node.id||n.operationId!==action.node.recipe||n.typedInputDigest!==action.node.input.inputDigest||n.bindingReceiptDigest!==record.binding.receiptDigest||n.bindingReceiptDigest!==artifact.binding?.receiptDigest||n.compileAuthorized!==false||n.publishAuthorized!==false||await sha256(canonicalJson(action.node.input.typedInput))!==n.typedInputDigest)return false;await assertGraphBoundCandidateCurrent(record,{owner:context.owner,draft,graph:context.graph});await pinned();return true}catch{return false}}
+ },{signal:context.signal,isCurrent:context.current})
+ await pinned();const single=run.rollup&&artifacts.size===1?artifacts.values().next().value:undefined
+ const candidate=single??null,compileRequest=candidate?{kind:'exact-module-candidate' as const,digest:candidate.candidateDigest,revision:candidate.candidate.revision,tree:candidate.candidate.tree,graphRollupDigest:run.rollup!.digest,requiresExplicitCompile:true,publishAuthorized:false as const}:null
+ return {...run,candidate,compileRequest,assemblyStatus:candidate?'single-exact-candidate-ready' as const:run.rollup?'combined-candidate-assembly-unavailable' as const:'blocked' as const}
+}
+/** Preserve the established Dojo single-operation command and archive return contract. */
+export async function runGraphBoundOperation(request:Extract<GraphOperationRequest,{kind:'graph-operation-run'}>,context:GraphBoundContext){
+ const result=await coordinateGraphBoundCandidates(request.leaf,new Map([[request.leaf,request.input]]),context)
+ if(!result.candidate||!result.rollup)throw Error('Graph operation blocked: '+(result.stoppedAt??request.leaf)+' · '+result.report.outcomes.flatMap(o=>'code' in o?[o.nodeId+':'+o.code]:[]).join('; ')+'. No parent candidate adopted; inspect exact required receipts.')
+ return result.candidate
 }

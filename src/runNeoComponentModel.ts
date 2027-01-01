@@ -27,8 +27,8 @@ export async function runNeoComponentModel(owner:string,graph:SourceModuleGraph,
  const before=source.text.slice(exact.start,exact.end)
  if(source.blob!==exact.blob||await sha(before)!==exact.sha256||/^\s*#!/.test(source.text)||/(?:^|\n)\s*(?:["']use\s|\/\/\s*@ts-(?:no)?check\b)/.test(source.text)||source.text.charCodeAt(0)===0xfeff)throw Error('Importer first range is not safe for an additive re-export.')
  const workerId=crypto.randomUUID(),output=await runDisposableNeoWorker<ComponentModelArtifact>({
-  createWorker:()=>{const worker=new Worker(new URL('./neoComponentModel.worker.ts',import.meta.url),{type:'module',name:'Neo typed component model synthesis'});onStart(workerId,'synthesis');return worker},
-  requestId:workerId,payload:{requestId:workerId,goal},deadlineMs:10000,signal,errorMessage:'Neo typed component synthesis unavailable.',extractResult:result=>result.result as ComponentModelArtifact|undefined
+  createWorker:()=>new Worker(new URL('./neoComponentModel.worker.ts',import.meta.url),{type:'module',name:'Neo typed component model synthesis'}),
+  requestId:workerId,payload:{requestId:workerId,goal},deadlineMs:10000,signal,errorMessage:'Neo typed component synthesis unavailable.',validateProgress:p=>JSON.stringify(p)===JSON.stringify({phase:'started'}),onProgress:()=>onStart(workerId,'synthesis'),extractResult:result=>result.result as ComponentModelArtifact|undefined
  })
  check();if(!verifyComponentModelOutput(goal,output))throw Error('Neo source failed independent typed-contract verification.')
  const replacement='export { '+modelExportName(goal)+' } from "./'+goal.name+'";\n'+before

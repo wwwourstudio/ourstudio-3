@@ -1,7 +1,8 @@
 import {doc,getDocFromServer} from 'firebase/firestore'
 import type {User} from 'firebase/auth'
 import {auth,db,firebaseTarget} from '../firebase'
-import {STAGE_PROJECT,STAGE_HASH} from '../stageOwnerProtocol'
+import {sha256} from '../releaseProtocol'
+import {checkedStageManifest,STAGE_PROJECT,STAGE_HASH} from '../stageOwnerProtocol'
 import {validProjectGraphId,admitProjectGraphAccess,type ProjectGraphProof} from './identity'
 import {openProjectGraphStore} from './store'
 
@@ -21,7 +22,11 @@ export async function openVerifiedCloudProjectGraph(user:User,projectId:string,c
   if(!current()||!snapshot.exists()||snapshot.id!==projectId)return null
   const value=snapshot.data()
   if(value.ownerId!==user.uid||value.schema!==schema||typeof value.revision!=='string'||!STAGE_HASH.test(value.revision))return null
-  return {ownerUid:user.uid,providerNamespace,projectId,revision:value.revision}
+  // A verified manifest defines the exact current saved version, without reading its content or performing a provider write.
+  let siteVersion:ProjectGraphProof['siteVersion']
+  try{const manifest=checkedStageManifest(value.manifest);if(await sha256(value.manifest)===value.revision)siteVersion={index:manifest.current,digest:manifest.versionRefs[manifest.current]}}catch{/* preserve graph-only access; executable site candidate remains unavailable */}
+  if(!current())return null
+  return {ownerUid:user.uid,providerNamespace,projectId,revision:value.revision,...(siteVersion?{siteVersion}:{})}
  }
  const access=await admitProjectGraphAccess({current,readProof},projectId)
  return openProjectGraphStore(access)

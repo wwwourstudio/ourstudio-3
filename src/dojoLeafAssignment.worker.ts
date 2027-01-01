@@ -5,5 +5,5 @@ async function sha(text:string){return Array.from(new Uint8Array(await crypto.su
 self.onmessage=async(event:MessageEvent<{requestId:string;id:string;before:string;replacement:string;beforeSha256:string}>)=>{
  const port=event.ports[0];if(!port)return
  const {requestId,id,before,replacement,beforeSha256}=event.data
- try{if(typeof replacement!=='string'||replacement.length>16000||await sha(before)!==beforeSha256)throw Error();port.postMessage({requestId,result:{id,code:replacement,beforeSha256,afterSha256:await sha(replacement)}})}catch{port.postMessage({requestId,blocked:true})}finally{port.close()}
+ try{if(typeof replacement!=='string'||replacement.length>16000||await sha(before)!==beforeSha256)throw Error();port.postMessage({requestId,progress:{phase:'started',id}});port.postMessage({requestId,result:{id,code:replacement,beforeSha256,afterSha256:await sha(replacement)}})}catch{port.postMessage({requestId,blocked:true})}finally{port.close()}
 }
