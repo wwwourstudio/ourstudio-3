@@ -18,7 +18,7 @@ const packaged=process.env.CHROMIUM_MODULE?(await import(process.env.CHROMIUM_MO
 const browser=await chromium.launch({headless:true,...(packaged?{executablePath:await packaged.executablePath(),args:packaged.args}:{executablePath:process.env.CHROMIUM_EXECUTABLE,args:['--no-sandbox']})})
 let errors=[],calls=[],blocked=[]
 try {
- async function makePage(site,id='fixture-a',width=1440){
+ async function makePage(site,id='proj-fixture-a',width=1440){
   const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'})
   await ctx.route('**/*',route=>{
    const url=new URL(route.request().url())
@@ -30,6 +30,7 @@ try {
    if(window!==window.top)return
    if(localStorage.getItem('ourstudio.guest.activeProject.v2')!==id){
     localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([{id,name:'Fixture',updatedAt:'fixture',versions:[{site,label:'Initial'}],current:0,messages:[]}]))
+    localStorage.setItem('ourstudio.onboarding-tour.v1',JSON.stringify({dismissed:true,completed:false,lastChapter:0}))
     localStorage.setItem('ourstudio.guest.activeProject.v2',id)
    }
   },{site,id})
@@ -54,7 +55,7 @@ try {
  const map=await openMap(a.page)
  assert.equal(await map.getByRole('button',{name:'Compile',exact:true}).count(),1)
  assert.equal(await map.getByRole('complementary',{name:'Dependency details'}).count(),0)
- assert.equal(await map.getByRole('button',{name:'Fix',exact:true}).isVisible(),true)
+ assert.equal(await map.locator('[data-map-fix-current=true]').isVisible(),true)
  if(process.env.SCREENSHOT_DIR){await mkdir(process.env.SCREENSHOT_DIR,{recursive:true});await a.page.screenshot({path:process.env.SCREENSHOT_DIR+'/map-desktop-initial.png'})}
  const inventory=map.locator('[data-graph-inventory]')
  const tally=await inventory.locator(':scope > summary').innerText()
@@ -84,7 +85,7 @@ try {
  await header.getByText(/Matching stylesheet declarations/).click()
  assert(await header.getByText(/height|padding/).count()>0)
  // Exact template identity remains invariant when the instance parameter values change.
- const b=await makePage({...source,styles:{...source.styles,header:{padding:'24px',backgroundColor:'#222222'}},textOverrides:{...source.textOverrides,brand:'Different brand'}},'fixture-b')
+ const b=await makePage({...source,styles:{...source.styles,header:{padding:'24px',backgroundColor:'#222222'}},textOverrides:{...source.textOverrides,brand:'Different brand'}},'proj-fixture-b')
  const map2=await openMap(b.page)
  const header2=await inspectHeader(map2)
  assert.equal(await header2.getAttribute('data-graph-recipe'),recipe)
@@ -128,7 +129,15 @@ try {
  }
  await b.page.reload(); await b.page.frameLocator('iframe[title$="website preview"]').locator('body').waitFor()
  assert.equal(await b.page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2'))[0].versions.at(-1).site.styles.header.padding),'22px')
+ const saved=await b.page.evaluate(()=>{const p=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2'))[0];return {versionCount:p.versions.length,receipt:p.messages.find(m=>m.graphEditExecution)?.graphEditExecution}})
+ assert.equal(saved.versionCount,2)
+ assert.equal(saved.receipt?.scope.projectId,'proj-fixture-b')
+ assert.equal(saved.receipt?.graphVerified,true)
+ assert.equal(saved.receipt?.rendererChecked,true)
+ assert.equal(saved.receipt?.plan.value,'22px')
+ assert.match(saved.receipt?.resultDigest??'',/^[a-f0-9]{64}$/)
+ assert.equal(await b.page.frameLocator('iframe[title$="website preview"]').locator('[data-el="header"]').evaluate(el=>el.style.padding),'22px')
  assert.deepEqual(errors,[])
- assert(calls.every(c=>c[0]==='/api/ai/status'&&c[1]==='GET'))
+ assert(calls.every(c=>c[0]==='/api/axiom/status'&&c[1]==='GET'))
  console.log('PASS '+tally+'; reusable recipe invariant on CSS/content edit, local reload, 1440/1024/768/390/320 map bounds, no provider requests, blocked external hosts='+new Set(blocked).size)
 }finally{await browser.close();server.close()}
