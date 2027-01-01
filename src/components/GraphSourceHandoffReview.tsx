@@ -1,3 +1,4 @@
+import {GraphSourceMainReview} from './GraphSourceMainReview'
 import {useEffect,useRef,useState} from 'react'
 import type {CompiledHomePreviewScope} from './CompiledHomeCandidatePreview'
 import type {GraphSourceHandoffReview as Review} from '../graphBoundSourceHandoff'
@@ -30,6 +31,7 @@ export function GraphSourceHandoffReview({scope,digest}:{scope:CompiledHomePrevi
    {!attempted?<div className="flex flex-wrap gap-2"><button type="button" className={primary} disabled={busy} onClick={()=>void action('confirm')}>Confirm and qualify branch</button><button type="button" className={secondary} disabled={busy} onClick={()=>setReview(null)}>Cancel</button></div>:<>
    <p role="status" className="text-muted">{run?.state==='candidate-branch-verified'?'Candidate branch verified. Nothing published.':run?.state==='checks-failed'?'GitHub checks failed. No qualified candidate branch.':run?.state==='checks-passed'?'Checks passed; branch not yet verified.':run?'GitHub '+run.state+'. Check progress.':'Handoff confirmation pending.'}</p>
    {run?.url&&<a href={run.url} target="_blank" rel="noreferrer" className="text-white underline">GitHub CI run</a>}{run?.branch&&<p className="break-all">{run.branch} · {run.commit}</p>}
+   {run?.state==='candidate-branch-verified'&&<GraphSourceMainReview scope={scope} handoff={review} run={run}/>}
    {!terminal&&<button type="button" className={secondary} disabled={busy} onClick={()=>void action('check')}>Check branch progress</button>}</>}
   </>}
   {issue&&<p role="alert" className="text-amber-300">{issue}</p>}

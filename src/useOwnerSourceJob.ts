@@ -1,4 +1,3 @@
-import {retainOwnerSourceCandidateReceipt} from './ownerSourceCandidateReceiptStore'
 import {useEffect,useRef,useState} from 'react'
 import type {User} from 'firebase/auth'
 import {auth} from './firebase'
@@ -26,7 +25,7 @@ export function useOwnerSourceJob(user:User|null):OwnerSourceJob{
   for(let i=0;i<30&&current(c);i++){
    if(run.state==='candidate-branch-verified'){
     update({...initial,run,message:'Candidate branch verified. Saving private history…',busy:true},c)
-    try{await retainOwnerSourceCandidateReceipt(user!.uid,run,()=>current(c));update({...initial,run,message:'Candidate branch verified. Saved in To-do history. Nothing published.',busy:false},c)}
+    try{const {retainOwnerSourceCandidateReceipt}=await import('./ownerSourceCandidateReceiptStore');if(!current(c))return;await retainOwnerSourceCandidateReceipt(user!.uid,run,()=>current(c));update({...initial,run,message:'Candidate branch verified. Saved in To-do history. Nothing published.',busy:false},c)}
     catch{update({...initial,run,message:'Candidate branch verified. Local history was not saved. Nothing published.',busy:false},c)}
     return
    }

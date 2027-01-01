@@ -6,9 +6,7 @@ import type {DepNode} from './dependencyMap'
 import type {GraphLeafValue} from './components/GraphParameters'
 import type {useSystemEditorScope} from './useSystemEditorScope'
 import {useSystemGraphPresentation} from './useSystemGraphPresentation'
-import {sourceProjectEditPrompt} from './sourceProjectGraph'
 import {protectedGraphCommand} from './protectedGraphCommand'
-import {pathFromModuleId,sourceFunctionById} from './sourceModuleGraph'
 
 type SystemScope=ReturnType<typeof useSystemEditorScope>
 type Ports={setMobilePanel:(panel:'chat'|'preview')=>void;setNotice:(message:string)=>void}
@@ -18,10 +16,11 @@ export function useWorkspaceSystemPresentation(systemUser:User|null,systemScope:
  const {sourceProjectSite,sourceTree,sourceLogs}=useSystemGraphPresentation(systemUser,systemScope)
  const [sourceDrawerOpen,setSourceDrawerOpen]=useState(false),[sourceLogFilter,setSourceLogFilter]=useState<LogFilter>('all'),[sourceMapFocusKey,setSourceMapFocusKey]=useState(0),[focusedMatrixGraph,setFocusedMatrixGraph]=useState<string|null>(null)
  function editSourceGraphLeaf(node:DepNode):GraphLeafValue|null{
+  if(!systemScope.ready||!systemScope.matrixRuntime)return null
   const element=systemScope.renderedGraph?.elements.find(e=>e.id===(node.elementId??node.id));if(!element)return null
   const kind=element.kind==='className'||!element.textValue?'className':'label',initial=kind==='className'?element.classValue:element.textValue
   if(!initial)return null
-  return {value:initial,label:kind==='className'?'CSS classes':'Text',actionLabel:'Prepare change with Dojo',onCommit:value=>{const prompt=sourceProjectEditPrompt(element,value,kind);if(!prompt)return false;systemScope.askDojo(prompt);setMobilePanel('chat');return true}}
+  return {value:initial,label:kind==='className'?'CSS classes':'Text',actionLabel:'Prepare change with Dojo',onCommit:value=>{const prompt=systemScope.matrixRuntime?.sourceProjectEditPrompt(element,value,kind);if(!prompt)return false;systemScope.askDojo(prompt);setMobilePanel('chat');return true}}
  }
  function openSystemLogComponent(entry:LogEntry){
   const id=entry.depNodeId;if(!id||!sourceTree.nodeMap[id]){setNotice('This diagnostic has no exact mapped component yet. Audit the source graph first.');return}
@@ -33,7 +32,8 @@ export function useWorkspaceSystemPresentation(systemUser:User|null,systemScope:
  }
  function inspectGraphElement(id:string){
   if(id.startsWith('generated-code:')){systemScope.inspectGenerated(id.slice(15));setMobilePanel('preview');return}
-  const fn=systemScope.sourceDiagnostics?.moduleGraph?sourceFunctionById(systemScope.sourceDiagnostics.moduleGraph,id):null,path=fn?.path??pathFromModuleId(id)
+  const runtime=systemScope.matrixRuntime;if(!systemScope.ready||!runtime)return
+  const fn=systemScope.sourceDiagnostics?.moduleGraph?runtime.sourceFunctionById(systemScope.sourceDiagnostics.moduleGraph,id):null,path=fn?.path??runtime.pathFromModuleId(id)
   if(path){systemScope.inspectSourceFile(path,fn??undefined);setMobilePanel('preview')}else{systemScope.inspectElement(id);setMobilePanel('chat')}
  }
  function authorGraph(prompt:string){if(systemScope.requestedDojo){setNotice('Wait for the current Dojo request.');return}systemScope.askDojo(prompt)}

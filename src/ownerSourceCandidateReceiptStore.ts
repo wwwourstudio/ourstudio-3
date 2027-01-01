@@ -5,7 +5,8 @@ import {canonicalJson,sha256} from './releaseProtocol'
 import {ownerCiLabelRecipe,ownerCiRequestIdentity,validOwnerCiDispatchRequest} from './ownerSourceCi'
 import {allowedSystemSource} from './protectedSystemProject'
 import type {OwnerCiRun} from './server/githubOwnerCi'
-export const sourceCandidateHistoryChanged='ourstudio-local-source-candidate-history-changed'
+import {sourceCandidateHistoryChanged} from './sourceCandidateHistoryEvent'
+export {sourceCandidateHistoryChanged} from './sourceCandidateHistoryEvent'
 export const sourceCandidateScopeDigest=(uid:string)=>sha256(JSON.stringify(['ourstudio','owner-direct','source-candidate-history-v1',uid]))
 const hex=(x:unknown,n=64):x is string=>typeof x==='string'&&new RegExp('^[a-f0-9]{'+n+'}$').test(x)
 const obj=(x:unknown):x is Record<string,unknown>=>Boolean(x&&typeof x==='object'&&!Array.isArray(x))

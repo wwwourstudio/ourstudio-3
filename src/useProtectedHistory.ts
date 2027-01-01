@@ -3,7 +3,7 @@ import type {User} from 'firebase/auth'
 import {auth} from './firebase'
 import type {OwnerSourceDiagnostics} from './ownerSourceDiagnostics'
 import type {ProtectedHistory} from './protectedHistory'
-import {sourceCandidateHistoryChanged} from './ownerSourceCandidateReceiptStore'
+import {sourceCandidateHistoryChanged} from './sourceCandidateHistoryEvent'
 export function useProtectedHistory(user:User|null,open:boolean,diagnostics:OwnerSourceDiagnostics|null){
  const [epoch,refresh]=useState(0),[state,setState]=useState<{user:User;epoch:number;history:ProtectedHistory|null;error:boolean}|null>(null)
  useEffect(()=>{if(!user||!open)return;const c=new AbortController(),current=()=>!c.signal.aborted&&auth.currentUser===user&&user.emailVerified;let active=true;setState(previous=>previous?.user===user?{...previous,epoch:-1}:null)

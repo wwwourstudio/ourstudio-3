@@ -31,8 +31,9 @@ export async function readOwnerCiRun(user:User,run:OwnerCiRun,signal?:AbortSigna
 export async function checkOwnerSourcePublish(user:User,r:OwnerSourcePublishRequest,signal:AbortSignal):Promise<OwnerSourcePublishRun|null>{
  const response=await request(user,'/publish?publishId='+await sourcePublishId(r),{method:'GET'},signal);if(response.status===404)return null;if(!response.ok)throw Error('Source publish status unavailable.');const result=await readExactSourcePublish(await response.json(),r);if(!result)throw Error('Source publication readback not confirmed.');return result
 }
-export async function publishOwnerSource(user:User,r:OwnerSourcePublishRequest,signal:AbortSignal):Promise<OwnerSourcePublishRun>{
+export async function publishOwnerSource(user:User,r:OwnerSourcePublishRequest,signal:AbortSignal,beforeDispatch?:()=>Promise<void>):Promise<OwnerSourcePublishRun>{
  if(!validOwnerSourcePublishRequest(r))throw Error('Exact candidate required.');const existing=await checkOwnerSourcePublish(user,r,signal);if(existing)return existing
+ if(beforeDispatch)await beforeDispatch();if(signal.aborted)throw Error('Publication scope changed. No publication requested.')
  const response=await request(user,'/publish',{method:'POST',body:JSON.stringify(r)},signal);if(response.status!==202)throw Error('Source publication not confirmed; check existing progress.');const result=await readExactSourcePublish(await response.json(),r);if(!result)throw Error('Source publication not confirmed; check existing progress.');return result
 }
 

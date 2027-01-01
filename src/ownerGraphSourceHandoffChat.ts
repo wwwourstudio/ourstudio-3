@@ -23,3 +23,15 @@ export async function checkOwnerGraphHandoff(scope:Scope,review:GraphSourceHando
  if(run?.state==='candidate-branch-verified')await (await import('./ownerSourceCandidateReceiptStore')).retainOwnerSourceCandidateReceipt(scope.user.uid,run,current)
  return run
 }
+
+/** Read-only release review. Existing branch status independently rechecks the
+ * actual remote commit, source bytes, prior CI receipt and candidate branch.
+ * Only the existing separately explicit main publication action may dispatch. */
+export async function prepareOwnerGraphMainReview(scope:Scope,review:GraphSourceHandoffReview,run:OwnerCiRun,current:()=>boolean,signal:AbortSignal){
+ const [m,port]=await Promise.all([import('./graphBoundSourceMainReview'),import('./ownerSourceCiClient')])
+ return m.reviewGraphSourceMain(review,run,{current,signal,review:()=>reviewOwnerGraphHandoff(scope,review.candidateDigest,current,signal),readBranch:()=>checkOwnerGraphHandoff(scope,review,current,signal),readMain:()=>port.readOwnerSourceMain(scope.user,signal)})
+}
+export async function authorizeOwnerGraphMainReview(scope:Scope,prepared:import('./graphBoundSourceMainReview').GraphSourceMainReview,request:import('./ownerSourcePublish').OwnerSourcePublishRequest,review:GraphSourceHandoffReview,run:OwnerCiRun,current:()=>boolean,signal:AbortSignal){
+ const [m,port]=await Promise.all([import('./graphBoundSourceMainReview'),import('./ownerSourceCiClient')])
+ await m.authorizeGraphSourceMain(prepared,request,review,run,{current,signal,review:()=>reviewOwnerGraphHandoff(scope,review.candidateDigest,current,signal),readBranch:()=>checkOwnerGraphHandoff(scope,review,current,signal),readMain:()=>port.readOwnerSourceMain(scope.user,signal)})
+}

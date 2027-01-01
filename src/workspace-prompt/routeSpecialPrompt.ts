@@ -1,6 +1,7 @@
 import type {PromptScope,PromptContext,PromptSnapshot} from './types'
 import {auth} from '../firebase'
 import {parseProjectGraphRequest} from '../project-graph/plan'
+import {allowsExistingGuestStyleEdit} from './guestStyleRouteAdmission'
 import {planComponentCodeRequest,validComponentPlacement,type ComponentPlacement} from '../dojoComponentGraph'
 import {getActivePage} from '../builderData'
 import {asksEngineeringNotes,dojoEngineeringNotesReply} from '../dojoEngineeringNotes'
@@ -10,10 +11,11 @@ import {runGithubAudit} from '../neoGithubAuditClient'
 import {parseTutorialSkillCommand,techniqueScope,intakeTutorialReference,applyVerifiedHeroTrace} from '../neoTechniqueClient'
 import {canonicalJson} from '../releaseProtocol'
 import {isAxiomChatCommand,parseAxiomChatCommand,runAxiomChat,axiomChatReply,specialistHelp} from '../axiomBrowserRuntime/chat'
-export function routeSpecialPrompt({selectedItems,pendingAttachment,repairDraftRef,setPrompt,setMobilePanel,localBuildLock,setLocalBuildBusy,projectGraphWorkspace,setMessages,activeProjectIdRef,currentRef,siteRef,hasDraft,authUser,verifiedAccountReady,cloudHydratedRef,setNotice,startGraphPair,goalPassOwnerReady,commitSite}:Pick<PromptScope,'selectedItems'|'pendingAttachment'|'repairDraftRef'|'setPrompt'|'setMobilePanel'|'localBuildLock'|'setLocalBuildBusy'|'projectGraphWorkspace'|'setMessages'|'activeProjectIdRef'|'currentRef'|'siteRef'|'hasDraft'|'authUser'|'verifiedAccountReady'|'cloudHydratedRef'|'setNotice'|'startGraphPair'|'goalPassOwnerReady'|'commitSite'>,{incoming,text,overrideItems}:PromptContext):boolean{
+export function routeSpecialPrompt({guest,selectedItems,pendingAttachment,repairDraftRef,setPrompt,setMobilePanel,localBuildLock,setLocalBuildBusy,projectGraphWorkspace,setMessages,activeProjectIdRef,currentRef,siteRef,hasDraft,authUser,verifiedAccountReady,cloudHydratedRef,setNotice,startGraphPair,goalPassOwnerReady,commitSite}:Pick<PromptScope,'guest'|'selectedItems'|'pendingAttachment'|'repairDraftRef'|'setPrompt'|'setMobilePanel'|'localBuildLock'|'setLocalBuildBusy'|'projectGraphWorkspace'|'setMessages'|'activeProjectIdRef'|'currentRef'|'siteRef'|'hasDraft'|'authUser'|'verifiedAccountReady'|'cloudHydratedRef'|'setNotice'|'startGraphPair'|'goalPassOwnerReady'|'commitSite'>,{incoming,text,overrideItems}:PromptContext):boolean{
   let handled=true
   function route(){
-    if(!pendingAttachment&&!repairDraftRef.current&&!(overrideItems??selectedItems).length&&parseProjectGraphRequest(text)){setPrompt('');setMobilePanel('chat');localBuildLock.current=true;setLocalBuildBusy(true);void projectGraphWorkspace.handlePrompt(text).finally(()=>{localBuildLock.current=false;setLocalBuildBusy(false)});return}
+    const projectRequest=!pendingAttachment&&!repairDraftRef.current&&!(overrideItems??selectedItems).length?parseProjectGraphRequest(text):null
+    if(projectRequest&&!allowsExistingGuestStyleEdit(projectRequest,text,siteRef.current,guest&&!authUser&&!auth.currentUser,hasDraft)){setPrompt('');setMobilePanel('chat');localBuildLock.current=true;setLocalBuildBusy(true);void projectGraphWorkspace.handlePrompt(text).finally(()=>{localBuildLock.current=false;setLocalBuildBusy(false)});return}
     const component=planComponentCodeRequest(text)
     if(component){setPrompt('');if(component.kind==='clarify'){setMessages(prev=>[...prev,{prompt:incoming,reply:component.question}]);return}
      const owner=auth.currentUser,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,c=new AbortController();localBuildLock.current=true;setLocalBuildBusy(true);const current=()=>auth.currentUser===owner&&activeProjectIdRef.current===project&&currentRef.current===version&&siteRef.current===base&&!c.signal.aborted
