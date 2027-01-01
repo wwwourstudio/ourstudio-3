@@ -35,8 +35,8 @@ function measure(container:HTMLElement):Geometry|null {
 }
 
 /** Connectors never obstruct clicks. ResizeObserver recomputes when the map, inspector or cards reflow. */
-export function MindMapConnectors({container,layoutId,traceIds,traceStatus}:{
-  container:RefObject<HTMLDivElement|null>;layoutId:string;traceIds:string[];traceStatus?:"error"|"warning"
+export function MindMapConnectors({container,layoutId,traceIds,traceStatus,flowIds=[]}:{
+  container:RefObject<HTMLDivElement|null>;layoutId:string;traceIds:string[];traceStatus?:"error"|"warning";flowIds?:string[]
 }) {
   const [geometry,setGeometry]=useState<Geometry|null>(null)
   useEffect(()=>{
@@ -66,6 +66,6 @@ export function MindMapConnectors({container,layoutId,traceIds,traceStatus}:{
     strokeLinecap="round" strokeLinejoin="round">
     <path data-map-trunk="true" d={geometry.trunk} stroke="#858585" strokeOpacity=".65" strokeWidth="1.4" vectorEffect="non-scaling-stroke"/>
     {geometry.branches.map(branch=><path key={branch.id} data-map-connector={branch.id} d={branch.path} stroke="#858585" strokeOpacity=".65" strokeWidth="1.4" vectorEffect="non-scaling-stroke"/>)}
-    {traceStatus&&geometry.branches.filter(branch=>traceIds.includes(branch.id)).map(branch=><path key={branch.id+traceStatus} data-map-active-path={branch.id} d={branch.tracePath} stroke="#b0b0b0" strokeWidth="2" strokeDasharray="6 9" vectorEffect="non-scaling-stroke"/>)}
+    {geometry.branches.filter(branch=>Boolean(traceStatus&&traceIds.includes(branch.id))||flowIds.includes(branch.id)).map(branch=><path key={branch.id+(traceStatus??'flow')} data-map-active-path={branch.id} data-map-flow={flowIds.includes(branch.id)?"true":undefined} d={branch.tracePath} stroke="#b0b0b0" strokeWidth="2" strokeDasharray="6 9" vectorEffect="non-scaling-stroke" className={flowIds.includes(branch.id)?'os-map-flow':undefined}/>)}
   </svg>
 }

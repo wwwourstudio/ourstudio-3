@@ -1,4 +1,4 @@
-import {useRef,type ReactNode} from 'react'
+import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {AlertTriangle,CheckCircle2,ChevronRight,Circle,LoaderCircle,Wrench,XCircle} from 'lucide-react'
 import {MindMapConnectors} from './MindMapConnectors'
 import type {DepNode,DepStatus} from '../dependencyMap'
@@ -49,8 +49,17 @@ function ExecutionIcon({state,className='size-3.5'}:{state:QueueExecutionState;c
 
 export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=false,inspectorMode='properties',traceIds=[],traceStatus,inspectNode,drillInto,actionFor=()=>null,handleFixLeaf,shortAction=a=>a.label,customStatus,executionStatus,executionChildStates,renderNodeStatus}:{focusNode:DepNode;selectedNodeId:string;inspectorOpen?:boolean;inspectorMode?:'todo'|'properties';traceIds?:string[];traceStatus?:'error'|'warning';inspectNode:(node:DepNode,opener?:HTMLElement)=>void;drillInto:(node:DepNode)=>void;actionFor?:(node:DepNode)=>LeafAction|null|undefined;handleFixLeaf?:(node:DepNode)=>void;shortAction?:(a:LeafAction)=>string;customStatus?:(node:DepNode)=>string;executionStatus?:(node:DepNode)=>QueueExecutionState;executionChildStates?:QueueExecutionState[];renderNodeStatus?:(id:string)=>ReactNode}){
  const rootTone=statusTone(focusNode.status),visibleChildren=focusNode.children,mapLayoutRef=useRef<HTMLDivElement>(null),childStates=executionChildStates??(executionStatus?visibleChildren.map(executionStatus):[])
+ const [flow,setFlow]=useState<{focus:string;ids:string[]}>({focus:'',ids:[]})
+ const fired=useRef<{focus:string;keys:Set<string>}>({focus:'',keys:new Set()})
+ const signal=visibleChildren.map(c=>c.id+':'+c.status+':'+(executionStatus?.(c)??'')).join('|')
+ useEffect(()=>{const layout=mapLayoutRef.current,viewport=layout?.closest('[data-map-main-view]');if(!layout||!viewport)return;if(fired.current.focus!==focusNode.id){fired.current={focus:focusNode.id,keys:new Set()};setFlow({focus:focusNode.id,ids:[]})};const seen=fired.current.keys;const motion=window.matchMedia('(prefers-reduced-motion: reduce)');if(motion.matches)return
+  const cards=Array.from(layout.querySelectorAll<HTMLElement>('[data-map-highlight="true"][data-map-status]'))
+  const observer=new IntersectionObserver(entries=>{for(const entry of entries){if(!entry.isIntersecting||entry.intersectionRatio<.15)continue;const el=entry.target as HTMLElement,id=el.dataset.mapChild??'root',status=el.dataset.mapStatus??'',key=id+':'+status;if(seen.has(key)){observer.unobserve(el);continue}seen.add(key);el.dataset.mapRimActive='true';if(id!=='root'&&(status==='warning'||status==='error'||status==='blocked'))setFlow(v=>({focus:focusNode.id,ids:[...new Set([...(v.focus===focusNode.id?v.ids:[]),id])]}));observer.unobserve(el)}},{root:viewport,threshold:.15})
+  const end=(event:AnimationEvent)=>{if(event.animationName==='os-map-rim'&&event.target instanceof HTMLElement)delete event.target.dataset.mapRimActive};layout.addEventListener('animationend',end);for(const card of cards)observer.observe(card);return()=>{observer.disconnect();layout.removeEventListener('animationend',end)}
+ },[focusNode.id,selectedNodeId,signal])
+
  return (          <div ref={mapLayoutRef} className="relative isolate mx-auto flex w-full max-w-4xl flex-col items-center">
-            <MindMapConnectors container={mapLayoutRef} layoutId={focusNode.id + ':' + visibleChildren.map(child=>child.id).join('|')} traceIds={traceIds} traceStatus={traceStatus}/>
+            <MindMapConnectors container={mapLayoutRef} layoutId={focusNode.id + ':' + visibleChildren.map(child=>child.id).join('|')} traceIds={traceIds} traceStatus={traceStatus} flowIds={fired.current.focus===focusNode.id&&flow.focus===focusNode.id?flow.ids.filter(id=>visibleChildren.some(c=>c.id===id&&(c.errorCount>0||c.warningCount>0||['error','blocked'].includes(executionStatus?.(c)??'')))):[]}/>
             <button
               type="button"
               data-map-root="true" data-map-status={executionStatus?.(focusNode)??(customStatus?.(focusNode).startsWith("Planned")?"planned":focusNode.status)} data-map-highlight={selectedNodeId===focusNode.id?"true":undefined} aria-current={selectedNodeId===focusNode.id ? 'true' : undefined}
@@ -98,7 +107,7 @@ export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=fa
                       const cardAction=actionFor(child)
                       const hasSubMap = child.children.length > 0
                       return (
-                        <article key={child.id} data-dep-card={child.id} data-map-child={child.id} data-map-status={executionStatus?.(child)??(customStatus?.(child).startsWith("Planned")?"planned":child.status)} data-map-highlight={isSelected||!hasSubMap&&child.status==='error'?"true":undefined}
+                        <article key={child.id} data-dep-card={child.id} data-map-child={child.id} data-map-status={executionStatus?.(child)??(customStatus?.(child).startsWith("Planned")?"planned":child.status)} data-map-highlight={isSelected||!hasSubMap||child.errorCount>0||child.warningCount>0?"true":undefined}
                           className={`os-map-card relative flex min-w-0 flex-col rounded-lg border ${tone.border} ${isSelected?'bg-white/[0.06]':'bg-panel/90'} os-map-card-enter`}>
                           <button type="button" data-map-inspect={child.id} aria-expanded={isSelected&&inspectorOpen&&inspectorMode==='properties'}
                             onClick={event => inspectNode(child,event.currentTarget)} onDoubleClick={() => drillInto(child)}

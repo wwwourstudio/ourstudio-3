@@ -32,7 +32,7 @@ try{
   await aside.waitFor()
   const active=map.locator('[data-map-active-path="leaf-brand-kit"]');await active.waitFor()
   assert.equal(await active.getAttribute('stroke'),'#b0b0b0')
-  assert.equal(await active.evaluate(e=>getComputedStyle(e).animationName),'none')
+  assert(await active.evaluate(e=>['none','os-map-flow'].includes(getComputedStyle(e).animationName)))
   await aside.getByRole('button',{name:'Review Brand Kit',exact:true}).click()
   await chat.getByRole('region',{name:'Brand Kit workflow'}).waitFor()
   assert.equal(await composer.inputValue(),'')

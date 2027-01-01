@@ -851,7 +851,7 @@ body:has(#root > .os-builder-viewport) #root {
 @keyframes os-map-card-enter{from{opacity:0}to{opacity:1}}
 .os-map-card-enter{animation:os-map-card-enter .22s ease-out both}
 @keyframes os-map-flow{to{stroke-dashoffset:-30}}
-.os-map-flow{animation:os-map-flow 1s linear 3}
+.os-map-flow{animation:os-map-flow 1.2s linear 1}
 @media(prefers-reduced-motion:reduce){.os-map-card-enter,.os-map-flow{animation:none!important}}
 
 
@@ -941,5 +941,5 @@ body:has(#root > .os-builder-viewport) #root {
 [data-map-status="warning"], [data-map-status="blocked"] { --os-rim: #fbbf24; }
 [data-map-status="working"] { --os-rim: #38bdf8; }
 [data-map-status="verified"] { --os-rim: #34d399; }
-[data-map-highlight="true"][data-map-status]::after { content: ''; pointer-events: none; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; z-index: 1; background: conic-gradient(from var(--os-rim-turn), transparent 0deg 195deg, var(--os-rim) 310deg, transparent 360deg); mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); mask-composite: exclude; animation: os-map-rim 3s linear 2; }
-@media (prefers-reduced-motion: reduce) { [data-map-highlight="true"][data-map-status]::after { animation: none; } }
+[data-map-rim-active="true"][data-map-status]::after { content: ''; pointer-events: none; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; z-index: 1; background: conic-gradient(from var(--os-rim-turn), transparent 0deg 195deg, var(--os-rim) 310deg, transparent 360deg); mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); mask-composite: exclude; animation: os-map-rim 2.4s linear 1; }
+@media (prefers-reduced-motion: reduce) { [data-map-rim-active="true"][data-map-status]::after { animation: none; } }
