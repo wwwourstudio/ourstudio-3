@@ -8,8 +8,13 @@ import {getLogoFont,type CustomLogoSpec,type LogoFontId,type LogoSvgConcept,type
 import type {BrandingTabId,SiteBrandingCardProps} from './types'
 
 /** Shared modal lifecycle, unsaved previews and owner-supplied commit callbacks. */
-export function useSiteBrandingModel({site,initialTab='logo',onPreviewSite:previewRenderer,onCommitSite,onClose}:SiteBrandingCardProps){
-  const [tab, setTab] = useState<BrandingTabId>(initialTab)
+export function useSiteBrandingModel({site,initialTab='logo',onPreviewSite:previewRenderer,onCommitSite,onClose,onUploadLogo:uploadLogo,scopeKey}:SiteBrandingCardProps){
+  const [tab, setTabValue] = useState<BrandingTabId>(initialTab)
+  const logoUpload=useRef<AbortController|null>(null)
+  const cancelLogoUpload=()=>{logoUpload.current?.abort();logoUpload.current=null}
+  const setTab=(next:BrandingTabId)=>{if(next!=='logo')cancelLogoUpload();setTabValue(next)}
+  const onUploadLogo=(file:File)=>{cancelLogoUpload();const controller=new AbortController();logoUpload.current=controller;uploadLogo(file,controller.signal)}
+  useEffect(()=>cancelLogoUpload,[scopeKey])
   const dialogRef=useRef<HTMLDialogElement>(null)
   const tabId=useId()
   const closeRef=useRef<HTMLButtonElement>(null)
@@ -21,9 +26,9 @@ export function useSiteBrandingModel({site,initialTab='logo',onPreviewSite:previ
     const trigger=document.activeElement instanceof HTMLElement?document.activeElement:null
     if(dialog&&!dialog.open)dialog.showModal()
     closeRef.current?.focus({preventScroll:true})
-    return()=>{if(dialog?.open)dialog.close();if(trigger?.isConnected)trigger.focus({preventScroll:true})}
+    return()=>{cancelLogoUpload();if(dialog?.open)dialog.close();if(trigger?.isConnected)trigger.focus({preventScroll:true})}
   },[])
-  const closeReview=()=>{onPreviewSite(null);onClose()}
+  const closeReview=()=>{cancelLogoUpload();onPreviewSite(null);onClose()}
   const shown=hoverSite??(tab==='parameters'?parameterPreview:null)??site
   const dna=deriveBrandKit(shown)
   const tokens=dna.tokens
@@ -138,7 +143,7 @@ export function useSiteBrandingModel({site,initialTab='logo',onPreviewSite:previ
         }
       : null
 
-  return {tab,setTab,dialogRef,tabId,closeRef,hoverSite,parameterPreview,setParameterPreview,onPreviewSite,closeReview,shown,dna,tokens,actualTitle,actualBrand,actualSubtitle,actualButton,pages,modules,featureLabel,declaredInstalled,planned,fontLabel,fileRef,currentLogo,logoText,setLogoText,logoFont,setLogoFont,logoAccent,setLogoAccent,logoTextColor,setLogoTextColor,svgMotif,setSvgMotif,svgVariation,svgStyle,setSvgStyle,svgError,setSvgError,svgConcepts,setSvgConcepts,headerBg,bodyBg,bodyText,accent,activeDisplayFont,activeBtnShape,activeBtnStyle,activeRadius,ctaText,bodyContrast,bodyGrade,activeLogoFontObj,commitBranding,buildSpecFromConcept,syncCustomLogoField,handleGenerateSvgConcepts,previewLogoSpec}
+  return {tab,setTab,dialogRef,tabId,closeRef,hoverSite,parameterPreview,setParameterPreview,onPreviewSite,onUploadLogo,closeReview,shown,dna,tokens,actualTitle,actualBrand,actualSubtitle,actualButton,pages,modules,featureLabel,declaredInstalled,planned,fontLabel,fileRef,currentLogo,logoText,setLogoText,logoFont,setLogoFont,logoAccent,setLogoAccent,logoTextColor,setLogoTextColor,svgMotif,setSvgMotif,svgVariation,svgStyle,setSvgStyle,svgError,setSvgError,svgConcepts,setSvgConcepts,headerBg,bodyBg,bodyText,accent,activeDisplayFont,activeBtnShape,activeBtnStyle,activeRadius,ctaText,bodyContrast,bodyGrade,activeLogoFontObj,commitBranding,buildSpecFromConcept,syncCustomLogoField,handleGenerateSvgConcepts,previewLogoSpec}
 }
 
-export type BrandingContext=SiteBrandingCardProps & ReturnType<typeof useSiteBrandingModel>
+export type BrandingContext=Omit<SiteBrandingCardProps,'onUploadLogo'> & ReturnType<typeof useSiteBrandingModel>

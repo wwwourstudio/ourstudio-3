@@ -6,6 +6,8 @@ import type {AiImageOption} from './ImageABCard'
 import type {VisualPreset} from './VisualABCard'
 import {requestAiImages} from './aiClient'
 import {auth} from './firebase'
+import type {User} from 'firebase/auth'
+import {pinLogoUploadScope,currentLogoUploadScope,type LogoUploadScope} from './logoUploadScope'
 
 type Set<T>=Dispatch<SetStateAction<T>>
 type MediaTurn={projectId:string;owner:string|null;revision:number}
@@ -14,11 +16,12 @@ type Scope={
  addLog:(level:LogLevel,source:string,message:string,depNodeId?:string)=>void
  siteRef:RefObject<Site>;commitSite:(next:Site,label:string,source?:string,message?:string)=>void;triggerAbSpotlight:(label:string,before:Site,after:Site)=>void
  messages:Message[];current:number;imageUrls:string[]
+ authUser:User|null;selectedItemsRef:RefObject<SelectedElement[]>;brandKitReviewSerial:RefObject<number>
  activeRunMetaRef:RefObject<unknown>;localBuildLock:RefObject<boolean>;mediaTurnRef:RefObject<MediaTurn|null>;setMediaTurn:Set<MediaTurn|null>;activeProjectIdRef:RefObject<string>;currentRef:RefObject<number>
 }
 
 /** Scoped workflow actions; the editor retains its existing state and hook lifecycle. */
-export function workspaceMediaActions({setLogoStudioOpen,setSelectedItems,setWavePulse,setMessages,setMobilePanel,setNotice,addLog,siteRef,commitSite,triggerAbSpotlight,messages,current,imageUrls,activeRunMetaRef,localBuildLock,mediaTurnRef,setMediaTurn,activeProjectIdRef,currentRef}:Scope){
+export function workspaceMediaActions({setLogoStudioOpen,setSelectedItems,setWavePulse,setMessages,setMobilePanel,setNotice,addLog,siteRef,commitSite,triggerAbSpotlight,messages,current,imageUrls,authUser,selectedItemsRef,brandKitReviewSerial,activeRunMetaRef,localBuildLock,mediaTurnRef,setMediaTurn,activeProjectIdRef,currentRef}:Scope){
   function handleGenerateLogoPair(request: LogoPairRequest) {
     setLogoStudioOpen(false)
     setSelectedItems([])
@@ -78,37 +81,48 @@ export function workspaceMediaActions({setLogoStudioOpen,setSelectedItems,setWav
     )
   }
 
-  function handleUploadCustomLogo(file: File) {
+  function handleUploadCustomLogo(file:File,signal:AbortSignal) {
+    // A stale React callback must not adopt the newly signed-in account.
+    if(signal.aborted||auth.currentUser!==authUser||selectedItemsRef.current.length!==0)return
+    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the current request to finish.');return}
     if (!file.type.startsWith('image/') && !/\.svg$/i.test(file.name)) {
       setNotice('Upload a PNG, JPG, WebP, or SVG logo file.')
       addLog('warning', 'Logo', `Unsupported logo file: ${file.name}.`)
       return
     }
-    const reader = new FileReader()
-    reader.onload = () => {
-      const src = String(reader.result)
-      const currentSite = siteRef.current
-      commitSite(
-        {
-          ...currentSite,
-          logo: { kind: 'upload', src, fileName: file.name, text: currentSite.textOverrides.brand || 'NORTHLINE' },
-        },
-        `Uploaded logo (${file.name})`,
-        'Logo',
-        `Replaced brand logo with ${file.name}.`,
-      )
-      setLogoStudioOpen(false)
-      setMessages(prev => [
-        ...prev,
-        {
-          prompt: `Upload custom logo: ${file.name}`,
-          reply: `Placed ${file.name} in both the header and footer.`,
-          followUps: getFollowUpsForLogoUpload(),
-        },
-      ])
+    const live=():LogoUploadScope=>({owner:auth.currentUser,projectId:activeProjectIdRef.current,revision:currentRef.current,site:siteRef.current,selectionCount:selectedItemsRef.current.length,navigationEpoch:brandKitReviewSerial.current})
+    const pinned=pinLogoUploadScope(live())
+    if(!pinned)return
+    const turn={projectId:pinned.projectId,owner:authUser?.uid??null,revision:pinned.revision}
+    const reader=new FileReader()
+    mediaTurnRef.current=turn;setMediaTurn(turn)
+    const current=()=>mediaTurnRef.current===turn&&!activeRunMetaRef.current&&!localBuildLock.current&&currentLogoUploadScope(pinned,live(),signal)
+    const finish=()=>{
+      signal.removeEventListener('abort',cancel)
+      if(mediaTurnRef.current===turn){mediaTurnRef.current=null;setMediaTurn(null)}
     }
-    reader.onerror = () => addLog('error', 'Logo', `Could not read ${file.name}.`)
-    reader.readAsDataURL(file)
+    const cancel=()=>{if(reader.readyState===FileReader.LOADING)reader.abort();finish()}
+    reader.onload=()=>{
+      try{
+        if(!current())return
+        const src=String(reader.result),currentSite=pinned.site
+        commitSite(
+          {...currentSite,logo:{kind:'upload',src,fileName:file.name,text:currentSite.textOverrides.brand||'NORTHLINE'}},
+          `Uploaded logo (${file.name})`,'Logo',`Replaced brand logo with ${file.name}.`,
+        )
+        setLogoStudioOpen(false)
+        setMessages(prev=>[...prev,{
+          prompt:`Upload custom logo: ${file.name}`,
+          reply:`Placed ${file.name} in both the header and footer.`,
+          followUps:getFollowUpsForLogoUpload(),
+        }])
+      }finally{finish()}
+    }
+    const failed=()=>{if(current())addLog('error','Logo',`Could not read ${file.name}.`);finish()}
+    reader.onerror=failed
+    reader.onabort=finish
+    signal.addEventListener('abort',cancel,{once:true})
+    try{reader.readAsDataURL(file)}catch{failed()}
   }
 
   function handleResetLogo() {

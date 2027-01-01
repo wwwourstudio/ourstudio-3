@@ -1956,12 +1956,10 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     addLog('info', 'Editor', 'Enabled canvas edit mode (drag, select & Shift+click).')
   }
 
-  function mediaActions(){return workspaceMediaActions({setLogoStudioOpen,setSelectedItems,setWavePulse,setMessages,setMobilePanel,setNotice,addLog,siteRef,commitSite,triggerAbSpotlight,messages,current,imageUrls,activeRunMetaRef,localBuildLock,mediaTurnRef,setMediaTurn,activeProjectIdRef,currentRef})}
+  function mediaActions(){return workspaceMediaActions({setLogoStudioOpen,setSelectedItems,setWavePulse,setMessages,setMobilePanel,setNotice,addLog,siteRef,commitSite,triggerAbSpotlight,messages,current,imageUrls,authUser,selectedItemsRef,brandKitReviewSerial,activeRunMetaRef,localBuildLock,mediaTurnRef,setMediaTurn,activeProjectIdRef,currentRef})}
   function handleGenerateLogoPair(request:LogoPairRequest){return mediaActions().handleGenerateLogoPair(request)}
   function handleChooseLogo(msgIndex:number,choice:'A'|'B',spec:CustomLogoSpec){return mediaActions().handleChooseLogo(msgIndex,choice,spec)}
   function handleNextLogoPair(msgIndex:number){return mediaActions().handleNextLogoPair(msgIndex)}
-  function handleUploadCustomLogo(file:File){return mediaActions().handleUploadCustomLogo(file)}
-  function handleResetLogo(){return mediaActions().handleResetLogo()}
   function startAiImageTurn(imagePrompt:string,targetId:string,targetLabel:string,batch=0,existingIndex?:number){return mediaActions().startAiImageTurn(imagePrompt,targetId,targetLabel,batch,existingIndex)}
   function handleChooseAiImage(msgIndex:number,choice:'A'|'B',option:AiImageOption){return mediaActions().handleChooseAiImage(msgIndex,choice,option)}
   function handleSwitchToCuratedVisual(msgIndex:number){return mediaActions().handleSwitchToCuratedVisual(msgIndex)}
@@ -4351,8 +4349,8 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
                 setNotice(label)
               }}
               onGenerateLogoPair={handleGenerateLogoPair}
-              onUploadLogo={handleUploadCustomLogo}
-              onResetLogo={handleResetLogo}
+              onUploadLogo={mediaActions().handleUploadCustomLogo}
+              onResetLogo={mediaActions().handleResetLogo}
               onExportStatus={msg => {
                 setNotice(msg)
                 addLog('info', 'Logo', msg)
