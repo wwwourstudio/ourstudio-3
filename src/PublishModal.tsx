@@ -3,7 +3,7 @@ import { buildDependencyMap } from './dependencyMap'
 import { validResponsiveEvidence, type ResponsiveEvidence } from './responsiveVerification'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { User } from 'firebase/auth'
-import { Check, Copy, Download, ExternalLink, Globe, Loader2, Trash2, X, Wrench } from 'lucide-react'
+import { Check, Copy, Download, ExternalLink, Globe, Loader2, Trash2, Wrench } from 'lucide-react'
 import {
   listPublishedSites,
   publishSiteToCloud,
@@ -13,11 +13,10 @@ import {
 import type { Site, Version } from './builderData'
 
 import {DomainChoicePanel,type DomainFormDraft,type DomainConnectionUI} from './components/DomainChoicePanel'
-import {ReleaseProgressPanel} from './components/ReleaseProgressPanel'
+import {PublishingDrawerFrame,ReleaseProgressPanel} from './components/ReleaseProgressPanel'
 import {PublishProviderConnections} from './components/PublishProviderConnections'
 import {checkReleaseAuthority} from './releaseClient'
 import {canonicalJson,releaseVersionSnapshot} from './releaseProtocol'
-import {BrandLogo} from './components/BrandLogo'
 export function proposedPlatformLink(name:string):string {
   return name.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,64).replace(/-+$/g,'')
 }
@@ -283,12 +282,7 @@ export function PublishModal({
   }
 
   return (
-    <dialog ref={dlg} aria-label={startInConnections?'Site connections':'Publish site'} onKeyDown={keepFocus} onCancel={event=>{event.preventDefault();close()}} onClick={event=>{if(event.target===event.currentTarget)close()}} className="os-publish-drawer os-release-slide fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-dvh w-full max-w-sm rounded-none border-l border-white/10 bg-[#111111] text-white backdrop:bg-black/65 open:flex open:flex-col">
-      <div className="flex min-h-0 w-full flex-1 flex-col">
-        <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-4">
-          <div className="flex items-center gap-2"><BrandLogo size="sm" showWordmark={false}/><h2 className="text-sm font-semibold">{startInConnections?'Site connections':'Publish '+versionLabel}</h2></div>
-          <button type="button" onClick={close} disabled={working.current} aria-label="Close publish dialog" className="inline-flex size-8 items-center justify-center rounded-lg text-white/55 hover:bg-white/[.08] hover:text-white"><X className="size-4"/></button>
-        </header>
+    <PublishingDrawerFrame dialogRef={dlg} label={startInConnections?'Site connections':'Publish site'} heading={startInConnections?'Site connections':'Publish '+versionLabel} onClose={close} busy={working.current} onKeyDown={keepFocus}>
         {workflow?<ReleaseProgressPanel state={workflow} onBack={()=>setWorkflow(null)} onPublish={()=>void publishExact(workflow,attempt.current)} onRetry={fix} failed={failedAttempt} fixDescription={fixDescription} projectName={displayName} versionLabel={versionLabel} publishedAt={publishedList.find(item=>item.slug===slug&&item.versionLabel===versionSnapshot?.label)?.updatedAtLabel} onRepublish={()=>void review(chosen.current,false)}/>:<>
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 py-3">
             <section aria-label="Publish setup" className="space-y-3">
@@ -338,7 +332,6 @@ export function PublishModal({
             {authUser?<button type="button" onClick={()=>void handlePublish()} disabled={publishing||!slugValid} aria-busy={publishing} className="os-publish-primary flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-lg bg-white px-2 text-sm font-semibold text-black disabled:opacity-40">{reviewOnly?'Review readiness':newerDraft?(slug===prior?.slug?'Review republish':'Review new release'):publishedUrl?'Update live link':'Publish'}</button>:<button type="button" onClick={()=>{onClose();void onSignIn()}} className="os-publish-primary flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-lg bg-white px-2 text-sm font-semibold text-black">Sign in to publish link</button>}
           </div>
         </>}
-      </div>
-    </dialog>
+    </PublishingDrawerFrame>
   )
 }
