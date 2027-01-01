@@ -10,7 +10,7 @@ const sha=(s:string)=>createHash('sha256').update(s).digest('hex')
 const blob=(b:Buffer)=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex')
 const folded=(p:string)=>p.normalize('NFC').toLowerCase()
 /** Caller must supply independently verified explicit review from a trusted owner
- * admission layer. Deliberately NOT mounted on any HTTP route, UI or CI. */
+ * admission layer. Optional owner-local startup registration is default-off. */
 export function createLocalSourceModuleCreationQualifier(deps:string,readManifest:()=>Promise<ExactSourceManifest|null>,readApprovedReview:()=>Promise<NewModuleReview|null>,materialize=materializeCanonicalSource){
  return async(raw:unknown,signal:AbortSignal):Promise<NewModuleCompileReceipt|null>=>{
   if(process.platform!=='darwin'||signal.aborted||!validNewModuleCandidate(raw))return null

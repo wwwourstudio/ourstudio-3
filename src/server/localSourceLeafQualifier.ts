@@ -7,6 +7,7 @@ import {materializeCanonicalSource,verifyExactLocalSource,parseSourceCompilerOut
 import {buildExactSourceModuleGraph} from './sourceModuleGraphReader.ts'
 import {sourceFunctionById} from '../sourceModuleGraph.ts'
 import {renderConfinedHome} from './confinedHomeSsr.ts'
+import {renderConfinedHomeStylesheet} from './confinedHomeStylesheet.ts'
 import {validCompiledHomeRequest,sealCompiledHomePreview,type CompiledHomePreviewRequest,type CompiledHomePreview} from '../compiledHomePreviewContract.ts'
 import {sourceSizeIssueForText} from './sourceSizePolicy.mjs'
 const sha=(s:string)=>createHash('sha256').update(s).digest('hex')
@@ -25,7 +26,7 @@ function createExactLeafQualification(deps:string,readManifest:()=>Promise<Exact
    const lock=readFileSync(join(temp.root,'package-lock.json'));if(!lock.equals(readFileSync(join(dirname(deps),'package-lock.json'))))return null
    const pkg=JSON.parse(lock.toString('utf8')),compiler=JSON.parse(readFileSync(join(deps,'typescript/package.json'),'utf8')),tsc=realpathSync(join(deps,'typescript/bin/tsc'))
    if(pkg.packages?.['node_modules/typescript']?.version!==compiler.version||compiler.bin?.tsc!=='./bin/tsc'||!tsc.startsWith(realpathSync(deps)+'/')||!lstatSync(tsc).isFile())return null
-   const baseline=preview?await renderConfinedHome(temp.root,deps,signal):null;if(preview&&(!baseline||signal.aborted||!verifyExactLocalSource(temp.root,manifest)))return null
+   const baseline=preview?await renderConfinedHome(temp.root,deps,signal):null,baselineStyles=baseline?await renderConfinedHomeStylesheet(temp.root,deps,baseline.markup,signal):null;if(preview&&(!baseline||!baselineStyles||signal.aborted||!verifyExactLocalSource(temp.root,manifest)))return null
    const changed=new Map<string,string>()
    for(const path of new Set(candidate.edits.map(e=>e.path))){
     const source=manifest.files.find(f=>f.path===path);if(!source)return null
@@ -51,10 +52,11 @@ function createExactLeafQualification(deps:string,readManifest:()=>Promise<Exact
     }
     return validLeafCompileReceipt(output)?{receipt:output}:null
    }
-   if(!baseline||receipt.status!=='clean'||receipt.outputDigest!==preview.receipt.outputDigest||receipt.candidateDigest!==preview.receipt.candidateDigest)return null
+   if(!baseline||!baselineStyles||receipt.status!=='clean'||receipt.outputDigest!==preview.receipt.outputDigest||receipt.candidateDigest!==preview.receipt.candidateDigest)return null
    const rendered=await renderConfinedHome(temp.root,deps,signal);if(!rendered||rendered.bundler!==baseline.bundler||signal.aborted||!verifyExactLocalSource(temp.root,candidateManifest))return null
+   const styles=await renderConfinedHomeStylesheet(temp.root,deps,rendered.markup,signal);if(!styles||styles.inputDigest!==baselineStyles.inputDigest||styles.tailwindVersion!==baselineStyles.tailwindVersion||styles.scannerVersion!==baselineStyles.scannerVersion||signal.aborted||!verifyExactLocalSource(temp.root,candidateManifest))return null
    const latest=await readManifest();if(!latest||latest.revision!==manifest.revision||latest.tree!==manifest.tree||signal.aborted)return null
-   return {receipt,preview:await sealCompiledHomePreview(preview,rendered.markup,sha(baseline.markup),rendered.bundler)}
+   return {receipt,preview:await sealCompiledHomePreview(preview,rendered.markup,sha(baseline.markup),rendered.bundler,styles,sha(baselineStyles.css))}
   }catch{return null}finally{temp.close()}
  }
 }

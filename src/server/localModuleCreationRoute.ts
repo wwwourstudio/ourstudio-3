@@ -4,7 +4,7 @@ import {newModuleIdentity,validNewModuleCandidate,validNewModuleReceipt,type New
 import type {AdminAuthority} from './adminRoutes.ts'
 const sha=(s:string)=>createHash('sha256').update(s).digest('hex')
 export type ModuleCreationPort=(candidate:NewModuleCandidate,review:NewModuleReview,signal:AbortSignal)=>Promise<NewModuleCompileReceipt|null>
-/** Requires an explicitly configured authority and shared compiler lane. No production startup mount. */
+/** Requires an explicitly configured authority and shared compiler lane. Startup remains default-off. */
 export async function handleModuleCreation(req:Request,res:Response,authority:AdminAuthority,qualify:ModuleCreationPort,admit:()=>boolean,release:()=>void){
  const header=req.get('authorization')??''
  if(!header.startsWith('Bearer ')||header.length>8192||Object.keys(req.query).length)return res.status(401).json({error:'Exact owner authorization required.'})
