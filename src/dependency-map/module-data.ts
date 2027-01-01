@@ -1,5 +1,5 @@
 import type {SitePage} from '../builderData'
-import type {SiteModule} from '../modules'
+import type {SiteModule} from '../site-modules/types'
 import type {DepNode,DepIssue} from './types'
 import type {DependencyContext} from './context'
 import {checkTextLeaf,checkStyleIssues,checkMediaLeaf} from './diagnostics'

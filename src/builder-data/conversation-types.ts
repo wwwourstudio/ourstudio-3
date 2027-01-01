@@ -1,6 +1,6 @@
 import type {FooterSocialRequest} from '../footerSocial'
 import type {LogoPairRequest} from '../logoStudio'
-import type {ModuleType,PendingBuildPlan} from '../modules'
+import type {ModuleType,PendingBuildPlan} from '../site-modules/types'
 import type {Site,SectionId,VisualABTest} from './site-types'
 
 export type TodoStepStatus = 'pending' | 'in_progress' | 'done' | 'waiting' | 'failed'

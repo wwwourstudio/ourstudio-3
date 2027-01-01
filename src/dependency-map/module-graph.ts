@@ -1,5 +1,6 @@
 import type {SitePage} from '../builderData'
-import {countModuleDependencies,normalizeModule,type SiteModule} from '../modules'
+import {countModuleDependencies,normalizeModule} from '../site-modules/model'
+import type {SiteModule} from '../site-modules/types'
 import {checkStyleIssues} from './diagnostics'
 import type {DepNode} from './types'
 import type {DependencyContext} from './context'

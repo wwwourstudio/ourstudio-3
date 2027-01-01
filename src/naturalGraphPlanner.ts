@@ -6,16 +6,20 @@ import {generalNewSiteScope} from './generalDojoIntent'
 import {GENERAL_CAPABILITIES,compileGeneralDojo} from './generalDojoGraph'
 import {CAPABILITY_RECIPES} from './capabilityRegistry'
 export type NaturalGraphIntent={goal:string;parent:string;reuse?:string;inputs:string[];outputs:string[];checks:string[]}
-export type NaturalGraphRequest={kind:'natural-plan';intent:NaturalGraphIntent}|{kind:'natural-approve';digest:string}|{kind:'natural-help'}|{kind:'natural-site-suggestion';feature:string;site:string}
+export type NaturalGraphRequest={kind:'natural-plan';intent:NaturalGraphIntent}|{kind:'natural-approve';digest:string}|{kind:'natural-cancel';digest:string}|{kind:'natural-help'}|{kind:'natural-site-suggestion';feature:string;site:string}
 export type MatrixGraphRequest=MatrixGraphCommand|NaturalGraphRequest
-export type NaturalGraphReview={owner:string;revision:number;draftDigest:string;digest:string;command:Extract<MatrixGraphCommand,{kind:'create'}>;message:string}
-export type MatrixGraphResponse={id:string;created:number;revision:number;workerId:string;receiptDigest:string;rootIds?:string[]}|{message:string}
+export type NaturalGraphReviewCard={digest:string;revision:number;goal:string;parent:{id:string;path:string};reuse:{id:string;path:string}|null;inputs:string[];outputs:string[];checks:string[];refineText:string}
+export type NaturalGraphReview={owner:string;revision:number;draftDigest:string;digest:string;command:Extract<MatrixGraphCommand,{kind:'create'}>;message:string;card:NaturalGraphReviewCard}
+export type MatrixGraphResponse={id:string;created:number;revision:number;workerId:string;receiptDigest:string;rootIds?:string[]}|{message:string;review?:NaturalGraphReviewCard}
 const clean=(s:string)=>s.trim().replace(/^["“]|["”]$/g,'').trim()
 const fold=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/\s*(?:\/|→|>)\s*/g,' / ').replace(/\s+/g,' ').trim()
 const words=(s:string)=>new Set(fold(s).match(/[\p{L}\p{N}]+/gu)?.filter(w=>w.length>2&&!['the','and','for','with','graph','workflow','build','create','plan'].includes(w))??[])
 const safe=(s:string,max:number)=>s.length>0&&s.length<=max&&!/[\x00-\x1f\x7f]/.test(s)
 export function parseNaturalGraphRequest(text:string):NaturalGraphRequest|null{
  const s=text.trim().replace(/^(?:hey )?dojo[,!: ]+/i,'')
+ const cancellation=s.match(/^cancel graph plan\s+([a-f0-9]{64})$/i)
+ if(cancellation)return {kind:'natural-cancel',digest:cancellation[1].toLowerCase()}
+ if(/^cancel graph plan\b/i.test(s))return {kind:'natural-help'}
  const approval=s.match(/^approve graph plan\s+([a-f0-9]{64})$/i)
  if(approval)return {kind:'natural-approve',digest:approval[1].toLowerCase()}
  if(/^approve graph plan\b/i.test(s))return {kind:'natural-help'}
@@ -104,7 +108,8 @@ export async function proposeNaturalGraph(owner:string,draft:MatrixDraft,intent:
  try{applyMatrixCommand(draft,command)}catch{return {message:'This proposed graph would violate scope, identity or dependency constraints. No graph changed.'}}
  const draftDigest=await sha256(JSON.stringify(draft)),digest=await sha256(JSON.stringify(['axiom-natural-graph-review-v1',owner,draftDigest,command]))
  const message='Plan only: '+intent.goal+' under '+parent.path+' ['+parent.id+']. '+(selected?'Reuse '+selected.path+' ['+selected.id+']. ':'New custom requirement; no existing implementation was qualified. ')+'Inputs: '+spec.inputs.join('; ')+'. Outputs: '+spec.outputs.join('; ')+'. Checks: '+spec.checks.join('; ')+'. No graph saved or runtime work started. To save the reviewed planned record, send Approve graph plan '+digest
- return {message,review:{owner,revision:draft.revision,draftDigest,digest,command,message}}
+ const card:NaturalGraphReviewCard={digest,revision:draft.revision,goal:intent.goal,parent:{id:parent.id,path:parent.path},reuse:selected?{id:selected.id,path:selected.path}:null,inputs:[...spec.inputs],outputs:[...spec.outputs],checks:[...spec.checks],refineText:'Plan a workflow called '+intent.goal+' under '+parent.id+(selected?' using '+selected.id:'')+spec.inputs.map(v=>'; input: '+v).join('')+spec.outputs.map(v=>'; output: '+v).join('')+spec.checks.map(v=>'; check: '+v).join('')}
+ return {message,review:{owner,revision:draft.revision,draftDigest,digest,command,message,card}}
 }
 export async function admittedNaturalReview(review:NaturalGraphReview|null,owner:string,draft:MatrixDraft,digest:string){
  if(!review||owner!==review.owner||draft.revision!==review.revision||digest!==review.digest||await sha256(JSON.stringify(draft))!==review.draftDigest||await sha256(JSON.stringify(['axiom-natural-graph-review-v1',owner,review.draftDigest,review.command]))!==digest)throw Error('Reviewed graph plan is unavailable or stale. Prepare it again; no graph changed.')

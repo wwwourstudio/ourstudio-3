@@ -1,7 +1,10 @@
 /** Bounded, versioned capability recipes for the actual OurStudio source.
  * This is a pure planning and preview registry; no provider or customer-data operations. */
-import { normalizeSite, type Site } from './builderData'
-import { attachModuleToSite, buildModuleOwnedKeys, cascadeDeleteModule, defaultCapabilitiesFor, type BookingModuleData, type SiteModule, type StoreModuleData } from './modules'
+import {normalizeSite} from './builder-data/site-model'
+import type {Site} from './builder-data/site-types'
+import {attachModuleToSite,cascadeDeleteModule} from './site-modules/lifecycle'
+import {buildModuleOwnedKeys,defaultCapabilitiesFor} from './site-modules/model'
+import type {BookingModuleData,SiteModule,StoreModuleData} from './site-modules/types'
 
 import {CAPABILITY_RECIPES,recipeKey,type Field,type CapabilityRecipe,type LeafRecipe} from './capabilityRecipes'
 export {CAPABILITY_RECIPES,recipeKey,type Field,type CapabilityRecipe,type LeafRecipe} from './capabilityRecipes'

@@ -9,7 +9,7 @@ import {automaticPreviewHero,inheritedPreviewHeroText} from '../previewHeroRoles
 import {resolveBrandTokens,validBrandWeight} from '../branding'
 import {getElementFontImportRule} from '../googleFonts'
 import {getLogoFont,renderSiteLogoHtml} from '../logoStudio'
-import {renderModulePageHtml} from '../modules'
+import {renderModulePageHtml} from '../site-modules/renderer'
 import type {Site,ElementStyle,SitePage,SectionId,HeroBlockId} from './site-types'
 import {normalizeSite,getActivePage,usesOwnerContent} from './site-model'
 import {defaultPages,defaultPricing,defaultTestimonials,defaultFaq} from './site-defaults'

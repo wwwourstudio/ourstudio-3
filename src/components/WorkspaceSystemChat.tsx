@@ -15,6 +15,7 @@ export function WorkspaceSystemChat({systemUser,systemScope,sourceProjectSite,ge
  getToken={getToken}
  ownerGraphUser={systemUser}
  ownerQueue={systemScope.queue}
+ matrixGraphRevision={systemScope.matrixDraft.revision}
  onMatrixGraphCommand={systemScope.editMatrixGraph}
  onMatrixGraphCheck={systemScope.checkMatrixGraph}
  onConversationGraph={systemScope.setConversationGraph}

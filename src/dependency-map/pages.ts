@@ -1,5 +1,5 @@
 import {componentInstances,validComponentPlacement} from '../dojoComponentGraph'
-import {countModuleDependencies} from '../modules'
+import {countModuleDependencies} from '../site-modules/model'
 import {buildSectionNode} from './sections'
 import {buildModuleSubtree} from './module-graph'
 import type {DepNode,DepIssue} from './types'

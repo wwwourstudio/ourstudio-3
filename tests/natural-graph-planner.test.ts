@@ -6,14 +6,14 @@ const owner='owner-fixture',prepare=(s:string)=>{const r=parseNaturalGraphReques
 test('natural retrieval uses real graph identity and only one explicit reviewed reference',async()=>{
  const draft=structuredClone(EMPTY_MATRIX_DRAFT)
  const plan=await proposeNaturalGraph(owner,draft,prepare('Plan a workflow called Owner intake review under Planning intelligence using Context intake; input: owner request; output: reviewed scope; check: no cross-scope references'))
- assert(plan.review);assert.equal(plan.review.command.parent,'matrix-v5-189');assert.deepEqual(plan.review.command.spec.requires,['matrix-v5-190'])
+ assert(plan.review);assert.equal(plan.review.card.digest,plan.review.digest);assert.equal(plan.review.card.parent.id,'matrix-v5-189');assert.equal(plan.review.card.reuse?.id,'matrix-v5-190');assert(!('owner' in plan.review.card));assert.equal(plan.review.command.parent,'matrix-v5-189');assert.deepEqual(plan.review.command.spec.requires,['matrix-v5-190'])
  assert.deepEqual(plan.review.command.spec.inputs,['owner request']);assert.equal(draft.revision,0);assert.equal(draft.records.length,0)
  const cmd=await admittedNaturalReview(plan.review,owner,draft,plan.review.digest)
  const saved=applyMatrixCommand(draft,cmd);assert.equal(saved.created,1);assert.deepEqual(saved.draft.records[0].requires,['matrix-v5-190'])
  await assert.rejects(()=>admittedNaturalReview(plan.review!,owner,saved.draft,plan.review!.digest),/stale/)
  await assert.rejects(()=>admittedNaturalReview(plan.review!,'other',draft,plan.review!.digest),/stale/)
  await assert.rejects(()=>admittedNaturalReview(plan.review!,owner,draft,'a'.repeat(64)),/stale/)
- assert.equal(parseNaturalGraphRequest('Build me a website'),null);assert.equal(parseNaturalGraphRequest('Create graph: {"parent":"x"}'),null)
+ assert.equal(parseNaturalGraphRequest('Build me a website'),null);assert.deepEqual(parseNaturalGraphRequest('Cancel graph plan '+plan.review.digest),{kind:'natural-cancel',digest:plan.review.digest});assert.equal(parseNaturalGraphRequest('Create graph: {"parent":"x"}'),null)
 })
 test('unknown capability remains blocked until owner-defined atomic contract; no invented implementation',async()=>{
  const draft=structuredClone(EMPTY_MATRIX_DRAFT)

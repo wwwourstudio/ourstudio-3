@@ -1,4 +1,4 @@
-import {normalizeModule} from '../modules'
+import {normalizeModule} from '../site-modules/model'
 import {defaultPricing,defaultTestimonials,defaultFaq} from './site-defaults'
 import type {Site,SitePage,SectionId} from './site-types'
 

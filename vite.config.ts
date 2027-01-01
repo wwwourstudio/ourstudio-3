@@ -67,7 +67,12 @@ export default defineConfig(({mode,command}) => {
         },
       },
     ],
-    build: {outDir:localOnly?'dist-local':'dist'},
+    build: {outDir:localOnly?'dist-local':'dist',rolldownOptions:{output:{codeSplitting:{groups:[
+      {name:'firebase-sdk',test:/node_modules[\\/](?:@firebase[\\/]|firebase[\\/])/,entriesAware:true},
+      {name:'editor-data',test:/[\\/]src[\\/](?:builder-data|site-modules|dependency-map)[\\/](?!blueprint\.ts)/,entriesAware:true},
+      {name:'editor-graph',test:/[\\/]src[\\/](?:matrixGraphDraft|sourceModuleGraph|sourceProjectGraph|elementGraph|generalDojoGraph|dojoComponentGraph)(?:[\\/]|\.)/,entriesAware:true},
+      {name:'editor-ui',test:/[\\/]src[\\/](?:(?:components[\\/](?:siteBranding|editInspector|builder|authModal)[\\/])|(?:EditInspector|SiteBrandingCard|ThinkingTodo|WorkspaceEditor|DependencyMapView)\.)/,entriesAware:true}
+    ]}}}},
     optimizeDeps: {
       include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
     },

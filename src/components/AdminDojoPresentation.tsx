@@ -6,7 +6,8 @@ import type {AdminNode} from '../adminHealthContract'
 import type {GithubAuditReceipt} from '../neoGithubAudit'
 import type {OwnerSourceDiagnostics} from '../ownerSourceDiagnostics'
 import type {UnscopedSourceLabelRequest,SourceLocatorResult} from '../dojoSourceLabelRequest'
-export type Row={question:string;reply:string;speaker?:string;trace?:SourceLeafEvent;nodes:AdminNode[];githubAuditReceipt?:GithubAuditReceipt;sourceDiagnostics?:OwnerSourceDiagnostics;sourceLocator?:{query:UnscopedSourceLabelRequest;receipt:SourceLocatorResult}}
+import type {NaturalGraphReviewCard} from '../naturalGraphPlanner'
+export type Row={graphReview?:NaturalGraphReviewCard;question:string;reply:string;speaker?:string;trace?:SourceLeafEvent;nodes:AdminNode[];githubAuditReceipt?:GithubAuditReceipt;sourceDiagnostics?:OwnerSourceDiagnostics;sourceLocator?:{query:UnscopedSourceLabelRequest;receipt:SourceLocatorResult}}
 export function ArchivedSourceDiff({digest,revision,archive,getCurrent}:{digest:string;revision:string;archive:NonNullable<Awaited<ReturnType<typeof openOwnerDojoTranscript>>>;getCurrent:()=>boolean}){
  const [record,setRecord]=useState<import('../ownerDojoTranscript').StoredLeafCandidate|null>(null),[status,setStatus]=useState(''),[busy,setBusy]=useState(false)
  const alive=useRef(false)
@@ -38,7 +39,8 @@ export function CompactAdminTask({label,state,run,stepDetails,archived=false}:{l
 export function DojoMessageOutcome({row}:{row:Row}){
  const trace=row.trace,diagnostics=row.sourceDiagnostics
  let outcome:string,next:string
- if(trace){
+ if(row.graphReview){outcome='A scoped graph plan is ready for review. No changes were saved.';next='Approve exactly this plan, clarify it, or cancel.'}
+ else if(trace){
   const kind=trace.kind==='compile'?'candidate compile':trace.kind==='assembly'?'candidate assembly':'assigned leaf'
   if(trace.state==='running'){outcome='Neo started work on the '+kind+'.';next='Wait for the worker result and independent verification.'}
   else if(trace.state==='verified'){outcome=trace.kind==='compile'?'This exact candidate passed its compiler check.':trace.kind==='assembly'?'The verified leaf results were assembled into a candidate.':'The returned leaf result passed its independent check.';next=trace.kind==='compile'?'Review the candidate and remaining release checks before publishing.':trace.kind==='assembly'?'Compile the assembled candidate.':'Continue with the remaining dependencies and compile the branch.'}
@@ -63,6 +65,7 @@ export function TechnicalQuestion({text}:{text:string}) {
  return title?<ChatDisclosure summary={title} question><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs text-muted">{raw}</pre></ChatDisclosure>:<p className="rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 wrap-break-word">{raw}</p>
 }
 export function plainDojoReply(row:Row) {
+ if(row.graphReview)return 'Your graph plan is ready to review.'
  const text=row.reply.trim(),trace=row.trace,diagnostics=row.sourceDiagnostics
  if(trace){const subject=trace.kind==='compile'?'source candidate':trace.kind==='assembly'?'source changes':'assigned dependency';return trace.state==='running'?'I started checking the '+subject+'.':trace.state==='verified'?(trace.kind==='compile'?'The exact candidate compiled successfully. Nothing has been published.':'The '+subject+' passed its independent check.'):trace.state==='planned'?'I prepared the '+subject+' for work.':trace.state==='blocked'?'The '+subject+' is blocked. Open Details to see why.':'The '+subject+' did not pass its check. Open Details to see what needs fixing.'}
  if(diagnostics)return diagnostics.total===0?'The current source passed its TypeScript check. No source was changed.':`I found ${diagnostics.total} compiler ${diagnostics.total===1?'error':'errors'}. Open Details to inspect the affected components.`

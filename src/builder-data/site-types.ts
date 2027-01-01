@@ -4,7 +4,7 @@ import type {ContextContrastMode} from '../contextContrast'
 import type {FooterSocialLink} from '../footerSocial'
 import type {SiteBranding} from '../branding'
 import type {SiteLogo} from '../logoStudio'
-import type {PendingBuildPlan,SiteArchetype,SiteBuildPhase,SiteModule} from '../modules'
+import type {PendingBuildPlan,SiteArchetype,SiteBuildPhase,SiteModule} from '../site-modules/types'
 
 export type SectionId = 'hero' | 'journeys' | 'about' | 'pricing' | 'testimonials' | 'faq' | 'contact'
 export type HeroBlockId = 'kicker' | 'title' | 'subtitle' | 'cta'
