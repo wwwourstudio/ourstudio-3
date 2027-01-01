@@ -19,6 +19,7 @@ import {workspaceCapabilityQuestionnaireActions} from './workspace-interaction/w
 import {workspacePageActions} from './workspace-interaction/workspacePageActions'
 import {workspaceBrandActions} from './workspace-interaction/workspaceBrandActions'
 import {workspaceMessageActions} from './workspace-interaction/workspaceMessageActions'
+import {bindWorkspaceGraphActions} from './bindWorkspaceGraphActions'
 import {workspaceProjectMaintenance} from './workspaceProjectMaintenance'
 import {workspaceMediaActions} from './workspaceMediaActions'
 import {workspaceProjectNavigation} from './workspaceProjectNavigation'
@@ -67,12 +68,6 @@ import { type AiImageOption } from './ImageABCard'
 import { type CustomLogoSpec, type LogoPairRequest } from './logoStudio'
 import { type BrandingTabId } from './SiteBrandingCard'
 import {capabilityReleaseBlockers,type CapabilityBindings} from './capabilityInstallFlow'
-import {workspaceVerifiedRepairActions} from './workspaceVerifiedRepairActions'
-import {workspaceMapOwnerInputActions} from './workspaceMapOwnerInputActions'
-import {workspaceMapDiagnosticActions} from './workspaceMapDiagnosticActions'
-import {workspaceSiteDagActions} from './workspaceSiteDagActions'
-import {workspaceGoalPassActions} from './workspaceGoalPassActions'
-import {workspaceTypedGraphEditActions} from './workspaceTypedGraphEditActions'
 import {workspacePlanRunActions} from './workspacePlanRunActions'
 import {stopWorkspaceActiveRun} from './workspaceStopRun'
 import {workspaceContentActions} from './workspaceContentActions'
@@ -247,16 +242,10 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     commitWorkspaceSite({versionsRef,currentRef,siteRef,activeProjectIdRef,guest,projects,messages,formatTime,liveManualPreviewSite,pendingWaveRef,clearAiSkeleton,queuePixelWave,setHoverPreviewSite,setVersions,setCurrent,setWavePulse,setNotice,editModeRef,setEditDirty,addLog},nextSite,label,source,logMessage,depNodeId,capabilityBindings,keepLivePreview)
   }
 
-  function workspaceVerifiedRepairActionsContext(){return workspaceVerifiedRepairActions({guest,activeProjectIdRef,activeProjectId,siteRef,setNotice,versionsRef,currentRef,formatTime,projects,messages,commitSite,setLogs})}
-  function commitVerifiedLocalRepair(...args:Parameters<ReturnType<typeof workspaceVerifiedRepairActions>['commitVerifiedLocalRepair']>){return workspaceVerifiedRepairActionsContext().commitVerifiedLocalRepair(...args)}
+  const {commitVerifiedLocalRepair,prefillOwnerRepair,revealMapQuestion,openMapBrandReview,openMapOwnerInput,openSiteTodo,openDepMapForNode,handleQuickFixFromLog,handleInspectFromDepMap,executeSiteNeoDag,undoNeoDag,executeGoalPass,undoGoalPass,executeTypedGraphEdit,applyImageAppearanceEdit}=bindWorkspaceGraphActions(()=>({guest,activeProjectIdRef,activeProjectId,siteRef,setNotice,versionsRef,currentRef,formatTime,projects,messages,commitSite,setLogs,activeRun,localBuildBusy,prompt,repairDraftRef,setPrompt,setDrawerView,setDrawerOpen,setMobilePanel,setSelectedItems,input,setLogoStudioOpen,setMemoryExpanded,openGuidedBrandKit,localMessagesRef,setMessages,switchProject,hasDraft,openAuthModal,setMapInitialTodo,setIsolatedDepNodeId,setMapFocusKey,responsiveEvidenceRef,setResponsiveRecheck,authUser,directHosting,ownerStageToken,acknowledgedCloud,hoverPreviewSite,switchSitePage,mapPreviewFocusRef,selectedItemsRef,iframeRef,setEditMode,setToolsOpen,setInspectorFocus,setSelectedSingle,activeRunMetaRef,localBuildLock,mediaTurnRef,goalPassOwnerReady,activeAbortRef,setLocalBuildBusy,setActiveRun,setNeoDagMapRun,neoDagUndo,setAutomaticRepairBlocked,goalUndo,addLog,setNoticeUndoIndex,setEditDirty,systemUser,verifiedAccountReady,cloudHydratedRef}))
 
   const {brandOwnerScope,openGuidedBrandKit,approveGuidedBrandKit,approveBrandParameters,closeGuidedBrandKit}=workspaceBrandActions({authUser,activeRun,localBuildBusy,brandKitApprovalLock,setNotice,siteRef,repairDraftRef,setPrompt,setHoverPreviewSite,setBrandingTab,setLogoStudioOpen,setSelectedItems,setDrawerView,setDrawerOpen,setMobilePanel,activeProjectIdRef,currentRef,guest,localMessagesRef,commitVerifiedLocalRepair,setMessages,verifiedAccountReady,cloudHydratedRef,ownerNameSave,cloudSnapshotRef,acknowledgedCloud,conflicts,confirmed,cloudWrites,setCloudStatus,recordCloudFailure,queuePixelWave,versionsRef,setProjects,setVersions,setCurrent,setWavePulse,settleCloudPhase,addLog,projects,messages,formatTime,commitSite})
 
-  function workspaceMapOwnerInputActionsContext(){return workspaceMapOwnerInputActions({activeRun,localBuildBusy,setNotice,siteRef,activeProjectIdRef,currentRef,prompt,repairDraftRef,setPrompt,setDrawerView,setDrawerOpen,setMobilePanel,setSelectedItems,input,setLogoStudioOpen,setMemoryExpanded,openGuidedBrandKit,guest,localMessagesRef,setMessages})}
-  function prefillOwnerRepair(...args:Parameters<ReturnType<typeof workspaceMapOwnerInputActions>['prefillOwnerRepair']>){return workspaceMapOwnerInputActionsContext().prefillOwnerRepair(...args)}
-  function revealMapQuestion(...args:Parameters<ReturnType<typeof workspaceMapOwnerInputActions>['revealMapQuestion']>){return workspaceMapOwnerInputActionsContext().revealMapQuestion(...args)}
-  function openMapBrandReview(...args:Parameters<ReturnType<typeof workspaceMapOwnerInputActions>['openMapBrandReview']>){return workspaceMapOwnerInputActionsContext().openMapBrandReview(...args)}
-  function openMapOwnerInput(...args:Parameters<ReturnType<typeof workspaceMapOwnerInputActions>['openMapOwnerInput']>){return workspaceMapOwnerInputActionsContext().openMapOwnerInput(...args)}
 
   useWorkspacePreviewEvents({iframeRef,input,siteRef,editModeRef,lastScrollYRef,expanded,setExpanded,setContextMenu,setSelectedItems,setHoverPreviewSite,setMobilePanel,setEditMode,setEditDirty,updateElementText,updateElementStyle,switchSitePage,commitSite})
 
@@ -293,11 +282,6 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
 
   const {copyAssistantMessage,reuseAssistantMessage,requestRewind,handleRewindPreview,handleRewindResetSiteAndChat}=workspaceMessageActions({activeProjectIdRef,localMessagesRef,setNotice,activeRun,localBuildBusy,prompt,input,repairDraftRef,pendingAttachment,selectedItems,setPrompt,setMobilePanel,activeProjectId,versionsRef,currentRef,setRewindConfirm,rewindConfirm,rollbackToVersion,setDrawerView,formatTime,setVersions,setCurrent,setMessages,setSelectedItems,setEditMode,setEditDirty,setHoverPreviewSite,setRevision,setWavePulse,addLog})
 
-  function workspaceMapDiagnosticActionsContext(){return workspaceMapDiagnosticActions({switchProject,hasDraft,openAuthModal,setMapInitialTodo,setIsolatedDepNodeId,setMapFocusKey,setMobilePanel,setDrawerOpen,setDrawerView,siteRef,responsiveEvidenceRef,setNotice,setResponsiveRecheck,guest,messages,openMapBrandReview,openMapOwnerInput,currentRef,authUser,directHosting,activeProjectId,ownerStageToken,acknowledgedCloud,activeProjectIdRef,commitSite,commitVerifiedLocalRepair,executeSiteNeoDag,hoverPreviewSite,switchSitePage,mapPreviewFocusRef,selectedItemsRef,iframeRef,setEditMode,setToolsOpen,setLogoStudioOpen,setInspectorFocus,setSelectedSingle})}
-  function openSiteTodo(...args:Parameters<ReturnType<typeof workspaceMapDiagnosticActions>['openSiteTodo']>){return workspaceMapDiagnosticActionsContext().openSiteTodo(...args)}
-  function openDepMapForNode(...args:Parameters<ReturnType<typeof workspaceMapDiagnosticActions>['openDepMapForNode']>){return workspaceMapDiagnosticActionsContext().openDepMapForNode(...args)}
-  function handleQuickFixFromLog(...args:Parameters<ReturnType<typeof workspaceMapDiagnosticActions>['handleQuickFixFromLog']>){return workspaceMapDiagnosticActionsContext().handleQuickFixFromLog(...args)}
-  function handleInspectFromDepMap(...args:Parameters<ReturnType<typeof workspaceMapDiagnosticActions>['handleInspectFromDepMap']>){return workspaceMapDiagnosticActionsContext().handleInspectFromDepMap(...args)}
 
   function runPlanFlow(...args:Parameters<ReturnType<typeof workspacePlanRunActions>['runPlanFlow']>){return workspacePlanRunActions({siteRef,currentRef,versionsRef,activeProjectIdRef,activeProjectName:activeProject.name,activeAbortRef,activeRunMetaRef,input,setPrompt,setLogoStudioOpen,setWavePulse,setActiveRun,setMessages,setNotice,addLog,commitSite}).runPlanFlow(...args)}
   function stopActiveRun(){return stopWorkspaceActiveRun({activeAbortRef,activeRunMetaRef,runIntervalRef,runTimersRef,clearAiSkeleton,activeRun,input,setActiveRun,setNotice,addLog,setMessages})}
@@ -317,15 +301,6 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   useEffect(()=>{const u=goalUndo.current;if(u&&(u.projectId!==activeProjectId||u.owner!==(authUser?.uid??null)||u.version!==current))goalUndo.current=null},[activeProjectId,authUser?.uid,current])
 
   function goalPassOwnerReady(owner:string|null){return owner===(authUser?.uid??null)&&(owner===null?guest:verifiedAccountReady&&cloudHydratedRef.current&&acknowledgedCloud.current.has(activeProjectIdRef.current)&&!conflicts.current.has(activeProjectIdRef.current))}
-  function workspaceSiteDagActionsContext(){return workspaceSiteDagActions({siteRef,activeProjectIdRef,currentRef,activeRunMetaRef,localBuildLock,mediaTurnRef,hasDraft,goalPassOwnerReady,setNotice,responsiveEvidenceRef,activeAbortRef,setLocalBuildBusy,setActiveRun,setMobilePanel,setNeoDagMapRun,localMessagesRef,commitVerifiedLocalRepair,commitSite,neoDagUndo,setMessages,setPrompt,setAutomaticRepairBlocked})}
-  function executeSiteNeoDag(...args:Parameters<ReturnType<typeof workspaceSiteDagActions>['executeSiteNeoDag']>){return workspaceSiteDagActionsContext().executeSiteNeoDag(...args)}
-  function undoNeoDag(...args:Parameters<ReturnType<typeof workspaceSiteDagActions>['undoNeoDag']>){return workspaceSiteDagActionsContext().undoNeoDag(...args)}
-  function workspaceGoalPassActionsContext(){return workspaceGoalPassActions({siteRef,activeProjectIdRef,currentRef,activeRunMetaRef,localBuildLock,mediaTurnRef,goalPassOwnerReady,setNotice,responsiveEvidenceRef,setLocalBuildBusy,setMessages,setPrompt,commitSite,goalUndo,addLog,setMobilePanel,executeSiteNeoDag})}
-  function executeGoalPass(...args:Parameters<ReturnType<typeof workspaceGoalPassActions>['executeGoalPass']>){return workspaceGoalPassActionsContext().executeGoalPass(...args)}
-  function undoGoalPass(...args:Parameters<ReturnType<typeof workspaceGoalPassActions>['undoGoalPass']>){return workspaceGoalPassActionsContext().undoGoalPass(...args)}
-  function workspaceTypedGraphEditActionsContext(){return workspaceTypedGraphEditActions({siteRef,activeProjectIdRef,currentRef,activeRunMetaRef,localBuildLock,mediaTurnRef,hasDraft,setNotice,setLocalBuildBusy,activeAbortRef,setActiveRun,setMessages,setPrompt,commitSite,setNoticeUndoIndex,setEditMode,setEditDirty,setSelectedItems,setMobilePanel,systemUser,authUser,verifiedAccountReady,cloudHydratedRef})}
-  function executeTypedGraphEdit(...args:Parameters<ReturnType<typeof workspaceTypedGraphEditActions>['executeTypedGraphEdit']>){return workspaceTypedGraphEditActionsContext().executeTypedGraphEdit(...args)}
-  function applyImageAppearanceEdit(...args:Parameters<ReturnType<typeof workspaceTypedGraphEditActions>['applyImageAppearanceEdit']>){return workspaceTypedGraphEditActionsContext().applyImageAppearanceEdit(...args)}
   function runPrompt(...args:Parameters<ReturnType<typeof workspacePromptDispatcher>['runPrompt']>){return workspacePromptDispatcher({enhancedBuilderDraft,siteRef,selectedItems,activeProjectIdRef,currentRef,setNotice,activeRun,localBuildBusy,activeRunMetaRef,localBuildLock,mediaTurnRef,pendingAttachment,repairDraftRef,setPrompt,setMobilePanel,setLocalBuildBusy,projectGraphWorkspace,setMessages,hasDraft,authUser,verifiedAccountReady,cloudHydratedRef,startGraphPair,goalPassOwnerReady,commitSite,responsiveEvidenceRef,executeSiteNeoDag,activeProject,executeGoalPass,checklistGraph,checklist,guest,setRequestedTodo,chat,localMessagesRef,revealMapQuestion,openGuidedBrandKit,openMapOwnerInput,handleInspectFromDepMap,startFirstDraftPair,runPlanFlow,builderDraftOptions,ownerNameSave,cloudSnapshotRef,acknowledgedCloud,conflicts,confirmed,cloudWrites,setCloudStatus,queuePixelWave,versionsRef,setProjects,setHoverPreviewSite,setVersions,setCurrent,setWavePulse,settleCloudPhase,addLog,recordCloudFailure,reconnect,formatTime,updateElementStyle,updateElementText,executeTypedGraphEdit,commitFooterSocialLinks,current,scopedModuleRemoval,setSelectedItems,setNoticeUndoIndex,handleGenerateLogoPair,startAiImageTurn}).runPrompt(...args)}
 
   useWorkspaceHomePromptHandoff({homeHandoffRef,workspaceView,routeScene,activeRun,activeProjectId,projects,versions,current,messages,setPrompt,setNotice,siteRef,commitSite,setProjects,setMessages,currentRef,setMobilePanel,startFirstDraftPair,runPlanFlow,runPrompt})

@@ -4,27 +4,50 @@ import {parseSourceStyleIntent,sourceStyleLabel} from '../sourceStyleSynthesis'
 import {readBrowserSourceSnapshot,readBrowserSourceFile} from '../browserSystemSource'
 import {synthesizeOwnerSourceStyle} from '../ownerSourceCiClient'
 import {bindSourceStyle} from '../sourceStyleBinding'
+import {selectedStyleTarget,sameSelectedStyleTarget,parseSelectedSourceStyle,resemblesSelectedSourceStyle,selectedStyleConfirmation,selectionMatchesSource,selectedStyleReviewDigest,type SelectedStyleReview} from '../selectedSourceStyleReview'
 import {executeGraphOperationChat} from '../dojoGraphOperationChat'
 import {SOURCE_LEAF_OPERATION_TARGET} from '../sourceLeafOperationDescriptor'
 import type {StoredLeafCandidate} from '../ownerDojoTranscript'
 import type {SourceLeafEvent} from '../runDojoSourceLeafPlan'
 export function sourceStyleDispatch(context:AdminDojoDispatchContext,text:string,question:string){
- const intent=parseSourceStyleIntent(text)
- if(!intent)return false
- const label=sourceStyleLabel(intent)
- const {ownerGraphUser:user,sourceSite,moduleGraph:graph,matrixGraphRevision,controller,mounted,setInput,setBusy,setRows,setLeafRunning,setLeafCandidate,setLeafBefore,setLeafCompile,setLeafEvents,memoryReady}=context
+ const {ownerGraphUser:user,sourceSite,moduleGraph:graph,matrixGraphRevision,controller,mounted,setInput,setBusy,setRows,setLeafRunning,setLeafCandidate,setLeafBefore,setLeafCompile,setLeafEvents,memoryReady,selectedStyleReview,latestSelectedSourceElement}=context
+ const direct=parseSourceStyleIntent(text),confirmation=selectedStyleConfirmation(text),selectedRequest=resemblesSelectedSourceStyle(text),confirmationRequest=/^confirm selected style change\b/i.test(text.trim())
+ if(!direct&&!selectedRequest&&!confirmationRequest&&!confirmation)return false
+ const target=selectedStyleTarget(latestSelectedSourceElement.current),review=confirmation?selectedStyleReview.current:null
+ const intent=direct??(selectedRequest&&target?parseSelectedSourceStyle(text,target):null)??review?.query
  setInput('')
- if(!user?.emailVerified||!sourceSite||!graph||!memoryReady||matrixGraphRevision===undefined){setRows(old=>[...old,{question,reply:'Audit source code and open the owner graph before exact '+label+' synthesis. No worker assigned.',nodes:[]}]);return true}
+ const reply=(message:string)=>{setRows(old=>[...old,{question,reply:message,nodes:[]}]);return true}
+ if(confirmationRequest&&(!review||confirmation!==review.digest))return reply('That selected style review is not current. Select the exact element and request the change again. No worker assigned.')
+ if(selectedRequest&&!intent){selectedStyleReview.current=null;return reply('Select an actual source-backed element with an authored data-el marker and supported static style. Specify font size 10–48px, text/background color as #RRGGBB, or gap 0–64px. No worker assigned.')}
+ if(!intent)return reply('An exact typed source-style request is required. No worker assigned.')
+ const label=sourceStyleLabel(intent)
+ if(!user?.emailVerified||!sourceSite||!graph||!memoryReady||matrixGraphRevision===undefined)return reply('Audit source code and open the owner graph before exact '+label+' synthesis. No worker assigned.')
+ if(review&&(review.owner!==user.uid||review.matrixRevision!==matrixGraphRevision||!sameSelectedStyleTarget(target,review.selection)||review.query.revision!==graph.revision||review.query.tree!==graph.tree)){selectedStyleReview.current=null;return reply('Selected element, owner, source or graph changed since review. Request a fresh review. No worker assigned.')}
+ if(selectedRequest||confirmation)selectedStyleReview.current=null
  return (async()=>{
- const c=new AbortController();controller.current=c;setBusy(true);setLeafRunning(true);setLeafEvents([])
+ const c=new AbortController();controller.current=c;setBusy(true)
  const current=()=>mounted.current&&!c.signal.aborted&&auth.currentUser===user
+ const selectionCurrent=()=>!target||sameSelectedStyleTarget(selectedStyleTarget(latestSelectedSourceElement.current),target)
  const report=(reply:string,speaker?:string)=>{if(current())setRows(old=>[...old,{question:'',reply,speaker,nodes:[]}])}
  setRows(old=>[...old,{question,reply:'Checking the exact static '+label+' target against the pinned source graph. No source changed.',nodes:[]}])
  try{
  const snapshot=await readBrowserSourceSnapshot(c.signal);if(snapshot.revision!==graph.revision||snapshot.tree!==graph.tree||!current())throw Error('Source audit is stale. Audit current source before synthesis.')
- const q={...intent,revision:graph.revision,tree:graph.tree},file=await readBrowserSourceFile(snapshot,q.path,c.signal),receipt=await synthesizeOwnerSourceStyle(user,q,c.signal)
+ const q={...intent,revision:graph.revision,tree:graph.tree},file=await readBrowserSourceFile(snapshot,q.path,c.signal)
+ const receipt=review?review.receipt:await synthesizeOwnerSourceStyle(user,q,c.signal)
  const edit=await bindSourceStyle(q,receipt,file,graph,user.uid);if(!edit||!current())throw Error('Exact typed '+label+' token and source-region evidence did not verify. No worker assigned.')
+ if((selectedRequest||review)&&(!target||!selectionCurrent()||!selectionMatchesSource(target,file,receipt)))throw Error('The rendered selection does not match the exact current static source target. No worker assigned.')
+ if(selectedRequest&&!review&&target){
+ const data:Omit<SelectedStyleReview,'digest'>={nonce:crypto.randomUUID(),owner:user.uid,matrixRevision:matrixGraphRevision,selection:target,query:q,receipt,leafId:edit.id}
+ const digest=await selectedStyleReviewDigest(data);if(!current()||!selectionCurrent())throw Error('Selected source changed before review. No worker assigned.')
+ selectedStyleReview.current={...data,digest}
+ const confirm='Confirm selected style change: '+digest
+ report('Review selected '+label+' change. Confirm below to prepare and compile the candidate. Nothing is published. No worker assigned.')
+ report('Exact reviewed source in '+target.path+' · '+edit.id+'. '+edit.before+' → '+edit.after+'. Current source SHA-256 '+receipt.sourceSha256+'. No source changed. Exact confirmation: '+confirm)
+ setInput(confirm);return
+ }
+ if(review&&(review.leafId!==edit.id||review.digest!==await selectedStyleReviewDigest(review)||!selectionCurrent()||!current()))throw Error('Selected style review bytes or scope changed. No worker assigned.')
  report('Dojo synthesized the single '+label+' token change in '+edit.id+'. '+edit.before+' → '+edit.after+'. Assigning Neo to the exact graph-bound source operation.')
+ setLeafRunning(true);setLeafEvents([])
  let stored:StoredLeafCandidate|undefined
  const options={sourceSite,expectedMatrixRevision:matrixGraphRevision,onLeafEvent:(event:SourceLeafEvent)=>{if(current()){setLeafEvents(old=>[...old,event]);setRows(old=>[...old,{question:'',speaker:event.speaker,reply:event.message,trace:event,nodes:[]}])}},onLeafCandidate:(record:StoredLeafCandidate)=>{stored=record;if(current()){setLeafCandidate(record.candidate);setLeafBefore(record.before);setLeafCompile(record.receipt??null)}}}
  await executeGraphOperationChat({kind:'graph-operation-run',leaf:SOURCE_LEAF_OPERATION_TARGET,input:{schema:'ourstudio.source-leaf-replacement.v1',edits:[{id:edit.id,code:edit.code}]}},user,graph,current,c.signal,report,options)

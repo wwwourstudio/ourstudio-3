@@ -3,7 +3,7 @@ import type {Site,LogEntry} from './builderData'
 import {validSourceLabelRequest,validUnscopedSourceLabelRequest,type SourceLabelRequest} from './dojoSourceLabelRequest'
 /** The same graph vocabulary as a generated website. Source-backed elements
  * refer to the actual authored component, not a cloned mock or customer site. */
-export type SourceProjectElement={id:string;label:string;path:string;value?:string;kind?:'className';textValue?:string;classValue?:string;previewTag?:string;children?:SourceProjectElement[]}
+export type SourceProjectElement={id:string;label:string;path:string;value?:string;kind?:'className';textValue?:string;classValue?:string;previewTag?:string;authoredDataEl?:string;children?:SourceProjectElement[]}
 export const ourStudioSourceElements:SourceProjectElement[]=[
  {id:'source-home',label:'Home',path:'src/components/StudioHome.tsx',children:[
   {id:'source-home-brand',label:'Brand wordmark',path:'src/components/BrandLogo.tsx',value:'OurStudio'},
@@ -44,10 +44,11 @@ export function deriveRenderedProjectGraph(document:Document,registered=ourStudi
  const rendered:SourceProjectElement[]=[]
  const present=new Set<string>(),root=document.querySelector('[data-el="source-home"]')
  if(!root)return {root:sourceProjectDependencyRoot(),elements:[],missingBindings:original.map(e=>e.id)}
+ const authoredCounts=new Map<string,number>();for(const el of [root,...Array.from(root.querySelectorAll('[data-el]'))]){const id=el.getAttribute('data-el');if(id)authoredCounts.set(id,(authoredCounts.get(id)??0)+1)}
  let count=0
  function walk(el:Element,indexPath:string):SourceProjectElement|null{
   if(++count>500||['script','style','link','meta','defs','path','rect','g'].includes(el.tagName.toLowerCase()))return null
-  let id=el.getAttribute('data-el')??'source-rendered-'+indexPath
+  const originalDataEl=el.getAttribute('data-el');let id=originalDataEl??'source-rendered-'+indexPath
   if(!/^[a-z0-9_-]+$/i.test(id)||present.has(id))id='source-rendered-'+indexPath
   if(present.has(id))return null
   present.add(id);el.setAttribute('data-el',id)
@@ -57,7 +58,7 @@ export function deriveRenderedProjectGraph(document:Document,registered=ourStudi
   const children=Array.from(el.children).flatMap((child,i)=>{const node=walk(child,indexPath+'-'+i);return node?[node]:[]})
   const actualValue=binding?.value?(binding.kind==='className'?el.getAttribute('class'):(el.childElementCount===0?el.textContent?.trim():undefined)):undefined
   const textValue=(el.getAttribute('aria-label')??(el.childElementCount===0?el.textContent:undefined))?.trim(),classValue=el.getAttribute('class')??undefined
-  const node:SourceProjectElement={id,label,textValue,classValue,previewTag:tag,path:binding?.path??'Source binding not yet mapped',...(actualValue?{value:actualValue}:{}),...(binding?.kind?{kind:binding.kind}:{}),...(children.length?{children}:{})}
+  const node:SourceProjectElement={id,label,textValue,classValue,previewTag:tag,...(originalDataEl===id&&!id.startsWith('source-rendered-')&&authoredCounts.get(id)===1?{authoredDataEl:id}:{}),path:binding?.path??'Source binding not yet mapped',...(actualValue?{value:actualValue}:{}),...(binding?.kind?{kind:binding.kind}:{}),...(children.length?{children}:{})}
   rendered.push(node);return node
  }
  const view=walk(root,'0')

@@ -1,6 +1,7 @@
 import {AdminDojoWorkspaceView} from './AdminDojoWorkspaceView'
 import type {AdminDojoChatProps} from '../admin-dojo/chatProps'
 import {planDispatch} from '../admin-dojo/planDispatch'
+import type {SelectedStyleReview} from '../selectedSourceStyleReview'
 import {sourceStyleDispatch} from '../admin-dojo/sourceStyleDispatch'
 import {candidateDispatch} from '../admin-dojo/candidateDispatch'
 import {diagnosticDispatch} from '../admin-dojo/diagnosticDispatch'
@@ -36,6 +37,7 @@ async function request(token:Token,path:string,question?:string,signal?:AbortSig
 export {checkAdminAccess} from '../adminAccess'
 export function AdminDojoChat(props:AdminDojoChatProps){
  const {getToken,onClose,embedded=false,ownerGraphUser,matrixGraphRevision,runnerConnected=false,onSourceLabelRequest,onSourceImportRequest,onDiagnosticCandidate,sourceStatus,sourceJob,selectedSourceElement,selectedSourceVisual,selectedSourceInspectorOpen=false,onToggleSourceInspector,selectedSourceTab='content',onClearSourceSelection,onPrepareVisualSource,liveFault,observedMissing,onStressLeaf,onRepairFault,sourceSite,sourceDiagnosticsChanged,requestedDojo,acknowledgeDojo,onComponentGraphCreated,onNavigateView,onInspectSourceLeaf,activeView,ownerQueue,onMatrixGraphCommand,onMatrixGraphCheck,onConversationGraph}=props
+ const selectedStyleReview=useRef<SelectedStyleReview|null>(null),latestSelectedSourceElement=useRef(selectedSourceElement);latestSelectedSourceElement.current=selectedSourceElement
  const graphReview=useNaturalGraphReview(ownerGraphUser?.uid,matrixGraphRevision)
  const [pendingQuestion,setPendingQuestion]=useState('')
  const [auditProgress,setAuditProgress]=useState<Record<string,LocalGraphAuditProgress['phase']>>({})
@@ -75,7 +77,7 @@ export function AdminDojoChat(props:AdminDojoChatProps){
   if(!ready||busy||failed||!text.trim()||manifestCommand&&(!ownerGraphUser||auth.currentUser!==ownerGraphUser||!ownerGraphUser.emailVerified))return
   const displayQuestion=text.trim(),dotMarked=/^\[Dot\]\s+/i.test(displayQuestion);text=dotMarked?displayQuestion.replace(/^\[Dot\]\s+/i,''):displayQuestion;if(!text)return;setPendingQuestion(displayQuestion)
   const moduleRoute=moduleReview.route(text,displayQuestion);if(moduleRoute){await moduleRoute;return}
-  const context:AdminDojoDispatchContext={ownerGraphUser,matrixGraphRevision,selectedSourceElement,onMatrixGraphCheck,onMatrixGraphCommand,graphReview,controller,mounted,setInput,setRows,setBusy,setMatrixWorking,onNavigateView,activeView,navPending,moduleGraph,onInspectSourceLeaf,sourceSite,archiveRef,setMemoryStatus,setLeafEvents,setLeafCandidate,setLeafBefore,setLeafCompile,setLeafRunning,onComponentGraphCreated,onStressLeaf,onRepairFault,liveFault,onSourceLabelRequest,setLocatorWorking,setSourceDiagnosticWorking,rows,memoryReady,leafCandidate,sourceStatus,sourceJob,setModuleGraph,sourceDiagnosticsChanged,setGithubWorking,setNativeWorking,getToken,setAuditWorking,setAuditProgress,onSourceImportRequest,request,mode,setFailed,setReady}
+  const context:AdminDojoDispatchContext={ownerGraphUser,matrixGraphRevision,selectedSourceElement,latestSelectedSourceElement,selectedStyleReview,onMatrixGraphCheck,onMatrixGraphCommand,graphReview,controller,mounted,setInput,setRows,setBusy,setMatrixWorking,onNavigateView,activeView,navPending,moduleGraph,onInspectSourceLeaf,sourceSite,archiveRef,setMemoryStatus,setLeafEvents,setLeafCandidate,setLeafBefore,setLeafCompile,setLeafRunning,onComponentGraphCreated,onStressLeaf,onRepairFault,liveFault,onSourceLabelRequest,setLocatorWorking,setSourceDiagnosticWorking,rows,memoryReady,leafCandidate,sourceStatus,sourceJob,setModuleGraph,sourceDiagnosticsChanged,setGithubWorking,setNativeWorking,getToken,setAuditWorking,setAuditProgress,onSourceImportRequest,request,mode,setFailed,setReady}
   const style=sourceStyleDispatch(context,text,displayQuestion);if(style){if(style instanceof Promise)await style;return}
   const planned=planDispatch(context,text,displayQuestion,manifestCommand);if(planned instanceof Promise){await planned;return}if(planned===null)return;text=planned
   const candidate=candidateDispatch(context,text,displayQuestion);if(candidate){if(candidate instanceof Promise)await candidate;return}
