@@ -21,7 +21,7 @@ test('automatic repair extends existing Neo repair branch without converting the
  const a=admitGraphExecutionClosure(EMPTY_MATRIX_DRAFT,AUTOMATIC_REPAIR_ROOT,new Map());assert(!a.admitted)
  assert.equal(a.issues.filter(i=>i.id.startsWith(AUTOMATIC_REPAIR_ROOT)&&i.reason==='unbound-leaf').length,36)
 })
-const observed={mode:'repair',complete:true,requirementsComplete:true,escalations:[],fixedNodeIds:['leaf-a'],nodes:[{nodeId:'leaf-a',status:'verified'},{nodeId:'root',status:'reused'}]} as NeoDagExecution,marker={requestedNodeIds:['leaf-a']}
+const observed:NeoDagExecution={scope:{projectId:'fixture-project',baseVersion:1,ownerScope:'fixture-owner',pageId:'fixture-page',siteDigest:'fixture-site',dojoInstanceId:'fixture-dojo',siteNeoInstanceId:'fixture-neo'},planDigest:'fixture-plan',mode:'repair',complete:true,requirementsComplete:true,escalations:[],fixedNodeIds:['leaf-a'],nodes:[{nodeId:'leaf-a',status:'verified'},{nodeId:'root',status:'reused'}],workerStarts:1,peakObservedWorkers:1,reused:1,beforeDigest:'fixture-before',afterDigest:'fixture-after',resultVersion:2,receiptRetention:'digests-only'},marker={requestedNodeIds:['leaf-a']}
 test('routine automatic success is collapsed; failures, incomplete selected leaves and explicit manual actions remain visible',()=>{
  assert(quietAutomaticRepair(observed,marker));assert(isQuietAutomaticRepairMessage({prompt:'',reply:'Verified repair',automaticRepair:marker,neoDagExecution:observed}))
  assert(!isQuietAutomaticRepairMessage({prompt:'Fix',reply:'Manual repair',neoDagExecution:observed}))

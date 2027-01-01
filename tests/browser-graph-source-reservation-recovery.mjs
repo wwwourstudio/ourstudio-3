@@ -52,7 +52,7 @@ try{
  await mount(receipt)
  const review=()=>page.getByRole('button',{name:'Review GitHub candidate branch'}).click(),confirm=page.getByRole('button',{name:'Confirm and qualify branch'}),check=page.getByRole('button',{name:'Check branch progress'}),verified=page.getByText('Candidate branch verified. Nothing published.',{exact:true}),reopen=async()=>{await page.getByRole('button',{name:'Collapse task'}).click();await page.getByRole('button',{name:'Reopen task'}).click();await review()}
  legacy=true;await review();await page.getByText(/reservation absence is not verified/).waitFor();assert.equal(await confirm.count(),0);assert.equal(branchPosts,0);legacy=false
- await check.click();await confirm.waitFor();assert.equal(branchPosts,0);await confirm.click();await check.waitFor();assert.equal(branchPosts,1);assert.equal(providerPosts,1)
+ await check.click();await confirm.waitFor();assert.equal(branchPosts,0);await confirm.click();await page.getByText('GitHub accepted-not-confirmed. Check progress.',{exact:true}).waitFor();assert.equal(branchPosts,1);assert.equal(providerPosts,1)
  await reopen();await check.waitFor();assert.equal(await confirm.count(),0);assert.equal(branchPosts,1)
  available=false;await check.click();await page.getByText(/reservation absence is not verified/).waitFor();assert.equal(await confirm.count(),0);available=true;ready=true;await check.click();await verified.waitFor();assert.equal(await confirm.count(),0);await page.getByRole('button',{name:'Review main publication'}).waitFor()
  await reopen();await verified.waitFor();assert.equal(branchPosts,1);assert.equal(mainPosts,0)
