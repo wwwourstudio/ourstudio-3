@@ -4,7 +4,8 @@ import {MatrixNavigation,MatrixComponentDetails} from '../components/MatrixNavig
 import {SITE_BLUEPRINT_CARDS} from './blueprint'
 import {projectGraphProjection} from './projection'
 import {readAdoptionDraftEvidence} from './site-adoption'
-import type {SiteAdoptionReceipt} from './site-adoption-contract'
+import {isSiteCandidateReceipt} from './site-operation-contract'
+import {isSiteAdoptionReceipt,type SiteAdoptionReceipt} from './site-adoption-contract'
 import type {ProjectGraphWorkspace} from './useProjectGraphWorkspace'
 
 /** Local graph review and worker events are not appended to cloud project
@@ -37,8 +38,8 @@ function PlannedProjectGraph({workspace,onPlan}:{workspace:ProjectGraphWorkspace
    <p role="status" className="text-xs text-muted">{workspace.status}</p>
    {snapshot&&<p className="text-xs text-muted">Revision {snapshot.draft.revision} · {snapshot.draft.records.length} planned records. Not executable website code. Existing rendered dependencies remain separate.</p>}
    {snapshot&&snapshot.draft.revision>0&&!baseline&&<p className="text-xs text-muted">Existing planned graph preserved. Nine-card migration is not automatic.</p>}
-   {snapshot?.receipt?.kind==='neo-site-color-candidate'&&<details className="text-xs text-muted"><summary>Last verified site color candidate · not applied</summary><p>{snapshot.receipt.request.leafId} · {snapshot.receipt.edit.value}</p><p className="break-all">Neo {snapshot.receipt.requestId} · {snapshot.receipt.receiptDigest}</p><p className="break-all">Base {snapshot.receipt.baseSiteDigest} · candidate {snapshot.receipt.candidateSiteDigest}</p><p>Verified and saved locally. No website or provider changed.</p></details>}
-   {snapshot?.receipt?.kind==='neo-site-color-adoption-authorized'&&<AdoptionEvidence receipt={snapshot.receipt} workspace={workspace}/>}
+   {isSiteCandidateReceipt(snapshot?.receipt)&&<details className="text-xs text-muted"><summary>Last verified site {snapshot.receipt.kind==='neo-site-color-candidate'?'color':'text style'} candidate · not applied</summary><p>{snapshot.receipt.request.leafId} · {snapshot.receipt.edit.value}</p><p className="break-all">Neo {snapshot.receipt.requestId} · {snapshot.receipt.receiptDigest}</p><p className="break-all">Base {snapshot.receipt.baseSiteDigest} · candidate {snapshot.receipt.candidateSiteDigest}</p><p>Verified and saved locally. No website or provider changed.</p></details>}
+   {isSiteAdoptionReceipt(snapshot?.receipt)&&<AdoptionEvidence receipt={snapshot.receipt} workspace={workspace}/>}
    {snapshot?.receipt?.kind==='neo-graph-edit'&&<details className="text-xs text-muted"><summary>Last verified graph-record receipt</summary><p className="break-all">Neo {snapshot.receipt.workerId} · {snapshot.receipt.receiptDigest}</p></details>}
    {node&&(!baseline||node.id!==tree?.root.id)&&<button type="button" onClick={()=>onPlan(node.id)} className="rounded-lg border border-line px-3 py-2 text-xs text-white">Plan a workflow under {node.label} in Dojo</button>}
   </div>

@@ -66,3 +66,26 @@ test('canonical data is qualified by actual AST, never file name alone',()=>{
   assert.match(sourceSizeIssue(path,undefined,call)!,/only exact static Matrix row literals/)
  }finally{meter.close()}
 })
+
+test('contextual TS/TSX token measurement cannot hide code through strings, JSX apostrophes, regexes, templates or comments',()=>{
+ const meter=createSourceSizeMeter()
+ try{
+  const ts='src/context.ts',tsx='src/context.tsx'
+  const literal=`const quoted = "};{;"; const regex = /[{};']+/; const template = \`literal };{; \${{x:1}.x}\`; /* ' };{; */`
+  const tiny=meter.measure(ts,literal)
+  assert.ok(tiny.logical<25,'literal punctuation is not executable structure')
+  const large=Array.from({length:501},(_,i)=>`const x${i} = ${i};`).join('')
+  const mixed=meter.measure(ts,literal+large)
+  assert.equal(mixed.physical,1);assert.match(sourceSizeIssue(ts,undefined,mixed)!,/maximum 500/)
+  const withJsx=meter.measure(tsx,`const view = <p>It's safe; aren't these words?</p>; `+large)
+  assert.equal(withJsx.physical,1);assert.match(sourceSizeIssue(tsx,undefined,withJsx)!,/maximum 500/)
+  const templateBody=Array.from({length:260},(_,i)=>'\${(()=>{return '+i+'})()}').join('')
+  const bounded=meter.measure(ts,'const v=`'+templateBody+'`;')
+  assert.match(sourceSizeIssue(ts,undefined,bounded)!,/maximum 500/)
+  const compressed=meter.measure(ts,'const f=()=>{'+large+'};')
+  assert.match(sourceSizeIssue(ts,undefined,compressed)!,/maximum 500/)
+  const old=meter.measure(ts,literal+large+'const extra = 1;')
+  assert.equal(sourceSizeIssue(ts,old,mixed),null)
+  assert.match(sourceSizeIssue(ts,mixed,old)!,/must never grow/)
+ }finally{meter.close()}
+})

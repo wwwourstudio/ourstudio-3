@@ -3,7 +3,7 @@ import {canonicalJson,sha256} from '../releaseProtocol'
 import {privateVersionSnapshotDigest} from '../privateProjectManifest'
 import {exactSavedSite,reconstructSiteColor} from './site-operation'
 import {verifyStoredSiteOperationReceipt,type SavedSiteDescriptor,type SiteOperationReceipt} from './site-operation-contract'
-import {sealSiteAdoptionReceipt,adoptionVersionLabel,type SiteAdoptionPort,type SiteAdoptionState,type SiteAdoptionReceipt} from './site-adoption-contract'
+import {sealSiteAdoptionReceipt,adoptionVersionLabel,isSiteAdoptionReceipt,type SiteAdoptionPort,type SiteAdoptionState,type SiteAdoptionReceipt} from './site-adoption-contract'
 import {assertProjectGraphAccess,type ProjectGraphAccess} from './identity'
 import type {openProjectGraphStore} from './store'
 import type {Site} from '../builderData'
@@ -17,7 +17,7 @@ export async function prepareSiteAdoption(access:ProjectGraphAccess,graphRevisio
  const scope=await copyScope(site,access.identity.projectId,selected.index,access.ownerUid)
  if(!current()||canonicalJson(expected)!==canonicalJson(receipt.edit)||scope.siteDigest!==receipt.baseSiteDigest||await copyDigest(scope)!==receipt.scopeReceiptDigest||await copyDigest({scope,edit:expected})!==receipt.resultDigest||await copyDigest(candidate)!==receipt.candidateSiteDigest||await privateVersionSnapshotDigest(selected.version)!==receipt.request.siteVersionDigest)throw Error('Independent candidate patch or scope digest differs. No draft changed.')
  await access.revalidate();if(!current())throw Error('Site adoption scope changed.')
- return {candidate,receipt:await sealSiteAdoptionReceipt({kind:'neo-site-color-adoption-authorized',candidate:receipt,targetVersion,candidateSiteCanonicalDigest:await sha256(canonicalJson(candidate))})}
+ return {candidate,receipt:await sealSiteAdoptionReceipt({kind:receipt.kind==='neo-site-color-candidate'?'neo-site-color-adoption-authorized':'neo-site-text-style-adoption-authorized',candidate:receipt,targetVersion,candidateSiteCanonicalDigest:await sha256(canonicalJson(candidate))})}
 }
 const sameState=(a:SiteAdoptionState|null,b:SiteAdoptionState)=>!!a&&a.ownerUid===b.ownerUid&&a.projectId===b.projectId&&a.index===b.index&&a.version===b.version&&a.nextIndex===b.nextIndex
 /** Exact editor readback; the same port is used by the real builder and synthetic fixture. */
@@ -35,7 +35,7 @@ export async function adoptReviewedSiteCandidate(store:Store,digest:string,owner
  const same=()=>current()&&!signal.aborted&&sameState(port.read(),state)
  const {saved,candidate}=await store.authorizeSiteAdoption(digest,selected,state.nextIndex,same,signal)
  onReserved(saved)
- if(!same()||saved.receipt?.kind!=='neo-site-color-adoption-authorized')throw Error('Adoption authorization was consumed, but editor scope changed before commit. No draft changed; prepare a new candidate.')
+ if(!same()||!isSiteAdoptionReceipt(saved.receipt))throw Error('Adoption authorization was consumed, but editor scope changed before commit. No draft changed; prepare a new candidate.')
  const receipt=saved.receipt,label=adoptionVersionLabel(receipt),result=port.commit(state,candidate,label,receipt.candidate.request.leafId)
  if(!result||result.index!==receipt.targetVersion||result.version.label!==label||canonicalJson(result.version.site)!==canonicalJson(candidate))throw Error('Adoption authorization consumed; exact editor readback unavailable. Check the draft before another request.')
  return {receipt,result}

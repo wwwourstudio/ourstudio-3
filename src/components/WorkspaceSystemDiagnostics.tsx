@@ -1,24 +1,19 @@
-import type {ComponentProps,Dispatch,SetStateAction} from 'react'
+import type {ComponentProps} from 'react'
 import type {useSystemEditorScope} from '../useSystemEditorScope'
-import type {LogEntry,LogFilter} from '../builderData'
+import type {WorkspaceSystemPresentation} from '../useWorkspaceSystemPresentation'
 import {DiagnosticsDrawer} from './DiagnosticsDrawer'
 
 type Props={
  systemScope:ReturnType<typeof useSystemEditorScope>
- sourceDrawerOpen:boolean
- setSourceDrawerOpen:Dispatch<SetStateAction<boolean>>
- sourceLogFilter:LogFilter
- setSourceLogFilter:(filter:LogFilter)=>void
- sourceLogs:LogEntry[]
- openSystemLogComponent:(entry:LogEntry)=>void
- focusedGraphName:string
+ presentation:WorkspaceSystemPresentation
  setMobilePanel:(panel:'chat'|'preview')=>void
  hostInstancePair:ComponentProps<typeof DiagnosticsDrawer>['hostInstancePair']
  siteInstancePair:ComponentProps<typeof DiagnosticsDrawer>['siteInstancePair']
 }
 
 /** Project diagnostics delegate to exact owner-scoped graph callbacks. */
-export function WorkspaceSystemDiagnostics({systemScope,sourceDrawerOpen,setSourceDrawerOpen,sourceLogFilter,setSourceLogFilter,sourceLogs,openSystemLogComponent,focusedGraphName,setMobilePanel,hostInstancePair,siteInstancePair}:Props){
+export function WorkspaceSystemDiagnostics({systemScope,presentation,setMobilePanel,hostInstancePair,siteInstancePair}:Props){
+ const {sourceDrawerOpen,setSourceDrawerOpen,sourceLogFilter,setSourceLogFilter,sourceLogs,openSystemLogComponent,focusedGraphName}=presentation
  return <DiagnosticsDrawer matrixWorkspace
           drawerOpen={sourceDrawerOpen} setDrawerOpen={setSourceDrawerOpen} logFilter={sourceLogFilter} setLogFilter={setSourceLogFilter}
           onToggleFilter={filter=>{setSourceDrawerOpen(open=>!(open&&sourceLogFilter===filter));setSourceLogFilter(filter)}}

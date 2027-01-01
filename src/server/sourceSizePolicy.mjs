@@ -41,17 +41,33 @@ function lexical(text){
  const clean=text.replace(/\/\*[\s\S]*?\*\//g,'').replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g,'_')
  return (clean.match(/[;{}]/g)??[]).length
 }
+// The contextual parser distinguishes actual delimiters from quoted strings,
+// regex literals, apostrophes in JSX text, comments and template text. Count
+// template substitution braces explicitly; they are part of template tokens.
+function parsedDelimiters(file){
+ let count=0
+ const stack=[file]
+ while(stack.length){
+  const node=stack.pop(),kind=node.kind
+  if(kind===SyntaxKind.OpenBraceToken||kind===SyntaxKind.CloseBraceToken||kind===SyntaxKind.SemicolonToken||kind===SyntaxKind.TemplateHead||kind===SyntaxKind.TemplateTail)count++
+  else if(kind===SyntaxKind.TemplateMiddle)count+=2
+  for(const child of node.getChildren(file))stack.push(child)
+ }
+ return count
+}
 export function createSourceSizeMeter(){
  const api=new API()
  return {measure(path,text){
   const physical=count(text)
-  let normalized=text,dataRows=null
+  let normalized=text,dataRows=null,delimiters
   if(js.test(path)){
    const kind=/\.tsx$/i.test(path)?ScriptKind.TSX:/\.jsx$/i.test(path)?ScriptKind.JSX:/\.[cm]?js$/i.test(path)?ScriptKind.JS:ScriptKind.TS
    const lease=api.createSourceFile(path,text,{scriptKind:kind})
    try{normalized=api.printer.printFile(lease.sourceFile).trimEnd();if(canonicalDataPaths.has(path))dataRows=staticMatrixRows(lease.sourceFile)}finally{lease.dispose()}
+   const printed=api.createSourceFile(path,normalized,{scriptKind:kind})
+   try{delimiters=parsedDelimiters(printed.sourceFile)}finally{printed.dispose()}
   }
-  const canonical=Math.max(count(normalized),width(normalized),lexical(normalized))
+  const canonical=Math.max(count(normalized),width(normalized),delimiters??lexical(normalized))
   // Pure static rows are measured by physical lines AND row count; no executable expressions qualify.
   const logical=dataRows===null?canonical:dataRows
   return {physical,logical,sha256:digest(text),...(canonicalDataPaths.has(path)?{dataOnly:dataRows!==null,canonical}: {})}

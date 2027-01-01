@@ -1,8 +1,8 @@
 import {openDB} from 'idb'
 import {listProjectSiteOperations,qualifyProjectSiteColor} from './site-operation'
-import {validSiteOperationReceipt,verifyStoredSiteOperationReceipt,type SiteOperationReceipt,type SiteColorOperation,type SavedSiteDescriptor} from './site-operation-contract'
+import {validSiteOperationReceipt,verifyStoredSiteOperationReceipt,isSiteCandidateReceipt,type SiteOperationReceipt,type SiteOperationInput,type SavedSiteDescriptor} from './site-operation-contract'
 import {prepareSiteAdoption} from './site-adoption'
-import {validSiteAdoptionReceipt,verifySiteAdoptionReceipt,type SiteAdoptionReceipt} from './site-adoption-contract'
+import {validSiteAdoptionReceipt,verifySiteAdoptionReceipt,isSiteAdoptionReceipt,type SiteAdoptionReceipt} from './site-adoption-contract'
 import {sha256} from '../releaseProtocol'
 import {emptyProjectGraph,validateProjectGraphDraft,type ProjectGraphDraft} from './draft'
 import {assertProjectGraphAccess,type ProjectGraphAccess} from './identity'
@@ -16,8 +16,8 @@ const digestPattern=/^[a-f0-9]{64}$/
 function validReceipt(r:unknown,revision:number,identity:ProjectGraphAccess['identity']):r is MutationReceipt{
  if(!r||typeof r!=='object'||Array.isArray(r))return false
  const v=r as MutationReceipt
- if(v.kind==='neo-site-color-adoption-authorized')return validSiteAdoptionReceipt(v,identity,revision)
- if(v.kind==='neo-site-color-candidate')return validSiteOperationReceipt(v,identity,revision)
+ if(isSiteAdoptionReceipt(v))return validSiteAdoptionReceipt(v,identity,revision)
+ if(isSiteCandidateReceipt(v))return validSiteOperationReceipt(v,identity,revision)
  if(v.kind==='neo-graph-edit')return Object.keys(v).sort().join(',')==='kind,receiptDigest,workerId'&&typeof v.workerId==='string'&&/^neo-[a-f0-9-]{36}$/.test(v.workerId)&&typeof v.receiptDigest==='string'&&digestPattern.test(v.receiptDigest)
  return v.kind==='restore-exact-revision'&&Object.keys(v).sort().join(',')==='kind,sourceDigest,sourceRevision'&&Number.isSafeInteger(v.sourceRevision)&&v.sourceRevision>=0&&v.sourceRevision<revision&&typeof v.sourceDigest==='string'&&digestPattern.test(v.sourceDigest)
 }
@@ -40,7 +40,7 @@ export async function openProjectGraphStore(access:ProjectGraphAccess){
    check();if(!stored||stored.revision!==revision||!(stored.iv instanceof Uint8Array)||stored.iv.length!==12||!(stored.body instanceof ArrayBuffer))throw Error('Invalid project graph record.')
    const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(stored.iv),additionalData:aad(revision)},key,stored.body);check()
    const snapshot=JSON.parse(decoder.decode(bytes)) as Snapshot
-   if(!snapshot||Object.keys(snapshot).sort().join(',')!=='draft,receipt'||!validateProjectGraphDraft(snapshot.draft,identity)||snapshot.draft.revision!==revision||!validReceipt(snapshot.receipt,revision,identity)||snapshot.receipt.kind==='neo-site-color-candidate'&&!await verifyStoredSiteOperationReceipt(snapshot.receipt,identity,revision)||snapshot.receipt.kind==='neo-site-color-adoption-authorized'&&!await verifySiteAdoptionReceipt(snapshot.receipt,identity,revision))throw Error('Project graph receipt or scope integrity failed.')
+   if(!snapshot||Object.keys(snapshot).sort().join(',')!=='draft,receipt'||!validateProjectGraphDraft(snapshot.draft,identity)||snapshot.draft.revision!==revision||!validReceipt(snapshot.receipt,revision,identity)||isSiteCandidateReceipt(snapshot.receipt)&&!await verifyStoredSiteOperationReceipt(snapshot.receipt,identity,revision)||isSiteAdoptionReceipt(snapshot.receipt)&&!await verifySiteAdoptionReceipt(snapshot.receipt,identity,revision))throw Error('Project graph receipt or scope integrity failed.')
    return snapshot
   }
   async function read():Promise<Snapshot>{
@@ -56,7 +56,7 @@ export async function openProjectGraphStore(access:ProjectGraphAccess){
   }
   async function commit(expectedRevision:number,snapshot:Snapshot,signal?:AbortSignal,isCurrent?:()=>boolean){
    const checkCommit=()=>{check();if(isCurrent&&!isCurrent())throw Error('Site version changed before candidate checkpoint.')}
-   checkCommit();if(signal?.aborted||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||!validateProjectGraphDraft(snapshot.draft,identity)||snapshot.draft.revision!==expectedRevision+1||!validReceipt(snapshot.receipt,snapshot.draft.revision,identity)||snapshot.receipt.kind==='neo-site-color-candidate'&&!await verifyStoredSiteOperationReceipt(snapshot.receipt,identity,snapshot.draft.revision)||snapshot.receipt.kind==='neo-site-color-adoption-authorized'&&!await verifySiteAdoptionReceipt(snapshot.receipt,identity,snapshot.draft.revision))throw Error('Invalid project graph mutation.')
+   checkCommit();if(signal?.aborted||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||!validateProjectGraphDraft(snapshot.draft,identity)||snapshot.draft.revision!==expectedRevision+1||!validReceipt(snapshot.receipt,snapshot.draft.revision,identity)||isSiteCandidateReceipt(snapshot.receipt)&&!await verifyStoredSiteOperationReceipt(snapshot.receipt,identity,snapshot.draft.revision)||isSiteAdoptionReceipt(snapshot.receipt)&&!await verifySiteAdoptionReceipt(snapshot.receipt,identity,snapshot.draft.revision))throw Error('Invalid project graph mutation.')
    const plain=JSON.stringify(snapshot),iv=crypto.getRandomValues(new Uint8Array(12)),body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(snapshot.draft.revision)},key,encoder.encode(plain))
    await access.revalidate();checkCommit();if(signal?.aborted)throw Error('Project graph request cancelled.')
    const tx=db.transaction(['latest','history'],'readwrite',{durability:'strict'})
@@ -84,19 +84,19 @@ export async function openProjectGraphStore(access:ProjectGraphAccess){
     return {...result,draft:saved.draft}
    },
    async listSiteOperations(descriptor:SavedSiteDescriptor,current:()=>boolean){check();const value=await read();return listProjectSiteOperations(access,value.draft.revision,descriptor,current)},
-   async runSiteOperation(request:SiteColorOperation,descriptor:SavedSiteDescriptor,current:()=>boolean,signal:AbortSignal,onDispatch?:(id:string)=>void){
+   async runSiteOperation(request:SiteOperationInput,descriptor:SavedSiteDescriptor,current:()=>boolean,signal:AbortSignal,onDispatch?:(id:string)=>void){
     check();const prior=await read();if(request.graphRevision!==prior.draft.revision||signal.aborted||!current())throw Error('Stale or cancelled site operation; no worker assigned.')
     const receipt=await qualifyProjectSiteColor(access,request,descriptor,()=>!closed&&current(),signal,onDispatch);check();if(!current())throw Error('Site operation scope changed.')
     const saved=await commit(prior.draft.revision,{draft:{...prior.draft,revision:prior.draft.revision+1},receipt},signal,current)
-    if(saved.receipt?.kind!=='neo-site-color-candidate'||saved.receipt.receiptDigest!==receipt.receiptDigest||!current())throw Error('Site candidate checkpoint readback unavailable.')
+    if(!isSiteCandidateReceipt(saved.receipt)||saved.receipt.receiptDigest!==receipt.receiptDigest||!current())throw Error('Site candidate checkpoint readback unavailable.')
     return saved
    },
    async authorizeSiteAdoption(digest:string,descriptor:SavedSiteDescriptor,targetVersion:number,current:()=>boolean,signal:AbortSignal){
     check();const prior=await read()
-    if(prior.receipt?.kind!=='neo-site-color-candidate'||signal.aborted||!current())throw Error('Exact unconsumed site candidate unavailable. Request a new candidate.')
+    if(!isSiteCandidateReceipt(prior.receipt)||signal.aborted||!current())throw Error('Exact unconsumed site candidate unavailable. Request a new candidate.')
     const {candidate,receipt}=await prepareSiteAdoption(access,prior.draft.revision,prior.receipt,digest,descriptor,targetVersion,()=>!closed&&!signal.aborted&&current())
     const saved=await commit(prior.draft.revision,{draft:{...prior.draft,revision:prior.draft.revision+1},receipt},signal,current)
-    if(saved.receipt?.kind!=='neo-site-color-adoption-authorized'||saved.receipt.receiptDigest!==receipt.receiptDigest)throw Error('Site adoption authorization readback unavailable.')
+    if(!isSiteAdoptionReceipt(saved.receipt)||saved.receipt.receiptDigest!==receipt.receiptDigest)throw Error('Site adoption authorization readback unavailable.')
     return {saved,candidate}
    },
    async restore(expectedRevision:number,historicalRevision:number,explicit:true,signal?:AbortSignal){

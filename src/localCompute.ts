@@ -1,7 +1,7 @@
 import {literalNameProposal,verifyLocalName,type NameAction,type NameEdit,type NameResult} from './localNameEdit'
 import {verifyNameRenderer} from './previewNameEdit'
 import {runScopedLeafGraph,LeafGraphBlocked} from './localCopyGraph'
-import {literalStyleProposal,verifyLocalStyle,type StyleAction,type StyleEdit,type StyleResult} from './localStyleEdit'
+import {actionStyleProposal,verifyLocalStyle,type StyleAction,type StyleEdit,type StyleResult} from './localStyleEdit'
 import {verifyStyleRenderer} from './previewStyleEdit'
 import {COPY_GRAPH_NODES,runCopyGraph} from './localCopyGraph'
 import {copyScope,type CopyAction,type CopyResult,type CopyEdit} from './localCopyEdit'
@@ -120,24 +120,28 @@ export async function runLocalCopyEdit(site:Site,selection:SelectedElement[],pro
 
 export const STYLE_GRAPH_RECIPE='ourstudio.dojo.color-graph.v1' as const
 export const STYLE_GRAPH_NODES=[{id:'scope',deps:[]},{id:'literal-color',deps:['scope']},{id:'neo-style',deps:['literal-color']},{id:'independent-render-check',deps:['scope','literal-color','neo-style']}] as const
-export async function runLocalStyleEdit(site:Site,selection:SelectedElement[],prompt:string,expected:StyleEdit,projectId:string,baseVersion:number,owner:string|null,options:{signal?:AbortSignal;onDispatch?:(id:string)=>void}={}){
- const scope=await copyScope(site,projectId,baseVersion,owner),action:StyleAction={op:'style',scope,site,selection,prompt}
- const allocation=planLocalMatrixGraph(STYLE_GRAPH_NODES,4,new TextEncoder().encode(JSON.stringify(action)).length),start=performance.now()
+export const BOUND_STYLE_GRAPH_RECIPE='ourstudio.dojo.bound-text-style-graph.v1' as const
+export const BOUND_STYLE_GRAPH_NODES=[{id:'scope',deps:[]},{id:'literal-parameter',deps:['scope']},{id:'neo-style',deps:['literal-parameter']},{id:'independent-render-check',deps:['scope','literal-parameter','neo-style']}] as const
+export function styleGraphContract(bound:boolean){return bound?{recipe:BOUND_STYLE_GRAPH_RECIPE,nodes:BOUND_STYLE_GRAPH_NODES}:{recipe:STYLE_GRAPH_RECIPE,nodes:STYLE_GRAPH_NODES}}
+export async function runLocalStyleEdit(site:Site,selection:SelectedElement[],prompt:string,expected:StyleEdit,projectId:string,baseVersion:number,owner:string|null,options:{signal?:AbortSignal;onDispatch?:(id:string)=>void;binding?:StyleEdit}={}){
+ const scope=await copyScope(site,projectId,baseVersion,owner),action:StyleAction={op:'style',scope,site,selection,prompt,...(options.binding?{binding:options.binding}:{})}
+ const {recipe,nodes}=styleGraphContract(!!options.binding)
+ const allocation=planLocalMatrixGraph(nodes,4,new TextEncoder().encode(JSON.stringify(action)).length),start=performance.now()
  try{return await withLocalMatrixLease(async leaseScope=>{
   const requestId=crypto.randomUUID()
-  const {result,evidence}=await runScopedLeafGraph(action,expected,owner,STYLE_GRAPH_RECIPE,STYLE_GRAPH_NODES,
-   (a,e)=>JSON.stringify(literalStyleProposal(a.site,a.selection,a.prompt))===JSON.stringify(e)&&verifyStyleRenderer(a.site,e),()=>
+  const {result,evidence}=await runScopedLeafGraph(action,expected,owner,recipe,nodes,
+   (a,e)=>JSON.stringify(actionStyleProposal(a))===JSON.stringify(e)&&verifyStyleRenderer(a.site,e),()=>
     runDisposableNeoWorker<StyleResult>({
      createWorker:()=>{const worker=new Worker(new URL('./neoWebsite.worker.ts',import.meta.url),{type:'module',name:'Neo website'});try{options.onDispatch?.(requestId)}catch{};return worker},
      signal:options.signal,
      requestId,
      payload:{requestId,action} satisfies StyleJob,
      deadlineMs:allocation.deadlineMs,
-     errorMessage:'Local Neo could not check this exact color edit. Your draft is unchanged.',
+     errorMessage:'Local Neo could not check this exact '+(options.binding?'style':'color')+' edit. Your draft is unchanged.',
      extractResult:data=>data.result as StyleResult|undefined,
     }),async(a,e,r)=>await verifyLocalStyle(a,e,r)&&verifyStyleRenderer(a.site,r.edit))
   return {edit:result.edit,execution:{policy:allocation.policy,device:allocation.device,leaseScope,operation:'style' as const,requestId,...scope,resultDigest:result.resultDigest,elapsedMs:Math.round(performance.now()-start),verified:true as const,graph:evidence}}
- })}catch(e){if(e instanceof LeafGraphBlocked)throw Error('Local color graph is blocked. Your draft is unchanged.');throw e}
+ })}catch(e){if(e instanceof LeafGraphBlocked)throw Error('Local '+(options.binding?'style':'color')+' graph is blocked. Your draft is unchanged.');throw e}
 }
 
 export const NAME_GRAPH_RECIPE='ourstudio.dojo.name-graph.v1' as const

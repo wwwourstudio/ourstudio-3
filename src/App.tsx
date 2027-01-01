@@ -1,3 +1,8 @@
+import {routeSpecialPrompt} from './workspace-prompt/routeSpecialPrompt'
+import {routeEvidencePrompt} from './workspace-prompt/routeEvidencePrompt'
+import {routeRequirementPrompt} from './workspace-prompt/routeRequirementPrompt'
+import {routeExactEditPrompt} from './workspace-prompt/routeExactEditPrompt'
+import {routeFeaturePrompt} from './workspace-prompt/routeFeaturePrompt'
 import {workspacePlanQuestionnaireActions} from './workspace-interaction/workspacePlanQuestionnaireActions'
 import {workspaceCapabilityQuestionnaireActions} from './workspace-interaction/workspaceCapabilityQuestionnaireActions'
 import {workspacePageActions} from './workspace-interaction/workspacePageActions'
@@ -6,40 +11,28 @@ import {workspaceMessageActions} from './workspace-interaction/workspaceMessageA
 import {workspaceProjectMaintenance} from './workspaceProjectMaintenance'
 import {workspaceMediaActions} from './workspaceMediaActions'
 import {workspaceProjectNavigation} from './workspaceProjectNavigation'
-import {parseTutorialSkillCommand,techniqueScope,intakeTutorialReference,applyVerifiedHeroTrace} from './neoTechniqueClient'
-import {classifyEvidenceQuestion,snapshotSiteEvidence,resolveEvidenceRepair,compoundRepairIntent,normalizeDojoAddress,isNextPillQuestion} from './dojoEvidenceQuestion'
-import {runDojoSiteEvidence} from './dojoSiteEvidenceClient'
-import {planDojoGraphEdit,planImageAppearanceEdit,graphEditReply,type GraphEditPlan} from './dojoGraphEdit'
-import {runDojoGraphEdit} from './dojoGraphEditClient'
-import {isGraphPairRequest} from './dojoGraphPair'
+import {normalizeDojoAddress} from './dojoEvidenceQuestion'
 import {createBuilderEditBrief,resolveBuilderEditBrief,type BuilderEditBrief} from './builderEditBrief'
-import {isAxiomChatCommand,parseAxiomChatCommand,runAxiomChat,validAxiomChatReceipt,axiomChatReply,specialistHelp} from './axiomBrowserRuntime/chat'
-import {researchReply,researchProviderLabel,validResearchSource,verifyResearchReceipt} from './neoResearch'
-import {isGithubAuditRequest,parseGithubAuditIntent,githubAuditReply} from './neoGithubAudit'
-import {runGithubAudit} from './neoGithubAuditClient'
+import {validAxiomChatReceipt} from './axiomBrowserRuntime/chat'
+import {researchProviderLabel,validResearchSource,verifyResearchReceipt} from './neoResearch'
 import {GithubAuditCard} from './GithubAuditCard'
-import {runDojoResearch} from './neoResearchClient'
-import {appendGoalLedger} from './localGoalLedger'
-import {parseGoalPass,verifyGoalUndo,type GoalPass,type GoalPassReceipt} from './localGoalPass'
-import {runLocalGoalPass} from './localGoalPassClient'
-import {responsiveGeometryCandidates,verifyGeometryRepair} from './responsiveGeometryRepair'
-import {planLocalCapabilityBrief} from './localCapabilityPlan'
+import {type GoalPassReceipt} from './localGoalPass'
+import {responsiveGeometryCandidates} from './responsiveGeometryRepair'
 import {verifyOwnerLocalSession} from './localMotionClient'
 import {OWNER_LOCAL_ONLY} from './localOnlyMode'
 import {MOTION,PEEL} from '../kits/axiom-site-dojo-scoped-companion-v1/capability-catalog.mjs'
 import {LocalDojoMotion} from './components/LocalDojoMotion'
-import {generalNewSiteScope,scopeForSite} from './generalDojoIntent'
-import {GENERAL_CAPABILITIES,planCapabilityRemoval,compileGeneralDojo} from './generalDojoGraph'
+import {generalNewSiteScope} from './generalDojoIntent'
 import {originalLocalPrompt,advisoryPromptFor} from './promptBrief'
 import {detectCategory} from './plannerContract'
 import {startBlog} from './localBlog'
 import {BlogEditor} from './components/BlogEditor'
 import {verifySavedPreviewPair} from './initialPreviewVerifier'
 import {canonicalJson,sha256} from './releaseProtocol'
-import {bindSiteNeoDagScope,planSiteNeoDag,runSiteNeoDependencyDag,type SiteNeoMode} from './siteNeoDependencyDag'
-import {makeNeoDagExecution,neoDagSummary,neoNodeUi,neoJobLabel,type NeoDagExecution,type NeoDagMapRun} from './neoDagPresentation'
+import {bindSiteNeoDagScope} from './siteNeoDependencyDag'
+import {neoDagSummary,type NeoDagExecution,type NeoDagMapRun} from './neoDagPresentation'
 import {neoIdForNode} from './neoDependencyDag'
-import { runLocalGraph, runLocalRepair, runLocalCopyEdit, runLocalStyleEdit, runLocalNameEdit } from './localCompute'
+import {runLocalGraph} from './localCompute'
 import { assistantPlainText, exactRewindVersion, messageTiming, timestampAppendedMessages } from './chatMessageActions'
 import {BrandKitWorkflowCard} from './components/BrandKitWorkflowCard'
 import {BRAND_KIT_LEAF} from './brandKitWorkflow'
@@ -48,8 +41,7 @@ import {useOwnerPersistence} from './workspace-owner/useOwnerPersistence'
 import {useGuestPersistence} from './workspace-owner/useGuestPersistence'
 import {useGuestRecovery} from './workspace-owner/useGuestRecovery'
 import {FooterSocialCard} from './components/FooterSocialCard'
-import {detectFooterSocialRequest,normalizeFooterSocialLinks,validSocialUrl,type FooterSocialLink} from './footerSocial'
-import {draftRepairQuestion,resolveRepairQuestion,applyRepairAnswer,validRepairAnswer,typedRepairQuestionKind,type RepairQuestionBinding} from './repairQuestion'
+import {type RepairQuestionBinding} from './repairQuestion'
 import {canRequestOwnerAnswer} from './dependencyMap'
 import {deriveProjectChecklist} from './projectChecklist'
 import {ProjectChecklistCard} from './components/ProjectChecklistCard'
@@ -65,27 +57,22 @@ import {createSiteAdoptionPort} from './project-graph/site-adoption'
 import {commitWorkspaceSite} from './workspaceSiteCommit'
 import {ProjectGraphMapSurface,ProjectGraphChatTurns} from './project-graph/ProjectGraphSurface'
 import {parseProjectGraphRequest} from './project-graph/plan'
-import {sourceProjectEditPrompt} from './sourceProjectGraph'
-import {protectedGraphCommand} from './protectedGraphCommand'
-import {useSystemGraphPresentation} from './useSystemGraphPresentation'
 import {useWorkspaceRouteEntrance,useWorkspaceInitialRoute} from './useWorkspaceRouteEntrance'
 import {WorkspaceHistoryDrawer} from './components/WorkspaceHistoryDrawer'
 import {useScopedHistory} from './useScopedHistory'
 import {WorkspaceSystemDiagnostics} from './components/WorkspaceSystemDiagnostics'
+import {useWorkspaceSystemPresentation} from './useWorkspaceSystemPresentation'
+import {WorkspaceSystemView} from './components/WorkspaceSystemView'
+import {WorkspaceSystemDrawers} from './components/WorkspaceSystemDrawers'
+import {WorkspaceSystemUnavailable} from './components/WorkspaceSystemUnavailable'
 import {WorkspaceSystemChat} from './components/WorkspaceSystemChat'
 import {WorkspaceNotice} from './components/WorkspaceNotice'
-import type {GraphLeafValue} from './components/GraphParameters'
-import {pathFromModuleId,sourceFunctionById} from './sourceModuleGraph'
-import {asksEngineeringNotes,dojoEngineeringNotesReply} from './dojoEngineeringNotes'
-import {planComponentCodeRequest,validComponentPlacement,type ComponentPlacement} from './dojoComponentGraph'
-const SourceProjectCanvas=lazy(()=>import('./components/SourceProjectCanvas').then(m=>({default:m.SourceProjectCanvas})))
 import {Assistant,OurStudioSparkle,projectAssistantPresentation,activeProjectAssistantPresentation} from './components/StudioAssistant'
 import {builderNextActions,isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
-import {availableFeaturePrompts,inspectDojoQuality,isFeaturesRequest,isFixSelected,isQualityRequest,qualityReply,selectedRepairIds,siteRepairChatIntent} from './dojoQuality'
 import {rankDojoSuggestions,type SuggestionRequest} from './neoComposerRank'
-import {builderComposerDrafts,matchRequirementReview} from './builderComposerDrafts'
+import {builderComposerDrafts} from './builderComposerDrafts'
 import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './components/DomainChoicePanel'
-import {detectReleaseChatAction,validReleaseChatAction} from './releaseChatAction'
+import {validReleaseChatAction} from './releaseChatAction'
 import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
 import {checkOwnerAdminGraphAccess} from './firebaseOwnerAdminAccess'
 import {useSystemEditorScope,systemEditorIdentity,systemEditorPages} from './useSystemEditorScope'
@@ -93,12 +80,12 @@ import {SYSTEM_PROJECT_ID} from './protectedSystemProject'
 import {queueQuestionBlock as composerQuestionBlock} from './promptQueue'
 import {PrivateChatMemoryCard,useProjectChatRollup} from './components/PrivateChatMemoryCard'
 import {BrandKitSummary} from './components/BrandKitSummary'
-import { buildElementGraph,elementGraphReference } from './elementGraph'
-import {selectedElementRole,graphSelectionShape} from './selectedElementRole'
+import { buildElementGraph } from './elementGraph'
+import {selectedElementRole} from './selectedElementRole'
 import {resolvePreviewDependency} from './todoContext'
 import {historicalProgress} from './chatProgressPresentation'
 import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, verifyResponsiveSite, type ResponsiveEvidence } from './responsiveVerification'
-import { compileApprovedGraph, repairApprovedGraphLeaf, GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
+import { compileApprovedGraph, GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
 import { discoverPrivateDojoStage, executePrivateDojoStage } from './privateDojoStageClient'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type SetStateAction } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
@@ -130,14 +117,9 @@ import { answerHomeContext, homeRevisionKey } from './homeComposerContext'
 import {mobilePlanningPanel} from './mobilePlanningPanel'
 import {PlanningWorkingMap} from './components/PlanningWorkingMap'
 import type {GraphNodeProgress} from './graphSiteCompiler'
-import {previewNameEdit} from './previewNameEdit'
-import {applyNameProposal} from './localNameEdit'
-import {saveVerifiedOwnerName} from './ownerNameCommit'
 import {resolveNewerBuiltVersion,planningStarterSuggestions} from './revisionCoherence'
 import {bindAxiomInstancePair,type AxiomInstancePair} from './axiomSiteInstance'
 import {OnboardingTour,readTourPersistence} from './components/OnboardingTour'
-import {previewStyleEdit} from './previewStyleEdit'
-import {previewCopyEdit} from './previewCopy'
 import {mapLeafAction} from './mapLeafAction'
 import { DependencyMapView } from './DependencyMapView'
 import type { SavedElementStyle } from './EditInspector'
@@ -154,15 +136,21 @@ import { ImageABCard, type AiImageOption } from './ImageABCard'
 import { LogoABCard } from './LogoABCard'
 import { type CustomLogoSpec, type LogoPairRequest } from './logoStudio'
 import { SiteBrandingCard, type BrandingTabId } from './SiteBrandingCard'
-import { cascadeDeleteModule, classifyChatIntent, type ModuleType } from './modules'
 import { readGuestHandoff, type GuestHandoff } from './guestDraftRecovery'
 import {projectDisplayName,projectNameAfterBuild,isPlaceholderProjectName} from './projectDisplayName'
 import { createBlankProject, isEmptyPlanningProject, loadProjectsState, saveProjectsState, exportProjectBackup, importProjectBackup, type ProjectRecord } from './projectStorage'
 import { PlanReviewCard } from './PlanReviewCard'
 import { CapabilityInstallCard } from './components/CapabilityInstallCard'
-import { buildCapabilityPreview, removeCapabilityPreview, detectInstallRequest, capabilityReleaseBlockers, type CapabilityBindings, type InstallAnswers } from './capabilityInstallFlow'
+import {capabilityReleaseBlockers,type CapabilityBindings} from './capabilityInstallFlow'
 import {type ContextMenuMediaTab,type ContextMenuTab} from './PreviewContextMenu'
 import {WorkspaceSelectionMenu} from './components/WorkspaceSelectionMenu'
+import {workspaceVerifiedRepairActions} from './workspaceVerifiedRepairActions'
+import {workspaceMapOwnerInputActions} from './workspaceMapOwnerInputActions'
+import {workspaceResponsiveRepairActions} from './workspaceResponsiveRepairActions'
+import {workspaceMapDiagnosticActions} from './workspaceMapDiagnosticActions'
+import {workspaceSiteDagActions} from './workspaceSiteDagActions'
+import {workspaceGoalPassActions} from './workspaceGoalPassActions'
+import {workspaceTypedGraphEditActions} from './workspaceTypedGraphEditActions'
 import {workspacePlanRunActions} from './workspacePlanRunActions'
 import {stopWorkspaceActiveRun} from './workspaceStopRun'
 import {workspaceContentActions} from './workspaceContentActions'
@@ -214,8 +202,6 @@ function formatTime() {
   return new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
-const OwnerScopeSource=lazy(()=>import('./components/BrowserSystemSource').then(m=>({default:m.BrowserSystemSource})))
-const OwnerScopePublish=lazy(()=>import('./components/OwnerSourcePublishReview').then(m=>({default:m.OwnerSourcePublishDrawer})))
 const scopeNoop=()=>{}
 /** The owner is the lifecycle boundary for every editor state, ref, async callback and cache. */
 export default function App() {
@@ -291,15 +277,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const systemScope=useSystemEditorScope(systemUser)
   const sourceHomeHandoff=useRef<{owner:string;text:string;attachment?:File}|null>(null)
   useEffect(()=>{if(sourceHomeHandoff.current?.owner!==authUser?.uid)sourceHomeHandoff.current=null},[authUser?.uid])
-  const {sourceProjectSite,sourceTree,sourceLogs}=useSystemGraphPresentation(systemUser,systemScope)
-  const editSourceGraphLeaf=(node:import('./dependencyMap').DepNode):GraphLeafValue|null=>{
-    const element=systemScope.renderedGraph?.elements.find(e=>e.id===(node.elementId??node.id));if(!element)return null
-    const kind=element.kind==='className'||!element.textValue?'className':'label',initial=kind==='className'?element.classValue:element.textValue
-    if(!initial)return null
-    return {value:initial,label:kind==='className'?'CSS classes':'Text',actionLabel:'Prepare change with Dojo',onCommit:value=>{const prompt=sourceProjectEditPrompt(element,value,kind);if(!prompt)return false;systemScope.askDojo(prompt);setMobilePanel('chat');return true}}
-  }
-  const [sourceDrawerOpen,setSourceDrawerOpen]=useState(false),[sourceLogFilter,setSourceLogFilter]=useState<LogFilter>('all'),[sourceMapFocusKey,setSourceMapFocusKey]=useState(0),[focusedMatrixGraph,setFocusedMatrixGraph]=useState<string|null>(null)
-  const openSystemLogComponent=(entry:LogEntry)=>{const id=entry.depNodeId;if(!id||!sourceTree.nodeMap[id]){setNotice('This diagnostic has no exact mapped component yet. Audit the source graph first.');return}systemScope.selectElement(id);systemScope.navigate('dependencies');setSourceMapFocusKey(v=>v+1);setSourceDrawerOpen(false);setMobilePanel('preview')}
+  const systemPresentation=useWorkspaceSystemPresentation(systemUser,systemScope,{setMobilePanel,setNotice})
 
   const [verifiedPlatformAdmin,setVerifiedPlatformAdmin]=useState(false)
   const privateAdminToken=useMemo(()=>async()=>{
@@ -731,71 +709,16 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     commitWorkspaceSite({versionsRef,currentRef,siteRef,activeProjectIdRef,guest,projects,messages,formatTime,liveManualPreviewSite,pendingWaveRef,clearAiSkeleton,queuePixelWave,setHoverPreviewSite,setVersions,setCurrent,setWavePulse,setNotice,editModeRef,setEditDirty,addLog},nextSite,label,source,logMessage,depNodeId,capabilityBindings,keepLivePreview)
   }
 
-  function commitVerifiedLocalRepair(base:Site,next:Site,label:string,nodeIds:string[],layoutEvidence?:ResponsiveEvidence):boolean{
-    if(!guest||auth.currentUser||activeProjectIdRef.current!==activeProjectId||JSON.stringify(siteRef.current)!==JSON.stringify(base)){setNotice('Private repair storage or revision is unavailable. No change applied.');return false}
-    const after=buildDependencyMap(next,undefined,layoutEvidence)
-    const before=buildDependencyMap(base)
-    const resolved=(id:string)=>{const old=before.nodeMap[id],fresh=after.nodeMap[id];return Boolean(fresh&&(fresh.issues.length===0||(old?.issues.some(i=>i.code==='DOJO_PAGE_MISSING')&&fresh.issues.length===1&&fresh.issues[0].code==='DOJO_DECLARED')))}
-    if(nodeIds.some(id=>!resolved(id))){setNotice('The exact leaf is still unresolved. No change applied.');return false}
-    const previous=versionsRef.current[currentRef.current]?.capabilityBindings
-    const nextVersions=[...versionsRef.current,{site:next,label,time:formatTime(),elementGraph:elementGraphReference(),...(previous?{capabilityBindings:previous}:{})}]
-    const pending=projects.map(p=>p.id===activeProjectId?{...p,versions:nextVersions,current:nextVersions.length-1,messages,updatedAt:new Date().toISOString()}:p)
-    if(!saveProjectsState(pending,activeProjectId)){setNotice('Private storage unavailable. No verified repair was committed.');return false}
-    const saved=loadProjectsState().projects.find(p=>p.id===activeProjectId)
-    if(saved?.current!==nextVersions.length-1||JSON.stringify(saved.versions[saved.current]?.site)!==JSON.stringify(next)){setNotice('Exact private repair readback unavailable. Review the saved project.');return false}
-    commitSite(next,label,'Dojo local repair',layoutEvidence?'Exact rendered layout at all required widths and private revision readback passed; service evidence remains separate.':'Exact local leaf checks and private revision readback passed; browser and service evidence remain separate.',nodeIds[0])
-    setLogs(prev=>prev.filter(l=>!(l.depNodeId&&nodeIds.includes(l.depNodeId)&&(l.level==='error'||l.level==='warning'))))
-    return true
-  }
+  function workspaceVerifiedRepairActionsContext(){return workspaceVerifiedRepairActions({guest,activeProjectIdRef,activeProjectId,siteRef,setNotice,versionsRef,currentRef,formatTime,projects,messages,commitSite,setLogs})}
+  function commitVerifiedLocalRepair(...args:Parameters<ReturnType<typeof workspaceVerifiedRepairActions>['commitVerifiedLocalRepair']>){return workspaceVerifiedRepairActionsContext().commitVerifiedLocalRepair(...args)}
 
   const {brandOwnerScope,openGuidedBrandKit,approveGuidedBrandKit,approveBrandParameters,closeGuidedBrandKit}=workspaceBrandActions({authUser,activeRun,localBuildBusy,brandKitApprovalLock,setNotice,siteRef,repairDraftRef,setPrompt,setHoverPreviewSite,setBrandingTab,setLogoStudioOpen,setSelectedItems,setDrawerView,setDrawerOpen,setMobilePanel,activeProjectIdRef,currentRef,guest,localMessagesRef,commitVerifiedLocalRepair,setMessages,verifiedAccountReady,cloudHydratedRef,ownerNameSave,cloudSnapshotRef,acknowledgedCloud,conflicts,confirmed,cloudWrites,setCloudStatus,recordCloudFailure,queuePixelWave,versionsRef,setProjects,setVersions,setCurrent,setWavePulse,settleCloudPhase,addLog,projects,messages,formatTime,commitSite})
 
-  function prefillOwnerRepair(nodeId:string){
-    if(nodeId===BRAND_KIT_LEAF){void openGuidedBrandKit();return}
-    if(activeRun||localBuildBusy){setNotice('Wait for the current request before answering this leaf.');return}
-    const binding=draftRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,nodeId)
-    if(!binding){setNotice('This dependency requires separate verification or provider connection.');return}
-    if(prompt.trim()&&prompt!==repairDraftRef.current?.prompt){setNotice('Your current unsent prompt is preserved. Clear or send it before opening this fix.');return}
-    repairDraftRef.current=binding;setPrompt(binding.prompt);setDrawerView('logs');setDrawerOpen(false);setMobilePanel('chat');setSelectedItems([]);input.current?.focus()
-  }
-
-  function revealMapQuestion(index:number,questionIndex?:number){
-    setDrawerView('logs');setDrawerOpen(false);setMobilePanel('chat');setSelectedItems([]);setLogoStudioOpen(false);setMemoryExpanded(true)
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      const card=document.getElementById('studio-chat-message-'+index)
-      card?.scrollIntoView({block:'start'})
-      if(questionIndex!==undefined)card?.querySelector<HTMLButtonElement>('[aria-label="Go to question '+(questionIndex+1)+'"]')?.click()
-      requestAnimationFrame(()=>card?.querySelector<HTMLElement>('[aria-label="Your answer"]')?.focus({preventScroll:true}))
-    }))
-  }
-
-  function openMapBrandReview(_nodeId:string){void openGuidedBrandKit()}
-
-  // Direct typed owner task. No fabricated composer prompt and no provider request.
-  function openMapOwnerInput(nodeId:string){
-    if(activeRun||localBuildBusy){setNotice('Wait for the current request before answering this leaf.');return}
-    const base=siteRef.current,project=activeProjectIdRef.current,revision=currentRef.current
-    const node=buildDependencyMap(base).nodeMap[nodeId]
-    if(!node||!typedRepairQuestionKind(node)||!guest||auth.currentUser){setNotice('This leaf needs its existing editor or independently qualified private repair. No answer was applied.');return}
-    const binding=draftRepairQuestion(base,project,revision,nodeId)
-    const resolved=binding&&resolveRepairQuestion(base,project,revision,binding)
-    if(!binding||!resolved){setNotice('This dependency changed. Reopen its current property map.');return}
-    const currentMessages=localMessagesRef.current
-    const same=(m:Message)=>!m.clarifySubmitted&&Boolean(m.clarifyingQuestions?.length)&&JSON.stringify(m.repairQuestion)===JSON.stringify(binding)
-    const existing=currentMessages.findIndex(same)
-    if(existing>=0){revealMapQuestion(existing);return}
-    const last=currentMessages.at(-1),lastIndex=currentMessages.length-1
-    const staleRepair=Boolean(last?.repairQuestion&&!last.clarifySubmitted&&last.clarifyingQuestions?.length&&!resolveRepairQuestion(base,project,revision,last.repairQuestion))
-    if(!staleRepair&&composerQuestionBlock(currentMessages)){revealMapQuestion(lastIndex);setNotice('Finish or cancel the current required questions before opening another repair.');return}
-    const question:Message={prompt:'',reply:'To resolve '+node.label+', Dojo needs the exact required value. No assumption has been applied.',repairQuestion:binding,clarifyingQuestions:[{question:resolved.question.question,options:[],depNodeId:nodeId,detail:resolved.question.detail}]}
-    setMessages(prev=>{
-      if(prev.some(same))return prev
-      if(!staleRepair&&composerQuestionBlock(prev))return prev
-      const next=staleRepair?prev.map((m,i)=>i===lastIndex?{...m,clarifyingQuestions:undefined,reply:'This repair question belongs to an older revision. No answer was applied.'}:m):prev
-      return [...next,question]
-    })
-    revealMapQuestion(currentMessages.length)
-  }
+  function workspaceMapOwnerInputActionsContext(){return workspaceMapOwnerInputActions({activeRun,localBuildBusy,setNotice,siteRef,activeProjectIdRef,currentRef,prompt,repairDraftRef,setPrompt,setDrawerView,setDrawerOpen,setMobilePanel,setSelectedItems,input,setLogoStudioOpen,setMemoryExpanded,openGuidedBrandKit,guest,localMessagesRef,setMessages})}
+  function prefillOwnerRepair(...args:Parameters<ReturnType<typeof workspaceMapOwnerInputActions>['prefillOwnerRepair']>){return workspaceMapOwnerInputActionsContext().prefillOwnerRepair(...args)}
+  function revealMapQuestion(...args:Parameters<ReturnType<typeof workspaceMapOwnerInputActions>['revealMapQuestion']>){return workspaceMapOwnerInputActionsContext().revealMapQuestion(...args)}
+  function openMapBrandReview(...args:Parameters<ReturnType<typeof workspaceMapOwnerInputActions>['openMapBrandReview']>){return workspaceMapOwnerInputActionsContext().openMapBrandReview(...args)}
+  function openMapOwnerInput(...args:Parameters<ReturnType<typeof workspaceMapOwnerInputActions>['openMapOwnerInput']>){return workspaceMapOwnerInputActionsContext().openMapOwnerInput(...args)}
 
   useWorkspacePreviewEvents({iframeRef,input,siteRef,editModeRef,lastScrollYRef,expanded,setExpanded,setContextMenu,setSelectedItems,setHoverPreviewSite,setMobilePanel,setEditMode,setEditDirty,updateElementText,updateElementStyle,switchSitePage,commitSite})
 
@@ -858,22 +781,8 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   responsiveEvidenceRef.current = responsiveEvidence
   const layoutVerified = useMemo(() => validResponsiveEvidence(site, responsiveEvidence), [layoutKey, responsiveEvidence])
   const responsiveRepairLock=useRef(false)
-  async function repairExactResponsiveLayout(){
-    if(responsiveRepairLock.current||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||editModeRef.current||hoverPreviewSite)return
-    const base=siteRef.current,project=activeProjectIdRef.current,revision=currentRef.current,ownerUser=auth.currentUser,owner=ownerUser?.uid??null,proof=responsiveEvidenceRef.current
-    if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))||(!owner&&!guest)||!responsiveGeometryCandidates(base,proof).length){setNotice('No qualified exact layout repair for these diagnostics. No geometry changed.');return}
-    const original=JSON.stringify(base),abort=new AbortController();responsiveRepairLock.current=true
-    setNotice('Checking only the affected geometry against all required browser widths…')
-    try{const result=await verifyGeometryRepair(base,imageUrls,proof,abort.signal)
-      if(!result){setNotice('No candidate passed every rendered layout check. Original geometry retained.');return}
-      if(activeProjectIdRef.current!==project||currentRef.current!==revision||JSON.stringify(siteRef.current)!==original||auth.currentUser!==ownerUser||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||editModeRef.current)return
-      const old=buildDependencyMap(base),after=buildDependencyMap(result.site),oldIssues=new Set(Object.values(old.nodeMap).flatMap(n=>n.issues.map(i=>n.id+':'+i.id+':'+i.code)))
-      if(Object.values(after.nodeMap).some(n=>n.issues.some(i=>!oldIssues.has(n.id+':'+i.id+':'+i.code)))){setNotice('Candidate introduced another dependency issue; original retained.');return}
-      if(owner){if(!cloudHydratedRef.current||auth.currentUser?.uid!==owner)return;commitSite(result.site,'Repaired verified about-text layout','Layout','All required rendered widths passed. Owner draft sync remains separate.',RESPONSIVE_LEAF_ID)}
-      else if(!commitVerifiedLocalRepair(base,result.site,'Repaired verified about-text layout',[RESPONSIVE_LEAF_ID],result.evidence))return
-      setResponsiveEvidence(result.evidence)
-    }finally{responsiveRepairLock.current=false}
-  }
+  function workspaceResponsiveRepairActionsContext(){return workspaceResponsiveRepairActions({responsiveRepairLock,activeRunMetaRef,localBuildLock,mediaTurnRef,editModeRef,hoverPreviewSite,siteRef,activeProjectIdRef,currentRef,responsiveEvidenceRef,authUser,verifiedAccountReady,cloudHydratedRef,guest,setNotice,imageUrls,commitSite,commitVerifiedLocalRepair,setResponsiveEvidence})}
+  function repairExactResponsiveLayout(...args:Parameters<ReturnType<typeof workspaceResponsiveRepairActions>['repairExactResponsiveLayout']>){return workspaceResponsiveRepairActionsContext().repairExactResponsiveLayout(...args)}
 
   useEffect(() => {
     if (!hasDraft || workspaceView !== 'builder' || routeLoading !== null) return
@@ -994,109 +903,11 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
 
   const {copyAssistantMessage,reuseAssistantMessage,requestRewind,handleRewindPreview,handleRewindResetSiteAndChat}=workspaceMessageActions({activeProjectIdRef,localMessagesRef,setNotice,activeRun,localBuildBusy,prompt,input,repairDraftRef,pendingAttachment,selectedItems,setPrompt,setMobilePanel,activeProjectId,versionsRef,currentRef,setRewindConfirm,rewindConfirm,rollbackToVersion,setDrawerView,formatTime,setVersions,setCurrent,setMessages,setSelectedItems,setEditMode,setEditDirty,setHoverPreviewSite,setRevision,setWavePulse,addLog})
 
-  function openSiteTodo(projectId?:string){if(projectId)switchProject(projectId);else if(!hasDraft){openAuthModal('my-sites');return}setMapInitialTodo(true);setIsolatedDepNodeId('site-root');setMapFocusKey(k=>k+1);setMobilePanel('preview');setDrawerOpen(false);setDrawerView('map')}
-
-  function openDepMapForNode(entry?: Pick<LogEntry, 'level' | 'depNodeId'>) {
-    setMapInitialTodo(false)
-    let targetNodeId = entry?.depNodeId
-    if (!targetNodeId && (entry?.level === 'error' || entry?.level === 'warning')) {
-      const compiled = buildDependencyMap(siteRef.current, undefined, responsiveEvidenceRef.current)
-      const failPath = findFailingLeafPath(compiled.root, entry.level === 'warning')
-      targetNodeId = failPath ? failPath[failPath.length - 1] : 'site-root'
-    }
-    setIsolatedDepNodeId(targetNodeId ?? 'site-root')
-    setMapFocusKey(k => k + 1)
-    setMobilePanel('preview')
-    setDrawerOpen(false)
-    setDrawerView('map')
-  }
-
-  async function handleQuickFixFromLog(entry: LogEntry,stayInChat=false) {
-    const review=(entry:Parameters<typeof openDepMapForNode>[0])=>{if(!stayInChat)openDepMapForNode(entry)}
-    if(entry.depNodeId==='leaf-account-session'){
-      review(entry)
-      return
-    }
-    if(entry.depNodeId==='leaf-account-verify'){openAuthModal('verify');return}
-    if (entry.depNodeId === DOJO_RUNTIME_NODE_ID) {
-      setNotice(DOJO_UNAVAILABLE)
-      review(entry)
-      return
-    }
-    if (siteRef.current.buildPhase === 'awaiting-clarification') {
-      setNotice('Complete the plan before applying website repairs.')
-      return
-    }
-    const compiled = buildDependencyMap(siteRef.current, undefined, responsiveEvidenceRef.current)
-    let targetNode = entry.depNodeId ? compiled.nodeMap[entry.depNodeId] : undefined
-    if(entry.depNodeId&&(!targetNode||!targetNode.issues.length)){
-      setNotice('This recorded issue is no longer a current failing leaf. Review the current map; no different dependency was changed.')
-      review({level:'info',depNodeId:targetNode?.id??'site-root'});return
-    }
-    if (!targetNode || targetNode.issues.length === 0) {
-      const failPath = findFailingLeafPath(compiled.root, entry.level === 'warning')
-      if (failPath) targetNode = compiled.nodeMap[failPath[failPath.length - 1]]
-    }
-    if (targetNode?.id === RESPONSIVE_LEAF_ID) { setResponsiveRecheck(n=>n+1); review({level:'error',depNodeId:RESPONSIVE_LEAF_ID}); return }
-    const targetAction=targetNode&&mapLeafAction(siteRef.current,targetNode,{local:guest&&!auth.currentUser,approved:siteRef.current.sourceKind===GRAPH_RECIPE_VERSION&&messages.some(m=>m.localBuildPlan&&m.localBuildReceipt)})
-    if(targetNode&&targetAction?.kind==='brand'){openMapBrandReview(targetNode.id);return}
-    if(targetNode&&targetAction?.kind==='answer'){openMapOwnerInput(targetNode.id);return}
-    if (targetNode && targetAction?.kind==='restore' && siteRef.current.sourceKind===GRAPH_RECIPE_VERSION) {
-      const leaf=targetNode.elementId
-      const message=[...messages].reverse().find(m=>m.localBuildPlan&&m.localBuildReceipt)
-      if((leaf!=='about-body'&&leaf!=='footer-tagline')||!message?.localBuildPlan||!message.localBuildReceipt){
-        review({level:entry.level,depNodeId:targetNode.id});setNotice('This dependency requires separate verification; no defaults inserted.');return
-      }
-      const p=message.localBuildPlan,base=siteRef.current,version=currentRef.current
-      try{
-        let result
-        if(authUser&&!directHosting){
-          const stage=await discoverPrivateDojoStage(activeProjectId,ownerStageToken)
-          if(!stage||stage.index!==version||stage.planSeal!==p.seal||stage.revision!==acknowledgedCloud.current.get(activeProjectId))throw Error('This owner repair requires a saved current graph and qualified private staging. No change applied.')
-          result=await executePrivateDojoStage(stage,ownerStageToken,'repair',leaf,true)
-          const checked=await repairApprovedGraphLeaf(base,p,{projectId:activeProjectId,baseVersion:p.baseVersion,planSeal:p.seal,explicit:true},leaf,message.localBuildReceipt)
-          if(JSON.stringify(checked.site)!==JSON.stringify(result.site)||JSON.stringify(checked.receipt)!==JSON.stringify(result.receipt)||auth.currentUser?.uid!==authUser.uid)throw Error('Independent current leaf readback failed.')
-        }else result=(await runLocalRepair(base,p,{projectId:activeProjectId,baseVersion:p.baseVersion,planSeal:p.seal,explicit:true},leaf,message.localBuildReceipt)).result
-        if(activeProjectIdRef.current!==activeProjectId||currentRef.current!==version||JSON.stringify(siteRef.current)!==JSON.stringify(base))return
-        const after=buildDependencyMap(result.site)
-        if(after.nodeMap[targetNode.id]?.issues.length)throw new Error('The exact leaf remains unresolved.')
-        if ((auth.currentUser?.uid ?? null) !== (authUser?.uid ?? null)) return
-        if(authUser){commitSite(result.site,'Restored approved '+targetNode.label,'Dojo repair',directHosting?'Verified on this device. Account sync is separate.':'Verified private staging result; account sync is separate.',targetNode.id)}
-        else commitVerifiedLocalRepair(base,result.site,'Restored approved '+targetNode.label,[targetNode.id])
-      }catch(e){setNotice(e instanceof Error?e.message:'The graph leaf remains blocked.')}
-      return
-    }
-    if(targetNode&&targetAction){
-      if(targetAction.kind==='local'){
-        await executeSiteNeoDag('repair',{source:stayInChat?'chat':'map',text:'Repair '+targetNode.label,nodeIds:[targetNode.id]});return
-      }
-      setNotice(targetAction.detail);review({level:entry.level,depNodeId:targetNode.id});return
-    }
-    if(stayInChat){setNotice('No independently qualified repair for this exact dependency.');return}
-    await executeSiteNeoDag('repair',{source:'map',text:'Check & Fix'})
-  }
-
-  function handleInspectFromDepMap(elementId: string, pageId?: string, tab?:ContextMenuTab, mediaTab?:ContextMenuMediaTab) {
-    let actualShape:ReturnType<typeof graphSelectionShape>=null;try{actualShape=graphSelectionShape(buildElementGraph(siteRef.current),elementId,pageId??getActivePage(siteRef.current).id)}catch{}
-    if(!actualShape||hoverPreviewSite||siteRef.current.hiddenElements?.[pageId??getActivePage(siteRef.current).id]?.includes(elementId)){setNotice('This exact element is unavailable in the current draft. Reopen the task.');return}
-    const exactPage=pageId??getActivePage(siteRef.current).id,pageChanged=exactPage!==getActivePage(siteRef.current).id
-    if(pageChanged)switchSitePage(exactPage)
-    const focus={projectId:activeProjectIdRef.current,version:currentRef.current,pageId:exactPage,elementId};mapPreviewFocusRef.current=focus
-    if(!pageChanged)requestAnimationFrame(()=>{if(mapPreviewFocusRef.current===focus&&focus.projectId===activeProjectIdRef.current&&focus.version===currentRef.current&&selectedItemsRef.current.some(item=>item.id===elementId)){iframeRef.current?.contentWindow?.postMessage({type:'os-focus-element',id:elementId},'*')}})
-    setDrawerView('logs')
-    setDrawerOpen(false)
-    setEditMode(true);setToolsOpen(true);setLogoStudioOpen(false);setMobilePanel('chat');setInspectorFocus(prev=>({tab:tab??'content',mediaTab,token:prev.token+1}))
-    setSelectedSingle({
-      id: elementId,
-      tag:actualShape.tag,
-      label: getElementLabel(elementId),
-      kind:actualShape.kind,
-      mediaKind:actualShape?.mediaKind,
-      text: siteRef.current.textOverrides[elementId] ?? '',
-      color: siteRef.current.styles[elementId]?.color ?? '',
-      backgroundColor: siteRef.current.styles[elementId]?.backgroundColor ?? '',
-    })
-  }
+  function workspaceMapDiagnosticActionsContext(){return workspaceMapDiagnosticActions({switchProject,hasDraft,openAuthModal,setMapInitialTodo,setIsolatedDepNodeId,setMapFocusKey,setMobilePanel,setDrawerOpen,setDrawerView,siteRef,responsiveEvidenceRef,setNotice,setResponsiveRecheck,guest,messages,openMapBrandReview,openMapOwnerInput,currentRef,authUser,directHosting,activeProjectId,ownerStageToken,acknowledgedCloud,activeProjectIdRef,commitSite,commitVerifiedLocalRepair,executeSiteNeoDag,hoverPreviewSite,switchSitePage,mapPreviewFocusRef,selectedItemsRef,iframeRef,setEditMode,setToolsOpen,setLogoStudioOpen,setInspectorFocus,setSelectedSingle})}
+  function openSiteTodo(...args:Parameters<ReturnType<typeof workspaceMapDiagnosticActions>['openSiteTodo']>){return workspaceMapDiagnosticActionsContext().openSiteTodo(...args)}
+  function openDepMapForNode(...args:Parameters<ReturnType<typeof workspaceMapDiagnosticActions>['openDepMapForNode']>){return workspaceMapDiagnosticActionsContext().openDepMapForNode(...args)}
+  function handleQuickFixFromLog(...args:Parameters<ReturnType<typeof workspaceMapDiagnosticActions>['handleQuickFixFromLog']>){return workspaceMapDiagnosticActionsContext().handleQuickFixFromLog(...args)}
+  function handleInspectFromDepMap(...args:Parameters<ReturnType<typeof workspaceMapDiagnosticActions>['handleInspectFromDepMap']>){return workspaceMapDiagnosticActionsContext().handleInspectFromDepMap(...args)}
 
   function runPlanFlow(...args:Parameters<ReturnType<typeof workspacePlanRunActions>['runPlanFlow']>){return workspacePlanRunActions({siteRef,currentRef,versionsRef,activeProjectIdRef,activeProjectName:activeProject.name,activeAbortRef,activeRunMetaRef,input,setPrompt,setLogoStudioOpen,setWavePulse,setActiveRun,setMessages,setNotice,addLog,commitSite}).runPlanFlow(...args)}
   function stopActiveRun(){return stopWorkspaceActiveRun({activeAbortRef,activeRunMetaRef,runIntervalRef,runTimersRef,clearAiSkeleton,activeRun,input,setActiveRun,setNotice,addLog,setMessages})}
@@ -1116,119 +927,15 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   useEffect(()=>{const u=goalUndo.current;if(u&&(u.projectId!==activeProjectId||u.owner!==(authUser?.uid??null)||u.version!==current))goalUndo.current=null},[activeProjectId,authUser?.uid,current])
 
   function goalPassOwnerReady(owner:string|null){return owner===(authUser?.uid??null)&&(owner===null?guest:verifiedAccountReady&&cloudHydratedRef.current&&acknowledgedCloud.current.has(activeProjectIdRef.current)&&!conflicts.current.has(activeProjectIdRef.current))}
-  async function executeSiteNeoDag(mode:SiteNeoMode,options:{nodeIds?:readonly string[];source:'chat'|'map'|'automatic';text:string;submittedPrompt?:string;scopeLabel?:string;unresolvedNote?:string;quality?:boolean}):Promise<NeoDagExecution|null>{
-    const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,basis=canonicalJson(base)
-    if(!hasDraft||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||!goalPassOwnerReady(owner)){if(options.source!=='automatic')setNotice('Verify the active site and finish the current task before running Neo. Your draft is unchanged.');return null}
-    const graph=buildDependencyMap(base,undefined,responsiveEvidenceRef.current),requested=options.nodeIds??Object.values(graph.nodeMap).filter(n=>!n.accountRoute&&n.issues.length&&n.id!==RESPONSIVE_LEAF_ID&&n.id!==DOJO_RUNTIME_NODE_ID).map(n=>n.id)
-    const nodeIds=[...new Set(requested)].filter(id=>Boolean(graph.nodeMap[id]&&!graph.nodeMap[id].accountRoute)&&id!==RESPONSIVE_LEAF_ID&&id!==DOJO_RUNTIME_NODE_ID)
-    const currentScope=()=>auth.currentUser===user&&activeProjectIdRef.current===project&&currentRef.current===version&&canonicalJson(siteRef.current)===basis&&goalPassOwnerReady(owner)
-    const abort=new AbortController(),onHide=()=>{if(document.visibilityState!=='visible')abort.abort()};document.addEventListener('visibilitychange',onHide)
-    localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Dojo is instancing the exact dependency graph on this device…')
-    activeAbortRef.current=abort
-    if(options.source!=='automatic'){
-      const startedAt=performance.now(),steps:TodoStepItem[]=[{label:'Bind current site dependency graph',status:'done'},{label:'Instance ready Neo leaves and verify child receipts',status:'in_progress'}]
-      activeRunMetaRef.current={prompt:options.text,startedAt,retryBaseVersion:version,steps};setActiveRun({prompt:options.text,run:{phaseLabel:'Neo dependency workers…',elapsedMs:0,startedAt,running:true,steps,thoughts:[]}})
-      if(options.source==='chat')setMobilePanel('chat')
-    }
-    let execution:NeoDagExecution|null=null
-    try{
-      const scope=await bindSiteNeoDagScope(base,project,version,owner),plan=planSiteNeoDag(base,scope,{mode,nodeIds})
-      if(!currentScope()||abort.signal.aborted)return null
-      const assignments=await Promise.all(plan.nodes.map(async n=>[n.id,{nodeId:n.id,neoId:await neoIdForNode(scope,n.id),status:'pending' as const,label:n.deps.length?'Split · waiting on children':'Ready for admission',job:neoJobLabel(n.recipe),summary:n.deps.length?'Waiting on '+n.deps.length+' exact child dependencies.':'Waiting for the local Neo scheduler.'}] as const));if(!currentScope()||abort.signal.aborted)return null;setNeoDagMapRun({projectId:project,baseVersion:version,running:true,nodes:Object.fromEntries(assignments),summary:'Neo is processing ready graph leaves. Parents wait for verified child receipts.'})
-      const previous=[...localMessagesRef.current].reverse().find(m=>m.neoDagExecution?.report&&m.neoDagExecution.scope.projectId===project&&m.neoDagExecution.scope.baseVersion===version&&m.neoDagExecution.scope.siteDigest===scope.siteDigest)?.neoDagExecution?.report
-      const result=await runSiteNeoDependencyDag(base,plan,{projectId:project,revision:version,owner,isCurrent:currentScope,signal:abort.signal,previous,onWorkerStart:(nodeId,neoId)=>{if(currentScope())setNeoDagMapRun(prev=>prev?.projectId===project&&prev.baseVersion===version?{...prev,nodes:{...prev.nodes,[nodeId]:{...prev.nodes[nodeId],nodeId,neoId,status:'running',label:'Working',workerObserved:true,summary:'Disposable worker has started on this exact dependency.'}}}:prev)},onOutcome:outcome=>{if(currentScope())setNeoDagMapRun(prev=>prev?.projectId===project&&prev.baseVersion===version?{...prev,nodes:{...prev.nodes,[outcome.nodeId]:neoNodeUi(outcome,plan.nodes.find(n=>n.id===outcome.nodeId)?.recipe)}}:prev)}})
-      if(!currentScope()||abort.signal.aborted)return null
-      const proposal=result.report.complete?result.candidate:result.partialCandidate
-      let fixedNodeIds:string[]=[],after=base
-      if(mode==='repair'&&proposal.verified&&proposal.fixedNodeIds.length&&canonicalJson(proposal.site)!==basis){
-        const label='Verified Neo repair ('+proposal.fixedNodeIds.length+' leaves)'
-        if(owner===null){if(commitVerifiedLocalRepair(base,proposal.site,label,proposal.fixedNodeIds)){fixedNodeIds=proposal.fixedNodeIds;after=proposal.site}}
-        else {commitSite(proposal.site,label,'Dojo / Neo','Independent scalar repairs passed; unresolved branches retained.',proposal.fixedNodeIds[0]);fixedNodeIds=proposal.fixedNodeIds;after=proposal.site}
-      }
-      const resultVersion=currentRef.current;execution=makeNeoDagExecution({mode,report:result.report,plan,requirementsComplete:result.requirementsComplete,fixedNodeIds,escalations:result.escalations,beforeDigest:await sha256(basis),afterDigest:await sha256(canonicalJson(after)),resultVersion})
-      if(activeProjectIdRef.current!==project||auth.currentUser!==user||currentRef.current!==resultVersion||canonicalJson(siteRef.current)!==canonicalJson(after))return null
-      if(fixedNodeIds.length)neoDagUndo.current={before:base,execution,projectId:project,version:currentRef.current,owner}
-      const unresolved=result.escalations.filter(e=>e.disposition==='owner-input');const first=unresolved[0]
-      const reply=(options.quality?qualityReply(inspectDojoQuality(base,graph))+' ':options.scopeLabel?'I checked '+options.scopeLabel+'. ':'')+neoDagSummary(execution)+(first?' '+first.label+' still requires your exact information: '+first.requiredFacts.join(' '):'')+(options.unresolvedNote?' '+options.unresolvedNote:'')+(graph.nodeMap[RESPONSIVE_LEAF_ID]?.issues.length?' Rendered layout has a separate browser check.':'')
-      setNeoDagMapRun({projectId:project,baseVersion:version,resultVersion:currentRef.current,running:false,nodes:Object.fromEntries(execution.nodes.map(n=>[n.nodeId,n])),summary:reply,execution})
-      if(options.source!=='automatic'||fixedNodeIds.length)setMessages(prev=>[...prev,{prompt:options.source==='automatic'?'':options.text,reply,versionIndex:currentRef.current,neoDagExecution:execution!,...(options.quality?{qualityAudit:inspectDojoQuality(base,graph)}:{})}])
-      if(options.source==='chat'){setPrompt(previous=>previous.trim()===(options.submittedPrompt??options.text)||normalizeDojoAddress(previous)===options.text?'':previous);setMobilePanel('chat')}
-      setNotice(fixedNodeIds.length?'Saved '+fixedNodeIds.length+' verified repairs; unresolved leaves retained.':'Dependency graph checked. No draft change.')
-      if(options.source==='automatic'&&nodeIds.some(id=>!fixedNodeIds.includes(id)))setAutomaticRepairBlocked({projectId:project,revision:currentRef.current,ids:nodeIds.filter(id=>!fixedNodeIds.includes(id))})
-      return execution
-    }catch(error){if(currentScope()&&!abort.signal.aborted){const message=error instanceof Error?error.message:'Neo dependency runner unavailable.';setNotice(message);setNeoDagMapRun(prev=>prev?.projectId===project?{...prev,running:false,summary:message}:prev);if(options.source==='automatic')setAutomaticRepairBlocked({projectId:project,revision:version,ids:nodeIds})}return null}
-    finally{document.removeEventListener('visibilitychange',onHide);if(activeAbortRef.current===abort){activeAbortRef.current=null;activeRunMetaRef.current=null;setActiveRun(null)}localBuildLock.current=false;setLocalBuildBusy(false);if(!execution)setNeoDagMapRun(prev=>prev?.projectId===project&&prev.baseVersion===version?{...prev,running:false,resultVersion:version,summary:abort.signal.aborted?'Neo graph run canceled. No unverified change was saved.':prev.summary,nodes:Object.fromEntries(Object.entries(prev.nodes).map(([id,n])=>[id,n.status==='running'||n.status==='pending'?{...n,status:'cancelled' as const}:n]))}:prev)}
-  }
-  async function undoNeoDag(execution:NeoDagExecution){
-    const u=neoDagUndo.current,owner=auth.currentUser?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,current=siteRef.current,user=auth.currentUser
-    if(!u||u.projectId!==project||u.version!==version||u.owner!==owner||u.execution.afterDigest!==execution.afterDigest||!goalPassOwnerReady(owner)||localBuildLock.current||activeRunMetaRef.current){setNotice('This undo no longer belongs to the exact active draft. Nothing changed.');return}
-    localBuildLock.current=true;setLocalBuildBusy(true)
-    try{if(await sha256(canonicalJson(current))!==execution.afterDigest||await sha256(canonicalJson(u.before))!==execution.beforeDigest||auth.currentUser!==user||activeProjectIdRef.current!==project||currentRef.current!==version||siteRef.current!==current)throw Error('The exact repair revision changed. Nothing was undone.');commitSite(u.before,'Undid verified Neo repairs','Dojo / Neo','Restored exact prior site digest.');neoDagUndo.current=null;setMessages(prev=>[...prev,{prompt:'Undo last change',reply:'Restored the exact verified prior draft. No other site or service changed.',versionIndex:currentRef.current}]);setMobilePanel('preview')}
-    catch(e){setNotice(e instanceof Error?e.message:'The repair undo could not be verified.')}
-    finally{localBuildLock.current=false;setLocalBuildBusy(false)}
-  }
-  async function executeGoalPass(text:string,plan:GoalPass,scopeLabel?:string,unresolvedNote?:string,submittedPrompt=text){
-    if(plan.kind==='repair'){const graph=buildDependencyMap(siteRef.current,undefined,responsiveEvidenceRef.current),nodeIds=plan.nodeIds??(plan.repair==='all'?undefined:Object.values(graph.nodeMap).filter(n=>n.issues.length&&n.issues.every(i=>plan.repair==='font'?i.code==='FONT_SIZE_BOUNDS':i.code.startsWith('CONTRAST'))).map(n=>n.id));await executeSiteNeoDag('repair',{source:'chat',text,submittedPrompt,scopeLabel,unresolvedNote,nodeIds});return}
-    const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,basis=canonicalJson(base)
-    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||!goalPassOwnerReady(owner)){setNotice('Verify the current draft and owner before running Dojo. Your prompt is unchanged.');return}
-    if(plan.kind==='goal'){
-      const graph=compileGeneralDojo(plan.goal),conflicts=plan.goal.excluded?.filter(id=>graph.capabilities.includes(id))??[]
-      if(conflicts.length||plan.goal.uncertain?.length){setMessages(prev=>[...prev,{prompt:text,reply:'This request needs a decision first: '+[...conflicts,...(plan.goal.uncertain??[])].join(', ')+'. A conflicting or uncertain dependency cannot be silently activated. No draft change.'}]);setPrompt('');return}
-    }
-    localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Dojo is checking the dependency graph on this device…')
-    const currentScope=()=>auth.currentUser===user&&activeProjectIdRef.current===project&&currentRef.current===version&&canonicalJson(siteRef.current)===basis&&goalPassOwnerReady(owner)
-    try{
-      const result=await runLocalGoalPass(base,plan,project,version,owner)
-      if(!currentScope())return
-      const needs=(unresolvedNote?' '+unresolvedNote:'')+(result.receipt.pendingModules.length?' Needs exact owner records: '+result.receipt.pendingModules.join(', ')+'.'+(result.receipt.pendingModules.includes('faq')?' For FAQ, enter Add FAQ with question “Your question” and answer “Your answer”.':''):'')
-      if(result.receipt.beforeDigest===result.receipt.afterDigest){appendGoalLedger(result.receipt,'pass');setMessages(prev=>[...prev,{prompt:text,reply:(scopeLabel?'I checked '+scopeLabel+'. ':'')+'No eligible changes were needed. Any remaining inputs or service connections require actual owner information.'+needs,goalPassReceipt:result.receipt}]);setPrompt('');return}
-      commitSite(result.site,plan.kind==='goal'?'Updated signed dependency graph':'Verified eligible leaf repairs','Dojo / Neo','Local CPU Neo completed the scoped pass; independent static checks passed. No external service was authorized.')
-      goalUndo.current={before:base,receipt:result.receipt,projectId:project,version:currentRef.current,owner}
-      if(!appendGoalLedger(result.receipt,'pass'))addLog('warning','Dojo local history','The local digest ledger could not be retained; draft verification remains separate.')
-      const installKind=owner===null&&plan.kind==='goal'?detectInstallRequest(text,false):null
-      setMessages(prev=>[...prev,{prompt:text,reply:(plan.kind==='goal'?'I prepared the requested site changes ('+result.receipt.graphNodeCount+' dependency checks). ':scopeLabel?'I checked '+scopeLabel+'. ':'I checked the current draft. ')+(result.receipt.attached.length?'Added draft features: '+result.receipt.attached.join(', ')+'. ':'')+'Repaired '+result.receipt.fixedNodeIds.length+' eligible issues and verified '+result.receipt.unchangedSiblingDigests.length+' unchanged parts of your draft. Remaining owner inputs and service connections are not qualified. No publish action occurred.'+needs,versionIndex:currentRef.current,goalPassReceipt:result.receipt,...(installKind?{capabilityInstall:{kind:installKind,projectId:project,versionIndex:currentRef.current,status:'pending' as const}}:{})}]);setPrompt(previous=>previous.trim()===submittedPrompt||normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('chat')
-    }catch(e){if(currentScope())setNotice(e instanceof Error?e.message:'Verified Dojo pass unavailable. Your draft is unchanged.')}
-    finally{localBuildLock.current=false;setLocalBuildBusy(false)}
-  }
-  async function undoGoalPass(receipt:GoalPassReceipt){
-    const u=goalUndo.current,owner=auth.currentUser?.uid??null
-    if(!u||canonicalJson(u.receipt)!==canonicalJson(receipt)||u.owner!==owner||u.projectId!==activeProjectIdRef.current||u.version!==currentRef.current||!goalPassOwnerReady(owner)||localBuildLock.current||activeRunMetaRef.current){setNotice('This undo is no longer the current verified revision. Nothing changed.');return}
-    const current=siteRef.current,user=auth.currentUser;localBuildLock.current=true;setLocalBuildBusy(true)
-    try{if(!await verifyGoalUndo(u.before,current,receipt)||auth.currentUser!==user||activeProjectIdRef.current!==u.projectId||currentRef.current!==u.version||siteRef.current!==current)throw Error('Undo digest or revision changed.')
-      commitSite(u.before,'Undid last verified Neo pass','Dojo / Neo','Restored exact prior canonical site digest.');if(!await verifyGoalUndo(siteRef.current,current,receipt))throw Error('Restored digest could not be confirmed.');goalUndo.current=null;if(!appendGoalLedger(receipt,'undo'))addLog('warning','Dojo local history','The verified undo ledger could not be retained.');setMessages(prev=>[...prev,{prompt:'Undo last change',reply:'Restored the exact verified prior draft. No other project or external service changed.'}]);setMobilePanel('preview')
-    }catch(e){setNotice(e instanceof Error?e.message:'Undo could not be verified. Nothing changed.')}finally{localBuildLock.current=false;setLocalBuildBusy(false)}
-  }
-  async function executeTypedGraphEdit(snapshotSite:Site,plan:GraphEditPlan,text:string,incoming?:string):Promise<{ok:boolean;message:string}>{
-    const ownerUser=auth.currentUser,owner=ownerUser?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,basis=JSON.stringify(snapshotSite)
-    const refusal=(message:string)=>{setNotice(message);return {ok:false,message}}
-    if(systemUser||isSystemGraphLocation(window.location))return refusal('Switch to your website workspace before editing an image.')
-    if(!hasDraft||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current)return refusal('Finish the current task before editing. Your draft is unchanged.')
-    if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current)))return refusal('Verify the current owner workspace before editing. Your draft is unchanged.')
-    const currentScope=()=>!isSystemGraphLocation(window.location)&&auth.currentUser===ownerUser&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis&&(!owner||cloudHydratedRef.current)
-    const abort=new AbortController(),onHide=()=>{if(document.visibilityState!=='visible')abort.abort()};document.addEventListener('visibilitychange',onHide)
-    localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Dojo is checking the exact graph edit…')
-    const startedAt=performance.now(),editSteps:TodoStepItem[]=[{label:'Resolve exact selected or named graph leaf',status:'done'},{label:'Execute typed Neo edit and check renderer',status:'in_progress'}]
-    activeAbortRef.current=abort;activeRunMetaRef.current={prompt:text,startedAt,retryBaseVersion:version,retryAction:{kind:'edit',prompt:text},steps:editSteps}
-    setActiveRun({prompt:text,run:{phaseLabel:'Checking the scoped graph…',elapsedMs:0,startedAt,running:true,steps:editSteps,thoughts:[]}})
-    try{
-      const run=await runDojoGraphEdit(snapshotSite,plan,project,version,owner,abort.signal)
-      if(!currentScope()||abort.signal.aborted)return {ok:false,message:'The current draft or editing session changed. Nothing was saved.'}
-      const changed=JSON.stringify(run.site)!==basis
-      if(changed){commitSite(run.site,'Dojo graph edit','Dojo / Neo','Exact typed leaf and renderer checked. No external service or release changed.');setNoticeUndoIndex(version);setEditMode(false);setEditDirty(false);setSelectedItems([]);setMobilePanel('preview')}
-      if(incoming!==undefined)setPrompt(previous=>previous.trim()===incoming||normalizeDojoAddress(previous)===text?'':previous)
-      const message=(changed?graphEditReply(plan):'The selected setting is already applied. No draft change was needed.')+' Local Neo executed the typed edit; Dojo checked the rendered graph. Nothing was published.'
-      setMessages(prev=>[...prev,{prompt:text,reply:message,versionIndex:currentRef.current,graphEditExecution:run.execution}])
-      return {ok:true,message}
-    }catch(e){const message=e instanceof Error?e.message:'The local graph edit could not be verified. Your draft is unchanged.';if(currentScope()&&!abort.signal.aborted)setNotice(message);return {ok:false,message}}
-    finally{if(activeAbortRef.current===abort){activeAbortRef.current=null;activeRunMetaRef.current=null;setActiveRun(null)}document.removeEventListener('visibilitychange',onHide);localBuildLock.current=false;setLocalBuildBusy(false)}
-  }
-  async function applyImageAppearanceEdit(id:string,prompt:string){
-    const base=siteRef.current
-    try{const decision=planImageAppearanceEdit(base,id,prompt);if(!decision.plan)return {ok:false,message:decision.question}
-      // A named exact current image goes through the same typed Neo worker as chat.
-      return await executeTypedGraphEdit(base,decision.plan,prompt)
-    }catch{return {ok:false,message:'I could not check this image in the current draft. Select it again and retry.'}}
-  }
+  function workspaceSiteDagActionsContext(){return workspaceSiteDagActions({siteRef,activeProjectIdRef,currentRef,activeRunMetaRef,localBuildLock,mediaTurnRef,hasDraft,goalPassOwnerReady,setNotice,responsiveEvidenceRef,activeAbortRef,setLocalBuildBusy,setActiveRun,setMobilePanel,setNeoDagMapRun,localMessagesRef,commitVerifiedLocalRepair,commitSite,neoDagUndo,setMessages,setPrompt,setAutomaticRepairBlocked})}
+  function executeSiteNeoDag(...args:Parameters<ReturnType<typeof workspaceSiteDagActions>['executeSiteNeoDag']>){return workspaceSiteDagActionsContext().executeSiteNeoDag(...args)}
+  function undoNeoDag(...args:Parameters<ReturnType<typeof workspaceSiteDagActions>['undoNeoDag']>){return workspaceSiteDagActionsContext().undoNeoDag(...args)}
+  function workspaceGoalPassActionsContext(){return workspaceGoalPassActions({siteRef,activeProjectIdRef,currentRef,activeRunMetaRef,localBuildLock,mediaTurnRef,goalPassOwnerReady,setNotice,responsiveEvidenceRef,setLocalBuildBusy,setMessages,setPrompt,commitSite,goalUndo,addLog,setMobilePanel,executeSiteNeoDag})}
+  function executeGoalPass(...args:Parameters<ReturnType<typeof workspaceGoalPassActions>['executeGoalPass']>){return workspaceGoalPassActionsContext().executeGoalPass(...args)}
+  function undoGoalPass(...args:Parameters<ReturnType<typeof workspaceGoalPassActions>['undoGoalPass']>){return workspaceGoalPassActionsContext().undoGoalPass(...args)}
+  function workspaceTypedGraphEditActionsContext(){return workspaceTypedGraphEditActions({siteRef,activeProjectIdRef,currentRef,activeRunMetaRef,localBuildLock,mediaTurnRef,hasDraft,setNotice,setLocalBuildBusy,activeAbortRef,setActiveRun,setMessages,setPrompt,commitSite,setNoticeUndoIndex,setEditMode,setEditDirty,setSelectedItems,setMobilePanel,systemUser,authUser,verifiedAccountReady,cloudHydratedRef})}
+  function executeTypedGraphEdit(...args:Parameters<ReturnType<typeof workspaceTypedGraphEditActions>['executeTypedGraphEdit']>){return workspaceTypedGraphEditActionsContext().executeTypedGraphEdit(...args)}
+  function applyImageAppearanceEdit(...args:Parameters<ReturnType<typeof workspaceTypedGraphEditActions>['applyImageAppearanceEdit']>){return workspaceTypedGraphEditActionsContext().applyImageAppearanceEdit(...args)}
   function runPrompt(rawText: string, overrideItems?: SelectedElement[], options?: { autoApply?: boolean }) {
     const incoming=rawText.trim()
     const enhanced=enhancedBuilderDraft.current
@@ -1237,491 +944,13 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     const text=normalizeDojoAddress(normalized.text??incoming)
     if (!text) return
     if(activeRun||localBuildBusy||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the current request to finish. Your draft is unchanged.');return}
-    if(!pendingAttachment&&!repairDraftRef.current&&!(overrideItems??selectedItems).length&&parseProjectGraphRequest(text)){setPrompt('');setMobilePanel('chat');localBuildLock.current=true;setLocalBuildBusy(true);void projectGraphWorkspace.handlePrompt(text).finally(()=>{localBuildLock.current=false;setLocalBuildBusy(false)});return}
-    const component=planComponentCodeRequest(text)
-    if(component){setPrompt('');if(component.kind==='clarify'){setMessages(prev=>[...prev,{prompt:incoming,reply:component.question}]);return}
-     const owner=auth.currentUser,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,c=new AbortController();localBuildLock.current=true;setLocalBuildBusy(true);const current=()=>auth.currentUser===owner&&activeProjectIdRef.current===project&&currentRef.current===version&&siteRef.current===base&&!c.signal.aborted
-     setMessages(prev=>[...prev,{prompt:incoming,reply:'Dojo planned '+component.graph.leaves.length+' reusable source leaves. Neo workers are writing the component.'}])
-     void import('./runNeoComponentGraph').then(m=>m.runNeoComponentGraph(base,project,version,owner?.uid??null,component.graph,current,c.signal,undefined,event=>{if(current())setMessages(prev=>[...prev,{prompt:'',reply:event.message,speaker:event.speaker}])})).then(output=>{if(current()){const placement:ComponentPlacement={id:'generated-'+component.graph.component.toLowerCase(),pageId:getActivePage(base).id,graph:component.graph,receiptDigest:output.report.planDigest};if(!validComponentPlacement(placement)||(base.generatedComponents??[]).some(p=>p.id===placement.id)){setMessages(prev=>[...prev,{prompt:'',reply:'The component name is already used or the graph did not qualify. No draft changed.'}]);return}commitSite({...base,generatedComponents:[...(base.generatedComponents??[]),placement]},'Added reusable component '+component.graph.component,'Dojo / Neo','Actual scoped worker leaf receipts for generated source modules; rendered draft, not published.');setMessages(prev=>[...prev,{prompt:'',reply:'Neo produced '+output.files.length+' modular code leaves and added the reusable component to this page’s dependency graph. Nothing has been published.'}])}}).catch(e=>{if(current())setMessages(prev=>[...prev,{prompt:'',reply:e instanceof Error?e.message:'Component code generation unavailable.'}])}).finally(()=>{localBuildLock.current=false;setLocalBuildBusy(false)});return}
-    if(asksEngineeringNotes(text)){setMessages(prev=>[...prev,{prompt:incoming,reply:dojoEngineeringNotesReply(),versionIndex:currentRef.current}]);setPrompt('');return}
-    if(hasDraft&&!pendingAttachment&&!repairDraftRef.current&&isGraphPairRequest(text)){void startGraphPair(text,[...(overrideItems??selectedItems)],true,incoming);return}
-
-    if(isGithubAuditRequest(text)&&!pendingAttachment&&!(overrideItems??selectedItems).length&&!repairDraftRef.current){
-      const intent=parseGithubAuditIntent(text);
-      if(!intent){setMessages(prev=>[...prev,{prompt:text,reply:'Enter the exact public repository, for example “Audit GitHub owner/repository” or “Audit GitHub owner/repository #38”. This only reads public metadata.'}]);setPrompt('');return}
-      const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current;
-      if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('Verify your current workspace first. Your prompt is unchanged.');return}
-      const currentScope=()=>auth.currentUser===user&&activeProjectIdRef.current===project&&currentRef.current===version;
-      const controller=new AbortController(),cancelIfHidden=()=>{if(document.visibilityState!=='visible')controller.abort()};document.addEventListener('visibilitychange',cancelIfHidden);
-      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Dojo is inspecting public GitHub checks…');setMobilePanel('chat');setPrompt('');
-      void (async()=>{try{const receipt=await runGithubAudit(intent,controller.signal);if(currentScope()&&!controller.signal.aborted)setMessages(prev=>[...prev,{prompt:text,reply:githubAuditReply(receipt),githubAuditReceipt:receipt}]);}catch(e){if(currentScope())setMessages(prev=>[...prev,{prompt:text,reply:e instanceof Error?e.message:'GitHub audit unavailable. Nothing changed.'}])}finally{document.removeEventListener('visibilitychange',cancelIfHidden);localBuildLock.current=false;setLocalBuildBusy(false)}})();return
-    }
-
-    const tutorialCommand=parseTutorialSkillCommand(text)
-    if(tutorialCommand&&!pendingAttachment&&!repairDraftRef.current&&!(overrideItems??selectedItems).length&&hasDraft){
-      const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,basis=canonicalJson(base)
-      if(!goalPassOwnerReady(owner)){setNotice('Verify the current draft first. Your prompt is unchanged.');return}
-      const controller=new AbortController(),hidden=()=>{if(document.visibilityState!=='visible')controller.abort()};document.addEventListener('visibilitychange',hidden)
-      const currentScope=()=>!controller.signal.aborted&&auth.currentUser===user&&activeProjectIdRef.current===project&&currentRef.current===version&&canonicalJson(siteRef.current)===basis
-      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Dojo is assigning Neo tutorial skill work…');setPrompt('');setMobilePanel('chat')
-      void(async()=>{try{
-       const scope=await techniqueScope(owner,project)
-       if(tutorialCommand.kind==='reference'){
-        const study=await intakeTutorialReference(scope,tutorialCommand.url,controller.signal)
-        if(currentScope())setMessages(prev=>[...prev,{prompt:text,reply:'I retained '+study.job.title+' as an individual Neo study graph. Public reference metadata only; source rights and executable reconstruction are not verified.',tutorialStudy:{reference:study.job.reference,logicalInstanceId:study.job.logicalInstanceId,graph:study.graph}}])
-       }else{
-        const page=getActivePage(base),target=page.sections.includes('hero')?page:base.pages?.find(p=>p.sections.includes('hero'))
-        if(!target)throw Error('Technique hero target unavailable.')
-        const result=await applyVerifiedHeroTrace(base,target.id,scope,controller.signal)
-        if(currentScope()){
-         commitSite(result.site,'Applied verified original hero trace','Dojo / Neo','Independent numeric and exact rendered composition passed. No tutorial completion or release claimed.','leaf-neo-hero-trace')
-         setMessages(prev=>[...prev,{prompt:text,reply:(result.reused?'I reused the retained original Neo recipe without recomputing it. ':'Neo qualified the original numeric recipe. ')+ 'The sampled-path technique is now rendered on '+target.name+'. The decorative trace uses local numeric output with reduced-motion support. Existing content was preserved. This is not a completed tutorial reconstruction.',versionIndex:currentRef.current,tutorialStudy:{reference:'OurStudio original',logicalInstanceId:result.jobId,graph:result.graph.map(n=>({...n,state:'verified' as const}))}}])
-        }
-       }
-      }catch(e){if(currentScope())setMessages(prev=>[...prev,{prompt:text,reply:e instanceof Error?e.message:'Tutorial dependency unavailable. Your draft is unchanged.'}])}finally{document.removeEventListener('visibilitychange',hidden);localBuildLock.current=false;setLocalBuildBusy(false)}})();return
-    }
-
-    if(isAxiomChatCommand(text)&&!pendingAttachment&&!(overrideItems??selectedItems).length&&!repairDraftRef.current){
-      const request=parseAxiomChatCommand(text)
-      if(!request){setMessages(prev=>[...prev,{prompt:text,reply:specialistHelp}]);setPrompt('');setMobilePanel('chat');return}
-      const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current
-      if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('Verify your current workspace first. Your prompt is unchanged.');return}
-      let foreground=true
-      const cancelIfHidden=()=>{if(document.visibilityState!=='visible')foreground=false}
-      document.addEventListener('visibilitychange',cancelIfHidden)
-      const currentScope=()=>foreground&&auth.currentUser===user&&activeProjectIdRef.current===project&&currentRef.current===version
-      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Dojo is running the installed Axiom model…');setMobilePanel('chat');setPrompt('')
-      void (async()=>{try{const receipt=await runAxiomChat(request,currentScope);if(currentScope())setMessages(prev=>[...prev,{prompt:text,reply:axiomChatReply(receipt),axiomChatReceipt:receipt}])}catch(e){if(currentScope())setMessages(prev=>[...prev,{prompt:text,reply:e instanceof Error?e.message:'Local model execution did not finish. Your draft is unchanged.'}])}finally{document.removeEventListener('visibilitychange',cancelIfHidden);localBuildLock.current=false;setLocalBuildBusy(false)}})();return
-    }
-
-    // A whole-site repair request uses the same bounded, independently
-    // verified executor as Check & Fix. Do this before narrow edit parsing,
-    // which cannot infer a single element from an intentionally broad goal.
-    const siteRepair=siteRepairChatIntent(text)
-    if(siteRepair&&!pendingAttachment&&!repairDraftRef.current&&hasDraft){
-      const selection=overrideItems??selectedItems,base=siteRef.current
-      const graph=buildDependencyMap(base,undefined,responsiveEvidenceRef.current)
-      const explicitlyWholeSite=/\b(?:site|website|draft|everything|all)\b/i.test(text)
-      if(selection.length&&!explicitlyWholeSite&&siteRepair==='repair'){
-        const nodeIds=selectedRepairIds(base,graph,selection)
-        if(!nodeIds.length){setMessages(prev=>[...prev,{prompt:text,reply:'The selected element has no measured repair I can apply. What looks wrong with '+selection.map(item=>item.label).join(', ')+'? Your draft is unchanged.'}]);setPrompt('');setMobilePanel('chat');return}
-        void executeSiteNeoDag('repair',{source:'chat',text,submittedPrompt:incoming,scopeLabel:'selected elements',nodeIds});return
-      }
-      if(!selection.length||explicitlyWholeSite||siteRepair==='audit'){
-        void executeSiteNeoDag(siteRepair,{source:'chat',text,submittedPrompt:incoming,...(siteRepair==='audit'?{quality:true}:{scopeLabel:'the current website'})});return
-      }
-    }
-    const compound=compoundRepairIntent(text)
-    if(compound&&!pendingAttachment&&!repairDraftRef.current&&!(overrideItems??selectedItems).length&&hasDraft){
-      const notes=[...(compound.brand?[compound.brand===siteRef.current.title||compound.brand===activeProject.name?'The requested brand name is already present.':'Brand name requested: '+compound.brand+'. The exact rename is a separate verified leaf; no name was assumed or overwritten.']:[]),...compound.needs.map(goal=>'I cannot yet verify '+goal.goal+'. No replacement was made.')]
-      void executeGoalPass(text,{kind:'repair',repair:'all'},undefined,notes.join(' '),incoming);setMobilePanel('chat');return
-    }
-    if(isNextPillQuestion(text)&&hasDraft&&!pendingAttachment&&!repairDraftRef.current){
-      const base=siteRef.current,page=getActivePage(base),graph=checklistGraph??buildDependencyMap(base),suggestions=builderComposerDrafts(base,checklist,overrideItems??selectedItems,'unknown',graph)
-      const labels=suggestions.filter(s=>s.key!=='features:catalog').slice(0,4).map(s=>s.label)
-      setMessages(prev=>[...prev,{prompt:text,reply:'For '+page.name+', I recommend '+(labels.length?labels.join('; '):'Add New Features')+'. These suggestions reflect the current graph and can prefill one exact next task. Add New Features stays last. Nothing is sent or changed until you choose and send a request.'}]);setPrompt('');setMobilePanel('chat');return
-    }
-    const evidenceQuestion=classifyEvidenceQuestion(text,siteRef.current,(overrideItems??selectedItems).length>0)
-    if(evidenceQuestion.kind==='greeting'&&!pendingAttachment&&!repairDraftRef.current){
-      const graph=buildDependencyMap(siteRef.current,undefined,responsiveEvidenceRef.current)
-      setMessages(prev=>[...prev,{prompt:text,reply:'Hi, I’m Dojo. '+(hasDraft?'I’m looking at your '+getActivePage(siteRef.current).name+' page. The current draft has '+graph.errorCount+' errors and '+graph.warningCount+' warnings.':'Tell me what you want to build.')+' Ask me about this draft or a public topic.'}]);setPrompt('');setMobilePanel('chat');return
-    }
-    if(evidenceQuestion.kind!=='none'&&evidenceQuestion.kind!=='greeting'&&!pendingAttachment&&!repairDraftRef.current&&!isTodoListRequest(text)&&!isQualityRequest(text)){
-      if(evidenceQuestion.kind==='blocked'){setMessages(prev=>[...prev,{prompt:text,reply:evidenceQuestion.reason}]);setPrompt('');return}
-      const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current
-      if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('Verify your current workspace first. Your prompt is unchanged.');return}
-      const currentScope=()=>auth.currentUser===user&&activeProjectIdRef.current===project&&currentRef.current===version
-      const controller=new AbortController();const cancelIfHidden=()=>{if(document.visibilityState!=='visible')controller.abort()};document.addEventListener('visibilitychange',cancelIfHidden)
-      const basis=siteRef.current
-      const selection=(overrideItems??selectedItems).map(x=>x.id)
-      const localGraph=evidenceQuestion.kind==='site'?buildDependencyMap(basis,undefined,responsiveEvidenceRef.current):null
-      const requestedRepair=evidenceQuestion.kind==='site'&&evidenceQuestion.repair&&localGraph?resolveEvidenceRepair(text,evidenceQuestion.repair,basis,localGraph,selection):null
-      if(requestedRepair?.ambiguous){setMessages(prev=>[...prev,{prompt:text,reply:'I could not find one matching page in this draft. Available pages: '+(basis.pages??[]).map(p=>p.name).join(', ')+'. Which one needs repair? No change made.'}]);setPrompt('');return}
-      if(requestedRepair&&localGraph){
-        const nodeIds=requestedRepair.nodeIds.filter(id=>{
-          const node=localGraph.nodeMap[id]
-          return /^leaf-[a-z0-9-]{1,150}$/.test(id)&&!!node?.elementId&&node.issues.length>0&&node.issues.every(i=>['FONT_SIZE_BOUNDS','CONTRAST_FAIL','CONTRAST_LOW'].includes(i.code))
-        }).slice(0,16)
-        if(nodeIds.length){void executeSiteNeoDag('repair',{source:'chat',text,submittedPrompt:incoming,scopeLabel:requestedRepair.pageName??'selected elements',nodeIds:requestedRepair.nodeIds});return}
-      }
-      if(requestedRepair&&!requestedRepair.nodeIds.length){setMessages(prev=>[...prev,{prompt:text,reply:'I inspected '+(requestedRepair.pageName??'the selected elements')+'. The current dependency graph shows no failing leaf in that scope. Tell me what looks wrong and I can check that exact behavior; no change was made.'}]);setPrompt('');return}
-      localBuildLock.current=true;setLocalBuildBusy(true);setNotice(evidenceQuestion.kind==='site'?'Dojo is checking the current site graph…':'Dojo is researching public sources…');setMobilePanel('chat');setPrompt('')
-      void (async()=>{try{
-        if(evidenceQuestion.kind==='site'){
-          const snapshot=snapshotSiteEvidence(basis.title,localGraph!)
-          const scopedSnapshot=requestedRepair?{...snapshot,nodes:snapshot.nodes.filter(n=>requestedRepair.nodeIds.includes(n.id))}:snapshot
-          const receipt=await runDojoSiteEvidence(evidenceQuestion.question,scopedSnapshot,requestedRepair?.nodeIds??selection,controller.signal)
-          if(currentScope()&&!controller.signal.aborted)setMessages(prev=>[...prev,{prompt:text,reply:(requestedRepair?'I inspected '+(requestedRepair.pageName??'the selected elements')+'; '+requestedRepair.nodeIds.length+' failing dependencies are in this scope. ':'')+receipt.summary,siteEvidenceReceipt:receipt}])
-        }else{
-          const receipt=await runDojoResearch(evidenceQuestion.intent,controller.signal)
-          if(currentScope()&&!controller.signal.aborted)setMessages(prev=>[...prev,{prompt:text,reply:researchReply(receipt),researchReceipt:receipt}])
-        }
-      }catch(e){if(currentScope()&&!controller.signal.aborted)setMessages(prev=>[...prev,{prompt:text,reply:e instanceof Error?e.message:'Dependency Neo evidence retrieval did not finish. Your draft is unchanged.'}])}finally{document.removeEventListener('visibilitychange',cancelIfHidden);localBuildLock.current=false;setLocalBuildBusy(false)}})();return
-    }
-
-    if(!pendingAttachment&&!repairDraftRef.current&&hasDraft&&(isQualityRequest(text)||isFeaturesRequest(text)||isFixSelected(text))){
-      const pageSelection=overrideItems??selectedItems,base=siteRef.current,graph=checklistGraph??buildDependencyMap(base),owner=auth.currentUser?.uid??null;
-      if(activeProjectIdRef.current!==checklist.projectId||currentRef.current!==checklist.revision||owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('The draft changed. Reopen the current page.');return}
-      if(isFixSelected(text)){
-        const nodeIds=selectedRepairIds(base,graph,pageSelection);
-        if(nodeIds.length){void executeGoalPass(text,{kind:'repair',repair:'all',nodeIds},undefined,undefined,incoming);return}
-        setMessages(prev=>[...prev,{prompt:text,reply:'No eligible deterministic repair is recorded on the selected element. Select a measured invalid leaf or request a site quality review.'}]);
-      }else if(isQualityRequest(text)){
-        void executeSiteNeoDag('audit',{source:'chat',text,submittedPrompt:incoming,quality:true});return
-      }else{
-        const available=availableFeaturePrompts(base);setMessages(prev=>[...prev,{prompt:text,reply:available.length?'Available new draft features: '+available.map(x=>x.name).join(', ')+'. Choose one by typing its exact Add command. Owner records and any live service connections still require verification.':'All currently qualified draft feature recipes are installed, excluded or awaiting an owner decision. No feature was added.',featureSuggestions:available,versionIndex:currentRef.current}]);
-      }
-      setPrompt('');setMobilePanel('chat');return
-    }
-    const requirementReview=matchRequirementReview(text,siteRef.current,checklist,checklistGraph)
-    if(!requirementReview&&!/^(?:add|create|make) (?:an? |the )?(?:about(?: us)?|contact) (?:section|page)\b/i.test(text)&&OWNER_LOCAL_ONLY&&guest&&!auth.currentUser&&siteRef.current.sourceKind==='axiom.local-preview.v2'&&!pendingAttachment&&!(overrideItems??selectedItems).length){
-      const plan=planLocalCapabilityBrief(text)
-      if(plan.requested.length||plan.excluded.length||plan.uncertain.length||plan.blocked.length){
-        const unresolved=plan.uncertain.length||plan.blocked.length
-        const reply=unresolved?'Some requested effects need clarification or are not qualified yet. Nothing was applied.':plan.requested.length?'Dojo can build the explicitly requested local capability graph. Review and verify it for this exact draft.':'Those effects remain excluded. Nothing was applied.'
-        setMessages(prev=>[...prev,{prompt:text,reply,localCapabilityPlan:true}])
-        setPrompt('');setMobilePanel('chat');return
-      }
-    }
-
-    const repairDraft=repairDraftRef.current
-    if(!repairDraft&&!activeRun&&!localBuildBusy&&!pendingAttachment&&!(overrideItems??selectedItems).length&&isTodoListRequest(text)&&(auth.currentUser?.uid??null)===(authUser?.uid??null)){
-      setRequestedTodo({projectId:activeProjectIdRef.current,revision:currentRef.current,owner:authUser?.uid??null})
-      setPrompt('');setMobilePanel('chat');requestAnimationFrame(()=>requestAnimationFrame(()=>{if(chat.current)chat.current.scrollTop=chat.current.scrollHeight}))
-      return
-    }
-    if(!repairDraft){
-      const pending=localMessagesRef.current.findIndex(m=>m.repairQuestion&&!m.clarifySubmitted&&m.clarifyingQuestions?.length&&resolveRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,m.repairQuestion))
-      if(pending>=0){revealMapQuestion(pending);setNotice('Answer or cancel the current dependency question first. Your unsent prompt is preserved.');return}
-    }
-    if(repairDraft){
-      if(repairDraft.nodeId===BRAND_KIT_LEAF){void openGuidedBrandKit();return}
-      if(activeRun||localBuildBusy){setNotice('Wait for the current request before submitting this leaf.');return}
-      if(text!==repairDraft.prompt){setNotice('Scoped repair prompt changed. Reopen the exact fix to answer that leaf.');repairDraftRef.current=null;return}
-      const resolved=resolveRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,repairDraft)
-      if(!resolved){setNotice('This leaf or revision changed. Open its current fix again.');repairDraftRef.current=null;return}
-      setPrompt('');repairDraftRef.current=null
-      setMessages(prev=>[...prev,{prompt:text,reply:'This exact dependency requires your answer. No assumed value has been applied.',repairQuestion:repairDraft,clarifyingQuestions:[{question:resolved.question.question,options:[],depNodeId:resolved.node.id,detail:resolved.question.detail}]}])
-      return
-    }
-    const snapshotItems = overrideItems ? [...overrideItems] : [...selectedItems]
-    const snapshotSite = siteRef.current
-
-    const releaseAction=detectReleaseChatAction(text,snapshotItems.length>0)
-    if(releaseAction){
-      setPrompt('');setMobilePanel('chat')
-      if(snapshotSite.buildPhase==='awaiting-clarification'){setMessages(prev=>[...prev,{prompt:text,reply:'Complete the required details and approve a draft before reviewing publishing.'}]);return}
-      setMessages(prev=>[...prev,{prompt:text,reply:'Review the exact current revision and publishing requirements. No purchase or publication has been requested from a provider.',releaseChatAction:{kind:releaseAction,projectId:activeProjectIdRef.current,versionIndex:currentRef.current}}]);return
-    }
-
-    // A generated review prompt is an explicit request to inspect the exact current
-    // missing dependency, not an instruction to invent copy or call a remote model.
-    if(requirementReview){
-      const node=requirementReview.node,owner=auth.currentUser?.uid??null
-      if((snapshotItems.length&&!(snapshotItems.length===1&&snapshotItems[0].id===node?.elementId))||pendingAttachment||!hasDraft||!node||activeProjectIdRef.current!==checklist.projectId||currentRef.current!==checklist.revision||owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){
-        setNotice('The exact current requirement could not be confirmed. Reopen its current suggestion; your draft is unchanged.');return
-      }
-      if(node.id===BRAND_KIT_LEAF||node.id==='leaf-brand-logo'){setPrompt('');void openGuidedBrandKit();return}
-      if(guest&&!auth.currentUser&&typedRepairQuestionKind(node)){setPrompt('');openMapOwnerInput(node.id);return}
-      const pageId=node.pageId??getActivePage(snapshotSite).id
-      if(node.elementId&&['hero-title','hero-subtitle','footer-brand','about-body','footer-tagline'].includes(node.elementId)&&node.issues.some(i=>i.code==='EMPTY_COPY')&&graphSelectionShape(buildElementGraph(snapshotSite),node.elementId,pageId)?.kind==='text'){
-        setMessages(prev=>[...prev,{prompt:text,reply:'What exact text should be used for '+node.label+'? Enter it in the existing text editor. Nothing has been changed.'}]);setPrompt('');handleInspectFromDepMap(node.elementId,pageId,'content');return
-      }
-      setMessages(prev=>[...prev,{prompt:text,reply:node.label+' needs your exact input. '+node.issues[0].message+' The current workspace does not have a qualified answer adapter for this requirement. No change was made; review the existing dependency map.'}]);setPrompt('');setMobilePanel('chat');return
-    }
-
-    // Use the same exact preview-first workflow from an empty builder composer.
-    if (snapshotSite.buildPhase === 'awaiting-clarification') {
-      if(!localMessagesRef.current.length&&!pendingAttachment&&!snapshotItems.length&&generalNewSiteScope(originalLocalPrompt(text))){
-        startFirstDraftPair(text,activeProjectIdRef.current,auth.currentUser?.uid??null);return
-      }
-      runPlanFlow('auto', 'new-site', text)
-      return
-    }
-
-    // Only an unchanged, still-current draft can open a requirement on Send.
-    // Clicking the suggestion itself only fills the composer.
-    if (!snapshotItems.length && !pendingAttachment && !overrideItems && hasDraft) {
-      const suggestion = builderDraftOptions.find(d => d.prompt === text)
-      const action = suggestion && builderNextActions(checklist).find(a => a.key === suggestion.key)
-      if (action && action.item.action?.kind === 'map') {
-        const node = checklistGraph?.nodeMap[action.item.action.nodeId]
-        if (!node?.issues.length || activeProjectIdRef.current !== checklist.projectId ||
-            currentRef.current !== checklist.revision || (auth.currentUser?.uid ?? null) !== (authUser?.uid ?? null)) return
-        if (node.id === BRAND_KIT_LEAF || node.id === 'leaf-brand-logo') {
-          setPrompt('')
-          void openGuidedBrandKit()
-          return
-        }
-        if (node.elementId && ['hero-title','hero-subtitle','footer-brand','about-body','footer-tagline'].includes(node.elementId)) {
-          const pageId = node.pageId ?? getActivePage(snapshotSite).id
-          if (graphSelectionShape(buildElementGraph(snapshotSite),node.elementId,pageId)?.kind === 'text') {
-            setPrompt('')
-            handleInspectFromDepMap(node.elementId,pageId,'content')
-            return
-          }
-        }
-        if (guest && typedRepairQuestionKind(node)) {
-          setPrompt('')
-          openMapOwnerInput(node.id)
-          return
-        }
-      }
-    }
-
-    if(!pendingAttachment&&snapshotSite.logo&&!snapshotItems.length&&/^(?:please )?rename (?:the )?site to (?:"[^"\n]+"|“[^”\n]+”)[.!]?$/i.test(text)){
-      setNotice('This site has a custom logo. Review its brand kit before changing the public text name. Nothing was changed.');return
-    }
-    const nameEdit=!pendingAttachment&&previewNameEdit(snapshotSite,activeProject.name,snapshotItems,text)
-    if(nameEdit){
-      // The authenticated branch uses only the existing owner-direct CAS and
-      // verified readback. It cannot write guest storage or release namespaces.
-      if(!guest||authUser||auth.currentUser){
-        const user=auth.currentUser,project=activeProjectIdRef.current,version=currentRef.current,basis=JSON.stringify(snapshotSite)
-        if(!user||authUser?.uid!==user.uid||!verifiedAccountReady||!cloudHydratedRef.current||firebaseTarget.mode!=='staging'||firebaseTarget.draftStorage!=='firebase-owner-direct'||ownerNameSave.current){setNotice('Verify the exact private owner workspace before renaming. No name changed.');return}
-        const latestRecord=()=>{const data=cloudSnapshotRef.current,p=data.projects.find(p=>p.id===project);return p&&activeProjectIdRef.current===project?{...p,versions:data.versions,current:data.current,messages:data.messages}:null}
-        const original=latestRecord(),expected=acknowledgedCloud.current.get(project)
-        if(!original||original.name!==nameEdit.oldName||!expected||conflicts.current.has(project)||confirmed.current.get(project)!==draftContent(original)){setNotice('Wait for the current private site to finish saving before renaming. Your prompt is unchanged.');return}
-        const originalContent=draftContent(original),lock={owner:user,project}
-        const currentScope=()=>{const latest=latestRecord();return auth.currentUser===user&&cloudHydratedRef.current&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis&&!!latest&&draftContent(latest)===originalContent&&!conflicts.current.has(project)}
-        localBuildLock.current=true;setLocalBuildBusy(true);ownerNameSave.current=lock;setNotice('Checking the exact site name on this device…')
-        void(async()=>{
-          let attempted=false
-          try{
-            const run=await runLocalNameEdit(snapshotSite,original.name,snapshotItems,text,nameEdit,project,version,user.uid)
-            if(!currentScope())return
-            const work=cloudWrites.current.catch(()=>{}).then(async()=>{
-              if(!currentScope()||confirmed.current.get(project)!==originalContent||acknowledgedCloud.current.get(project)!==expected)throw Error('The confirmed private revision changed. Your prompt is unchanged.')
-              return saveVerifiedOwnerName({...original,cloudRevision:expected},user.uid,run.edit,run.execution,text,currentScope,async next=>{attempted=true;setCloudStatus('syncing');return saveCloudProject(user,next)})
-            })
-            cloudWrites.current=work
-            const result=await work
-            if(auth.currentUser!==user)return
-            const saved=result.record
-            confirmed.current.set(project,draftContent(saved));acknowledgedCloud.current.set(project,saved.cloudRevision!)
-            if(!result.scopeCurrent||!currentScope()){
-              conflicts.current.add(project);recordCloudFailure('save',Error('Private draft changed during the confirmed rename; reopen the saved workspace.'),project)
-              if(activeProjectIdRef.current===project)setNotice('The private rename was saved, but this editor changed. Reopen your saved site before another edit.');return
-            }
-            const nextSite=saved.versions[saved.current].site
-            queuePixelWave(siteRef.current,nextSite);versionsRef.current=saved.versions;currentRef.current=saved.current;siteRef.current=nextSite
-            setProjects(prev=>prev.map(p=>p.id===project?saved:p));setHoverPreviewSite(null);setVersions(saved.versions);setCurrent(saved.current);setMessages(saved.messages);setWavePulse(p=>p+1)
-            setPrompt(previous=>previous.trim()===incoming||normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand · private save confirmed');settleCloudPhase('save',undefined,project);addLog('info','Dojo local name','Exact private site name and visible text brand saved; no release changed.','site-root')
-          }catch(error){if(auth.currentUser===user){if(attempted){conflicts.current.add(project);recordCloudFailure('save',error,project)}if(activeProjectIdRef.current===project)setNotice(error instanceof Error?error.message:'Private rename save could not be confirmed. Review the saved project before retrying.')}}
-          finally{if(ownerNameSave.current===lock)ownerNameSave.current=null;localBuildLock.current=false;setLocalBuildBusy(false);if(auth.currentUser===user)reconnect(n=>n+1)}
-        })();return
-      }
-      const project=activeProjectIdRef.current,version=currentRef.current,basis=JSON.stringify(snapshotSite),oldName=activeProject.name
-      const currentScope=()=>!auth.currentUser&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis
-      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Checking the exact site name on this device…')
-      void(async()=>{
-        try{
-          const run=await runLocalNameEdit(snapshotSite,oldName,snapshotItems,text,nameEdit,project,version,null)
-          if(!currentScope())return
-          const stored=loadProjectsState(),record=stored.projects.find(p=>p.id===project)
-          if(stored.activeId!==project||!record||record.name!==oldName||record.current!==version||JSON.stringify(record.versions[version]?.site)!==basis||JSON.stringify(record.versions)!==JSON.stringify(versionsRef.current)||JSON.stringify(record.messages)!==JSON.stringify(localMessagesRef.current))throw Error('The saved project changed. Your prompt is unchanged; reopen the current draft.')
-          const nextSite=applyNameProposal(snapshotSite,run.edit),previous=versionsRef.current[version]?.capabilityBindings
-          const nextVersions=[...versionsRef.current,{site:nextSite,label:'Renamed site and brand',time:formatTime(),elementGraph:elementGraphReference(),...(previous?{capabilityBindings:previous}:{})}]
-          const priorMessages=localMessagesRef.current,nextMessages=timestampAppendedMessages(priorMessages,[...priorMessages,{prompt:text,reply:`Renamed this draft and its text brand to ${run.edit.name}. The headline, page paths and any published link are unchanged. Local CPU Neo checked the name and Dojo verified its renderer.`,versionIndex:nextVersions.length-1,localNameExecution:run.execution}],Date.now())
-          const nextRecord={...record,name:run.edit.name,versions:nextVersions,current:nextVersions.length-1,messages:nextMessages,updatedAt:new Date().toISOString()}
-          const nextRecords=stored.projects.map(p=>p.id===project?nextRecord:p)
-          saveProjectsState(nextRecords,project)
-          const readback=loadProjectsState(),saved=readback.projects.find(p=>p.id===project)
-          if(readback.activeId!==project||JSON.stringify(saved)!==JSON.stringify(nextRecord))throw Error('Exact private rename save could not be confirmed. Review the saved project before retrying.')
-          queuePixelWave(siteRef.current,nextSite);versionsRef.current=nextVersions;currentRef.current=nextVersions.length-1;siteRef.current=nextSite
-          setProjects(readback.projects);setHoverPreviewSite(null);setVersions(nextVersions);setCurrent(nextVersions.length-1);setMessages(nextMessages);setWavePulse(p=>p+1)
-          setPrompt(previous=>previous.trim()===incoming||normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('preview');setNotice('Renamed site and brand');addLog('info','Dojo local name','Exact site name and visible text brand saved; no release changed.','site-root')
-        }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local name verification unavailable. Your prompt is unchanged.')}
-        finally{localBuildLock.current=false;setLocalBuildBusy(false)}
-      })();return
-    }
-
-    const styleEdit = !pendingAttachment && previewStyleEdit(snapshotSite,snapshotItems,text)
-    if(styleEdit){
-      const ownerUser=auth.currentUser,owner=ownerUser?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,basis=JSON.stringify(snapshotSite)
-      if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('Verify the current owner workspace before editing. Your prompt is unchanged.');return}
-      const currentScope=()=>auth.currentUser===ownerUser&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis&&(!owner||cloudHydratedRef.current)
-      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Checking the exact color edit on this device…')
-      void (async()=>{
-        try{
-          const run=await runLocalStyleEdit(snapshotSite,snapshotItems,text,styleEdit,project,version,owner)
-          if(!currentScope())return
-          updateElementStyle(run.edit.id,{color:run.edit.value},getElementLabel(run.edit.id))
-          setPrompt(previous=>previous.trim()===incoming||normalizeDojoAddress(previous)===text?'':previous);setMobilePanel('preview')
-          setMessages(prev=>[...prev,{prompt:text,reply:`Updated the ${getElementLabel(run.edit.id).toLowerCase()} color in your draft. Local CPU Neo checked the exact color and Dojo verified its renderer. You can undo this change.`,versionIndex:currentRef.current,localStyleExecution:run.execution}])
-        }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local color verification unavailable. Your prompt is unchanged.')}
-        finally{localBuildLock.current=false;setLocalBuildBusy(false)}
-      })()
-      return
-    }
-
-    const copyEdit = !pendingAttachment && previewCopyEdit(snapshotSite, snapshotItems, text)
-    if (copyEdit) {
-      const ownerUser=auth.currentUser,owner=ownerUser?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,basis=JSON.stringify(snapshotSite)
-      if(owner!==(authUser?.uid??null)||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setNotice('Verify the current owner workspace before editing. Your prompt is unchanged.');return}
-      const currentScope=()=>auth.currentUser===ownerUser&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis&&(!owner||cloudHydratedRef.current)
-      localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Checking the literal text edit on this device…')
-      void (async()=>{
-        try{
-          const run=await runLocalCopyEdit(snapshotSite,snapshotItems,text,copyEdit,project,version,owner)
-          if(!currentScope())return
-          updateElementText(run.edit.id,run.edit.text)
-          setPrompt(previous=>previous.trim()===incoming||normalizeDojoAddress(previous)===text?'':previous)
-          setMobilePanel('preview')
-          setMessages(prev=>[...prev,{prompt:text,reply:`Updated the ${getElementLabel(run.edit.id).toLowerCase()} in your draft. Local CPU Neo checked this exact text replacement; Dojo verified it. You can undo this change.`,versionIndex:currentRef.current,localCopyExecution:run.execution}])
-        }catch(err){if(currentScope())setNotice(err instanceof Error?err.message:'Local text verification unavailable. Your prompt is unchanged.')}
-        finally{localBuildLock.current=false;setLocalBuildBusy(false)}
-      })()
-      return
-    }
-
-    let graphEdit:ReturnType<typeof planDojoGraphEdit>=null
-    if(!pendingAttachment&&hasDraft){try{graphEdit=planDojoGraphEdit(snapshotSite,snapshotItems,text)}catch{graphEdit={question:'I could not inspect the current element graph. Reopen the current page or choose another exact element.'}}}
-    if(graphEdit?.plan){void executeTypedGraphEdit(snapshotSite,graphEdit.plan,text,incoming);return}
-    if(graphEdit?.question){setPrompt('');setMobilePanel('chat');setMessages(prev=>[...prev,{prompt:text,reply:graphEdit.question+' Your draft is unchanged.'}]);return}
-
-    const goalPass=!pendingAttachment&&!snapshotItems.length&&hasDraft?parseGoalPass(text,snapshotSite):null
-    if(goalPass){void executeGoalPass(text,goalPass,undefined,undefined,incoming);return}
-
-    const socialNetworks=detectFooterSocialRequest(text,snapshotItems.length>0)
-    if(socialNetworks!==null){
-      setPrompt('');setMobilePanel('chat')
-      const links=normalizeFooterSocialLinks(snapshotSite.footerSocialLinks)
-      for(const platform of socialNetworks)if(!links.some(l=>l.platform===platform))links.push({platform,url:''})
-      if(!commitFooterSocialLinks(links))return
-      setMessages(prev=>[...prev.map(m=>m.footerSocialRequest?.status==='pending'?{...m,footerSocialRequest:{...m.footerSocialRequest,status:'cancelled' as const}}:m),{prompt:text,reply:'Choose the social platforms and enter their actual profile URLs. Requested links remain unresolved until valid; no profiles are guessed.',footerSocialRequest:{projectId:activeProjectIdRef.current,versionIndex:currentRef.current,status:'pending',links}}])
-      return
-    }
-
-    // Remove only a declared planning branch, never installed records.
-    const planRemoval=!snapshotItems.length&&/^\s*(?:please\s+)?remove ([a-z][a-z0-9-]{0,47}) from (?:the )?plan[.!]?\s*$/i.exec(text)
-    if(planRemoval&&snapshotSite.dojoIntent){
-      const id=planRemoval[1].toLowerCase()
-      setPrompt('')
-      try{
-        const scope=scopeForSite(snapshotSite)!
-        if(scope.installed.includes(id))throw Error('This capability is installed. Review its removal and preserve its data separately.')
-        const change=planCapabilityRemoval(scope,id)
-        if(!change.allowed)throw Error(change.reason)
-        const next={...snapshotSite,dojoIntent:{...change.scope,installed:[]}}
-        commitSite(next,'Updated functional plan','Dojo','Removed only the requested planning branch; installed records unchanged.')
-        setMessages(prev=>[...prev,{prompt:text,reply:'Removed '+id+' from the plan. No installed data or endpoints were changed.',versionIndex:currentRef.current}])
-      }catch(err){setMessages(prev=>[...prev,{prompt:text,reply:err instanceof Error?err.message:'Review the exact capability in the map.'}])}
-      return
-    }
-    const planAddition=!snapshotItems.length&&/^\s*(?:please\s+)?add ([a-z][a-z0-9-]{0,47}) to (?:the )?plan[.!]?\s*$/i.exec(text)
-    if(planAddition&&snapshotSite.dojoIntent){
-      const id=planAddition[1].toLowerCase()
-      setPrompt('')
-      if(!GENERAL_CAPABILITIES.some(c=>c.id===id)){
-        setMessages(prev=>[...prev,{prompt:text,reply:'That capability needs a functional contract before Dojo can add it. Nothing was installed.'}]);return
-      }
-      const scope=scopeForSite(snapshotSite)!
-      if(scope.requested.includes(id)||scope.installed.includes(id)){setMessages(prev=>[...prev,{prompt:text,reply:'That capability is already in the functional graph.'}]);return}
-      const next={...snapshotSite,dojoIntent:{...scope,requested:[...scope.requested,id].sort(),installed:[],excluded:(scope.excluded??[]).filter(x=>x!==id),uncertain:(scope.uncertain??[]).filter(x=>x!==id),answers:[...(scope.answers??[]).filter(x=>x.id!==id),{id,decision:'include' as const}]}}
-      commitSite(next,'Updated functional plan','Dojo','Declared a new capability and its dependent requirements; no endpoint connected.')
-      setMessages(prev=>[...prev,{prompt:text,reply:'Added '+id+' to the plan, including its dashboard and prerequisite requirements. It is not installed or connected yet.',versionIndex:currentRef.current}])
-      return
-    }
-    // Intercept modular lifecycle intents strictly inside Studio chat
-    const intent = classifyChatIntent(text, snapshotSite, snapshotItems.length > 0)
-    const existingBindings = versionsRef.current[currentRef.current]?.capabilityBindings
-    if(intent.kind==='delete-module' && existingBindings?.active.some(b=>b.id===intent.module.id)){
-      const sameType=(snapshotSite.modules??[]).filter(m=>m.type===intent.module.type && existingBindings.active.some(b=>b.id===m.id))
-      if(sameType.length>1){
-        const exact=sameType.filter(m=>text.toLowerCase().includes(m.name.toLowerCase())||text.toLowerCase().includes(m.id.toLowerCase()))
-        if(exact.length!==1 || exact[0].id!==intent.module.id){setPrompt('');setMessages(prev=>[...prev,{prompt:text,reply:'Which exact capability should I remove? '+sameType.map(m=>m.name+' ('+m.id+')').join(', ')+'. Type its exact name or route.'}]);return}
-      }
-    }
-    const removalId = intent.kind==='delete-module' && existingBindings?.active.some(b=>b.id===intent.module.id)
-      ? intent.module.id
-      : snapshotItems.length===0 && /^\s*(?:please\s+)?(?:remove|delete|uninstall)\s+(?:the\s+)?contact(?:\s+link)?[.!]?\s*$/i.test(text) && existingBindings?.active.some(b=>b.id==='contact-link') ? 'contact-link' : null
-    if(removalId){
-      setPrompt('');setMessages(prev=>[...prev,{prompt:text,reply:'Confirm removal of this local preview capability and its dependent UI. The prior configuration will be archived; no business records or cloud data will be deleted.',capabilityRemove:{id:removalId,projectId:activeProjectIdRef.current,versionIndex:currentRef.current,status:'pending'}}]);return
-    }
-    const installKind=detectInstallRequest(text,snapshotItems.length>0)
-    if(installKind){
-      setPrompt('');setMobilePanel('chat')
-      setMessages(prev=>[...prev,{prompt:text,reply:'Dojo can assemble the verified local capability recipe after you answer the required questions. No production adapter is connected.',dependencyTimeline:{context:'capability-preview',state:'waiting',steps:['complete','waiting','pending','unavailable']},capabilityInstall:{kind:installKind,projectId:activeProjectIdRef.current,versionIndex:currentRef.current,status:'pending'}}]);return
-    }
-
-    if (intent.kind === 'delete-module') {
-      const undoIdx = current
-      let nextIntent:Site['dojoIntent']
-      try{nextIntent=scopedModuleRemoval(snapshotSite,intent.module.id)}catch(err){setPrompt('');setMessages(prev=>[...prev,{prompt:text,reply:err instanceof Error?err.message:'Required dependency cannot be removed.'}]);return}
-      const { site: prunedSite, removedModule, removedDependencyCount } = cascadeDeleteModule(snapshotSite, intent.module.id)
-      if (removedModule) {
-        setPrompt('')
-
-        setSelectedItems([])
-        commitSite(
-          {...prunedSite,...(nextIntent?{dojoIntent:nextIntent}:{})},
-          `Removed ${removedModule.name} (${removedDependencyCount} deps)`,
-          'Cascade Delete',
-          `Removed ${removedModule.name} and ${removedDependencyCount} connected dependencies cleanly.`,
-          'site-root',
-        )
-        setNoticeUndoIndex(undoIdx)
-        setNotice(`Removed ${removedModule.name} and ${removedDependencyCount} connected dependencies.`)
-        setMessages(prev => [
-          ...prev,
-          {
-            prompt: text,
-            reply: `Removed ${removedModule.name} and ${removedDependencyCount} connected dependencies. App Core and your other pages were left untouched.`,
-            siteSnapshot: prunedSite,
-            versionIndex: versionsRef.current.length,
-            deletedModule: {
-              name: removedModule.name,
-              dependencyCount: removedDependencyCount,
-              undoVersionIndex: undoIdx,
-            },
-          },
-        ])
-        return
-      }
-    }
-    if (intent.kind === 'new-site') {
-      runPlanFlow('auto', 'new-site', text, intent.suggestedModuleType ?? undefined)
-      return
-    }
-    if (intent.kind === 'add-module') {
-      runPlanFlow('auto', 'add-module', text, intent.moduleType)
-      return
-    }
-
-    // Intercept natural logo requests when no non-brand element is focused
-    const wantsLogo =
-      /\b(custom logo|new logo|create logo|make.*logo|brand mark|wordmark|logo options|a\/b logo)\b/i.test(text) &&
-      (snapshotItems.length === 0 || snapshotItems.every(item => item.id === 'brand' || item.id === 'footer-brand'))
-
-    if (wantsLogo) {
-      setPrompt('')
-      handleGenerateLogoPair({
-        text: snapshotSite.textOverrides.brand || 'NORTHLINE',
-        font: snapshotSite.logo?.kind === 'custom' ? snapshotSite.logo.font : 'manrope',
-        accent: snapshotSite.logo?.kind === 'custom' ? snapshotSite.logo.accent : snapshotSite.accent,
-        textColor: snapshotSite.logo?.kind === 'custom' ? snapshotSite.logo.textColor : '#ffffff',
-      })
-      return
-    }
-
-    // Intercept explicit AI image generation requests in chat (avoid hijacking general edit follow-ups)
-    const wantsImageGen =
-      /\b(generate|create|regenerate)\b.*\b(image|photo|picture|artwork)\b|\bai\s+(image|photo|picture)\b|\bnew\s+(hero|card)\s+(image|photo|picture)\b/i.test(text) &&
-      !/\b(logo|wordmark|brand mark)\b/i.test(text)
-    if (wantsImageGen) {
-      const selectedMedia = snapshotItems.find(item => item.kind === 'media')
-      const targetId = selectedMedia?.id ?? (/\bcard\b/i.test(text) ? `card-${snapshotSite.journeys[0]?.id || 'dolomites'}-img` : 'hero-img')
-      const targetLabel = selectedMedia?.label ?? getElementLabel(targetId)
-      setPrompt('')
-      startAiImageTurn(text, targetId, targetLabel, 0)
-      return
-    }
-
-    // Dojo owns the entire composer. Unsupported edits ask for exact input,
-    // rather than routing private project state to the legacy always-503 API.
-    const question=graphEdit?.question??(snapshotItems.length?'What should change in '+snapshotItems.map(item=>item.label).join(', ')+'?':'I could not identify a change I can verify on '+getActivePage(snapshotSite).name+'. What should look or work differently? For a site-wide repair, say “Check and fix”.')
-    setPrompt('');setMobilePanel('chat');setMessages(prev=>[...prev,{prompt:text,reply:question+' Your draft is unchanged.'}])
+    const request={incoming,text,overrideItems}
+    if(routeSpecialPrompt({selectedItems,pendingAttachment,repairDraftRef,setPrompt,setMobilePanel,localBuildLock,setLocalBuildBusy,projectGraphWorkspace,setMessages,activeProjectIdRef,currentRef,siteRef,hasDraft,authUser,verifiedAccountReady,cloudHydratedRef,setNotice,startGraphPair,goalPassOwnerReady,commitSite},request))return
+    if(routeEvidencePrompt({selectedItems,pendingAttachment,repairDraftRef,hasDraft,siteRef,responsiveEvidenceRef,executeSiteNeoDag,setMessages,setPrompt,setMobilePanel,activeProject,executeGoalPass,checklistGraph,checklist,authUser,verifiedAccountReady,cloudHydratedRef,setNotice,activeProjectIdRef,currentRef,localBuildLock,setLocalBuildBusy},request))return
+    const snapshot=routeRequirementPrompt({siteRef,checklist,checklistGraph,guest,pendingAttachment,selectedItems,setMessages,setPrompt,setMobilePanel,repairDraftRef,activeRun,localBuildBusy,authUser,activeProjectIdRef,currentRef,setRequestedTodo,chat,localMessagesRef,revealMapQuestion,setNotice,openGuidedBrandKit,verifiedAccountReady,cloudHydratedRef,hasDraft,openMapOwnerInput,handleInspectFromDepMap,startFirstDraftPair,runPlanFlow,builderDraftOptions},request)
+    if(!snapshot)return
+    if(routeExactEditPrompt({pendingAttachment,activeProject,guest,authUser,verifiedAccountReady,cloudHydratedRef,ownerNameSave,setNotice,activeProjectIdRef,currentRef,siteRef,localBuildLock,setLocalBuildBusy,cloudSnapshotRef,acknowledgedCloud,conflicts,confirmed,cloudWrites,setCloudStatus,queuePixelWave,versionsRef,setProjects,setHoverPreviewSite,setVersions,setCurrent,setMessages,setWavePulse,setPrompt,setMobilePanel,settleCloudPhase,addLog,recordCloudFailure,reconnect,formatTime,localMessagesRef,updateElementStyle,updateElementText},request,snapshot))return
+    routeFeaturePrompt({pendingAttachment,hasDraft,executeTypedGraphEdit,setPrompt,setMobilePanel,setMessages,executeGoalPass,commitFooterSocialLinks,activeProjectIdRef,currentRef,commitSite,versionsRef,current,scopedModuleRemoval,setSelectedItems,setNoticeUndoIndex,setNotice,runPlanFlow,handleGenerateLogoPair,startAiImageTurn},request,snapshot)
 
   }
 
@@ -1885,7 +1114,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const privateAdminActive=Boolean(authUser&&privateAdminOwner===authUser.uid)
   const routeOverlay=routeLoading ? <PortalTransition key={routeLoading.id} entrance={routeLoading} ready={!routeLoading.waitForPreview||privateAdminActive||workspaceView==='home'||!hasDraft||routePreviewReady===routeLoading.id} target={routeTargetRef} onDone={()=>finishRouteLoader(routeLoading)} /> : null
   if(privateAdminActive&&!systemScope.ready&&!systemScope.failed)return <StudioLoader brief />
-  if(privateAdminActive&&!systemScope.ready)return <main className="grid min-h-dvh place-items-center bg-shell p-4 text-sm text-ink"><div className="max-w-sm space-y-3 text-center">{systemScope.failed?<><p role="alert">Private graph unavailable</p><button type="button" className="rounded-lg bg-white px-3 py-2 text-black" onClick={systemScope.retry}>Retry</button><button type="button" className="ml-2 rounded-lg border px-3 py-2" onClick={()=>closePrivateAdmin()}>Return to websites</button></>:<span className="sr-only" role="status">Checking Site Admin access</span>}</div></main>
+  if(privateAdminActive&&!systemScope.ready)return <WorkspaceSystemUnavailable failed={systemScope.failed} onRetry={systemScope.retry} onClose={()=>closePrivateAdmin()}/>
 
   if (!privateAdminActive && workspaceView === 'home') {
     const resume = projects.find(p => p.id === activeProjectId && !isEmptyPlanningProject(p))
@@ -1965,7 +1194,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
       onSignOut={() => {
         if(privateAdminActive)closePrivateAdmin(true);void signOutUser().then(() => setNotice('Signed out. Local drafts remain saved.'))
       }}
-    />} chat={systemUser?<WorkspaceSystemChat systemUser={systemUser} systemScope={systemScope} sourceProjectSite={sourceProjectSite} getToken={privateAdminToken} setMobilePanel={setMobilePanel} onClose={()=>closePrivateAdmin()}/>:<>
+    />} chat={systemUser?<WorkspaceSystemChat systemUser={systemUser} systemScope={systemScope} sourceProjectSite={systemPresentation.sourceProjectSite} getToken={privateAdminToken} setMobilePanel={setMobilePanel} onClose={()=>closePrivateAdmin()}/>:<>
         <ProjectChatTranscript scrollRef={chat}>
             {messages.length === 0 && !activeRun && (
               <Assistant showLabel>
@@ -2288,9 +1517,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
         <div className="relative flex min-h-0 flex-1 justify-center overflow-clip bg-panel p-2 sm:p-4 xl:p-5">
           {/* The full-width protected homepage already renders the same moving field. Keep the visible surrounding gutter static instead of allocating a second animated canvas. */}
           {systemUser&&systemScope.view==='preview'&&routeScene==='settled'?<div aria-hidden="true" data-system-static-gutter className="pointer-events-none absolute inset-0 bg-[#101012]" style={{backgroundImage:'radial-gradient(circle at center,rgba(110,110,110,.35) 0 1px,transparent 1.3px)',backgroundSize:'22px 22px'}}/>:<WaveguideBackground pulseKey={wavePulse+routeParticleKey} active={routeScene!=='loading'} interactive={routeScene==='settled'} background="#101012" />}
-          {systemUser?<Suspense fallback={<span role="status" className="sr-only">Loading preview</span>}>
-            {systemScope.view==='preview'?<SourceProjectCanvas device={device} editing={systemScope.visualEditing} selected={systemScope.selectedElement} candidate={systemScope.sourceStatus?.candidate} faultId={systemScope.faultElement} onReviewCandidate={()=>systemScope.navigate('source')} onGraph={systemScope.setRenderedGraph} onSelect={(id,visual)=>{systemScope.selectElement(id,visual);if(id)setMobilePanel('chat')}} onGraphLeaf={id=>{systemScope.selectElement(id);systemScope.navigate('dependencies');setMobilePanel('preview')}} onEditLeaf={(id,tab)=>{systemScope.selectElement(id,systemScope.selectedVisual??undefined);systemScope.setSelectionTab(tab);systemScope.setSelectionInspectorOpen(true);setMobilePanel('chat')}} onNotice={setNotice} onOpenHome={()=>{if(systemUser&&auth.currentUser?.uid===systemUser.uid)closePrivateAdmin(true)}} onContinueHome={(text,attachment)=>{if(!systemUser||auth.currentUser?.uid!==systemUser.uid)return;sourceHomeHandoff.current={owner:systemUser.uid,text,attachment};closePrivateAdmin(true)}}/>:<div className={`relative z-10 flex min-h-0 w-full min-w-0 flex-col ${systemScope.view==='source'?'overflow-auto':'overflow-hidden'}`}>{systemScope.view==='source'?<><button type="button" onClick={()=>systemScope.navigate('dependencies')} className="mb-2 rounded-md border border-line px-3 py-2 text-xs">Back to dependency graph</button><OwnerScopeSource key={systemUser.uid} user={systemUser} inspectPath={systemScope.inspectPath} inspectFunction={systemScope.inspectFunction} generatedFile={systemScope.generatedFile} request={systemScope.request} expectedRevision={systemScope.expectedRevision} importRequest={systemScope.importRequest} publishRequested={false} onStatus={systemScope.sourceResult} job={systemScope.sourceJob}/></>:(sourceProjectSite?<><div role="status" className="px-3 text-xs text-muted">{!systemScope.sourceDiagnostics?.moduleGraph?'Source inventory loading or unavailable. Dojo can retry with Audit source code.':null}{systemScope.queueUnavailable?' Private to-do retrieval unavailable.':null}</div><DependencyMapView key={systemScope.view} site={sourceProjectSite} projectGraph={sourceTree} onFocusedGraphChange={setFocusedMatrixGraph} projectLeafValue={editSourceGraphLeaf} onGraphAuthoring={prompt=>{if(systemScope.requestedDojo){setNotice('Wait for the current Dojo request.');return}systemScope.askDojo(prompt)}} initialTodo={systemScope.view==='todo'} projectGraphCommand={(mode,id)=>{systemScope.askDojo(protectedGraphCommand(mode,id,sourceTree.nodeMap[id],systemScope.faultElement));setMobilePanel('chat')}} initialFocusNodeId={systemScope.selectedElement||undefined} focusRequestKey={sourceMapFocusKey} onBackToSite={()=>systemScope.navigate('preview')} onApplySite={()=>{}} onInspectElement={id=>{if(id.startsWith('generated-code:')){systemScope.inspectGenerated(id.slice(15));setMobilePanel('preview');return}const fn=systemScope.sourceDiagnostics?.moduleGraph?sourceFunctionById(systemScope.sourceDiagnostics.moduleGraph,id):null,path=fn?.path??pathFromModuleId(id);if(path){systemScope.inspectSourceFile(path,fn??undefined);setMobilePanel('preview')}else{systemScope.inspectElement(id);setMobilePanel('chat')}}} onLog={()=>{}} /></>:<p role="status">Source project metadata unavailable.</p>)}</div>}
-          </Suspense>:!hasDraft ? (() => {
+          {systemUser?<WorkspaceSystemView user={systemUser} systemScope={systemScope} presentation={systemPresentation} device={device} onNotice={setNotice} onOpenHome={()=>{if(auth.currentUser?.uid===systemUser.uid)closePrivateAdmin(true)}} onContinueHome={(text,attachment)=>{if(auth.currentUser?.uid!==systemUser.uid)return;sourceHomeHandoff.current={owner:systemUser.uid,text,attachment};closePrivateAdmin(true)}}/>:!hasDraft ? (() => {
             const newerBuilt = resolveNewerBuiltVersion(versions, current, messages)
             return (
               <div className="relative z-10 flex min-h-0 w-full min-w-0 flex-col gap-2">
@@ -2381,7 +1608,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
             />
           </ProjectGraphMapSurface>}
         </div>
-        {privateAdminActive?<WorkspaceSystemDiagnostics systemScope={systemScope} sourceDrawerOpen={sourceDrawerOpen} setSourceDrawerOpen={setSourceDrawerOpen} sourceLogFilter={sourceLogFilter} setSourceLogFilter={setSourceLogFilter} sourceLogs={sourceLogs} openSystemLogComponent={openSystemLogComponent} focusedGraphName={focusedMatrixGraph??sourceTree.root.label} setMobilePanel={setMobilePanel} hostInstancePair={hostInstancePair} siteInstancePair={siteInstancePair}/>:<DiagnosticsDrawer
+        {privateAdminActive?<WorkspaceSystemDiagnostics systemScope={systemScope} presentation={systemPresentation} setMobilePanel={setMobilePanel} hostInstancePair={hostInstancePair} siteInstancePair={siteInstancePair}/>:<DiagnosticsDrawer
           drawerOpen={drawerOpen}
           setDrawerOpen={setDrawerOpen}
           logFilter={logFilter}
@@ -2411,12 +1638,12 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
         />}
       </>} />
 
-    {systemUser&&systemScope.ready?<WorkspaceHistoryDrawer mode="protected" historyOpen={historyOpen} user={systemUser} diagnostics={systemScope.sourceDiagnostics} onClose={()=>setHistoryOpen(false)}/>:!isSystemGraphLocation(window.location)&&<WorkspaceHistoryDrawer mode="site" historyOpen={historyOpen} versions={versions} current={current} onClose={()=>setHistoryOpen(false)} onRollback={rollbackToVersion} onPublish={(version,index)=>{
+    {systemUser&&systemScope.ready?<WorkspaceSystemDrawers user={systemUser} systemScope={systemScope} presentation={systemPresentation} publishEnabled={privateAdminActive} historyOpen={historyOpen} onCloseHistory={()=>setHistoryOpen(false)}/>:!isSystemGraphLocation(window.location)&&<WorkspaceHistoryDrawer mode="site" historyOpen={historyOpen} versions={versions} current={current} onClose={()=>setHistoryOpen(false)} onRollback={rollbackToVersion} onPublish={(version,index)=>{
       if(version.site.buildPhase==='awaiting-clarification'||isSystemGraphLocation(window.location))return
       const blockers=capabilityReleaseBlockers(version.capabilityBindings,version.site);if(blockers.length){setNotice(blockers[0]);return}
       setPublishConnectionsOpen(false);setPublishTarget({site:version.site,versionIndex:index});setPublishModalOpen(true)
     }}/>}
-    {privateAdminActive&&systemUser&&systemScope.ready&&systemScope.publishRequested&&<Suspense fallback={null}><OwnerScopePublish key={systemUser.uid} user={systemUser} graph={sourceTree.root} job={systemScope.sourceJob} priorDiagnostics={systemScope.sourceDiagnostics} onDiagnostics={systemScope.setSourceDiagnostics} onClose={systemScope.closePublish} onPrepareCandidate={()=>systemScope.navigate('source')} onInspect={id=>{if(sourceTree.nodeMap[id]){systemScope.selectElement(id);systemScope.navigate('dependencies');setSourceMapFocusKey(n=>n+1);setMobilePanel('preview')}else setNotice('This compiler diagnostic has no exact mapped component yet. Audit source first.')}}/></Suspense>}
+
     {!privateAdminActive&&<>
     <PublishModal
       open={publishModalOpen&&!privateAdminActive}
