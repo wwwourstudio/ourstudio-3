@@ -47,7 +47,7 @@ try{
  if(p==='/qualify-leaves'&&q.method()==='POST'){compileCount++;lastCandidate=q.postDataJSON();compiled=await qualify(lastCandidate,signal);assert.equal(compiled?.status,'clean');return reply(compiled)}
  if(p==='/preview-home'&&q.method()==='POST'){previewCount++;const input=q.postDataJSON();assert.deepEqual(input.candidate,lastCandidate);assert.equal(input.binding.candidateDigest,compiled.candidateDigest);assert.equal(input.receipt.outputDigest,compiled.outputDigest);artifact=await preview('fixture-owner',input,signal);assert(artifact);assert.equal(artifact.candidateDigest,compiled.candidateDigest);assert.notEqual(artifact.cssDigest,artifact.baselineCssDigest);return reply(artifact)}
  if(p===''&&q.method()==='GET')return reply({enabled:true,base:await ownerPort.base()});if(p===''&&q.method()==='POST'){const value=await ownerPort.dispatch(q.postDataJSON(),async()=>true);return reply(value,value?202:409)}
- if(p==='/run')return reply(await ownerPort.status(u.searchParams.get('base'),u.searchParams.get('requestId')))
+ if(p==='/run'){const base=u.searchParams.get('base'),requestId=u.searchParams.get('requestId'),run=await ownerPort.status(base,requestId);if(run)return reply(run);return (await ownerPort.reservationStatus(base,requestId))==='absent'?reply({schema:'ourstudio.owner-ci-run-absence.v1',base,requestId,reservation:'absent'},404):reply({error:'Existing reservation; source run unavailable.'},503)}
  if(p==='/publish'&&q.method()==='GET'){const value=await ownerPort.publishStatus(u.searchParams.get('publishId'));return reply(value,value?200:404)}
  if(p==='/publish'&&q.method()==='POST'){const value=await ownerPort.publish(q.postDataJSON(),async()=>true);return reply(value,value?202:409)}
  throw Error('Unexpected owner route '+p)}
