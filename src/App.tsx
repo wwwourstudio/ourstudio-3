@@ -47,11 +47,15 @@ import {ProjectChecklistCard} from './components/ProjectChecklistCard'
 import {WorkspaceEditor} from './components/WorkspaceEditor'
 import {ProjectPreviewCanvas} from './components/ProjectPreviewCanvas'
 import {ProjectChatTranscript,ProjectChatControls} from './components/ProjectChatSurface'
-import {sourceProjectCompileResult,sourceProjectDependencyRoot,sourceProjectElement,sourceProjectLogs,sourceProjectMetadata,sourceProjectEditPrompt} from './sourceProjectGraph'
-import {buildMatrixGraph} from './matrixGraph'
+import {sourceProjectEditPrompt} from './sourceProjectGraph'
+import {useSystemGraphPresentation} from './useSystemGraphPresentation'
+import {useWorkspaceRouteEntrance} from './useWorkspaceRouteEntrance'
+import {WorkspaceHistoryDrawer} from './components/WorkspaceHistoryDrawer'
+import {WorkspaceSystemDiagnostics} from './components/WorkspaceSystemDiagnostics'
+import {WorkspaceSystemChat} from './components/WorkspaceSystemChat'
+import {WorkspaceNotice} from './components/WorkspaceNotice'
 import type {GraphLeafValue} from './components/GraphParameters'
-import {sourceProjectTaskGraph} from './sourceProjectTaskGraph'
-import {sourceModulesAsDependencyTree,pathFromModuleId,sourceFunctionById} from './sourceModuleGraph'
+import {pathFromModuleId,sourceFunctionById} from './sourceModuleGraph'
 import {asksEngineeringNotes,dojoEngineeringNotesReply} from './dojoEngineeringNotes'
 import {planComponentCodeRequest,validComponentPlacement,type ComponentPlacement} from './dojoComponentGraph'
 const SourceProjectCanvas=lazy(()=>import('./components/SourceProjectCanvas').then(m=>({default:m.SourceProjectCanvas})))
@@ -150,7 +154,11 @@ import { createBlankProject, isEmptyPlanningProject, loadProjectsState, saveProj
 import { PlanReviewCard } from './PlanReviewCard'
 import { CapabilityInstallCard } from './components/CapabilityInstallCard'
 import { buildCapabilityPreview, removeCapabilityPreview, detectInstallRequest, capabilityReleaseBlockers, type CapabilityBindings, type InstallAnswers } from './capabilityInstallFlow'
-import { PreviewContextMenu, type ContextMenuMediaTab, type ContextMenuTab } from './PreviewContextMenu'
+import {type ContextMenuMediaTab,type ContextMenuTab} from './PreviewContextMenu'
+import {WorkspaceSelectionMenu} from './components/WorkspaceSelectionMenu'
+import {workspaceContentActions} from './workspaceContentActions'
+import {useWorkspacePreviewEvents} from './useWorkspacePreviewEvents'
+import {getSelectedMoveMeta} from './editorSelectionOperations'
 import { canHideElement, hiddenOnPage, setElementHidden, safeDeleteTarget, deleteOwnedElement } from './elementVisibility'
 import { PublishModal } from './PublishModal'
 import { ThinkingTodo, type TodoRunState } from './ThinkingTodo'
@@ -163,7 +171,7 @@ import { artifactFromAdvisoryResponse } from './implementationPlanArtifact'
 import { DependencyGraphTimeline } from './components/DependencyGraphTimeline'
 import { graphTimelinePending, graphTimelineBlocked, timelineFromPlanResponse, readSavedTimeline, type GraphTimelineSnapshot } from './dependencyTimeline'
 import { StudioLoader } from './components/StudioLoader'
-import { PortalTransition, type RouteEntrance } from './components/PortalTransition'
+import { PortalTransition } from './components/PortalTransition'
 import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE,isDojoUnavailableMessage } from './dojoCapabilities'
 import { readWorkspaceLocation, workspaceHref, isSystemGraphLocation, SYSTEM_PREVIEW_HREF, SYSTEM_TODO_HREF, systemWorkspaceReturnState, systemWorkspaceReturnProject } from './workspaceRoute'
 import {
@@ -199,7 +207,6 @@ function formatTime() {
   return new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
-const OwnerScopeChat=lazy(()=>import('./components/AdminDojoChat').then(m=>({default:m.AdminDojoChat})))
 const OwnerScopeSource=lazy(()=>import('./components/BrowserSystemSource').then(m=>({default:m.BrowserSystemSource})))
 const OwnerScopePublish=lazy(()=>import('./components/OwnerSourcePublishReview').then(m=>({default:m.OwnerSourcePublishDrawer})))
 const scopeNoop=()=>{}
@@ -231,71 +238,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const [activeProjectId, setActiveProjectId] = useState<string>(() =>
     initialStore.projects.some(p => p.id === initialLocation.projectId) ? initialLocation.projectId! : initialStore.activeId,
   )
-  // A single loader follows actual workspace page identity, not edits, modal
-  // controls, preview navigation, or other ordinary in-page interactions.
-  const routeSequence = useRef(0)
-  const workspaceViewRef = useRef(workspaceView)
-  const workspaceProjectRef=useRef<string|null>(workspaceView==='builder'?activeProjectId:null)
-  const routeTargetRef = useRef<HTMLDivElement>(null)
-  const completedEntranceRef=useRef<RouteEntrance|null>(null)
-  const [routeLoading,setRouteLoading]=useState<RouteEntrance|null>(()=>({id:0,portal:workspaceView==='builder',waitForPreview:workspaceView==='builder'}))
-  const [routePreviewReady,setRoutePreviewReady]=useState<number|null>(null)
-  const [routeSettledId,setRouteSettledId]=useState<number|null>(null)
-  const [routeParticleKey,setRouteParticleKey]=useState(0)
-  const routeScene=routeLoading?'loading':routeSettledId===routeSequence.current?'settled':'entering'
-  function showRouteLoader(options:Omit<RouteEntrance,'id'>) {
-    if(routeTargetRef.current?.contains(document.activeElement)&&document.activeElement instanceof HTMLElement)document.activeElement.blur()
-    completedEntranceRef.current=null
-    setRouteLoading({id:++routeSequence.current,...options})
-  }
-  function transitionWorkspace(nextView:'home'|'builder',nextProject:string|null,verifiedBuild=false,opening:'new'|'saved'='saved') {
-    const previous=workspaceViewRef.current
-    const changed=previous!==nextView||(nextView==='builder'&&workspaceProjectRef.current!==nextProject)
-    if(changed)showRouteLoader({portal:previous==='home'&&nextView==='builder',waitForPreview:nextView==='builder',verifiedBuild,opening})
-    workspaceViewRef.current=nextView
-    workspaceProjectRef.current=nextProject
-    return changed
-  }
-  function finishRouteLoader(entrance:RouteEntrance) {
-    if(routeSequence.current!==entrance.id)return
-    completedEntranceRef.current=entrance
-    setRouteLoading(null)
-  }
-  // Commit the uncovered destination first. A RAF scheduled by the loader's
-  // animationend can otherwise run before React removes its inert overlay,
-  // leaving the route stuck in entering forever. Monitor only committed groups.
-  useLayoutEffect(()=>{
-    const entrance=completedEntranceRef.current,root=routeTargetRef.current
-    if(routeScene!=='entering'||!entrance||!root||routeSequence.current!==entrance.id)return
-    let cancelled=false,frame=0,frame2=0
-    const complete=()=>{
-      if(cancelled||routeSequence.current!==entrance.id||routeTargetRef.current!==root)return
-      setRouteSettledId(entrance.id)
-      if(['home','builder'].includes(root.dataset.studioRouteView??'')&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)setRouteParticleKey(entrance.id+1)
-    }
-    const inspect=()=>{
-      if(cancelled)return
-      const moving=root.getAnimations?.({subtree:true}).filter(animation=>{
-        if(typeof CSSTransition==='undefined'||!(animation instanceof CSSTransition))return false
-        const element=(animation.effect as KeyframeEffect|null)?.target
-        return element instanceof Element&&element.matches('[data-studio-route-group],.os-studio-chat,.os-studio-preview,header')&&['opacity','translate'].includes(animation.transitionProperty)
-      })??[]
-      if(moving.length)void Promise.allSettled(moving.map(animation=>animation.finished)).then(complete)
-      else complete()
-    }
-    frame=requestAnimationFrame(()=>{frame2=requestAnimationFrame(inspect)})
-    // A suspended browser must not leave the workspace permanently inert.
-    const deadline=window.setTimeout(complete,1200)
-    return()=>{cancelled=true;cancelAnimationFrame(frame);cancelAnimationFrame(frame2);window.clearTimeout(deadline)}
-  },[routeScene])
-  useLayoutEffect(()=>{
-    const entrance=completedEntranceRef.current,root=routeTargetRef.current
-    if(routeScene!=='settled'||!entrance||!root||root.inert||routeSequence.current!==entrance.id)return
-    completedEntranceRef.current=null
-    if(document.activeElement!==root&&root.contains(document.activeElement))return
-    const account=entrance.restoreAccount?root.querySelector<HTMLElement>('[aria-label="Account menu"]'):null
-    ;(account??root).focus({preventScroll:true})
-  },[routeScene])
+  const {workspaceViewRef,workspaceProjectRef,routeTargetRef,routeLoading,routePreviewReady,setRoutePreviewReady,routeParticleKey,routeScene,showRouteLoader,transitionWorkspace,finishRouteLoader}=useWorkspaceRouteEntrance(workspaceView,activeProjectId)
   const launchLockRef = useRef(false)
   const homeHandoffRef=useRef<{kind:'new'|'selected';projectId:string;owner:string|null;text:string;revisionKey:string}|null>(null)
   const activeProject = projects.find(p => p.id === activeProjectId) ?? projects[0]
@@ -356,12 +299,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const systemScope=useSystemEditorScope(systemUser)
   const sourceHomeHandoff=useRef<{owner:string;text:string;attachment?:File}|null>(null)
   useEffect(()=>{if(sourceHomeHandoff.current?.owner!==authUser?.uid)sourceHomeHandoff.current=null},[authUser?.uid])
-  const sourceProjectSite=useMemo(()=>{if(!systemUser)return null;try{return sourceProjectMetadata()}catch{return null}},[systemUser])
-  const sourceModulesTree=useMemo(()=>systemUser&&systemScope.sourceDiagnostics?.moduleGraph?sourceModulesAsDependencyTree(systemScope.sourceDiagnostics.moduleGraph):null,[systemUser,systemScope.sourceDiagnostics?.moduleGraph]);
-  const sourceTree=useMemo(()=>{const root=systemScope.renderedGraph?.root??sourceProjectDependencyRoot(),modules=sourceModulesTree;const candidates:import('./dependencyMap').DepNode[]=systemScope.generatedComponents.map(c=>({id:'draft-component:'+c.graph.component,label:c.graph.component,sublabel:'Neo-generated reusable source graph · pending project compilation',kind:'group',status:'warning',ownStatus:'warning',issues:[],issueCount:c.files.length,errorCount:0,warningCount:c.files.length,children:c.files.map(file=>({id:'generated-code:'+file.path,label:file.path.split('/').at(-1)??file.path,sublabel:file.path,kind:'leaf',elementId:'generated-code:'+file.path,requirementIds:(c.graph.leaves.find(n=>n.id===file.leafId)?.children??[]).flatMap(id=>{const dependency=c.files.find(f=>f.leafId===id);return dependency?['generated-code:'+dependency.path]:[]}),status:'warning',ownStatus:'warning',issues:[{id:'generated-code:'+file.path+':compile',severity:'warning',code:'SOURCE_COMPONENT_NOT_COMPILED',message:'Neo code generated and independently checked as a leaf; source project compilation and publication are pending.',fixLabel:'Review code'}],issueCount:1,errorCount:0,warningCount:1,children:[]}))}))
- const conversation=systemScope.conversationGraph,agentIds=new Set(['dojo-execution-map','neo-execution-map']),agents=conversation?.children.filter(n=>agentIds.has(n.id))??[],conversationOnly=conversation?{...conversation,children:conversation.children.filter(n=>!agentIds.has(n.id))}:null;
- const tasks=systemScope.queue?sourceProjectTaskGraph(systemScope.queue):null;return sourceProjectCompileResult(systemUser?buildMatrixGraph({rendered:root.children,modules,agents,tasks,conversation:conversationOnly,candidates},systemScope.matrixDraft):root)},[systemUser,systemScope.renderedGraph,sourceModulesTree,systemScope.sourceDiagnostics?.diagnostics,systemScope.generatedComponents,systemScope.queue,systemScope.conversationGraph,systemScope.matrixDraft])
-  const sourceLogs=useMemo(()=>[...sourceProjectLogs(sourceTree.root,sourceTree),...(systemScope.sourceDiagnostics?.diagnostics??[]).map((d,i)=>({id:10000+i,level:'error' as const,source:'Local source compiler',message:d.path+':'+d.line+':'+d.column+' · TS'+d.code,time:'Current',depNodeId:sourceTree.nodeMap['source-module:'+d.path]?'source-module:'+d.path:'design-393'})),...(systemScope.sourceStatus?[{id:20000,level:'info' as const,source:'Dojo / Neo',message:systemScope.sourceStatus.message,time:'Current'}]:[])],[sourceTree,systemScope.sourceDiagnostics,systemScope.sourceStatus])
+  const {sourceProjectSite,sourceTree,sourceLogs}=useSystemGraphPresentation(systemUser,systemScope)
   const editSourceGraphLeaf=(node:import('./dependencyMap').DepNode):GraphLeafValue|null=>{
     const element=systemScope.renderedGraph?.elements.find(e=>e.id===(node.elementId??node.id));if(!element)return null
     const kind=element.kind==='className'||!element.textValue?'className':'label',initial=kind==='className'?element.classValue:element.textValue
@@ -1495,218 +1433,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     setPagesOpen(false)
   }
 
-  function addJourneyCard() {
-    const currentSite = siteRef.current
-    const idx = currentSite.journeys.length + 1
-    const newId = `trip-${Date.now().toString(36)}`
-    const imageIndex = ((currentSite.journeys.length) % 3) + 1
-    const nextTrip = {
-      id: newId,
-      place: 'NORWAY',
-      name: `New Journey ${idx}`,
-      details: '5 days · Expedition',
-      alt: 'Scenic mountain journey landscape',
-      body: 'Explore quiet valleys, alpine passes, and coastal trails with local guides.',
-      imageIndex,
-    }
-    commitSite({ ...currentSite, journeys: [...currentSite.journeys, nextTrip] }, `Added ${nextTrip.name}`, 'Layout')
-    setNotice(`Added ${nextTrip.name}.`)
-  }
-
-  function duplicateJourneyCard(tripId: string) {
-    const currentSite = siteRef.current
-    const idx = currentSite.journeys.findIndex(t => t.id === tripId)
-    if (idx === -1) return
-    const source = currentSite.journeys[idx]
-    const copyId = `${tripId}-copy-${Date.now().toString(36).slice(-3)}`
-    const copy = { ...source, id: copyId, name: `${source.name} Copy` }
-    const nextJourneys = [...currentSite.journeys]
-    nextJourneys.splice(idx + 1, 0, copy)
-    commitSite({ ...currentSite, journeys: nextJourneys }, `Duplicated ${source.name}`, 'Layout')
-    setNotice(`Duplicated ${source.name}.`)
-  }
-
-  function deleteJourneyCard(tripId: string) {
-    const currentSite = siteRef.current
-    if (currentSite.journeys.length <= 1) return
-    const target = currentSite.journeys.find(t => t.id === tripId)
-    const nextJourneys = currentSite.journeys.filter(t => t.id !== tripId)
-    commitSite({ ...currentSite, journeys: nextJourneys }, `Deleted ${target?.name ?? 'card'}`, 'Layout')
-    setSelectedItems([])
-    setNotice(`Deleted ${target?.name ?? 'card'}.`)
-  }
-
-  function addPricingPlan() {
-    const currentSite = normalizeSite(siteRef.current)
-    const plans = currentSite.pricing ?? defaultPricing
-    const newId = `tier-${Date.now().toString(36)}`
-    const nextPlan = {
-      id: newId,
-      name: `Tier ${plans.length + 1}`,
-      price: '$2,400',
-      cadence: 'per guest',
-      description: 'Flexible itinerary tailored to your group with full guide support.',
-      features: ['Dedicated local guide', 'Curated lodging', 'Daily trail breakfast'],
-      cta: 'Reserve spot',
-    }
-    commitSite({ ...currentSite, pricing: [...plans, nextPlan] }, `Added ${nextPlan.name}`, 'Layout')
-    setNotice(`Added ${nextPlan.name}.`)
-  }
-
-  function duplicatePricingPlan(planId: string) {
-    const currentSite = normalizeSite(siteRef.current)
-    const plans = currentSite.pricing ?? defaultPricing
-    const idx = plans.findIndex(p => p.id === planId)
-    if (idx === -1) return
-    const source = plans[idx]
-    const copy = { ...source, id: `${planId}-copy-${Date.now().toString(36).slice(-3)}`, name: `${source.name} Copy`, highlighted: false }
-    const nextPlans = [...plans]
-    nextPlans.splice(idx + 1, 0, copy)
-    commitSite({ ...currentSite, pricing: nextPlans }, `Duplicated ${source.name}`, 'Layout')
-    setNotice(`Duplicated ${source.name}.`)
-  }
-
-  function deletePricingPlan(planId: string) {
-    const currentSite = normalizeSite(siteRef.current)
-    const plans = currentSite.pricing ?? defaultPricing
-    if (plans.length <= 1) return
-    const target = plans.find(p => p.id === planId)
-    commitSite({ ...currentSite, pricing: plans.filter(p => p.id !== planId) }, `Deleted ${target?.name ?? 'tier'}`, 'Layout')
-    setSelectedItems([])
-    setNotice(`Deleted ${target?.name ?? 'tier'}.`)
-  }
-
-  function addTestimonial() {
-    const currentSite = normalizeSite(siteRef.current)
-    const items = currentSite.testimonials ?? defaultTestimonials
-    const newId = `quote-${Date.now().toString(36)}`
-    const nextItem = {
-      id: newId,
-      quote: 'Every detail felt effortless—from the trail rhythm to the places we stayed each night.',
-      author: 'New Guest',
-      role: 'Traveler',
-    }
-    commitSite({ ...currentSite, testimonials: [...items, nextItem] }, 'Added testimonial', 'Layout')
-    setNotice('Added testimonial.')
-  }
-
-  function duplicateTestimonial(tid: string) {
-    const currentSite = normalizeSite(siteRef.current)
-    const items = currentSite.testimonials ?? defaultTestimonials
-    const idx = items.findIndex(t => t.id === tid)
-    if (idx === -1) return
-    const source = items[idx]
-    const copy = { ...source, id: `${tid}-copy-${Date.now().toString(36).slice(-3)}` }
-    const nextItems = [...items]
-    nextItems.splice(idx + 1, 0, copy)
-    commitSite({ ...currentSite, testimonials: nextItems }, `Duplicated quote from ${source.author}`, 'Layout')
-    setNotice(`Duplicated quote from ${source.author}.`)
-  }
-
-  function deleteTestimonial(tid: string) {
-    const currentSite = normalizeSite(siteRef.current)
-    const items = currentSite.testimonials ?? defaultTestimonials
-    if (items.length <= 1) return
-    const target = items.find(t => t.id === tid)
-    commitSite({ ...currentSite, testimonials: items.filter(t => t.id !== tid) }, `Deleted quote from ${target?.author ?? 'guest'}`, 'Layout')
-    setSelectedItems([])
-    setNotice('Deleted testimonial.')
-  }
-
-  function addFaqItem() {
-    const currentSite = normalizeSite(siteRef.current)
-    const items = currentSite.faq ?? defaultFaq
-    const newId = `faq-${Date.now().toString(36)}`
-    const nextItem = {
-      id: newId,
-      question: 'What is included with every booking?',
-      answer: 'Local guides, all lodging, trail meals, and ground transfers during the trip are included.',
-    }
-    commitSite({ ...currentSite, faq: [...items, nextItem] }, 'Added FAQ item', 'Layout')
-    setNotice('Added FAQ item.')
-  }
-
-  function duplicateFaqItem(fid: string) {
-    const currentSite = normalizeSite(siteRef.current)
-    const items = currentSite.faq ?? defaultFaq
-    const idx = items.findIndex(f => f.id === fid)
-    if (idx === -1) return
-    const source = items[idx]
-    const copy = { ...source, id: `${fid}-copy-${Date.now().toString(36).slice(-3)}`, question: `${source.question} (Copy)` }
-    const nextItems = [...items]
-    nextItems.splice(idx + 1, 0, copy)
-    commitSite({ ...currentSite, faq: nextItems }, 'Duplicated FAQ item', 'Layout')
-    setNotice('Duplicated FAQ item.')
-  }
-
-  function deleteFaqItem(fid: string) {
-    const currentSite = normalizeSite(siteRef.current)
-    const items = currentSite.faq ?? defaultFaq
-    if (items.length <= 1) return
-    commitSite({ ...currentSite, faq: items.filter(f => f.id !== fid) }, 'Deleted FAQ item', 'Layout')
-    setSelectedItems([])
-    setNotice('Deleted FAQ item.')
-  }
-
-  function deletePageSection(secId: SectionId) {
-    const currentSite = normalizeSite(siteRef.current)
-    const page = getActivePage(currentSite)
-    if (page.sections.length <= 1) return
-    const nextSections = page.sections.filter(id => id !== secId)
-    const nextPages = (currentSite.pages ?? []).map(p => (p.id === page.id ? { ...p, sections: nextSections } : p))
-    commitSite(
-      {
-        ...currentSite,
-        pages: nextPages,
-        sections: nextSections,
-        about: secId === 'about' ? false : currentSite.about,
-      },
-      `Removed ${sectionLabels[secId]} section`,
-      'Layout',
-    )
-    setSelectedItems([])
-    setNotice(`Removed ${sectionLabels[secId]} section.`)
-  }
-
-  function setDraftElementVisibility(id: string, hidden: boolean) {
-    const currentSite = normalizeSite(siteRef.current)
-    const next = setElementHidden(currentSite, getActivePage(currentSite).id, id, hidden)
-    if (!next) { setNotice('This element cannot be changed in the current page.'); return }
-    const undoIdx = currentRef.current
-    const label = `${hidden ? 'Hidden' : 'Shown'} ${getElementLabel(id)}`
-    commitSite(next, label, 'Layout')
-    setNoticeUndoIndex(undoIdx)
-    setNotice(hidden ? label + ' — content retained in the draft.' : label)
-    if (hidden) setSelectedItems([])
-  }
-
-  function deleteContextElement(id: string) {
-    const currentSite = normalizeSite(siteRef.current)
-    const next = deleteOwnedElement(currentSite, getActivePage(currentSite).id, id)
-    if (!next) { setNotice('Cannot safely delete a shared, linked or unsupported element.'); return }
-    const undoIdx = currentRef.current
-    commitSite(next, `Deleted ${getElementLabel(id)}`, 'Layout')
-    setNoticeUndoIndex(undoIdx)
-    setSelectedItems([])
-  }
-
-  function resetElementGeometry(id: string) {
-    const currentSite = siteRef.current
-    const existing = currentSite.styles[id]
-    if (!existing) return
-    const nextStyle: ElementStyle = { ...existing }
-    delete nextStyle.width
-    delete nextStyle.height
-    delete nextStyle.transform
-    const nextStyles = { ...currentSite.styles }
-    if (Object.keys(nextStyle).length === 0) {
-      delete nextStyles[id]
-    } else {
-      nextStyles[id] = nextStyle
-    }
-    commitSite({ ...currentSite, styles: nextStyles }, `Reset size & position for #${id}`, 'Layout')
-    setNotice('Reset size and position.')
-  }
+  const {addJourneyCard,duplicateJourneyCard,deleteJourneyCard,addPricingPlan,duplicatePricingPlan,deletePricingPlan,addTestimonial,duplicateTestimonial,deleteTestimonial,addFaqItem,duplicateFaqItem,deleteFaqItem,deletePageSection,setDraftElementVisibility,deleteContextElement,resetElementGeometry}=workspaceContentActions({siteRef,currentRef,commitSite,setNotice,setNoticeUndoIndex,setSelectedItems})
 
   function addLog(level: LogLevel, source: string, message: string, depNodeId?: string) {
     const id = nextLogId.current++
@@ -2252,44 +1979,8 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     setSelectedSingle(parentEl)
   }
 
-  function getSelectedMoveMeta() {
-    if (!selected) return { canMoveUp: false, canMoveDown: false, kind: null as null | 'section' | 'card' | 'plan' | 'testimonial' | 'faq-item' | 'hero-row', index: -1 }
-    if (selected.id.startsWith('section-')) {
-      const secId = selected.id.replace('section-', '') as SectionId
-      const active = getActivePage(site).sections
-      const idx = active.indexOf(secId)
-      return { canMoveUp: idx > 0, canMoveDown: idx !== -1 && idx < active.length - 1, kind: 'section' as const, index: idx }
-    }
-    const cardMatch = selected.id.match(/^card-([a-z0-9-]+)$/)
-    if (cardMatch) {
-      const idx = site.journeys.findIndex(t => t.id === cardMatch[1])
-      if (idx !== -1) return { canMoveUp: idx > 0, canMoveDown: idx < site.journeys.length - 1, kind: 'card' as const, index: idx }
-    }
-    const plans = site.pricing ?? defaultPricing
-    const planIdx = plans.findIndex(p => `plan-${p.id}` === selected.id)
-    if (planIdx !== -1) {
-      return { canMoveUp: planIdx > 0, canMoveDown: planIdx < plans.length - 1, kind: 'plan' as const, index: planIdx }
-    }
-    const quotes = site.testimonials ?? defaultTestimonials
-    const quoteIdx = quotes.findIndex(t => `testimonial-${t.id}` === selected.id)
-    if (quoteIdx !== -1) {
-      return { canMoveUp: quoteIdx > 0, canMoveDown: quoteIdx < quotes.length - 1, kind: 'testimonial' as const, index: quoteIdx }
-    }
-    const faqs = site.faq ?? defaultFaq
-    const faqIdx = faqs.findIndex(f => `faq-item-${f.id}` === selected.id)
-    if (faqIdx !== -1) {
-      return { canMoveUp: faqIdx > 0, canMoveDown: faqIdx < faqs.length - 1, kind: 'faq-item' as const, index: faqIdx }
-    }
-    const heroMatch = selected.id.match(/^hero-(kicker|title|subtitle|cta)$/)
-    if (heroMatch) {
-      const idx = site.heroOrder.indexOf(heroMatch[1] as HeroBlockId)
-      return { canMoveUp: idx > 0, canMoveDown: idx !== -1 && idx < site.heroOrder.length - 1, kind: 'hero-row' as const, index: idx }
-    }
-    return { canMoveUp: false, canMoveDown: false, kind: null, index: -1 }
-  }
-
   function moveSelectedElement(delta: -1 | 1) {
-    const meta = getSelectedMoveMeta()
+    const meta = getSelectedMoveMeta(site,selected)
     if (!meta.kind || meta.index === -1) return
     const toIndex = meta.index + delta
     const currentSite = normalizeSite(siteRef.current)
@@ -2320,211 +2011,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     }
   }
 
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (isSystemGraphLocation(window.location)||event.source !== iframeRef.current?.contentWindow) return
-      const data = event.data
-      if (!data || typeof data !== 'object') return
-
-      if (data.type === 'os-deselect') {
-        setContextMenu(null)
-        setSelectedItems([])
-        return
-      }
-
-      if (data.type === 'os-select' && typeof data.id === 'string') {
-        setContextMenu(null)
-        setHoverPreviewSite(null)
-        const el: SelectedElement = {
-          id: data.id,
-          tag: String(data.tag || 'div'),
-          label: getElementLabel(data.id),
-          kind: data.kind === 'media' || data.kind === 'container' ? data.kind : 'text',
-          text: String(data.text || ''),
-          color: String(data.color || ''),
-          backgroundColor: String(data.backgroundColor || ''),
-          src: data.src ? String(data.src) : undefined,
-          mediaKind: data.mediaKind === 'video' ? 'video' : data.mediaKind === 'image' ? 'image' : undefined,
-        }
-        if (data.shiftKey) {
-          setSelectedItems(prev => {
-            const exists = prev.some(item => item.id === el.id)
-            if (exists) return data.keepFocus ? prev : prev.filter(item => item.id !== el.id)
-            if (data.keepFocus && prev.length > 0) {
-              return [el, ...prev]
-            }
-            return [...prev, el]
-          })
-        } else {
-          setSelectedItems([el])
-        }
-        if (expanded) setExpanded(false)
-        if (!data.keepFocus) {
-          setMobilePanel('chat')
-          requestAnimationFrame(() => input.current?.focus())
-        }
-        return
-      }
-
-      if (data.type === 'os-context-menu' && data.element && typeof data.element.id === 'string') {
-        const raw = data.element
-        const el: SelectedElement = {
-          id: raw.id,
-          tag: String(raw.tag || 'div'),
-          label: getElementLabel(raw.id),
-          kind: raw.kind === 'media' || raw.kind === 'container' ? raw.kind : 'text',
-          text: String(raw.text || ''),
-          color: String(raw.color || ''),
-          backgroundColor: String(raw.backgroundColor || ''),
-          src: raw.src ? String(raw.src) : undefined,
-          mediaKind: raw.mediaKind === 'video' ? 'video' : raw.mediaKind === 'image' ? 'image' : undefined,
-        }
-        setSelectedItems([el])
-        if (expanded) setExpanded(false)
-        const rect = iframeRef.current?.getBoundingClientRect()
-        setContextMenu({
-          x: (rect?.left ?? 0) + Number(data.clientX || 0),
-          y: (rect?.top ?? 0) + Number(data.clientY || 0),
-          elementId: el.id,
-        })
-        return
-      }
-
-      if (data.type === 'os-context-menu-browse' && typeof data.id === 'string') {
-        const el: SelectedElement = {
-          id: data.id,
-          tag: String(data.tag || 'div'),
-          label: getElementLabel(data.id),
-          kind: data.kind === 'media' || data.kind === 'container' ? data.kind : 'text',
-          text: String(data.text || ''),
-          color: '',
-          backgroundColor: '',
-          src: data.src ? String(data.src) : undefined,
-          mediaKind: data.mediaKind === 'video' ? 'video' : data.mediaKind === 'image' ? 'image' : undefined,
-        }
-        setEditMode(true)
-        setSelectedItems([el])
-        if (expanded) setExpanded(false)
-        const rect = iframeRef.current?.getBoundingClientRect()
-        setContextMenu({
-          x: (rect?.left ?? 0) + Number(data.clientX || 0),
-          y: (rect?.top ?? 0) + Number(data.clientY || 0),
-          elementId: el.id,
-        })
-        return
-      }
-
-      if (data.type === 'os-scroll-y' && typeof data.y === 'number') {
-        lastScrollYRef.current = Math.max(0, Math.round(data.y))
-        return
-      }
-
-      if (data.type === 'os-dirty-edit') {
-        if (editModeRef.current) setEditDirty(true)
-        return
-      }
-
-      if (data.type === 'os-update-text' && typeof data.id === 'string' && typeof data.text === 'string') {
-        updateElementText(data.id, data.text)
-        return
-      }
-
-      if (data.type === 'os-update-geometry' && typeof data.id === 'string') {
-        const patch: Partial<ElementStyle> = {}
-        if (typeof data.transform === 'string') patch.transform = data.transform
-        if (typeof data.width === 'string') patch.width = data.width
-        if (typeof data.height === 'string') patch.height = data.height
-        if (Object.keys(patch).length > 0) {
-          const actionLabel = data.mode === 'move' ? 'Moved' : 'Resized'
-          updateElementStyle(data.id, patch, `${actionLabel} #${data.id}`)
-        }
-        return
-      }
-
-      if (data.type === 'os-navigate-page' && typeof data.pageId === 'string') {
-        switchSitePage(data.pageId)
-        return
-      }
-
-      if (data.type === 'os-navigate-page-slug' && typeof data.slug === 'string') {
-        const currentSite = normalizeSite(siteRef.current)
-        const target = (currentSite.pages ?? []).find(p => p.slug === data.slug)
-        if (target) switchSitePage(target.id)
-        return
-      }
-
-      if (data.type === 'os-navigate-section' && typeof data.sectionId === 'string') {
-        const sectionAlias: Record<string, SectionId> = {
-          top: 'hero',
-          hero: 'hero',
-          journeys: 'journeys',
-          'trip-list': 'journeys',
-          about: 'about',
-          pricing: 'pricing',
-          testimonials: 'testimonials',
-          faq: 'faq',
-        }
-        const wanted = sectionAlias[data.sectionId] ?? (data.sectionId as SectionId)
-        const currentSite = normalizeSite(siteRef.current)
-        const targetPage = (currentSite.pages ?? []).find(p => p.sections.includes(wanted))
-        if (targetPage) {
-          switchSitePage(targetPage.id)
-        }
-        return
-      }
-
-      if (data.type === 'os-reorder-sections') {
-        const currentSite = normalizeSite(siteRef.current)
-        const page = getActivePage(currentSite)
-        const active = page.sections
-        const fromIndex = active.indexOf(data.fromId as SectionId)
-        const toIndex = active.indexOf(data.toId as SectionId)
-        if (fromIndex !== -1 && toIndex !== -1 && fromIndex !== toIndex) {
-          const next = reorderArray(active, fromIndex, toIndex, data.position === 'after' ? 'after' : 'before')
-          const nextPages = (currentSite.pages ?? []).map(p => (p.id === page.id ? { ...p, sections: next } : p))
-          commitSite(
-            { ...currentSite, pages: nextPages, sections: next },
-            `Reordered sections: ${next.map(id => sectionLabels[id]).join(', ')}`,
-            'Layout',
-          )
-        }
-        return
-      }
-
-      if (data.type === 'os-reorder-cards') {
-        const currentSite = siteRef.current
-        const fromIndex = Number(data.fromIndex)
-        const toIndex = Number(data.toIndex)
-        if (fromIndex !== toIndex) {
-          const next = reorderArray(currentSite.journeys, fromIndex, toIndex, data.position === 'after' ? 'after' : 'before')
-          commitSite(
-            { ...currentSite, journeys: next },
-            `Reordered cards: ${next.map(t => t.name).join(', ')}`,
-            'Layout',
-          )
-        }
-        return
-      }
-
-      if (data.type === 'os-reorder-hero-rows') {
-        const currentSite = siteRef.current
-        const fromIndex = currentSite.heroOrder.indexOf(data.fromId as HeroBlockId)
-        const toIndex = currentSite.heroOrder.indexOf(data.toId as HeroBlockId)
-        if (fromIndex !== -1 && toIndex !== -1 && fromIndex !== toIndex) {
-          const next = reorderArray(currentSite.heroOrder, fromIndex, toIndex, data.position === 'after' ? 'after' : 'before')
-          commitSite(
-            { ...currentSite, heroOrder: next },
-            `Reordered hero rows`,
-            'Layout',
-            `Reordered hero rows: ${next.join(', ')}.`,
-          )
-        }
-      }
-    }
-
-    window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
-  }, [expanded])
+  useWorkspacePreviewEvents({iframeRef,input,siteRef,editModeRef,lastScrollYRef,expanded,setExpanded,setContextMenu,setSelectedItems,setHoverPreviewSite,setMobilePanel,setEditMode,setEditDirty,updateElementText,updateElementStyle,switchSitePage,commitSite})
 
   useEffect(() => {
     const onError = (event: ErrorEvent) => {
@@ -4998,7 +4485,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     }
   }
 
-  const moveMeta = getSelectedMoveMeta()
+  const moveMeta = getSelectedMoveMeta(site,selected)
   const parentId = selected ? getParentElementId(selected.id) : null
   const parentLabel = parentId ? getElementLabel(parentId) : null
   const hasSelectedOverrides = selected
@@ -5099,7 +4586,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
       onSignOut={() => {
         if(privateAdminActive)closePrivateAdmin(true);void signOutUser().then(() => setNotice('Signed out. Local drafts remain saved.'))
       }}
-    />} chat={systemUser?<Suspense fallback={<span role="status" className="sr-only">Loading Dojo</span>}><OwnerScopeChat embedded getToken={privateAdminToken} ownerGraphUser={systemUser} ownerQueue={systemScope.queue} onMatrixGraphCommand={systemScope.editMatrixGraph} onMatrixGraphCheck={systemScope.checkMatrixGraph} onConversationGraph={systemScope.setConversationGraph} activeView={systemScope.view} onNavigateView={view=>{systemScope.selectElement('');systemScope.navigate(view);setMobilePanel('preview')}} onInspectSourceLeaf={id=>{const fn=systemScope.sourceDiagnostics?.moduleGraph?sourceFunctionById(systemScope.sourceDiagnostics.moduleGraph,id):null,path=fn?.path??pathFromModuleId(id);if(!path)return false;systemScope.inspectSourceFile(path,fn??undefined);setMobilePanel('preview');return true}} selectedSourceVisual={systemScope.selectedVisual} selectedSourceInspectorOpen={systemScope.selectionInspectorOpen} onToggleSourceInspector={systemScope.setSelectionInspectorOpen} selectedSourceTab={systemScope.selectionTab} selectedSourceElement={systemScope.renderedGraph?.elements.find(e=>e.id===systemScope.selectedElement)??sourceProjectElement(systemScope.selectedElement)} onClearSourceSelection={()=>systemScope.selectElement('')} onPrepareVisualSource={request=>{systemScope.prepare(request);setMobilePanel('preview')}} liveFault={systemScope.faultElement} observedMissing={systemScope.renderedGraph?.missingBindings??[]} onStressLeaf={systemScope.stressLeaf} onRepairFault={systemScope.repairFault} sourceSite={sourceProjectSite??undefined} onComponentGraphCreated={systemScope.retainGenerated} sourceDiagnosticsChanged={systemScope.setSourceDiagnostics} requestedDojo={systemScope.requestedDojo} acknowledgeDojo={systemScope.acknowledgeDojo} sourceStatus={systemScope.sourceStatus} sourceJob={systemScope.sourceJob.state} onSourceLabelRequest={(request,revision)=>{systemScope.prepare(request,revision);setMobilePanel('preview')}} onSourceImportRequest={path=>{systemScope.prepareImport(path);setMobilePanel('preview')}} onDiagnosticCandidate={(path,revision)=>{systemScope.prepareImport(path);systemScope.sourceJob.startImport({path,revision});setMobilePanel('preview')}} onClose={()=>closePrivateAdmin()}/></Suspense>:<>
+    />} chat={systemUser?<WorkspaceSystemChat systemUser={systemUser} systemScope={systemScope} sourceProjectSite={sourceProjectSite} getToken={privateAdminToken} setMobilePanel={setMobilePanel} onClose={()=>closePrivateAdmin()}/>:<>
         <ProjectChatTranscript scrollRef={chat}>
             {hasDraft&&!logoStudioOpen&&<LiveDojoPass busy={localBuildBusy||Boolean(activeRun)} disabled={!goalPassOwnerReady(auth.currentUser?.uid??null)} onRun={text=>{if(prompt.trim()||repairDraftRef.current||localMessagesRef.current.some(m=>m.repairQuestion&&!m.clarifySubmitted&&m.clarifyingQuestions?.length&&resolveRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,m.repairQuestion))){setNotice('Finish or cancel the current chat input first. Your unsent prompt is preserved.');return false}const plan=parseGoalPass(text,siteRef.current);if(!plan){setNotice('This goal is outside the qualified local graph recipes. No changes made.');return false}void executeGoalPass(text,plan);return true}}/>}
             {messages.length === 0 && !activeRun && (
@@ -5904,13 +5391,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
             />
           </div>}
         </div>
-        {privateAdminActive?<DiagnosticsDrawer matrixWorkspace
-          drawerOpen={sourceDrawerOpen} setDrawerOpen={setSourceDrawerOpen} logFilter={sourceLogFilter} setLogFilter={setSourceLogFilter}
-          onToggleFilter={filter=>{setSourceDrawerOpen(open=>!(open&&sourceLogFilter===filter));setSourceLogFilter(filter)}}
-          logs={sourceLogs} visibleLogs={sourceLogFilter==='all'?sourceLogs:sourceLogs.filter(l=>l.level===sourceLogFilter)}
-          errorCount={sourceLogs.filter(l=>l.level==='error').length} warningCount={sourceLogs.filter(l=>l.level==='warning').length} infoCount={sourceLogs.filter(l=>l.level==='info').length}
-          onClearLogs={()=>{systemScope.setSourceDiagnostics(null)}} onQuickFix={entry=>{if(entry.depNodeId){openSystemLogComponent(entry)}else if(entry.level==='error'){systemScope.askDojo(systemScope.faultElement?'Repair broken leaf':'Fix the code');setMobilePanel('chat')}}}
-          getQuickActionLabel={entry=>entry.depNodeId?'Inspect component':entry.level==='error'?'Fix with Dojo':'Inspect'} onShowMap={openSystemLogComponent} onOpenDependencyMap={()=>{systemScope.selectElement('');systemScope.navigate('dependencies');setSourceDrawerOpen(false)}} dependencyView={systemScope.view==='dependencies'||systemScope.view==='todo'?systemScope.view:undefined} focusedGraphName={focusedMatrixGraph??sourceTree.root.label} currentVersionNumber={1} versionLabel={systemScope.sourceStatus?.candidate?.revision.slice(0,8)??'Matrix'} responsiveStatus="pending" onShowResponsive={()=>systemScope.navigate('dependencies')} hostInstancePair={hostInstancePair} siteInstancePair={siteInstancePair} />:<DiagnosticsDrawer
+        {privateAdminActive?<WorkspaceSystemDiagnostics systemScope={systemScope} sourceDrawerOpen={sourceDrawerOpen} setSourceDrawerOpen={setSourceDrawerOpen} sourceLogFilter={sourceLogFilter} setSourceLogFilter={setSourceLogFilter} sourceLogs={sourceLogs} openSystemLogComponent={openSystemLogComponent} focusedGraphName={focusedMatrixGraph??sourceTree.root.label} setMobilePanel={setMobilePanel} hostInstancePair={hostInstancePair} siteInstancePair={siteInstancePair}/>:<DiagnosticsDrawer
           drawerOpen={drawerOpen}
           setDrawerOpen={setDrawerOpen}
           logFilter={logFilter}
@@ -5941,102 +5422,17 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
       </>} />
 
     {!privateAdminActive&&<>
-    <div
-      aria-hidden={!historyOpen}
-      onClick={() => setHistoryOpen(false)}
-      className={`fixed inset-0 z-40 bg-black/55 backdrop-blur-[1px] transition-opacity duration-200 ${historyOpen ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
-    />
-    <aside
-      aria-label="History changelog"
-      aria-hidden={!historyOpen}
-      inert={!historyOpen}
-      className={`fixed inset-y-0 right-0 z-50 flex w-[min(92vw,372px)] flex-col border-l border-line bg-panel shadow-2xl transition-transform duration-200 ease-out ${historyOpen ? 'translate-x-0' : 'pointer-events-none translate-x-full'}`}
-    >
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-4 py-3.5">
-        <div className="flex items-center gap-2">
-          <Icon name="history" size={16} />
-          <h2 className="text-sm font-semibold text-white">History changelog</h2>
-          <span className="rounded-md bg-raised px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted">
-            {versions.length}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setHistoryOpen(false)}
-          aria-label="Close history changelog"
-          className="inline-flex size-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-white"
-        >
-          <Icon name="close" size={16} />
-        </button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
-        <ol className="relative space-y-3 before:absolute before:top-3 before:bottom-3 before:left-[11px] before:w-px before:bg-line">
-          {versions
-            .map((version, index) => ({ version, index }))
-            .reverse()
-            .map(({ version, index }) => {
-              const isCurrent = index === current
-              return (
-                <li key={index} className="relative pl-7">
-                  <span
-                    aria-hidden="true"
-                    className={`absolute top-2.5 left-1.5 size-2.5 rounded-full border-2 border-panel ${isCurrent ? 'bg-white' : version.published ? 'bg-sky-400' : 'bg-line'}`}
-                  />
-                  <div className={`rounded-xl p-3 transition-colors ${isCurrent ? 'bg-white/[0.08]' : 'bg-white/[0.035] hover:bg-white/[0.06]'}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-[11px] font-bold text-white">V{index + 1}</span>
-                        {isCurrent && (
-                          <span className="rounded bg-white px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-black">
-                            Current
-                          </span>
-                        )}
-                        {version.published && (
-                          <span title="Local legacy release flag; check Published links for server-confirmed state" className="rounded bg-white/[0.12] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-white/80">
-                            Marked
-                          </span>
-                        )}
-                      </div>
-                      {version.time && (
-                        <time className="tabular-nums text-[10px] text-muted">{version.time}</time>
-                      )}
-                    </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-ink wrap-break-word">{version.label}</p>
-                    <div className="mt-3 flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={isCurrent}
-                        onClick={() => rollbackToVersion(index)}
-                        className="inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-lg bg-white/[0.07] px-2.5 text-[11px] font-medium text-ink transition-colors hover:bg-white/[0.13] hover:text-white disabled:opacity-35"
-                      >
-                        <Icon name="history" size={12} />
-                        <span>{isCurrent ? 'Active' : 'Roll back'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={version.site.buildPhase === 'awaiting-clarification'}
-                        onClick={() => {
-                          if (version.site.buildPhase === 'awaiting-clarification') return
-                          const capabilityBlockers=capabilityReleaseBlockers(version.capabilityBindings,version.site)
-                          if(capabilityBlockers.length){setNotice(capabilityBlockers[0]);return}
-                          setPublishConnectionsOpen(false)
-                          setPublishTarget({ site: version.site, versionIndex: index })
-                          setPublishModalOpen(true)
-                        }}
-                        className="inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-lg bg-white px-2.5 text-[11px] font-semibold text-black transition-colors hover:bg-white/90"
-                      >
-                        <Icon name="globe" size={12} />
-                        <span>Publish</span>
-                      </button>
-                    </div>
-                  </div>
-                </li>
-              )
-            })}
-        </ol>
-      </div>
-    </aside>
+    <WorkspaceHistoryDrawer historyOpen={historyOpen} versions={versions} current={current} onClose={()=>setHistoryOpen(false)} onRollback={rollbackToVersion} onPublish={(version,index)=>{
+      if (version.site.buildPhase === 'awaiting-clarification') return
+      const capabilityBlockers=capabilityReleaseBlockers(version.capabilityBindings,version.site)
+      if(capabilityBlockers.length){setNotice(capabilityBlockers[0]);return}
+      setPublishConnectionsOpen(false)
+      setPublishTarget({site:version.site,versionIndex:index})
+      setPublishModalOpen(true)
+    }}/>
+    </>}
     {privateAdminActive&&systemUser&&systemScope.ready&&systemScope.publishRequested&&<Suspense fallback={null}><OwnerScopePublish key={systemUser.uid} user={systemUser} graph={sourceTree.root} job={systemScope.sourceJob} priorDiagnostics={systemScope.sourceDiagnostics} onDiagnostics={systemScope.setSourceDiagnostics} onClose={systemScope.closePublish} onPrepareCandidate={()=>systemScope.navigate('source')} onInspect={id=>{if(sourceTree.nodeMap[id]){systemScope.selectElement(id);systemScope.navigate('dependencies');setSourceMapFocusKey(n=>n+1);setMobilePanel('preview')}else setNotice('This compiler diagnostic has no exact mapped component yet. Audit source first.')}}/></Suspense>}
+    {!privateAdminActive&&<>
     <PublishModal
       open={publishModalOpen&&!privateAdminActive}
       startInConnections={publishConnectionsOpen}
@@ -6124,86 +5520,17 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
         setMobilePanel('preview')
       }}
     />
-    {contextMenu && selected && contextMenu.elementId === selected.id && (() => {
-      const cardMatch = site.journeys.find(t => `card-${t.id}` === selected.id)
-      const plans = site.pricing ?? defaultPricing
-      const planMatch = plans.find(p => `plan-${p.id}` === selected.id)
-      const quotes = site.testimonials ?? defaultTestimonials
-      const quoteMatch = quotes.find(t => `testimonial-${t.id}` === selected.id)
-      const faqs = site.faq ?? defaultFaq
-      const faqMatch = faqs.find(f => `faq-item-${f.id}` === selected.id)
-      const canDup = Boolean(cardMatch || planMatch || quoteMatch || faqMatch)
-      const deleteTarget = safeDeleteTarget(site,activePage.id,selected.id)
-      const canDel = Boolean(deleteTarget)
-      const hidden = hiddenOnPage(site,activePage.id).includes(selected.id)
-      const canHide = canHideElement(site,activePage.id,selected.id)
-      const selStyle = site.styles[selected.id]
-      const hasGeom = Boolean(selStyle?.width || selStyle?.height || selStyle?.transform)
-      const selectedDependency=(()=>{try{return hoverPreviewSite?null:resolvePreviewDependency(buildDependencyMap(site),selectionGraph??buildElementGraph(site),selected,activePage.id)}catch{return null}})()
-      let pairDecision:GraphPairDecision;try{pairDecision=planGraphPair(site,[selected],selectionGraph??buildElementGraph(site))}catch{pairDecision={reason:'The exact renderer graph for '+selected.id+' could not be read.'}}
-      return (
-        <PreviewContextMenu
-          x={contextMenu.x}
-          y={contextMenu.y}
-          selected={selected}
-          parentLabel={parentLabel}
-          hasOverrides={hasSelectedOverrides}
-          hasGeometryOverrides={hasGeom}
-          canMoveUp={moveMeta.canMoveUp}
-          canMoveDown={moveMeta.canMoveDown}
-          canDuplicate={canDup}
-          canDelete={canDel}
-          deleteLabel="Delete"
-          deleteDetail={deleteTarget?.kind === 'record' ? 'Remove this page-owned item and its own saved overrides. Other items remain intact. Undo restores the previous revision.' : 'Remove this section from this page. Its reusable content records are retained. Undo restores the previous revision.'}
-          canHide={canHide}
-          hidden={hidden}
-          onVisibility={() => setDraftElementVisibility(selected.id,!hidden)}
-          onClose={() => setContextMenu(null)}
-          onOpenTab={(tab, mediaTab) => {
-            setToolsOpen(true)
-            setInspectorFocus(prev => ({ tab, mediaTab, token: prev.token + 1 }))
-            setMobilePanel('chat')
-          }}
-          aiPairAvailable={Boolean(pairDecision.plan&&!activeRun&&!localBuildBusy)}
-          aiPairReason={pairDecision.reason??(activeRun||localBuildBusy?'Wait for the current Dojo task to complete.':undefined)}
-          onViewDependency={selectedDependency?()=>{if(currentRef.current!==current||activeProjectIdRef.current!==activeProjectId||getActivePage(siteRef.current).id!==activePage.id){setNotice('Selection changed. Reopen the current element menu.');return}let live=null;try{live=resolvePreviewDependency(buildDependencyMap(siteRef.current),buildElementGraph(siteRef.current),selected,activePage.id)}catch{}if(!live||live.id!==selectedDependency.id){setNotice('The selected dependency is no longer uniquely available.');return}openDepMapForNode({level:'info',depNodeId:live.id})}:undefined}
-          onAskAiPair={() => void startGraphPair('Compare A/B styles for '+selected.label,[selected],false)}
-          onDuplicate={
-            cardMatch
-              ? () => duplicateJourneyCard(cardMatch.id)
-              : planMatch
-                ? () => duplicatePricingPlan(planMatch.id)
-                : quoteMatch
-                  ? () => duplicateTestimonial(quoteMatch.id)
-                  : faqMatch
-                    ? () => duplicateFaqItem(faqMatch.id)
-                    : undefined
-          }
-          onMove={moveSelectedElement}
-          onSelectParent={selectParentElement}
-          onReset={() => resetElementOverrides(selected.id)}
-          onResetGeometry={() => resetElementGeometry(selected.id)}
-          onDelete={() => deleteContextElement(selected.id)}
-        />
-      )
-    })()}
-    <div role="status" className={notice ? 'os-studio-notice absolute right-3 top-[72px] z-10 flex max-w-[calc(100%-1.5rem)] max-h-[calc(100%-5rem)] overflow-y-auto overscroll-contain items-center gap-2 rounded-xl bg-[#1a1a1c]/95 px-3 py-2 text-xs text-white shadow-[0_14px_40px_rgba(0,0,0,0.62)] backdrop-blur-xl lg:bottom-12 lg:top-auto lg:gap-3 lg:px-4 lg:py-2.5 lg:text-sm' : 'sr-only top-0 left-0'}>
-      <span className="min-w-0 break-words">{notice}</span>
-      {notice && noticeUndoIndex !== null && (
-        <button
-          type="button"
-          onClick={() => {
-            rollbackToVersion(noticeUndoIndex)
-            setNoticeUndoIndex(null)
-            setNotice('')
-          }}
-          className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-black hover:bg-white/90"
-        >
-          Undo
-        </button>
-      )}
-      {notice && <button type="button" aria-label="Dismiss notification" onClick={()=>{setNotice('');setNoticeUndoIndex(null)}} className="grid size-7 shrink-0 place-items-center rounded-md text-white/65 hover:bg-white/10 hover:text-white "><Icon name="close" size={13}/></button>}
-    </div>
+    <WorkspaceSelectionMenu contextMenu={contextMenu} selected={selected} site={site} pageId={activePage.id} parentLabel={parentLabel}
+      hasSelectedOverrides={hasSelectedOverrides} moveMeta={moveMeta} hoverPreviewSite={hoverPreviewSite} selectionGraph={selectionGraph}
+      busy={Boolean(activeRun||localBuildBusy)} onClose={()=>setContextMenu(null)}
+      onOpenTab={(tab,mediaTab)=>{setToolsOpen(true);setInspectorFocus(prev=>({tab,mediaTab,token:prev.token+1}));setMobilePanel('chat')}}
+      onViewDependency={expectedId=>{if(!selected)return;if(currentRef.current!==current||activeProjectIdRef.current!==activeProjectId||getActivePage(siteRef.current).id!==activePage.id){setNotice('Selection changed. Reopen the current element menu.');return}let live=null;try{live=resolvePreviewDependency(buildDependencyMap(siteRef.current),buildElementGraph(siteRef.current),selected,activePage.id)}catch{}if(!live||live.id!==expectedId){setNotice('The selected dependency is no longer uniquely available.');return}openDepMapForNode({level:'info',depNodeId:live.id})}}
+      onAskAiPair={()=>{if(selected)void startGraphPair('Compare A/B styles for '+selected.label,[selected],false)}}
+      setDraftElementVisibility={setDraftElementVisibility} duplicateJourneyCard={duplicateJourneyCard} duplicatePricingPlan={duplicatePricingPlan}
+      duplicateTestimonial={duplicateTestimonial} duplicateFaqItem={duplicateFaqItem} moveSelectedElement={moveSelectedElement}
+      selectParentElement={selectParentElement} resetElementOverrides={resetElementOverrides} resetElementGeometry={resetElementGeometry}
+      deleteContextElement={deleteContextElement}/>
+    <WorkspaceNotice notice={notice} noticeUndoIndex={noticeUndoIndex} onUndo={index=>{rollbackToVersion(index);setNoticeUndoIndex(null);setNotice('')}} onDismiss={()=>{setNotice('');setNoticeUndoIndex(null)}}/>
     <OnboardingTour open={tourOpen} onClose={() => setTourOpen(false)} />
     </>}
   </div>{routeOverlay}</>
