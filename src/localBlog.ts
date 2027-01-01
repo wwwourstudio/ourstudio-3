@@ -1,6 +1,7 @@
 import {matchDirectBlog,originalLocalPrompt} from './promptBrief'
 import type {Site} from './builderData'
 import {attachModuleToSite,createDefaultModule,normalizeModule} from './modules'
+import {ownerBlogModule,createOwnerArticle} from './site-modules/owner-blog'
 import {paletteFromAccent} from './brandPalette'
 
 // Only a direct new-blog brief selects this local authoring workflow. Other
@@ -24,19 +25,18 @@ export function startBlog(base:Site,brief:string):Site|null {
 }
 
 export function saveArticle(site:Site,id:string,title:string,body:string,category:string):Site {
-  const blog=site.modules?.find(m=>m.id==='blog')
-  if(site.sourceKind!=='ourstudio.blog.v1'||blog?.data.kind!=='blog')throw Error('This blog is no longer open.')
+  const blog=ownerBlogModule(site)
+  if(blog?.data.kind!=='blog')throw Error('This blog is no longer open.')
   title=title.trim();body=body.trim();category=category.trim()||'Journal'
   if(!title||!body||title.length>120||body.length>12000||category.length>32||category.toLowerCase()==='all')throw Error('Enter a title, story and a category other than All.')
   const posts=[...blog.data.posts]
   const index=posts.findIndex(p=>p.id===id)
   if(id && index<0)throw Error('This article has changed. Reopen it to edit.')
-  const post={id:id||crypto.randomUUID(),title,category,body,excerpt:body.slice(0,160),author:'',date:'',imageIndex:0,
-    readTime:Math.ceil(body.split(/\s+/).length/220)+' min read'}
+  const post=createOwnerArticle(id||crypto.randomUUID(),title,body,category)
   if(index<0)posts.unshift(post)
   else posts[index]={...posts[index],...post}
   const updated=normalizeModule({...blog,data:{...blog.data,posts,categories:['All',...new Set(posts.map(p=>p.category))]}})
   const textOverrides={...site.textOverrides}
-  for(const field of ['title','excerpt'])delete textOverrides['mod-blog-post-'+post.id+'-'+field]
+  for(const field of ['title','excerpt'])delete textOverrides['mod-'+blog.id+'-post-'+post.id+'-'+field]
   return {...site,textOverrides,modules:site.modules?.map(m=>m===blog?updated:m)}
 }

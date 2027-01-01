@@ -1,3 +1,4 @@
+import {ProjectMessageCard} from './components/project-message/ProjectMessageCard'
 import {routeSpecialPrompt} from './workspace-prompt/routeSpecialPrompt'
 import {routeEvidencePrompt} from './workspace-prompt/routeEvidencePrompt'
 import {routeRequirementPrompt} from './workspace-prompt/routeRequirementPrompt'
@@ -30,7 +31,7 @@ import {canonicalJson,sha256} from './releaseProtocol'
 import {bindSiteNeoDagScope} from './siteNeoDependencyDag'
 import {neoDagSummary,type NeoDagExecution,type NeoDagMapRun} from './neoDagPresentation'
 import {neoIdForNode} from './neoDependencyDag'
-import {runLocalGraph} from './localCompute'
+import {workspaceApprovedLocalPlanActions} from './workspaceApprovedLocalPlanActions'
 import { assistantPlainText, exactRewindVersion, messageTiming, timestampAppendedMessages } from './chatMessageActions'
 import {BrandKitWorkflowCard} from './components/BrandKitWorkflowCard'
 import {BRAND_KIT_LEAF} from './brandKitWorkflow'
@@ -40,7 +41,6 @@ import {useGuestPersistence} from './workspace-owner/useGuestPersistence'
 import {useGuestRecovery} from './workspace-owner/useGuestRecovery'
 import {FooterSocialCard} from './components/FooterSocialCard'
 import {type RepairQuestionBinding} from './repairQuestion'
-import {canRequestOwnerAnswer} from './dependencyMap'
 import {deriveProjectChecklist} from './projectChecklist'
 import {ProjectChecklistCard} from './components/ProjectChecklistCard'
 import {WorkspaceEditorToolPanel} from './components/WorkspaceEditorToolPanel'
@@ -69,27 +69,25 @@ import {Assistant,OurStudioSparkle,projectAssistantPresentation,activeProjectAss
 import {builderNextActions,isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
 import {rankDojoSuggestions,type SuggestionRequest} from './neoComposerRank'
 import {builderComposerDrafts} from './builderComposerDrafts'
-import {DomainChoicePanel,initialDomainDraft,type DomainFormDraft} from './components/DomainChoicePanel'
+import {exportWorkspaceSite} from './workspaceSiteExport'
+import {useWorkspaceReleaseState} from './useWorkspaceReleaseState'
 import {validReleaseChatAction} from './releaseChatAction'
 import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
 import {checkOwnerAdminGraphAccess} from './firebaseOwnerAdminAccess'
-import {useSystemEditorScope,systemEditorIdentity,systemEditorPages} from './useSystemEditorScope'
+import {useSystemEditorScope} from './useSystemEditorScope'
 import {SYSTEM_PROJECT_ID} from './protectedSystemProject'
 import {queueQuestionBlock as composerQuestionBlock} from './promptQueue'
 import {PrivateChatMemoryCard,useProjectChatRollup} from './components/PrivateChatMemoryCard'
 import {BrandKitSummary} from './components/BrandKitSummary'
 import { buildElementGraph } from './elementGraph'
 import {selectedElementRole} from './selectedElementRole'
-import {resolvePreviewDependency} from './todoContext'
 import {historicalProgress} from './chatProgressPresentation'
 import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, verifyResponsiveSite, type ResponsiveEvidence } from './responsiveVerification'
-import { compileApprovedGraph, GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
-import { discoverPrivateDojoStage, executePrivateDojoStage } from './privateDojoStageClient'
+import { GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type SetStateAction } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
   requestAiImages,
-  slugifyPage,
 } from './aiClient'
 import { computeVariantDiff } from './abDiff'
 import { extractVariantVisualPreview } from './abScope'
@@ -99,18 +97,19 @@ import { saveCloudProject } from './cloudProjects'
 import {
   autoCompileSite,
   buildDependencyMap,
-  findFailingLeafPath,
   getNodeAncestors,
-  fixDependencyNode,
   requiresOwnerInput,
   type AccountDepContext,
   type AccountViewId,
 } from './dependencyMap'
 import { AuthModal } from './components/AuthModal'
-import { BuilderHeader } from './components/BuilderHeader'
+import {WorkspaceBuilderHeader} from './components/WorkspaceBuilderHeader'
+import {WorkspacePreviewToolbar} from './components/WorkspacePreviewToolbar'
+import {WorkspaceSitePublishReview} from './components/WorkspaceSitePublishReview'
+import {WorkspaceSiteAccountDialog} from './components/WorkspaceSiteAccountDialog'
+import {WorkspaceSelectionActionsMenu} from './components/WorkspaceSelectionActionsMenu'
 import { DiagnosticsDrawer } from './components/DiagnosticsDrawer'
 import { Icon, icons, minimalIcon } from './components/Icon'
-import { PreviewToolbar } from './components/PreviewToolbar'
 import { answerHomeContext, homeRevisionKey } from './homeComposerContext'
 import {mobilePlanningPanel} from './mobilePlanningPanel'
 import {PlanningWorkingMap} from './components/PlanningWorkingMap'
@@ -141,7 +140,6 @@ import { PlanReviewCard } from './PlanReviewCard'
 import { CapabilityInstallCard } from './components/CapabilityInstallCard'
 import {capabilityReleaseBlockers,type CapabilityBindings} from './capabilityInstallFlow'
 import {type ContextMenuMediaTab,type ContextMenuTab} from './PreviewContextMenu'
-import {WorkspaceSelectionMenu} from './components/WorkspaceSelectionMenu'
 import {workspaceVerifiedRepairActions} from './workspaceVerifiedRepairActions'
 import {workspaceMapOwnerInputActions} from './workspaceMapOwnerInputActions'
 import {workspaceResponsiveRepairActions} from './workspaceResponsiveRepairActions'
@@ -161,8 +159,6 @@ import {useWorkspacePreviewEvents} from './useWorkspacePreviewEvents'
 import {useWorkspacePreviewBridge} from './useWorkspacePreviewBridge'
 import {useWorkspacePreviewDocument} from './useWorkspacePreviewDocument'
 import {getSelectedMoveMeta} from './editorSelectionOperations'
-import { canHideElement, hiddenOnPage, setElementHidden, safeDeleteTarget, deleteOwnedElement } from './elementVisibility'
-import { PublishModal } from './PublishModal'
 import { ThinkingTodo, type TodoRunState } from './ThinkingTodo'
 import { VisualABCard, type VisualPreset } from './VisualABCard'
 import { WaveguideBackground } from './WaveguideBackground'
@@ -176,7 +172,6 @@ import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE,isDojoUnavailableMessage } from 
 import { readWorkspaceLocation, workspaceRouteProject, workspaceHref, isSystemGraphLocation, SYSTEM_PREVIEW_HREF, SYSTEM_TODO_HREF, systemWorkspaceReturnState, systemWorkspaceReturnProject } from './workspaceRoute'
 import {
   assets,
-  documentFor,
   getActivePage,
   getElementLabel,
   getParentElementId,
@@ -201,7 +196,6 @@ function formatTime() {
   return new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
-const scopeNoop=()=>{}
 /** The owner is the lifecycle boundary for every editor state, ref, async callback and cache. */
 export default function App() {
   const [identity, setIdentity] = useState<User | null | undefined>(OWNER_LOCAL_ONLY?null:undefined)
@@ -324,20 +318,9 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const [verifiedAccountReady,setVerifiedAccountReady]=useState(Boolean(authUser?.emailVerified))
   const [authModalOpen, setAuthModalOpen] = useState(Boolean(authUser&&!authUser.emailVerified))
   const [authModalView, setAuthModalView] = useState<AccountViewId>(authUser&&!authUser.emailVerified?'verify':'signin')
-  const [publishModalOpen, setPublishModalOpen] = useState(false)
-  const [publishConnectionsOpen,setPublishConnectionsOpen]=useState(false)
-  const [domainDraftRecord,setDomainDraftRecord]=useState<{scope:string;draft:DomainFormDraft}|null>(null)
-  const domainScope=(index:number)=>JSON.stringify([authUser?.uid??null,activeProjectId,index])
-  const domainDraftAt=(index:number)=>domainDraftRecord?.scope===domainScope(index)?domainDraftRecord.draft:initialDomainDraft()
-  const updateDomainDraft=(index:number,draft:DomainFormDraft)=>setDomainDraftRecord({scope:domainScope(index),draft})
-  useEffect(()=>setDomainDraftRecord(null),[authUser?.uid,activeProjectId,current])
-
-  const [publishCompletion,setPublishCompletion]=useState(0)
-  const [publishProgress, setPublishProgress] = useState<'idle' | 'publishing' | 'confirmed'>('idle')
+  const {publishModalOpen,setPublishModalOpen,publishConnectionsOpen,setPublishConnectionsOpen,domainDraftAt,updateDomainDraft,publishCompletion,setPublishCompletion,publishProgress,setPublishProgress,publishTarget,setPublishTarget}=useWorkspaceReleaseState(authUser?.uid??null,activeProjectId,current)
   const activeProjectIdRef = useRef(activeProjectId)
   activeProjectIdRef.current = activeProjectId
-  useEffect(() => { setPublishProgress('idle') }, [activeProjectId, current])
-  const [publishTarget, setPublishTarget] = useState<{ site: Site; versionIndex: number } | null>(null)
   const [rewindConfirm,setRewindConfirm]=useState<{projectId:string;revision:number;messageIndex:number;message:Message;target:Version;targetIndex:number}|null>(null)
   useEffect(()=>setRewindConfirm(null),[activeProjectId,current])
   const [pendingAttachment, setPendingAttachment] = useState<{ name: string; kind: 'image' | 'video'; file: File } | null>(null)
@@ -530,65 +513,9 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
 
   const directHosting = firebaseTarget.mode === 'staging' && firebaseTarget.draftStorage === 'firebase-owner-direct'
 
-  async function approveLocalGraphPlan(messageIndex: number) {
-    if(localBuildLock.current || activeRun || (siteRef.current.buildPhase !== 'awaiting-clarification'&&siteRef.current.sourceKind!=='axiom.local-preview.v2')) return
-    const plan=messages[messageIndex]?.localBuildPlan
-    if(!plan || messageIndex!==messages.length-1 || plan.projectId!==activeProjectId || plan.baseVersion!==currentRef.current) {
-      setNotice('This plan is stale. Review the current required information first.');return
-    }
-    const projectId=activeProjectId,version=currentRef.current,baseSite=siteRef.current
-    const buildStartedAt=performance.now()
-    localBuildLock.current=true;setLocalBuildBusy(true);setLocalBuildError('')
-    setPlanningProgress({projectId,revision:version,seal:plan.seal,nodes:[]})
-    const observeProgress=(progress:GraphNodeProgress)=>{
-      if(activeProjectIdRef.current!==projectId||currentRef.current!==version||localMessagesRef.current.at(-1)?.localBuildPlan?.seal!==plan.seal)return
-      setPlanningProgress(prev=>prev?.projectId===projectId&&prev.revision===version&&prev.seal===plan.seal?{...prev,nodes:[...prev.nodes.filter(n=>n.id!==progress.id),progress]}:prev)
-    }
-    try {
-      // Remote private execution is optional and only discovered for a verified owner. No graph or prompt is uploaded.
-      const stage=!directHosting&&authUser&&verifiedAccountReady&&cloudHydratedRef.current?await discoverPrivateDojoStage(projectId,ownerStageToken):null
-      let approved
-      let localExecution: Message['localExecution']
-      if(stage){
-        if(stage.index!==version||stage.planSeal!==plan.seal||stage.revision!==acknowledgedCloud.current.get(projectId))throw Error('Current approved graph has not been saved to the private staging authority.')
-        approved=await executePrivateDojoStage(stage,ownerStageToken,'build',null,true)
-        const checked=await compileApprovedGraph(plan,{projectId,baseVersion:version,planSeal:plan.seal,explicit:true},approved.receipt,observeProgress)
-        if(JSON.stringify(checked.site)!==JSON.stringify(approved.site)||JSON.stringify(checked.receipt)!==JSON.stringify(approved.receipt)||checked.metrics.reused!==8)throw Error('Independent draft readback failed.')
-        if(auth.currentUser?.uid!==authUser?.uid)throw Error('Owner session changed.')
-      } else {
-        const run=await runLocalGraph(plan,{projectId,baseVersion:version,planSeal:plan.seal,explicit:true},observeProgress)
-        approved=run.result
-        localExecution=run.execution
-      }
-      if((auth.currentUser?.uid??null)!==(authUser?.uid??null) || activeProjectIdRef.current!==projectId || currentRef.current!==version || JSON.stringify(siteRef.current)!==JSON.stringify(baseSite) || localMessagesRef.current.at(-1)?.localBuildPlan?.seal!==plan.seal) return
-      // Confirm the actual rendered editor dependency tree without invoking default-fill auto-repair.
-      const compiled=buildDependencyMap(approved.site)
-      // Browser geometry is checked only after this draft is mounted; any other error blocks the preview.
-      const structuralErrors = Object.values(compiled.nodeMap).some(node=>node.id!==RESPONSIVE_LEAF_ID && node.issues.some(issue=>issue.severity==='error'))
-      if(structuralErrors) throw new Error('The generated draft still has unresolved dependency errors.')
-      commitSite({...approved.site,...(baseSite.dojoIntent?{dojoIntent:baseSite.dojoIntent}:{}),...(localExecution&&baseSite.previewArt?{previewArt:baseSite.previewArt}:{})},'Built approved website draft','Dojo','Verified bounded text-only dependency graph. No external generation or publication.')
-      const measuredElapsedMs=Math.max(0,Math.round(performance.now()-buildStartedAt))
-      setMessages(prev=>[...prev,{prompt:'Approve & Build',processingElapsedMs:measuredElapsedMs,reply:'Your approved website draft is built and editable. It uses only the public details and visual direction you supplied; no stock media, bookings, payments or publication implied.'+(localExecution?' Dojo verified all eight text-only Neo outputs on this device. The broader application plan and owner dashboard remain separate, unqualified requirements.':''),localBuildPlan:plan,localExecution,localBuildReceipt:approved.receipt,versionIndex:versionsRef.current.length-1,dependencyTimeline:{state:'draft-ready',steps:['complete','complete','complete','complete']}}])
-      setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name:projectNameAfterBuild(p.name,approved.site.title),homePlanning:false}:p))
-      setMobilePanel('preview');setSelectedItems([]);setEditMode(false)
-      navigateWorkspace(projectId,false,true)
-    } catch(e) {
-      if(activeProjectIdRef.current===projectId){const message=e instanceof Error?e.message:'The graph compiler could not verify this draft.';setNotice(message);setLocalBuildError(message)}
-    } finally {localBuildLock.current=false;setLocalBuildBusy(false)}
-  }
-
-  function finishHomePlanning(openEditor: boolean) {
-    if (!openEditor) { if (activeRun) stopActiveRun(); setPendingAttachment(null) }
-    // Only the local handoff marker changes. Retain the project, exact initial prompt and answers.
-    setProjects(prev => {
-      const next = prev.map(p => p.id === activeProjectId ? { ...p, homePlanning: false } : p)
-      persistGuestProjects(next, activeProjectId)
-      return next
-    })
-    setProjectsOpen(false)
-    if (openEditor) navigateWorkspace(activeProjectId)
-    else navigateWorkspace()
-  }
+  function approvedLocalPlanActions(){return workspaceApprovedLocalPlanActions({localBuildLock,activeRun,siteRef,messages,activeProjectId,currentRef,setNotice,setLocalBuildBusy,setLocalBuildError,setPlanningProgress,activeProjectIdRef,localMessagesRef,directHosting,authUser,verifiedAccountReady,cloudHydratedRef,ownerStageToken,acknowledgedCloud,commitSite,setMessages,versionsRef,setProjects,setMobilePanel,setSelectedItems,setEditMode,navigateWorkspace,stopActiveRun,setPendingAttachment,persistGuestProjects,setProjectsOpen})}
+  function approveLocalGraphPlan(messageIndex:number){return approvedLocalPlanActions().approveLocalGraphPlan(messageIndex)}
+  function finishHomePlanning(openEditor:boolean){return approvedLocalPlanActions().finishHomePlanning(openEditor)}
 
   function maintenanceActions(){return workspaceProjectMaintenance({projects,activeProject,activeProjectId,versions,current,messages,guest,authUser,setNotice,setRenamingActiveProject,setEditingProjectName,setProjects,persistGuestProjects,addLog,activeRun,localBuildBusy,verifiedAccountReady,cloudHydratedRef,conflicts,cloudWrites,acknowledgedCloud,confirmed,setBackupError,cancelProjectRun,setActiveProjectId,setVersions,setCurrent,setMessages,setSelectedItems,setEditMode,setEditDirty,setHoverPreviewSite,setRevision,setPrompt,navigateWorkspace,privateAdminOwner,deletingProjects,cloudSnapshotRef,activeProjectIdRef,activeRunMetaRef,localBuildLock,mediaTurnRef,drafts,settleCloudPhase})}
   function renameActiveProject(rawName:string){return maintenanceActions().renameActiveProject(rawName)}
@@ -914,36 +841,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
 
   const {routeMediaFile,handleAttachFile}=workspaceMediaAttachmentActions({builderComposerLocked,interactionLocked:()=>Boolean(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current),authUser,selected,editMode,setNotice,addLog,applyMediaFile,setPendingAttachment})
 
-  async function exportSite(targetSite: Site = site, versionIndex: number = current) {
-    if (targetSite.buildPhase === 'awaiting-clarification') { setNotice('Build a website draft before exporting.'); return }
-    setExporting(true)
-    try {
-      const embedded = await Promise.all(imageUrls.map(async url => {
-        const response = await fetch(url)
-        if (!response.ok) throw new Error('Image unavailable')
-        const image = await response.blob()
-        return new Promise<string>((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(String(reader.result))
-          reader.onerror = reject
-          reader.readAsDataURL(image)
-        })
-      }))
-      const url = URL.createObjectURL(new Blob([documentFor(targetSite, embedded, { exportMultiPage: true })], { type: 'text/html' }))
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `${slugifyPage(activeProject.name)}-v${versionIndex + 1}.html`
-      link.click()
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-      setNotice(`Downloaded V${versionIndex + 1} (${link.download}).`)
-      addLog('info', 'Export', `Downloaded V${versionIndex + 1} as ${link.download}.`)
-    } catch {
-      setNotice('Could not download the site. Try again.')
-      addLog('error', 'Export', `Could not download V${versionIndex + 1} because an asset failed to load.`)
-    } finally {
-      setExporting(false)
-    }
-  }
+  const exportSite=(targetSite:Site=site,versionIndex:number=current)=>exportWorkspaceSite(targetSite,versionIndex,activeProject.name,imageUrls,setNotice,setExporting,addLog)
 
   function rollbackToVersion(index: number) {
     const target = versions[index]
@@ -1042,49 +940,9 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     </div>{routeOverlay}</>
   }
 
+  const projectMessageScope={messages,current,activeRun,localBuildBusy,activeProjectIdRef,activeProjectId,currentRef,authUser,localMessagesRef,prompt,input,pendingAttachment,repairDraftRef,setNotice,handleRetryAction,setSelectedItems,setPrompt,setMobilePanel,saveFooterSocialRequest,setMessages,openDepMapForNode,prefillBuilderDraft,neoDagUndo,undoNeoDag,goalUndo,undoGoalPass,finishCapabilityQuestionnaire,confirmCapabilityRemoval,site,handleChooseLogo,handleNextLogoPair,addLog,handleChooseAiImage,startAiImageTurn,handleSwitchToCuratedVisual,applyMediaFile,imageUrls,handleChooseVisualPreset,graphPairFocus,cancelGraphPair,previewGraphPair,setHoverPreviewSite,handleChooseAB,rollbackToVersion,hasDraft,openCurrentReleaseReview,domainDraftAt,updateDomainDraft,guest,setLocalMotionPreview,approveLocalGraphPlan,handleApprovePlan,handleAdjustPlanAnswers,handleDismissPlan,verifiedAccountReady,cloudHydratedRef,acknowledgedCloud,conflicts,approveGuidedBrandKit,closeGuidedBrandKit,openGuidedBrandKit,handleAnswerClarifyingQuestion,handleSubmitClarifyingQuestions,handleEditClarifyingQuestions,versions,messageClock,rewindConfirm,requestRewind,copyAssistantMessage,reuseAssistantMessage,handleRewindPreview,handleRewindResetSiteAndChat,setRewindConfirm}
   return <><div ref={routeTargetRef} tabIndex={-1} inert={routeScene!=='settled'} data-studio-route-scene={routeScene} data-studio-route-view="builder" data-workspace-mode={privateAdminActive?'super-admin':undefined} data-system-project={privateAdminActive?SYSTEM_PROJECT_ID:undefined} className="os-route-target os-builder-viewport flex min-h-0 flex-col overflow-clip bg-shell text-sm text-ink">
-    <WorkspaceEditor expanded={expanded} mobilePanel={mobilePanel} setMobilePanel={setMobilePanel} mobileChatToggle={mobileChatToggle} planning={!privateAdminActive&&!hasDraft&&!drawerOpen&&drawerView!=='map'} previewLabel={privateAdminActive?'OurStudio system workspace':drawerView==='map'?'Compiler dependency map':'Live website preview'} header={<BuilderHeader
-      projectsRef={projectsRef}
-      accountRef={accountRef}
-      activeProject={privateAdminActive?systemEditorIdentity:activeProject}
-      activeProjectId={privateAdminActive?SYSTEM_PROJECT_ID:activeProjectId}
-      projects={privateAdminActive||verifiedPlatformAdmin&&authUser&&auth.currentUser?.uid===authUser.uid?[systemEditorIdentity,...(verifiedAccountReady&&cloudHydratedRef.current?projects.filter(p=>p.id!==SYSTEM_PROJECT_ID):[])]:projects}
-      currentVersionIndex={privateAdminActive?0:current}
-      projectsOpen={projectsOpen}
-      setProjectsOpen={setProjectsOpen}
-      renamingActiveProject={!privateAdminActive&&renamingActiveProject}
-      setRenamingActiveProject={privateAdminActive?scopeNoop:setRenamingActiveProject}
-      editingProjectName={privateAdminActive?'':editingProjectName}
-      setEditingProjectName={privateAdminActive?scopeNoop:setEditingProjectName}
-      onRenameActiveProject={privateAdminActive?scopeNoop:renameActiveProject}
-      onSwitchProject={id=>{if(id===SYSTEM_PROJECT_ID){setProjectsOpen(false);if(privateAdminActive)systemScope.navigate('preview');else if(verifiedPlatformAdmin)openPrivateAdmin();return}if(privateAdminActive){if(!authUser||auth.currentUser?.uid!==authUser.uid||!verifiedAccountReady||!cloudHydratedRef.current||!projects.some(p=>p.id===id))return;adminRouteAttempt.current++;setPrivateAdminOwner(null);switchProject(id,false);setMapInitialTodo(false);setIsolatedDepNodeId('site-root');setMapFocusKey(k=>k+1);setMobilePanel('preview');setDrawerOpen(false);setDrawerView('map');navigateWorkspace(id,true);setProjectsOpen(false);showRouteLoader({portal:false,waitForPreview:true});return}switchProject(id)}}
-      onDeleteProject={privateAdminActive?scopeNoop:deleteProject}
-      onCreateProject={privateAdminActive?scopeNoop:()=>finishHomePlanning(false)}
-      onHome={privateAdminActive?()=>systemScope.navigate('preview'):()=>navigateWorkspace()}
-      onOpenHistory={()=>setHistoryOpen(true)}
-      onExportPrivateBackup={privateAdminActive?scopeNoop:downloadPrivateBackup}
-      onImportPrivateBackup={!privateAdminActive&&authUser ? file=>void importPrivateBackup(file) : undefined}
-      authUser={authUser}
-      accountOpen={accountOpen}
-      setAccountOpen={setAccountOpen}
-      cloudStatus={privateAdminActive?'synced':cloudStatus}
-      publishProgress={privateAdminActive?'idle':publishProgress}
-      publishCompletion={privateAdminActive?0:publishCompletion}
-      onOpenPublish={privateAdminActive?systemScope.openPublish:openCurrentReleaseReview}
-      onOpenSiteConnections={privateAdminActive?undefined:()=>{if(OWNER_LOCAL_ONLY){setNotice('Cloud connections are disabled in this owner-local build.');return}setPublishProgress('idle');setPublishCompletion(0);setPublishTarget({site:siteRef.current,versionIndex:currentRef.current});setPublishConnectionsOpen(true);setPublishModalOpen(true)}}
-      getAdminToken={authUser?privateAdminToken:undefined}
-      onOpenPrivateAdmin={privateAdminActive?undefined:openPrivateAdmin}
-      onOpenAdmin={privateAdminActive?()=>closePrivateAdmin():undefined}
-      protectedProject={privateAdminActive}
-      showAdminMode={verifiedPlatformAdmin}
-      onOpenAccount={privateAdminActive?view=>{if(view==='my-sites')setProjectsOpen(true)}:view=>openAuthModal(view)}
-      onOpenDepMapAccount={privateAdminActive?()=>systemScope.navigate('todo'):()=>openSiteTodo()}
-      onReplayTour={privateAdminActive?undefined:()=>setTourOpen(true)}
-      onSignIn={privateAdminActive?scopeNoop:()=>openAuthModal('signin')}
-      onSignOut={() => {
-        if(privateAdminActive)closePrivateAdmin(true);void signOutUser().then(() => setNotice('Signed out. Local drafts remain saved.'))
-      }}
-    />} chat={systemUser?<WorkspaceSystemChat systemUser={systemUser} systemScope={systemScope} sourceProjectSite={systemPresentation.sourceProjectSite} getToken={privateAdminToken} setMobilePanel={setMobilePanel} onClose={()=>closePrivateAdmin()}/>:<>
+    <WorkspaceEditor expanded={expanded} mobilePanel={mobilePanel} setMobilePanel={setMobilePanel} mobileChatToggle={mobileChatToggle} planning={!privateAdminActive&&!hasDraft&&!drawerOpen&&drawerView!=='map'} previewLabel={privateAdminActive?'OurStudio system workspace':drawerView==='map'?'Compiler dependency map':'Live website preview'} header={<WorkspaceBuilderHeader projectsRef={projectsRef} accountRef={accountRef} privateAdminActive={privateAdminActive} activeProject={activeProject} activeProjectId={activeProjectId} verifiedPlatformAdmin={verifiedPlatformAdmin} authUser={authUser} projects={projects} verifiedAccountReady={verifiedAccountReady} cloudHydratedRef={cloudHydratedRef} current={current} projectsOpen={projectsOpen} setProjectsOpen={setProjectsOpen} renamingActiveProject={renamingActiveProject} setRenamingActiveProject={setRenamingActiveProject} editingProjectName={editingProjectName} setEditingProjectName={setEditingProjectName} renameActiveProject={renameActiveProject} systemScope={systemScope} openPrivateAdmin={openPrivateAdmin} adminRouteAttempt={adminRouteAttempt} setPrivateAdminOwner={setPrivateAdminOwner} switchProject={switchProject} setMapInitialTodo={setMapInitialTodo} setIsolatedDepNodeId={setIsolatedDepNodeId} setMapFocusKey={setMapFocusKey} setMobilePanel={setMobilePanel} setDrawerOpen={setDrawerOpen} setDrawerView={setDrawerView} navigateWorkspace={navigateWorkspace} showRouteLoader={showRouteLoader} deleteProject={deleteProject} finishHomePlanning={finishHomePlanning} setHistoryOpen={setHistoryOpen} downloadPrivateBackup={downloadPrivateBackup} importPrivateBackup={importPrivateBackup} accountOpen={accountOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} publishProgress={publishProgress} publishCompletion={publishCompletion} openCurrentReleaseReview={openCurrentReleaseReview} setNotice={setNotice} setPublishProgress={setPublishProgress} setPublishCompletion={setPublishCompletion} setPublishTarget={setPublishTarget} siteRef={siteRef} currentRef={currentRef} setPublishConnectionsOpen={setPublishConnectionsOpen} setPublishModalOpen={setPublishModalOpen} privateAdminToken={privateAdminToken} closePrivateAdmin={closePrivateAdmin} openAuthModal={openAuthModal} openSiteTodo={openSiteTodo} setTourOpen={setTourOpen} />} chat={systemUser?<WorkspaceSystemChat systemUser={systemUser} systemScope={systemScope} sourceProjectSite={systemPresentation.sourceProjectSite} getToken={privateAdminToken} setMobilePanel={setMobilePanel} onClose={()=>closePrivateAdmin()}/>:<>
         <ProjectChatTranscript scrollRef={chat}>
             {messages.length === 0 && !activeRun && (
               <Assistant showLabel>
@@ -1095,221 +953,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
             {hasDraft&&<BrandKitSummary site={site} onOpen={()=>{setBrandingTab('parameters');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
             {guest&&hasDraft&&!isEmptyPlanningProject(activeProject)&&<div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] px-2.5 py-2 text-[11px] text-muted" role="note"><span className="min-w-0 flex-1">{OWNER_LOCAL_ONLY?'Local draft stays on this device.':'Guest draft stays on this device.'}</span>{!OWNER_LOCAL_ONLY&&<button type="button" className="rounded-md px-1.5 py-1 font-medium text-white/80 hover:bg-white/5 hover:text-white " onClick={()=>openAuthModal('signin')}>Sign in to save your work</button>}</div>}
             {conversationMemory&&chatRollup&&<PrivateChatMemoryCard key={activeProjectId+authUser?.uid} memory={conversationMemory} rollup={chatRollup} scope={activeProjectId} open={memoryExpanded} onToggle={()=>setMemoryExpanded(v=>!v)}/>}
-            {messages.map((message, i) => !memoryExpanded&&chatRollup?.indices.has(i)?null:<div key={i} id={'studio-chat-message-'+i} className="space-y-4">
-              {message.prompt.trim()&&<div className="ml-7 space-y-1">
-                {message.target && (
-                  <div className="inline-flex items-center gap-1 rounded-md border border-line bg-shell px-2 py-0.5 text-[10px] font-medium text-muted">
-                    <span>{message.target}</span>
-                  </div>
-                )}
-                <p className="rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 wrap-break-word">{message.prompt}</p>
-              </div>}
-              <Assistant showLabel speaker={message.speaker??'Dojo'} presentation={projectAssistantPresentation(message)} showDetails>
-                {(()=>{const progress=historicalProgress(message,i===messages.length-1,current)
-                  return <><p data-dependency-state={progress.timelineState} data-progress-kind="historical-reply" className="leading-relaxed text-muted">{progress.reply}</p>
-                    {progress.retry&&<button type="button" disabled={Boolean(activeRun||localBuildBusy)} onClick={()=>{
-                      if(activeProjectIdRef.current!==activeProjectId||currentRef.current!==current||(auth.currentUser?.uid??null)!==(authUser?.uid??null)||localMessagesRef.current.length!==i+1||localMessagesRef.current[i]!==message||activeRun||localBuildBusy)return
-                      if(prompt.trim()||input.current?.value.trim()||pendingAttachment||repairDraftRef.current){setNotice('Your unsent draft is preserved. Clear it before retrying.');return}
-                      handleRetryAction(progress.retry!)
-                    }} className="mt-2 min-h-9 rounded-lg border border-line px-3 text-xs font-medium text-white hover:bg-white/10 disabled:opacity-50">Retry</button>}
-                    {progress.retryDraft&&<button type="button" disabled={Boolean(activeRun||localBuildBusy)} onClick={()=>{
-                      if(activeProjectIdRef.current!==activeProjectId||currentRef.current!==current||(auth.currentUser?.uid??null)!==(authUser?.uid??null)||localMessagesRef.current.length!==i+1||localMessagesRef.current[i]!==message||activeRun||localBuildBusy)return
-                      if(prompt.trim()||input.current?.value.trim()||pendingAttachment||repairDraftRef.current){setNotice('Your unsent draft is preserved. Clear it before reviewing a retry.');return}
-                      setSelectedItems([]);setPrompt(progress.retryDraft!);setMobilePanel('chat');requestAnimationFrame(()=>input.current?.focus())
-                    }} className="mt-2 min-h-9 rounded-lg border border-line px-3 text-xs font-medium text-white hover:bg-white/10 disabled:opacity-50">Review retry draft</button>}
-                  </>
-                })()}
-                {message.footerSocialRequest?.status==='pending'&&<FooterSocialCard key={i+'-'+message.footerSocialRequest.versionIndex} initial={message.footerSocialRequest.links} disabled={Boolean(activeRun||localBuildBusy)||message.footerSocialRequest.projectId!==activeProjectId||message.footerSocialRequest.versionIndex!==current} onSave={links=>saveFooterSocialRequest(i,links)} onCancel={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.footerSocialRequest?{...m,footerSocialRequest:{...m.footerSocialRequest,status:'cancelled'},reply:'Questionnaire closed. Any saved requested links remain; reopen social links to complete or remove them.'}:m))}/>}
-                {validAxiomChatReceipt(message.axiomChatReceipt)&&<details aria-label="Canonical Axiom inference receipt" className="mt-2 rounded-lg border border-line p-2 text-xs text-muted"><summary className="cursor-pointer text-white">Canonical Axiom · {message.axiomChatReceipt.backend}</summary><p>Source {message.axiomChatReceipt.sourceCommit}</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap wrap-break-word">{JSON.stringify(message.axiomChatReceipt.result,null,2)}</pre></details>}
-                {message.siteEvidenceReceipt&&<div aria-label="Current site evidence" className="mt-2 space-y-2 text-xs text-muted">{message.siteEvidenceReceipt.missingLeaf&&<p>{message.siteEvidenceReceipt.missingLeaf} unavailable</p>}{message.siteEvidenceReceipt.nodes.map(node=><div key={node.id} className="rounded border border-line p-2"><strong className="text-white">{node.label}</strong> · {node.status}<p>{node.id}</p>{node.issues.map((issue,i)=><p key={i}>{issue.code}: {issue.message}</p>)}<button type="button" className="text-white underline" onClick={()=>openDepMapForNode({level:'info',depNodeId:node.id})}>Inspect dependency</button></div>)}</div>}
-                {message.tutorialStudy&&<details className="mt-2 text-xs text-muted" aria-label="Neo tutorial dependency graph"><summary>Neo study graph · {message.tutorialStudy.logicalInstanceId.slice(0,12)}</summary>{message.tutorialStudy.graph.map(node=><p key={node.id}>{node.id.split(':').at(-1)} · {node.state}</p>)}</details>}
-                {message.githubAuditReceipt&&<GithubAuditCard receipt={message.githubAuditReceipt}/>}
-                {message.researchReceipt&&verifyResearchReceipt({topic:message.researchReceipt.topic,providers:message.researchReceipt.providers},message.researchReceipt)&&<div className="mt-2 space-y-2 text-xs" aria-label="Public research sources">{message.researchReceipt.notes.filter(validResearchSource).map(source=><a key={source.provider+':'+source.id} href={source.url} target="_blank" rel="noopener noreferrer" className="block rounded-lg border border-line p-3 hover:bg-white/5"><span className="block text-muted">{researchProviderLabel(source.provider)}</span><strong className="block text-white wrap-break-word">{source.title}</strong>{source.detail&&<span className="block text-muted wrap-break-word">{source.detail}</span>}</a>)}<details className="text-muted"><summary>Research dependencies</summary><p>Dojo request → Neo public source retrieval → source metadata check → Dojo response</p>{message.researchReceipt.outcomes.map(outcome=><p key={outcome.provider}>{researchProviderLabel(outcome.provider)}: {outcome.status==='complete'?outcome.sources.length+' results':'unavailable'}</p>)}</details></div>}
-                {message.qualityAudit&&<details className="mt-2 text-xs text-muted"><summary className="cursor-pointer">Current dependency findings</summary>{message.qualityAudit.leaves.map(leaf=><div key={leaf.id} className="mt-2 border-l border-line pl-2"><strong className="text-white">{leaf.label} · {leaf.kind==='repair'?'Eligible repair':leaf.kind==='owner'?'Owner input':'Unqualified'}</strong><p className="break-all">{leaf.id}</p>{leaf.details.map((detail,index)=><p key={index}>{leaf.codes[index]}: {detail}</p>)}</div>)}</details>}
-                {message.featureSuggestions&&message.versionIndex===current&&i===messages.length-1&&<div className="mt-2 flex flex-wrap gap-1">{message.featureSuggestions.map(feature=><button key={feature.prompt} type="button" disabled={Boolean(activeRun||localBuildBusy)} onClick={()=>prefillBuilderDraft(feature.prompt)} className="rounded-lg border border-line px-2 py-1 text-xs">{feature.name}</button>)}</div>}
-                {message.graphEditExecution?.graphVerified===true&&message.graphEditExecution.rendererChecked===true&&message.graphEditExecution.scope.projectId===activeProjectId&&<details className="mt-2 text-xs text-muted"><summary className="cursor-pointer">Verified dependency graph</summary><p className="mt-2">Dojo scoped the original draft (revision {message.graphEditExecution.scope.baseVersion+1}).</p><p>Neo executed: {message.graphEditExecution.plan.kind==='structure'?message.graphEditExecution.plan.section+' '+message.graphEditExecution.plan.placement:message.graphEditExecution.plan.kind==='accent'?'Site accent':getElementLabel(message.graphEditExecution.plan.id)}.</p><p>Dojo independently checked the result and rendered graph.</p><p className="mt-1 break-all">Receipt: {message.graphEditExecution.resultDigest}</p></details>}
-                {message.neoDagExecution&&<div className="mt-2 space-y-2 rounded-xl bg-white/[0.04] p-3 text-xs text-muted"><p>Dependency receipts · {message.neoDagExecution.workerStarts} Neo workers · {message.neoDagExecution.fixedNodeIds.length} saved repairs</p><details><summary className="cursor-pointer">Verified dependency results</summary>{message.neoDagExecution.nodes.map(n=><p key={n.nodeId} className="mt-1 break-all">{n.nodeId} · {n.status}{n.code?' · '+n.code:''}{n.receiptDigest?' · '+n.receiptDigest.slice(0,12):''}</p>)}{message.neoDagExecution.escalations.map(e=><p key={e.dependencyId} className="mt-1 break-words">{e.label}: {e.requiredFacts.join(' ')||e.code}</p>)}</details><div className="flex gap-2"><button type="button" onClick={()=>openDepMapForNode({level:'info',depNodeId:message.neoDagExecution!.escalations[0]?.dependencyId??'site-root'})} className="rounded-md bg-white/10 px-3 py-2 text-white">Review map</button>{neoDagUndo.current?.execution.afterDigest===message.neoDagExecution.afterDigest&&neoDagUndo.current?.version===current&&neoDagUndo.current.projectId===activeProjectId&&<button type="button" disabled={localBuildBusy} onClick={()=>void undoNeoDag(message.neoDagExecution!)} className="rounded-md bg-white px-3 py-2 font-semibold text-black">Undo last change</button>}</div></div>}
-                {message.goalPassReceipt&&<div className="mt-2 space-y-2 rounded-xl bg-white/[0.04] p-3 text-xs text-muted"><p>Verified draft pass · {message.goalPassReceipt.fixedNodeIds.length} repairs · {message.goalPassReceipt.attached.length} draft modules</p><p>Remaining checks: {message.goalPassReceipt.remainingBuckets?.static??0} static · {message.goalPassReceipt.remainingBuckets?.rendered??0} rendered · {message.goalPassReceipt.remainingBuckets?.media??0} media · {message.goalPassReceipt.remainingBuckets?.endpoint??0} endpoint.</p><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>openDepMapForNode({level:'info',depNodeId:message.goalPassReceipt!.ownerInputNodeIds?.[0]??'site-root'})} className="rounded-md bg-white/10 px-3 py-2 text-white">Review map</button>{goalUndo.current?.receipt.afterDigest===message.goalPassReceipt.afterDigest&&goalUndo.current?.version===current&&goalUndo.current?.projectId===activeProjectId&&<button type="button" disabled={localBuildBusy} onClick={()=>void undoGoalPass(message.goalPassReceipt!)} className="rounded-md bg-white px-3 py-2 font-semibold text-black">Undo last change</button>}</div></div>}
-                {message.capabilityInstall?.status==='pending' && <CapabilityInstallCard key={i+'-'+message.capabilityInstall.kind} initialKind={message.capabilityInstall.kind} disabled={Boolean(activeRun)} onInstall={answers=>finishCapabilityQuestionnaire(i,answers)} onCancel={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.capabilityInstall?{...m,capabilityInstall:{...m.capabilityInstall,status:'cancelled'},dependencyTimeline:undefined,reply:'Capability request cancelled. No site changes made.'}:m))}/>}
-                {message.capabilityRemove?.status==='pending' && <div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={()=>confirmCapabilityRemoval(i)} className="rounded bg-white px-3 py-2 text-xs font-semibold text-black">Confirm remove preview</button><button type="button" className="rounded border border-line px-3 py-2 text-xs" onClick={()=>setMessages(prev=>prev.map((m,mi)=>mi===i&&m.capabilityRemove?{...m,capabilityRemove:{...m.capabilityRemove,status:'cancelled'},reply:'Removal cancelled. No site changes made.'}:m))}>Cancel</button></div>}
-
-                {message.logoTest && (
-                  <LogoABCard
-                    request={message.logoTest.request}
-                    batch={message.logoTest.batch}
-                    selected={message.logoTest.selected}
-                    headerBg={site.styles.header?.backgroundColor || '#111512'}
-                    onChoose={(choice, spec) => handleChooseLogo(i, choice, spec)}
-                    onNextPair={() => handleNextLogoPair(i)}
-                    onExportStatus={msg => {
-                      setNotice(msg)
-                      addLog('info', 'Logo', msg)
-                    }}
-                  />
-                )}
-                {message.imageTest && (
-                  <ImageABCard
-                    state={message.imageTest}
-                    onChoose={(choice, opt) => handleChooseAiImage(i, choice, opt)}
-                    onShowMore={() => {
-                      if (!message.imageTest) return
-                      startAiImageTurn(
-                        message.imageTest.prompt,
-                        message.imageTest.targetId,
-                        message.imageTest.targetLabel,
-                        message.imageTest.batch + 1,
-                        i,
-                      )
-                    }}
-                    onRetry={() => {
-                      if (!message.imageTest) return
-                      startAiImageTurn(
-                        message.imageTest.prompt,
-                        message.imageTest.targetId,
-                        message.imageTest.targetLabel,
-                        message.imageTest.batch,
-                        i,
-                      )
-                    }}
-                    onFallbackCurated={() => handleSwitchToCuratedVisual(i)}
-                    onUploadFile={file => {
-                      if (message.imageTest) applyMediaFile(message.imageTest.targetId, file)
-                    }}
-                  />
-                )}
-                {message.visualTest && (
-                  <VisualABCard
-                    targetLabel={message.visualTest.targetLabel}
-                    batch={message.visualTest.batch}
-                    selected={message.visualTest.selected}
-                    imageUrls={imageUrls}
-                    onChoose={(choice, preset) => handleChooseVisualPreset(i, choice, preset)}
-                    onShowMore={() =>
-                      setMessages(prev =>
-                        prev.map((m, idx) =>
-                          idx === i && m.visualTest
-                            ? { ...m, visualTest: { ...m.visualTest, batch: m.visualTest.batch + 1, selected: undefined } }
-                            : m,
-                        ),
-                      )
-                    }
-                    onUploadFile={file => {
-                      if (message.visualTest) applyMediaFile(message.visualTest.targetId, file)
-                    }}
-                  />
-                )}
-                {message.abChoices && (
-                  <ChangeABCard
-                    selected={message.abChoices.selected}
-                    mode={message.abChoices.kind === 'local-edit' ? 'local-edit' : message.abChoices.kind === 'local-preview' ? 'local-preview' : message.abChoices.kind === 'homepage' ? 'homepage' : 'edit'}
-                    locked={Boolean(message.abChoices.locked||message.abChoices.kind==='local-edit'&&message.versionIndex!==current)}
-                    cancelled={Boolean(message.abChoices.cancelled||message.abChoices.kind==='local-edit'&&!message.abChoices.locked&&message.versionIndex!==current)}
-                    previewChoice={message.abChoices.kind==='local-edit'&&graphPairFocus?.project===activeProjectId&&graphPairFocus.version===current&&graphPairFocus.index===i?graphPairFocus.choice:undefined}
-                    onCancel={message.abChoices.kind==='local-edit'?()=>cancelGraphPair(i):undefined}
-                    scopeLabel={
-                      message.abChoices.scope?.sectionLabel ||
-                      (message.abChoices.kind === 'homepage' ? 'App Core · Home' : undefined)
-                    }
-                    a={{
-                      ...message.abChoices.a,
-                      diff: computeVariantDiff(message.abChoices.a.site, message.abChoices.b.site),
-                      visual: extractVariantVisualPreview(message.abChoices.a.site, message.abChoices.scope),
-                    }}
-                    b={{
-                      ...message.abChoices.b,
-                      diff: computeVariantDiff(message.abChoices.b.site, message.abChoices.a.site),
-                      visual: extractVariantVisualPreview(message.abChoices.b.site, message.abChoices.scope),
-                    }}
-                    onPreview={message.abChoices.kind==='local-edit'?choice=>previewGraphPair(i,choice):message.abChoices.kind==='local-preview'&&!message.abChoices.locked&&message.versionIndex===current?choice=>{
-                      if(message.localPreviewExecution?.projectId===activeProjectIdRef.current&&message.versionIndex===currentRef.current&&message.abChoices&&verifySavedPreviewPair(message.prompt,message.abChoices.a.site,message.abChoices.b.site)){
-                        setHoverPreviewSite(choice?(choice==='A'?message.abChoices.a.site:message.abChoices.b.site):null)
-                        if(choice)setMobilePanel('preview')
-                      }
-                    }:undefined}
-                    onSelect={choice => handleChooseAB(i, choice)}
-                  />
-                )}
-                {message.deletedModule && (
-                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-white/[0.04] px-3 py-2 text-[11px] ring-1 ring-white/[0.09]">
-                    <span className="text-muted tabular-nums">
-                      Removed <strong className="text-white">{message.deletedModule.name}</strong> ({message.deletedModule.dependencyCount} deps)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => rollbackToVersion(message.deletedModule!.undoVersionIndex)}
-                      className="rounded-md bg-white px-2.5 py-1 text-[10px] font-semibold text-black hover:bg-white/90"
-                    >
-                      Undo
-                    </button>
-                  </div>
-                )}
-                {message.releaseChatAction&&<ReleaseChatActionCard action={message.releaseChatAction} available={validReleaseChatAction(message.releaseChatAction,activeProjectId,current)&&hasDraft} onOpen={()=>{if(validReleaseChatAction(message.releaseChatAction,activeProjectIdRef.current,currentRef.current))openCurrentReleaseReview()}}>{message.releaseChatAction.kind==='domain'&&validReleaseChatAction(message.releaseChatAction,activeProjectId,current)&&!messages.slice(i+1).some(m=>m.releaseChatAction?.kind==='domain'&&validReleaseChatAction(m.releaseChatAction,activeProjectId,current))&&<DomainChoicePanel draft={domainDraftAt(current)} onDraftChange={draft=>updateDomainDraft(current,draft)}/>}</ReleaseChatActionCard>}
-                {message.implementationPlan && <ImplementationPlanCard artifact={message.implementationPlan} messageState={readSavedTimeline(message.dependencyTimeline)?.state ?? 'unverified'} localBuildReady={Boolean(message.localBuildPlan&&!message.localBuildReceipt&&i===messages.length-1&&(!hasDraft||site.sourceKind==='axiom.local-preview.v2'))} />}
-                {(message.localPreviewExecution||message.localCapabilityPlan)&&guest&&!authUser&&hasDraft&&site.sourceKind==='axiom.local-preview.v2'&&i===messages.length-1&&<LocalDojoMotion key={activeProjectId+':'+current} projectId={activeProjectId} version={current} serializedSite={JSON.stringify(site)} brief={message.prompt} onVerified={capabilities=>{setLocalMotionPreview({projectId:activeProjectId,version:current,site:JSON.stringify(site),capabilities});setMobilePanel('preview')}}/>}
-                {message.localBuildPlan && !message.localBuildReceipt && i===messages.length-1 && (!hasDraft||site.sourceKind==='axiom.local-preview.v2') && (
-                  <button type="button" disabled={Boolean(activeRun)||localBuildBusy} onClick={()=>void approveLocalGraphPlan(i)} className="mt-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black disabled:opacity-50">Approve &amp; Build</button>
-                )}
-                {message.planReview && (
-                  <PlanReviewCard
-                    plan={message.planReview}
-                    disabled={Boolean(activeRun)}
-                    onApprove={() => handleApprovePlan(i)}
-                    onAdjustAnswers={
-                      typeof message.planReview.clarifyMsgIndex === 'number'
-                        ? () => handleAdjustPlanAnswers(i)
-                        : undefined
-                    }
-                    onDismiss={() => handleDismissPlan(i)}
-                  />
-                )}
-                {message.brandKitWorkflow?.status==='pending'&&<BrandKitWorkflowCard key={message.brandKitWorkflow.revision} site={site} available={message.brandKitWorkflow.projectId===activeProjectId&&message.brandKitWorkflow.versionIndex===current} canApprove={(guest&&!authUser)||Boolean(authUser&&verifiedAccountReady&&cloudHydratedRef.current&&auth.currentUser?.uid===authUser.uid&&acknowledgedCloud.current.has(activeProjectId)&&!conflicts.current.has(activeProjectId))} onApprove={choice=>approveGuidedBrandKit(i,message.brandKitWorkflow!,choice)} onCancel={()=>closeGuidedBrandKit(i,message.brandKitWorkflow!)} onReopen={()=>void openGuidedBrandKit(i)}/>}
-                {!message.brandKitWorkflow&&message.repairQuestion?.nodeId===BRAND_KIT_LEAF&&<button type="button" onClick={()=>void openGuidedBrandKit(i)} className="mt-2 min-h-10 rounded-lg border border-line px-3 text-xs font-medium text-white hover:bg-white/10">Review current Brand Kit</button>}
-                {!message.brandKitWorkflow&&message.repairQuestion?.nodeId!==BRAND_KIT_LEAF&&message.clarifyingQuestions && message.clarifyingQuestions.length > 0 && (
-                  <AssumptionChecklist
-                    items={message.clarifyingQuestions}
-                    originalBrief={message.clarifyAction?.originalPrompt}
-                    disabled={Boolean(activeRun)}
-                    submitted={Boolean(message.clarifySubmitted)}
-                    headingLabel={message.clarifyAction ? 'Answer before drafting your plan' : undefined}
-                    submitLabel={message.repairQuestion?"Submit answer":"Generate Plan"}
-                    allowSkip={!message.clarifyAction&&!message.repairQuestion}
-                    recommendFirst={!message.clarifyAction&&!message.repairQuestion}
-                    onAnswer={(qi, opt, isCustom) => handleAnswerClarifyingQuestion(i, qi, opt, isCustom)}
-                    onSubmit={() => handleSubmitClarifyingQuestions(i)}
-                    onEdit={() => handleEditClarifyingQuestions(i)}
-                    onShowMap={depNodeId => openDepMapForNode({ level: 'warning', depNodeId })}
-                  />
-                )}
-                {!message.brandKitWorkflow&&message.repairQuestion&&message.clarifyingQuestions?.length&&!message.clarifySubmitted&&<button type="button" onClick={()=>{setMessages(prev=>prev.map((m,idx)=>idx===i?{...m,clarifyingQuestions:undefined,reply:'Scoped repair canceled. The dependency is unchanged.'}:m));setNotice('Scoped repair canceled. No dependency changed.')}} className="mt-1 min-h-8 rounded-md px-2 text-xs text-muted hover:text-white">Cancel scoped repair</button>}
-                {(() => {
-                  const targetIndex=exactRewindVersion(message,versions)
-                  const timing=messageTiming(message,Math.max(messageClock,Date.now()))
-                  const confirm=rewindConfirm?.projectId===activeProjectId&&rewindConfirm.messageIndex===i&&rewindConfirm.message===message
-                  return <div className="mt-2.5 space-y-2">
-                    <div role="group" aria-label={`Actions for response ${i+1}`} className="flex min-w-0 flex-wrap items-center gap-1 text-muted/65">
-                      {i<messages.length-1&&targetIndex!==null&&<button type="button" onClick={()=>requestRewind(i,message)}
-                        title="Rewind to this saved revision" aria-label={`Rewind site to edit ${i+1}`} aria-pressed={confirm}
-                        disabled={Boolean(activeRun||localBuildBusy)}
-                        className={`${minimalIcon} disabled:opacity-40 ${confirm?'bg-white/10 text-white':''}`}><Icon name="rewind" size={16}/></button>}
-                      <button type="button" title="Copy response" aria-label="Copy response" disabled={!assistantPlainText(message)} onClick={()=>void copyAssistantMessage(activeProjectId,i,message)} className={`${minimalIcon} disabled:opacity-40`}><Icon name="copy" size={15}/></button>
-                      <button type="button" title="Reuse as prompt" aria-label="Reuse as prompt" disabled={Boolean(activeRun||localBuildBusy)} onClick={()=>reuseAssistantMessage(activeProjectId,i,message)} className={`${minimalIcon} disabled:opacity-40`}><Icon name="reuse" size={16}/></button>
-                      {targetIndex!==null&&<span className="px-1 text-[10px] tabular-nums">V{targetIndex+1}</span>}
-                      {timing.relative&&<div className="ml-auto flex min-w-0 flex-wrap items-center gap-x-1.5 text-[10px] tabular-nums">
-                        <time dateTime={new Date(message.recordedAtMs!).toISOString()} title={new Date(message.recordedAtMs!).toLocaleString()}>{timing.relative}</time>
-                      </div>}
-                    </div>
-                    {confirm&&<div className="os-fade-in rounded-xl bg-white/[0.045] px-3 py-2.5 text-[11px]">
-                      <p className="text-[11.5px] font-medium text-ink">Rewind to edit #{i+1}? <span className="font-normal text-muted/70 tabular-nums">V{rewindConfirm!.targetIndex+1}</span></p>
-                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                        <button type="button" onClick={()=>handleRewindPreview(i)} className="rounded-lg bg-white/[0.09] px-2.5 py-1.5 text-[10.5px] font-medium text-ink transition-colors hover:bg-white/[0.15]">Keep history</button>
-                        <button type="button" onClick={()=>handleRewindResetSiteAndChat(i)} className="rounded-lg bg-white px-2.5 py-1.5 text-[10.5px] font-semibold text-black transition-colors hover:bg-white/90">Reset here</button>
-                        <button type="button" onClick={()=>setRewindConfirm(null)} className="ml-auto rounded-lg px-2 py-1 text-[10.5px] text-muted/75 transition-colors hover:text-ink">Cancel</button>
-                      </div>
-                    </div>}
-                  </div>
-                })()}
-              </Assistant>
-            </div>)}
+            {messages.map((message,i)=>!memoryExpanded&&chatRollup?.indices.has(i)?null:<ProjectMessageCard key={i} message={message} i={i} scope={projectMessageScope}/>)}
             {requestedTodo?.projectId===activeProjectId&&requestedTodo.revision===current&&requestedTodo.owner===(authUser?.uid??null)&&!activeRun&&<ProjectChecklistCard key={activeProjectId+':'+current} checklist={checklist} onAction={item=>openNextAction({key:item.key,label:item.label,detail:item.detail,kind:'required',item})} disabled={localBuildBusy} onClose={()=>setRequestedTodo(null)}/>}
             {activeRun && (
               <div className="space-y-4">
@@ -1372,38 +1016,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
                 : 'pointer-events-auto scale-100 opacity-100'
             }`}
           >
-        {(privateAdminActive||hasDraft) && <PreviewToolbar
-          protectedProject={privateAdminActive}
-          onOpenSource={undefined}
-          editMode={privateAdminActive?systemScope.visualEditing&&systemScope.view==='preview':editMode}
-          editDirty={!privateAdminActive&&editDirty}
-          onToggleEditMode={privateAdminActive?systemScope.toggleVisualEdit:toggleEditMode}
-          pagesMenuRef={pagesMenuRef}
-          pagesOpen={pagesOpen}
-          setPagesOpen={setPagesOpen}
-          activePage={privateAdminActive?systemEditorPages[0]:activePage}
-          sitePages={privateAdminActive?systemEditorPages:sitePages}
-          onSwitchSitePage={privateAdminActive?()=>{systemScope.navigate('preview');setPagesOpen(false)}:switchSitePage}
-          onDeleteSitePage={privateAdminActive?scopeNoop:deleteSitePage}
-          newPageName={privateAdminActive?'':newPageName}
-          setNewPageName={privateAdminActive?scopeNoop:setNewPageName}
-          onCreateSitePage={privateAdminActive?scopeNoop:createSitePage}
-          deviceMenuRef={deviceMenuRef}
-          deviceOpen={deviceOpen}
-          setDeviceOpen={setDeviceOpen}
-          device={device}
-          setDevice={next=>{setDevice(next);if(privateAdminActive)systemScope.navigate('preview')}}
-          canUndo={!privateAdminActive&&current>0}
-          canRedo={!privateAdminActive&&current<versions.length-1}
-          onUndo={privateAdminActive?scopeNoop:undoVersion}
-          onRedo={privateAdminActive?scopeNoop:redoVersion}
-          historyOpen={historyOpen}
-          onToggleHistory={()=>setHistoryOpen(open=>!open)}
-          expanded={expanded}
-          onToggleExpanded={() => setExpanded(!expanded)}
-          hiddenElements={privateAdminActive?[]:hiddenOnPage(site,activePage.id).map(id=>({id,label:getElementLabel(id)}))}
-          onShowHidden={privateAdminActive?undefined:id=>setDraftElementVisibility(id,false)}
-        />}
+        {(privateAdminActive||hasDraft) && <WorkspacePreviewToolbar privateAdminActive={privateAdminActive} systemScope={systemScope} editMode={editMode} editDirty={editDirty} toggleEditMode={toggleEditMode} pagesMenuRef={pagesMenuRef} pagesOpen={pagesOpen} setPagesOpen={setPagesOpen} activePage={activePage} sitePages={sitePages} switchSitePage={switchSitePage} deleteSitePage={deleteSitePage} newPageName={newPageName} setNewPageName={setNewPageName} createSitePage={createSitePage} deviceMenuRef={deviceMenuRef} deviceOpen={deviceOpen} setDeviceOpen={setDeviceOpen} device={device} setDevice={setDevice} current={current} versions={versions} undoVersion={undoVersion} redoVersion={redoVersion} historyOpen={historyOpen} setHistoryOpen={setHistoryOpen} expanded={expanded} setExpanded={setExpanded} site={site} setDraftElementVisibility={setDraftElementVisibility} />}
         <div className="relative flex min-h-0 flex-1 justify-center overflow-clip bg-panel p-2 sm:p-4 xl:p-5">
           {/* The full-width protected homepage already renders the same moving field. Keep the visible surrounding gutter static instead of allocating a second animated canvas. */}
           {systemUser&&systemScope.view==='preview'&&routeScene==='settled'?<div aria-hidden="true" data-system-static-gutter className="pointer-events-none absolute inset-0 bg-[#101012]" style={{backgroundImage:'radial-gradient(circle at center,rgba(110,110,110,.35) 0 1px,transparent 1.3px)',backgroundSize:'22px 22px'}}/>:<WaveguideBackground pulseKey={wavePulse+routeParticleKey} active={routeScene!=='loading'} interactive={routeScene==='settled'} background="#101012" />}
@@ -1535,103 +1148,9 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     }}/>}
 
     {!privateAdminActive&&<>
-    <PublishModal
-      open={publishModalOpen&&!privateAdminActive}
-      startInConnections={publishConnectionsOpen}
-      returnFocus={()=>projectsRef.current?.querySelector<HTMLElement>('button[aria-label$="site switcher"]')??null}
-      projectName={activeProject.name}
-      projectId={activeProject.id}
-      hasPublishedRevision={versions.some(v=>v.published===true)}
-      versionIndex={publishTarget?.versionIndex ?? current}
-      versionLabel={`V${(publishTarget?.versionIndex ?? current) + 1}`}
-      versionSnapshot={versions[publishTarget?.versionIndex??current]}
-      domainDraft={domainDraftAt(publishTarget?.versionIndex??current)}
-      onDomainDraftChange={draft=>updateDomainDraft(publishTarget?.versionIndex??current,draft)}
-
-      site={publishTarget?.site ?? site}
-      responsiveEvidence={responsiveEvidence}
-      capabilityBlockedReason={capabilityReleaseBlockers(versions[publishTarget?.versionIndex??current]?.capabilityBindings,publishTarget?.site??site)[0]}
-      authUser={authUser}
-      exporting={exporting}
-      onClose={() => {setPublishModalOpen(false);setPublishConnectionsOpen(false)}}
-      onSignIn={async () => {
-        setAuthModalOpen(true)
-      }}
-      onFixLocal={kind=>{
-        const target=publishTarget?.site??site,idx=publishTarget?.versionIndex??current
-        if(activeProjectIdRef.current!==activeProjectId||currentRef.current!==idx||JSON.stringify(siteRef.current)!==JSON.stringify(target)){
-          setNotice('That release revision changed. Open Publish again for the current version.');return
-        }
-        if(kind==='plan'){setMobilePanel('chat');setDrawerOpen(false);setDrawerView('logs');setNotice('Complete the required plan questions or approval in chat.');return}
-        if(kind==='revision'){setNotice('The exact saved revision is unavailable. Review the saved project before reopening Publish.');return}
-        if(kind==='responsive'){setResponsiveEvidence(null);setResponsiveRecheck(n=>n+1);openDepMapForNode({level:'error',depNodeId:RESPONSIVE_LEAF_ID});return}
-        const compiled=buildDependencyMap(siteRef.current,undefined,responsiveEvidenceRef.current)
-        const path=findFailingLeafPath(compiled.root,false)
-        const node=path?compiled.nodeMap[path[path.length-1]]:undefined
-        if(!node||node.id===RESPONSIVE_LEAF_ID){openDepMapForNode({level:'error',depNodeId:node?.id??'site-root'});setNotice('Review the remaining connection and dependency checks. No release requested.');return}
-        if(canRequestOwnerAnswer(node)){prefillOwnerRepair(node.id);return}
-        if(fixDependencyNode(siteRef.current,node).site!==siteRef.current){
-          void handleQuickFixFromLog({id:0,level:'error',source:'Publish',message:'Fix exact blocked dependency',time:formatTime(),depNodeId:node.id});return
-        }
-        openDepMapForNode({level:'error',depNodeId:node.id})
-        setNotice('This dependency needs separate verification. No release requested.')
-      }}
-      onDownloadHtml={() => exportSite(publishTarget?.site ?? site, publishTarget?.versionIndex ?? current)}
-      onProgress={(phase,completion=0) => {
-        if (activeProjectIdRef.current !== activeProjectId || currentRef.current !== (publishTarget?.versionIndex ?? current)) return
-        if (phase === 'confirmed' && JSON.stringify(normalizeSite(siteRef.current)) !== JSON.stringify(normalizeSite(publishTarget?.site ?? site))) { setPublishProgress('idle'); return }
-        setPublishCompletion(completion)
-        setPublishProgress(phase)
-      }}
-      onPublished={(slug, url) => {
-        if (activeProjectIdRef.current !== activeProjectId) return
-        const idx = publishTarget?.versionIndex ?? current
-        const target = JSON.stringify(normalizeSite(publishTarget?.site ?? site))
-        setVersions(prev => prev.map((v, vi) => (vi === idx && JSON.stringify(normalizeSite(v.site)) === target ? { ...v, published: true } : v)))
-        setNotice(`Published verified HTTPS link: ${url}`)
-        addLog('info', 'Publish', `Published verified release link: ${url}`)
-      }}
-      onUnpublished={slug => {
-        setNotice(`Unpublished verified release: ${slug}`)
-        addLog('info', 'Publish', `Unpublished verified release: ${slug}`)
-      }}
-    />
-    <AuthModal
-      onGuestSignIn={beginGuestSignIn} guestHandoffStatus={guestHandoffStatus}
-      open={authModalOpen}
-      initialView={authModalView}
-      authUser={authUser}
-      cloudStatus={cloudStatus}
-      projects={projects}
-      onOpenProject={switchProject}
-      onCreateNew={()=>finishHomePlanning(false)}
-      onClose={() => setAuthModalOpen(false)}
-      onAuthenticated={provider => {
-        setAuthTick(t => t + 1)
-        setNotice(`Signed in with ${provider}. Syncing projects…`)
-      }}
-      onProfileUpdated={message => {
-        setAuthTick(t => t + 1)
-        setNotice(message)
-      }}
-      onOpenDepMapAccount={() => {
-        setMapInitialTodo(false)
-        setIsolatedDepNodeId('group-account')
-        setMapFocusKey(k => k + 1)
-        setDrawerView('map')
-        setMobilePanel('preview')
-      }}
-    />
-    <WorkspaceSelectionMenu contextMenu={contextMenu} selected={selected} site={site} pageId={activePage.id} parentLabel={parentLabel}
-      hasSelectedOverrides={hasSelectedOverrides} moveMeta={moveMeta} hoverPreviewSite={hoverPreviewSite} selectionGraph={selectionGraph}
-      busy={Boolean(activeRun||localBuildBusy)} onClose={()=>setContextMenu(null)}
-      onOpenTab={(tab,mediaTab)=>{setToolsOpen(true);setInspectorFocus(prev=>({tab,mediaTab,token:prev.token+1}));setMobilePanel('chat')}}
-      onViewDependency={expectedId=>{if(!selected)return;if(currentRef.current!==current||activeProjectIdRef.current!==activeProjectId||getActivePage(siteRef.current).id!==activePage.id){setNotice('Selection changed. Reopen the current element menu.');return}let live=null;try{live=resolvePreviewDependency(buildDependencyMap(siteRef.current),buildElementGraph(siteRef.current),selected,activePage.id)}catch{}if(!live||live.id!==expectedId){setNotice('The selected dependency is no longer uniquely available.');return}openDepMapForNode({level:'info',depNodeId:live.id})}}
-      onAskAiPair={()=>{if(selected)void startGraphPair('Compare A/B styles for '+selected.label,[selected],false)}}
-      setDraftElementVisibility={setDraftElementVisibility} duplicateJourneyCard={duplicateJourneyCard} duplicatePricingPlan={duplicatePricingPlan}
-      duplicateTestimonial={duplicateTestimonial} duplicateFaqItem={duplicateFaqItem} moveSelectedElement={moveSelectedElement}
-      selectParentElement={selectParentElement} resetElementOverrides={resetElementOverrides} resetElementGeometry={resetElementGeometry}
-      deleteContextElement={deleteContextElement}/>
+    <WorkspaceSitePublishReview publishModalOpen={publishModalOpen} privateAdminActive={privateAdminActive} publishConnectionsOpen={publishConnectionsOpen} projectsRef={projectsRef} activeProject={activeProject} versions={versions} publishTarget={publishTarget} current={current} domainDraftAt={domainDraftAt} updateDomainDraft={updateDomainDraft} site={site} responsiveEvidence={responsiveEvidence} authUser={authUser} exporting={exporting} setPublishModalOpen={setPublishModalOpen} setPublishConnectionsOpen={setPublishConnectionsOpen} setAuthModalOpen={setAuthModalOpen} activeProjectIdRef={activeProjectIdRef} activeProjectId={activeProjectId} currentRef={currentRef} siteRef={siteRef} setNotice={setNotice} setMobilePanel={setMobilePanel} setDrawerOpen={setDrawerOpen} setDrawerView={setDrawerView} setResponsiveEvidence={setResponsiveEvidence} setResponsiveRecheck={setResponsiveRecheck} openDepMapForNode={openDepMapForNode} responsiveEvidenceRef={responsiveEvidenceRef} prefillOwnerRepair={prefillOwnerRepair} handleQuickFixFromLog={handleQuickFixFromLog} formatTime={formatTime} exportSite={exportSite} setPublishProgress={setPublishProgress} setPublishCompletion={setPublishCompletion} setVersions={setVersions} addLog={addLog} />
+    <WorkspaceSiteAccountDialog beginGuestSignIn={beginGuestSignIn} guestHandoffStatus={guestHandoffStatus} authModalOpen={authModalOpen} authModalView={authModalView} authUser={authUser} cloudStatus={cloudStatus} projects={projects} switchProject={switchProject} finishHomePlanning={finishHomePlanning} setAuthModalOpen={setAuthModalOpen} setAuthTick={setAuthTick} setNotice={setNotice} setMapInitialTodo={setMapInitialTodo} setIsolatedDepNodeId={setIsolatedDepNodeId} setMapFocusKey={setMapFocusKey} setDrawerView={setDrawerView} setMobilePanel={setMobilePanel} />
+    <WorkspaceSelectionActionsMenu contextMenu={contextMenu} selected={selected} site={site} activePage={activePage} parentLabel={parentLabel} hasSelectedOverrides={hasSelectedOverrides} moveMeta={moveMeta} hoverPreviewSite={hoverPreviewSite} selectionGraph={selectionGraph} activeRun={activeRun} localBuildBusy={localBuildBusy} setContextMenu={setContextMenu} setToolsOpen={setToolsOpen} setInspectorFocus={setInspectorFocus} setMobilePanel={setMobilePanel} currentRef={currentRef} current={current} activeProjectIdRef={activeProjectIdRef} activeProjectId={activeProjectId} siteRef={siteRef} setNotice={setNotice} openDepMapForNode={openDepMapForNode} startGraphPair={startGraphPair} setDraftElementVisibility={setDraftElementVisibility} duplicateJourneyCard={duplicateJourneyCard} duplicatePricingPlan={duplicatePricingPlan} duplicateTestimonial={duplicateTestimonial} duplicateFaqItem={duplicateFaqItem} moveSelectedElement={moveSelectedElement} selectParentElement={selectParentElement} resetElementOverrides={resetElementOverrides} resetElementGeometry={resetElementGeometry} deleteContextElement={deleteContextElement} />
     <WorkspaceNotice notice={notice} noticeUndoIndex={noticeUndoIndex} onUndo={index=>{rollbackToVersion(index);setNoticeUndoIndex(null);setNotice('')}} onDismiss={()=>{setNotice('');setNoticeUndoIndex(null)}}/>
     <OnboardingTour open={tourOpen} onClose={() => setTourOpen(false)} />
     </>}

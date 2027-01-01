@@ -2,6 +2,7 @@ import type {SitePage} from '../builderData'
 import type {SiteModule} from '../site-modules/types'
 import type {DepNode,DepIssue} from './types'
 import type {DependencyContext} from './context'
+import {isOwnerAuthoredBlog} from '../site-modules/owner-blog'
 import {checkTextLeaf,checkStyleIssues,checkMediaLeaf} from './diagnostics'
 
 export function buildModuleDataChildren(ctx:DependencyContext,page:SitePage,mod:SiteModule,prefix:string):DepNode[] {
@@ -49,7 +50,7 @@ export function buildModuleDataChildren(ctx:DependencyContext,page:SitePage,mod:
         issues: [
           ...checkTextLeaf(`${pid}-title`, 'Article title', txt(`${pid}-title`, post.title)),
           ...checkTextLeaf(`${pid}-excerpt`, 'Article excerpt', txt(`${pid}-excerpt`, post.excerpt)),
-          ...(site.sourceKind==='ourstudio.blog.v1'&&!site.mediaOverrides[`${pid}-img`]?[]:checkMediaLeaf(site, `${pid}-img`, `${post.title} cover`)),
+          ...(isOwnerAuthoredBlog(site,mod)&&!site.mediaOverrides[`${pid}-img`]?[]:checkMediaLeaf(site, `${pid}-img`, `${post.title} cover`)),
         ],
         issueCount: 0,
         errorCount: 0,

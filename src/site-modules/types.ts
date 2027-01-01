@@ -79,6 +79,7 @@ export type BlogPost = {
 
 export type BlogModuleData = {
   kind: 'blog'
+  authoring?: 'owner-authored'
   heading: string
   subtitle: string
   categories: string[]

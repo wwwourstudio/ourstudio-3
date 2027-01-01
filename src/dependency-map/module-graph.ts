@@ -1,6 +1,7 @@
 import type {SitePage} from '../builderData'
 import {countModuleDependencies,normalizeModule} from '../site-modules/model'
 import type {SiteModule} from '../site-modules/types'
+import {isOwnerAuthoredBlog} from '../site-modules/owner-blog'
 import {checkStyleIssues} from './diagnostics'
 import type {DepNode} from './types'
 import type {DependencyContext} from './context'
@@ -32,7 +33,7 @@ export function buildModuleSubtree(ctx:DependencyContext,page:SitePage,rawMod:Si
     status: 'ok',
     ownStatus: 'ok',
     issues: dataChildren.length === 0
-      ? [{ id: `${mod.id}-empty-data`, severity: 'error', code: 'EMPTY_MODULE_DATA', message: `${mod.name} has no data records.`, fixLabel: site.sourceKind==='ourstudio.blog.v1'&&mod.id==='blog'?'Write an article':'Restore default records' }]
+      ? [{ id: `${mod.id}-empty-data`, severity: 'error', code: 'EMPTY_MODULE_DATA', message: `${mod.name} has no data records.`, fixLabel: isOwnerAuthoredBlog(site,mod)?'Write an article':'Restore default records' }]
       : [],
     issueCount: 0,
     errorCount: 0,

@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
 import express from 'express'
-import { mkdir } from 'node:fs/promises'
-import { original } from '../src/builderData.ts'
-import { attachModuleToSite,createDefaultModule } from '../src/modules.ts'
+import {createHomeComposerFixture,projects} from './browser-home-composer-fixture.mjs'
 const { chromium }=await import(process.env.PLAYWRIGHT_MODULE||'playwright')
 process.env.NODE_ENV='production';delete process.env.OURSTUDIO_AXIOM_PLAN_ONLY
 const listen=express.application.listen
@@ -11,32 +9,11 @@ const ready=new Promise(r=>resolveReady=r)
 express.application.listen=function(_p,_h,cb){server=listen.call(this,0,'127.0.0.1',()=>{cb?.();resolveReady()});return server}
 await import('../server.ts');await ready;express.application.listen=listen
 const base='http://127.0.0.1:'+server.address().port
-const fixture=(id,name,type,history)=>({id,name,updatedAt:'fixture',versions:[{site:attachModuleToSite({...structuredClone(original),title:name},createDefaultModule(type)),label:'Original'}],current:0,messages:[{prompt:history,reply:'Saved '+history}]})
-const projects=[fixture('site-a','Alpha shop','store','Alpha previous action'),fixture('site-b','Beta booking','booking','Beta previous action')]
 let browser
 try{
  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE||'/usr/bin/chromium',args:['--no-sandbox']})
  for(const width of [1440,390,320]){
-  const context=await browser.newContext({viewport:{width,height:width===1440?900:844},reducedMotion:width===1440?'no-preference':'reduce'})
-  await context.addInitScript(p=>{if(window!==window.top||localStorage.getItem('ourstudio.guest.projects.v2'))return;localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify(p));localStorage.setItem('ourstudio.guest.activeProject.v2',p[0].id);localStorage.setItem('ourstudio.projects.v1',JSON.stringify([{id:'forbidden-old',name:'Old mixed account'}]))},projects)
-  const page=await context.newPage(),errors=[],calls=[]
-  page.on('pageerror',e=>errors.push(e.message))
-  await context.route('**/*',async route=>{const req=route.request(),u=new URL(req.url());if(u.origin!==base)return route.abort();if(u.pathname.startsWith('/api/')){calls.push({path:u.pathname,method:req.method(),body:req.postData()});if(u.pathname==='/api/ai/status')await new Promise(r=>setTimeout(r,1600))}return route.continue()})
-  if(width===1440)await page.clock.install()
-  await page.goto(base)
-  const home=page.getByRole('textbox',{name:'What would you like to build?'})
-  const chooser=page.getByRole('button',{name:'Choose site'}),attach=page.getByLabel('Attach image or video')
-  const plus=page.getByRole('button',{name:'Add attachment',exact:true})
-  const menu=page.getByRole('region',{name:'Attachment options'})
-  const stamp=page.locator('[data-attachment-confirmed=true]')
-  const attachFile=async file=>{await plus.click();await menu.waitFor();const [fc]=await Promise.all([page.waitForEvent('filechooser'),menu.getByRole('button',{name:'Add files',exact:true}).click()]);await fc.setFiles(file)}
-  const logoStyle=async loc=>loc.evaluate(e=>{const c=getComputedStyle(e);return {family:c.fontFamily,weight:c.fontWeight,tracking:parseFloat(c.letterSpacing)/parseFloat(c.fontSize)}})
-  const choose=async name=>{await home.focus();await chooser.click();await page.getByRole('region',{name:'Projects',exact:true}).getByRole('button',{name:new RegExp('^'+name)}).click()}
-  const action=async name=>{await home.focus();await chooser.click();await page.getByRole('region',{name:'Projects',exact:true}).getByRole('button',{name,exact:true}).click()}
-  const snap=async label=>{if(process.env.SCREENSHOT_DIR){await mkdir(process.env.SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:process.env.SCREENSHOT_DIR+'/'+label+'-'+width+'.png'})}}
-  const chat=page.getByRole('complementary',{name:'Studio chat'})
-  const record=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')))
-  const goHome=async()=>{await page.getByRole('button',{name:'OurStudio home'}).click();await home.waitFor();await page.waitForFunction(()=>document.querySelector('.os-route-target')?.dataset.studioRouteScene==='settled')}
+  const {context,page,errors,calls,home,chooser,attach,plus,menu,stamp,attachFile,logoStyle,choose,action,snap,chat,record,goHome,drop}=await createHomeComposerFixture(browser,base,width)
   await home.waitFor();await page.waitForFunction(()=>document.querySelector('.os-route-target')?.dataset.studioRouteScene==='settled')
   assert(await chooser.isVisible());assert.equal(await attach.count(),0);assert(await page.getByRole('button',{name:'AI enhance prompt'}).isVisible());assert(await page.getByRole('button',{name:'AI enhance prompt'}).isDisabled());assert(await page.getByRole('button',{name:'Send prompt'}).isVisible());assert(await page.getByRole('button',{name:'Send prompt'}).isDisabled())
   assert.equal(await page.locator('[aria-label="Suggested next actions"]').count(),0)
@@ -62,14 +39,6 @@ try{
   await chooser.click();assert.equal(await page.getByRole('region',{name:'Projects'}).getByText('Old mixed account').count(),0);await page.keyboard.press('Escape')
   await page.locator('main').click({position:{x:2,y:2}});await placeholder.waitFor();assert(await chooser.isVisible());assert.equal(await attach.count(),0)
   // External OS-style drag onto the page edge, not the composer or attach input.
-  const drop=async ({name,type,content,multiple=false})=>page.evaluate(({name,type,content,multiple})=>{
-    const target=document.querySelector('main');const dt=new DataTransfer()
-    dt.items.add(new File([new Uint8Array(content)],name,{type}));if(multiple)dt.items.add(new File(['two'],'two.png',{type:'image/png'}))
-    const opts={dataTransfer:dt,bubbles:true,cancelable:true,clientX:2,clientY:2}
-    const acceptedOver=!target.dispatchEvent(new DragEvent('dragover',opts))
-    const acceptedDrop=!target.dispatchEvent(new DragEvent('drop',opts))
-    return {acceptedOver,acceptedDrop}
-  },{name,type,content,multiple})
   const beforeDrop=await record()
   const direct=await drop({name:'whole-page.png',type:'image/png',content:[137,80,78,71,13,10,26,10]})
   assert.deepEqual(direct,{acceptedOver:true,acceptedDrop:true})

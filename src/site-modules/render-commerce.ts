@@ -1,3 +1,4 @@
+import {isOwnerAuthoredBlog} from './owner-blog'
 import {escapeHtml,type ModuleRenderContext} from './render-context'
 
 export function renderCommerceModule({mod,site,prefix,txt,mediaSrc,styleAttrFn,sectionStyle,headHtml}:ModuleRenderContext):string|undefined{
@@ -55,7 +56,7 @@ export function renderCommerceModule({mod,site,prefix,txt,mediaSrc,styleAttrFn,s
   }
 
   if (mod.data.kind === 'blog') {
-    const journal=site.sourceKind==='ourstudio.blog.v1'&&mod.id==='blog'
+    const journal=isOwnerAuthoredBlog(site,mod)
     const cats = mod.data.categories.length > 0 ? mod.data.categories : ['All']
     const filterHtml = cats
       .map((c, idx) => `<button type="button" class="os-mod-pill${idx === 0 ? ' is-active' : ''}" data-blog-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`)
@@ -85,7 +86,7 @@ export function renderCommerceModule({mod,site,prefix,txt,mediaSrc,styleAttrFn,s
         <input type="search" class="os-mod-search" data-blog-search placeholder="Search articles…" aria-label="Search articles">
       </div>
       <div data-el="${prefix}-grid" ${journal?'id="articles"':''} class="os-blog-grid"${styleAttrFn(site.styles[`${prefix}-grid`])}>${postsHtml||(journal?'<p>No articles yet.</p>':'')}</div>
-${journal?'':`      <form class="os-mod-subscribe" data-mod-subscribe>
+${journal||!mod.capabilities.includes('subscribe-hook')?'':`      <form class="os-mod-subscribe" data-mod-subscribe>
         <div><strong>Get new dispatches</strong><span>Sent when a new essay publishes.</span></div>
         <div class="os-mod-sub-row">
           <input type="email" required placeholder="you@example.com" aria-label="Email address">

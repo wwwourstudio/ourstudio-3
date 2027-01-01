@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
+import {actualCompiledCss} from '../sourcePreviewStyle'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {StudioHome} from './StudioHome'
 import {ProjectPreviewCanvas} from './ProjectPreviewCanvas'
@@ -10,15 +11,6 @@ import type {BrowserSourceStatus} from './BrowserSystemSource'
 const noop=()=>{}
 /** A source artifact is rendered through exactly the same document/canvas
  * selection bridge as other projects. No second live React app is mounted. */
-function actualCompiledCss(){
- const rules:string[]=[]
- for(const sheet of Array.from(document.styleSheets)){
-  try{if(sheet.href&&new URL(sheet.href,location.href).origin!==location.origin)continue
-   for(const r of Array.from(sheet.cssRules))if(r.type!==CSSRule.IMPORT_RULE)rules.push(r.cssText)
-  }catch{/* Unreadable external stylesheet is not imported into a private preview. */}
- }
- return rules.join('\n').replace(/<\/style/gi,'<\\/style')
-}
 export function compileSourceProjectDocument(editing:boolean,selected:string,candidate?:BrowserSourceStatus['candidate'],faultId?:string,embeddedBrandFont?:string){
  const html=renderToStaticMarkup(<StudioHome readOnlyPreview projects={[]} authUser={null} onStart={noop} onOpenProject={noop} onRenameProject={async()=>{}} onCreateNew={noop} onOpenAccount={noop} onSignOut={noop}/>)
  // React event handlers are not serialized. Inert is removed only inside

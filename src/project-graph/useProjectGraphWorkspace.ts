@@ -68,16 +68,16 @@ export function useProjectGraphWorkspace(scope:Scope,openStore:OpenStore=openClo
     const {savedSite:selected,adoptionPort,user}=scopeRef.current.scope
     if(!selected||!adoptionPort||!user)throw Error('Exact current editor adoption is unavailable. No draft changed.')
     const output=await adoptReviewedSiteCandidate(store,parsed.digest,user.uid,selected,adoptionPort,current,controller.signal,saved=>{setSnapshot({key,value:saved});setStatus({key,message:'Encrypted adoption authorization · revision '+saved.draft.revision})})
-    if(still(key))append(key,'Adopted exact verified '+(output.receipt.kind==='neo-site-color-adoption-authorized'?'color':output.receipt.kind==='neo-site-text-style-adoption-authorized'?'text style':'structure')+' in local draft V'+(output.result.index+1)+' · authorization '+output.receipt.receiptDigest+'. Actual editor version read back. No publication; ordinary private sync remains separate.')
+    if(still(key))append(key,'Adopted exact verified '+(output.receipt.kind==='neo-site-color-adoption-authorized'?'color':output.receipt.kind==='neo-site-text-style-adoption-authorized'?'text style':output.receipt.kind==='neo-site-structure-adoption-authorized'?'structure':'blog feature')+' in local draft V'+(output.result.index+1)+' · authorization '+output.receipt.receiptDigest+'. Actual editor version read back. No publication; ordinary private sync remains separate.')
     if(live.current?.key===key){live.current.store.close();live.current=null}
     return true
    }
-   if(parsed.kind==='site-operation-plan'||parsed.kind==='site-operation-plan-style'||parsed.kind==='site-operation-plan-structure'||parsed.kind==='site-operation-approve'){
+   if(parsed.kind==='site-operation-plan'||parsed.kind==='site-operation-plan-style'||parsed.kind==='site-operation-plan-structure'||parsed.kind==='site-operation-plan-blog'||parsed.kind==='site-operation-approve'){
     review.current=null
     const pending=siteReview.current?.key===key?siteReview.current.review:null;siteReview.current=null
     const selected=scopeRef.current.scope.savedSite,same=()=>current()&&scopeRef.current.scope.savedSite?.index===selected?.index&&scopeRef.current.scope.savedSite?.version===selected?.version
     if(!selected)throw Error('No exact saved site descriptor. Open a verified cloud-owned site.')
-    if(parsed.kind==='site-operation-plan'||parsed.kind==='site-operation-plan-style'||parsed.kind==='site-operation-plan-structure'){
+    if(parsed.kind==='site-operation-plan'||parsed.kind==='site-operation-plan-style'||parsed.kind==='site-operation-plan-structure'||parsed.kind==='site-operation-plan-blog'){
      const proposed=await proposeSiteOperationReview(parsed,store,value.draft,selected,same,scopeRef.current.scope.projectName)
      if(same()){if(proposed.review)siteReview.current={key,review:proposed.review};append(key,proposed.message)}return true
     }

@@ -1,3 +1,4 @@
+import {validCompiledHomeRequest,readCompiledHomePreview,type CompiledHomePreviewRequest} from './compiledHomePreviewContract'
 import {validNewModuleCandidate,validNewModuleReceipt,newModuleIdentity,type NewModuleCandidate} from './sourceModuleCreation'
 import {digestSource} from './browserSystemSource'
 import {validLeafCandidate,validLeafCompileReceipt,leafCandidateIdentity,type LeafCandidate} from './dojoSourceLeafPlan'
@@ -57,3 +58,6 @@ export async function qualifyOwnerModuleCreation(user:User,candidate:NewModuleCa
  if(!validNewModuleReceipt(r,candidate,reviewDigest))throw Error('Module compiler receipt not bound to the reviewed candidate.')
  return r
 }
+
+/** Explicit owner-local static preview only; no fallback or source publication. */
+export async function previewOwnerCompiledHome(user:User,input:CompiledHomePreviewRequest,signal:AbortSignal){if(!await validCompiledHomeRequest(user.uid,input))throw Error('Exact graph-bound clean Home candidate required.');const response=await request(user,'/preview-home',{method:'POST',body:JSON.stringify(input)},signal);if(!response.ok)throw Error(response.status===409?'No qualified exact Home visual change. No source changed.':'Exact owner-local compiled Home preview unavailable. No source changed.');const artifact=await readCompiledHomePreview(await response.json(),input);if(!artifact)throw Error('Compiled preview receipt not bound to exact candidate.');return artifact}
