@@ -18,8 +18,12 @@ import { HomeTypingPlaceholder } from './HomeTypingPlaceholder'
 import { HOME_MEDIA_ACCEPT, homeSuggestions, validateHomeAttachment, homePlaceholderPhrases } from '../homeComposerContext'
 import type { ProjectRecord } from '../projectStorage'
 
-export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0, readOnlyPreview=false, planning, onImport, importError, projects, onOpenProject, onRenameProject, onCreateNew, authUser, accountDialogOpen=false, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin,onOpenDepMapAccount,showAdminMode=false, cloudStatus='idle' }: {
+export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0, readOnlyPreview=false, interactivePreview=false, initialDraft, onInitialDraftConsumed, previewFeedback, planning, onImport, importError, projects, onOpenProject, onRenameProject, onCreateNew, authUser, accountDialogOpen=false, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin,onOpenDepMapAccount,showAdminMode=false, cloudStatus='idle' }: {
   readOnlyPreview?:boolean
+  interactivePreview?:boolean
+  initialDraft?:{text:string;attachment?:File}
+  onInitialDraftConsumed?:()=>void
+  previewFeedback?:ReactNode
   routeScene?:'loading'|'entering'|'settled'
   routeParticlePulse?:number
   onStart: (prompt: string, attachment?: File) => void
@@ -48,7 +52,8 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   const [accountOpen,setAccountOpen]=useState(false)
   const [selectedId, setSelectedId] = useState('')
   const selected=projects.find(p=>p.id===selectedId)
-  const [values,setValues]=useState<Record<string,string>>({})
+  const [values,setValues]=useState<Record<string,string>>(()=>({ '':initialDraft?.text??'' }))
+  useEffect(()=>{if(initialDraft)onInitialDraftConsumed?.()},[])
   const [focusInside,setFocusInside]=useState(false)
   const [sending,setSending]=useState(false)
   const [specialist,setSpecialist]=useState<{reply:string;receipt?:AxiomChatReceipt}|null>(null)
@@ -58,7 +63,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   const sendTimer=useRef<number|null>(null)
   const sendLock=useRef(false)
   const [attachmentMenuOpen,setAttachmentMenuOpen]=useState(false)
-  const [attachment,setAttachment]=useState<{scope:string;file:File}|null>(null)
+  const [attachment,setAttachment]=useState<{scope:string;file:File}|null>(()=>initialDraft?.attachment&&!validateHomeAttachment(initialDraft.attachment)?{scope:'',file:initialDraft.attachment}:null)
   const [attachmentError,setAttachmentError]=useState('')
   const [fileDragging,setFileDragging]=useState(false)
   const [menuOpen,setMenuOpen]=useState(false)
@@ -99,7 +104,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   }
   function createNew() {
     if (busy||renaming||sendLock.current) return
-    if(!authUser){openGuestAccount();return}
+    if(!authUser&&!interactivePreview){openGuestAccount();return}
     select('');setValues(prev=>({...prev,'':''}));onCreateNew()
   }
   function attach(file:File) {
@@ -177,6 +182,9 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
     event.preventDefault()
     const text = value.trim()
     if(busy||renaming||sendLock.current||specialistBusy||(!text&&!selected)||(!text&&!staged))return
+    // The trusted interactive source preview can only stage a local request.
+    // It must not run a specialist with the outer owner session or mutate the actual project.
+    if(interactivePreview){onStart(text,staged);setValue('');setAttachment(null);closeMenu();return}
     if(isAxiomChatCommand(text)&&!staged&&!selected&&!accountDialogOpen){
       const request=parseAxiomChatCommand(text)
       setValue('')
@@ -219,8 +227,8 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
   const compactAction='flex min-h-8 w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-white/75 hover:bg-white/[0.07] hover:text-white '
   function contextRequest(text:string){if(selected&&!renaming&&!sendLock.current){onOpenProject(selected.id,text,staged);setValue('');setAttachment(null);closeMenu()}}
   return (
-    <main data-el="source-home" data-home-file-dragging={fileDragging?"true":"false"} onDragEnter={overFiles} onDragOver={overFiles} onDragLeave={leaveFiles} onDrop={dropFiles} inert={readOnlyPreview} aria-hidden={readOnlyPreview||undefined} data-system-home-preview={readOnlyPreview||undefined} className={`relative isolate flex ${readOnlyPreview?'min-h-full':'min-h-dvh'} items-center justify-center overflow-x-clip bg-shell px-4 py-6 sm:px-5 sm:py-12 text-ink`}>
-      <WaveguideBackground pulseKey={routeParticlePulse} mode="ambient" active={routeScene!=='loading'} background="#101012" interactive={!readOnlyPreview&&routeScene==='settled'} />
+    <main data-el="source-home" data-home-file-dragging={fileDragging?"true":"false"} onDragEnter={overFiles} onDragOver={overFiles} onDragLeave={leaveFiles} onDrop={dropFiles} inert={readOnlyPreview} aria-hidden={readOnlyPreview||undefined} data-system-home-preview={readOnlyPreview||interactivePreview||undefined} className={`relative isolate flex ${readOnlyPreview||interactivePreview?'min-h-full':'min-h-dvh'} items-center justify-center overflow-x-clip bg-shell px-4 py-6 sm:px-5 sm:py-12 text-ink`}>
+      <WaveguideBackground pulseKey={routeParticlePulse} mode="ambient" active={routeScene!=='loading'} background="#101012" interactive={!readOnlyPreview&&!interactivePreview&&routeScene==='settled'} />
       <div data-el="source-home-account" data-studio-route-group="account" className="absolute right-4 top-4 z-20 flex gap-2 sm:right-6 sm:top-6"><AccountSettingsMenu verifiedPlatformAdmin={showAdminMode} accountRef={accountRef} authUser={authUser} accountOpen={accountOpen} dialogOpen={accountDialogOpen} setAccountOpen={setAccountOpen} cloudStatus={cloudStatus} getAdminToken={getAdminToken} onOpenPrivateAdmin={onOpenPrivateAdmin} onOpenDepMapAccount={onOpenDepMapAccount} onOpenAccount={onOpenAccount} onSignIn={()=>onOpenAccount('signin')} onSignOut={onSignOut}/></div>
       <div data-el="source-home-background" data-studio-route-group="home-vignette" className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(20,20,20,0.18)_0%,rgba(10,10,12,0.74)_100%)]" aria-hidden="true" />
       <div data-studio-route-group="home" className={`os-home-layout relative z-10 flex w-full max-w-[700px] flex-col items-center gap-4 sm:gap-7 ${expanded?staged?"-mt-12":"-mt-4":""}`}>
@@ -241,7 +249,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
             </div>
             <div className={`flex min-w-0 items-center gap-1 ${expanded?'justify-between':'shrink-0 justify-end'}`}>
               {expanded&&<ComposerAttachmentButton disabled={sending} accept={HOME_MEDIA_ACCEPT} onChange={e=>{const f=e.target.files?.[0];e.target.value='';return f?attach(f):false}} onMenuOpenChange={setAttachmentMenuOpen} signedIn={Boolean(authUser)} onSignIn={OWNER_LOCAL_ONLY?undefined:()=>onOpenAccount('signin')}/>}
-              <div className="flex shrink-0 items-center gap-0"><PromptAssistActions draft={value} alwaysVisible allowBlog scope={JSON.stringify([authUser?.uid??null,scope,routeScene])} onApply={!selected&&!sending&&!busy&&routeScene==='settled'&&!accountDialogOpen?text=>{if((auth.currentUser?.uid??null)===(authUser?.uid??null)){setValue(text);input.current?.focus()}}:undefined}/><SendStopButton running={false} canSend={!sending&&!specialistBusy&&Boolean(value.trim()||selected&&staged)} onStop={()=>{}}/></div>
+              <div className="flex shrink-0 items-center gap-0"><PromptAssistActions draft={value} alwaysVisible allowBlog scope={JSON.stringify([authUser?.uid??null,scope,routeScene])} onApply={!selected&&!sending&&!busy&&routeScene==='settled'&&!accountDialogOpen?text=>{if(interactivePreview||(auth.currentUser?.uid??null)===(authUser?.uid??null)){setValue(text);input.current?.focus()}}:undefined}/><SendStopButton running={false} canSend={!sending&&!specialistBusy&&Boolean(value.trim()||selected&&staged)} onStop={()=>{}}/></div>
             </div>
             {attachmentError&&<p role="alert" className="px-2 pb-1 text-xs text-red-300">{attachmentError}</p>}
             {staged&&<p className="px-2 pb-1 text-[11px] text-white/60">Local media. Place it explicitly in the editor; chat does not analyze or upload it.</p>}
@@ -280,6 +288,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
 
         </div>}
         {planning&&planningAttachment&&<div className="flex w-full items-center gap-2 rounded-xl border border-white/10 bg-[#181818]/95 px-3 py-2 text-xs"><span className="min-w-0 flex-1 truncate">{planningAttachment} · Local media, ready for editor</span><button type="button" onClick={onRemovePlanningAttachment} aria-label={`Remove ${planningAttachment}`} className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-white/10">×</button></div>}
+        {interactivePreview&&previewFeedback}
         {!planning && importError && <p role="alert" className="text-xs text-red-300">{importError}</p>}
       </div>
     </main>
