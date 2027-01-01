@@ -1,0 +1,13 @@
+import type {PlannedMatrixContract} from './autonomous-planner-types'
+import {codePrimitiveQualificationV3Part1} from './code-primitive-qualification-v3-part-1'
+import {codePrimitiveQualificationV3Part2} from './code-primitive-qualification-v3-part-2'
+import {codePrimitiveQualificationV3Part3} from './code-primitive-qualification-v3-part-3'
+import {codePrimitiveQualificationV3Part4} from './code-primitive-qualification-v3-part-4'
+import {codePrimitiveQualificationV3Part5} from './code-primitive-qualification-v3-part-5'
+import {codePrimitiveQualificationV3Part6} from './code-primitive-qualification-v3-part-6'
+import {codePrimitiveQualificationV3Part7} from './code-primitive-qualification-v3-part-7'
+import {codePrimitiveQualificationV3Part8} from './code-primitive-qualification-v3-part-8'
+import {codePrimitiveQualificationV3Part9} from './code-primitive-qualification-v3-part-9'
+import {codePrimitiveQualificationV3Part10} from './code-primitive-qualification-v3-part-10'
+export const CODE_PRIMITIVE_QUALIFICATION_V3_ROOT='matrix-v5-code-primitive-qualification-v3'
+export const codePrimitiveQualificationV3Contracts:readonly PlannedMatrixContract[]=[...codePrimitiveQualificationV3Part1,...codePrimitiveQualificationV3Part2,...codePrimitiveQualificationV3Part3,...codePrimitiveQualificationV3Part4,...codePrimitiveQualificationV3Part5,...codePrimitiveQualificationV3Part6,...codePrimitiveQualificationV3Part7,...codePrimitiveQualificationV3Part8,...codePrimitiveQualificationV3Part9,...codePrimitiveQualificationV3Part10]

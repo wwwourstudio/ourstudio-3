@@ -4,7 +4,7 @@ import {transformSync} from 'esbuild'
 import {basename,join,resolve} from 'node:path'
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
-import {fontTokenDelta,validSourceStyleQuery,type SourceStyleQuery,type SourceStyleReceipt} from '../sourceStyleSynthesis.ts'
+import {sourceStyleDelta,validSourceStyleQuery,type SourceStyleQuery,type SourceStyleReceipt} from '../sourceStyleSynthesis.ts'
 import type {ExactSourceManifest} from './localSourceDiagnostics.ts'
 const sha=(s:string)=>createHash('sha256').update(s).digest('hex')
 const blob=(s:string)=>createHash('sha1').update('blob '+Buffer.byteLength(s)+'\0').update(s).digest('hex')
@@ -27,7 +27,7 @@ function locate(text:string,q:SourceStyleQuery){
 }
 export function deriveSourceStyle(text:string,q:SourceStyleQuery,owner:string):SourceStyleReceipt|null{
  if(!validSourceStyleQuery(q)||text.length>512000||!owner)return null
- const hit=locate(text,q),after=hit&&fontTokenDelta(hit.before,q.fontSize);if(!hit||!after)return null
+ const hit=locate(text,q),after=hit&&sourceStyleDelta(hit.before,q);if(!hit||!after)return null
  const candidate=text.slice(0,hit.classStart)+'className="'+after+'"'+text.slice(hit.classEnd),again=locate(candidate,q)
  if(!again||again.before!==after||again.openingStart!==hit.openingStart||again.classStart!==hit.classStart)return null
  return {schema:'ourstudio.source-style-synthesis.v1',query:q,ownerScope:sha(owner),blob:blob(text),...hit,after,sourceSha256:sha(text),candidateSha256:sha(candidate),sourceChanged:false}
