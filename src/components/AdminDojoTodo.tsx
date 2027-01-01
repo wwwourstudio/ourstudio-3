@@ -1,9 +1,10 @@
+import type {CandidateDiagnosticSelection} from '../sourceCandidateDiagnostic'
 import {useEffect,useState} from 'react'
 import {CompactAdminTask} from './AdminDojoPresentation'
 import {AdminDojoCandidateEvidence} from './AdminDojoCandidateEvidence'
 import type {CompiledHomePreviewScope} from './CompiledHomeCandidatePreview'
 import {adminDojoTodoModel,type AdminDojoTodoInput} from '../adminDojoTodoModel'
-type Props=Omit<AdminDojoTodoInput,'todoRowLimit'>&{ownerId?:string;visible:boolean;previewScope?:CompiledHomePreviewScope;leafBefore:Record<string,string>;onInspectSourceLeaf?:(id:string)=>boolean}
+type Props=Omit<AdminDojoTodoInput,'todoRowLimit'>&{ownerId?:string;visible:boolean;previewScope?:CompiledHomePreviewScope;leafBefore:Record<string,string>;onInspectSourceLeaf?:(id:string,diagnostic?:CandidateDiagnosticSelection)=>boolean}
 /** Shared compact task card; keep mounted across view toggles to preserve paging. */
 export function AdminDojoTodo({ownerId,visible,leafBefore,onInspectSourceLeaf,previewScope,...input}:Props){
  const [todoRowLimit,setTodoRowLimit]=useState(5)

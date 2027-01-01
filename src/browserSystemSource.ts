@@ -1,7 +1,7 @@
 import {SYSTEM_PROJECT_REPO,MAX_SYSTEM_SOURCE_BYTES,allowedSystemSource,gitHash,type SourceFile,type SystemFile} from './protectedSystemProject'
 import {bindSourceLabelRequest,type SourceLabelRequest} from './dojoSourceLabelRequest'
 import {runDisposableNeoWorker} from './neoWorkerPool'
-import {sourceModulePath} from './sourceModuleGraph'
+import {MAX_SOURCE_GRAPH_FILES,sourceModulePath} from './sourceModuleGraph'
 
 const API=`https://api.github.com/repos/${SYSTEM_PROJECT_REPO}`
 const enc=new TextEncoder()
@@ -29,10 +29,23 @@ export async function readBrowserSourceSnapshot(signal:AbortSignal,fetcher:typeo
  const revision=ref.object.sha
  const commit=await githubJson('/git/commits/'+revision,signal,128_000,fetcher)
  if(commit?.sha!==revision||!gitHash(commit.tree?.sha))throw Error('Immutable main commit readback invalid.')
- const tree=commit.tree.sha,raw=await githubJson('/git/trees/'+tree+'?recursive=1',signal,MAX_TREE_RESPONSE,fetcher)
+ return readPinnedBrowserSourceTree(revision,commit.tree.sha,signal,fetcher)
+}
+/** Historical candidate diagnostics use their recorded immutable commit and tree,
+ * never silently substitute the current main revision. */
+export async function readBrowserSourceSnapshotAt(revision:string,tree:string,signal:AbortSignal,fetcher:typeof fetch=fetch):Promise<BrowserSourceSnapshot>{
+ if(!gitHash(revision)||!gitHash(tree))throw Error('Candidate source revision or tree is invalid.')
+ const commit=await githubJson('/git/commits/'+revision,signal,128_000,fetcher)
+ if(commit?.sha!==revision||commit.tree?.sha!==tree)throw Error('Candidate source commit and tree do not match.')
+ return readPinnedBrowserSourceTree(revision,tree,signal,fetcher)
+}
+async function readPinnedBrowserSourceTree(revision:string,tree:string,signal:AbortSignal,fetcher:typeof fetch):Promise<BrowserSourceSnapshot>{
+ const raw=await githubJson('/git/trees/'+tree+'?recursive=1',signal,MAX_TREE_RESPONSE,fetcher)
  if(raw?.sha!==tree||raw.truncated!==false||!Array.isArray(raw.tree)||raw.tree.length>12_000)throw Error('Complete pinned source tree unavailable.')
  const files:SystemFile[]=raw.tree.filter((item:unknown)=>{const x=item as {type?:unknown;mode?:unknown;path?:unknown;sha?:unknown;size?:unknown};return x?.type==='blob'&&x.mode==='100644'&&browserSourcePath(x.path)&&gitHash(x.sha)&&typeof x.size==='number'&&Number.isSafeInteger(x.size)&&x.size>=0&&x.size<=MAX_SYSTEM_SOURCE_BYTES}).map((x:{path:string;sha:string})=>({path:x.path,blob:x.sha}))
- if(!files.length||files.length>1000||new Set(files.map(f=>f.path)).size!==files.length)throw Error('Allowed source tree is empty or ambiguous.')
+ if(!files.length)throw Error('No allowed source files were found in the pinned tree.')
+ if(new Set(files.map(f=>f.path)).size!==files.length)throw Error('Duplicate source paths make the pinned tree ambiguous.')
+ if(files.length>MAX_SOURCE_GRAPH_FILES)throw Error('The pinned source inventory exceeds the bounded module limit. Use paged inventory or retry after updating the inventory adapter.')
  return {revision,tree,files:files.sort((a,b)=>a.path.localeCompare(b.path))}
 }
 export async function readBrowserSourceFile(snapshot:BrowserSourceSnapshot,path:string,signal:AbortSignal,fetcher:typeof fetch=fetch):Promise<SourceFile>{

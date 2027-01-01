@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
-import {gitSourceBlob,readBrowserSourceSnapshot,readBrowserSourceFile,verifyBrowserSourceCandidate} from '../src/browserSystemSource'
+import {gitSourceBlob,readBrowserSourceSnapshot,readBrowserSourceSnapshotAt,readBrowserSourceFile,verifyBrowserSourceCandidate} from '../src/browserSystemSource'
 const revision='a'.repeat(40),tree='b'.repeat(40),path='src/components/Example.tsx',text='export function Example(){return <button>Before</button>}\n',request={path,before:'Before',after:'After'}
 const sha=(s:string)=>createHash('sha256').update(s).digest('hex')
 const blob=createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex')
@@ -30,4 +30,17 @@ test('independent verifier rejects forged Neo digest, changed unrelated code and
  await assert.rejects(verifyBrowserSourceCandidate(f,{...request,after:'<script>'},r,worker),/static label/)
  await assert.rejects(verifyBrowserSourceCandidate(f,request,{...r,candidateSha256:'0'.repeat(64)},worker),/verification failed/)
  await assert.rejects(verifyBrowserSourceCandidate({...f,text:text+text},request,r,worker),/invalid/)
+})
+
+test('modular inventory above the obsolete 1000-file browser cap remains exact and bounded',async()=>{
+ const large=Array.from({length:1200},(_,i)=>({type:'blob',mode:'100644',path:'src/modules/Module'+i+'.ts',sha:blob,size:Buffer.byteLength(text)}))
+ const exact={type:'blob',mode:'100644',path,sha:blob,size:Buffer.byteLength(text)}
+ const fetcher=fixture({tree:[...large,exact]}) as typeof fetch
+ const snapshot=await readBrowserSourceSnapshot(signal,fetcher)
+ assert.equal(snapshot.files.length,1201);assert.equal((await readBrowserSourceFile(snapshot,path,signal,fixture() as typeof fetch)).text,text)
+ assert.deepEqual(await readBrowserSourceSnapshotAt(revision,tree,signal,fetcher),snapshot)
+ await assert.rejects(readBrowserSourceSnapshotAt(revision,'c'.repeat(40),signal,fetcher),/do not match/)
+ await assert.rejects(readBrowserSourceSnapshot(signal,fixture({tree:[...large,exact,exact]}) as typeof fetch),/Duplicate source paths/)
+ const over=Array.from({length:1501},(_,i)=>({...exact,path:'src/modules/Module'+i+'.ts'}))
+ await assert.rejects(readBrowserSourceSnapshot(signal,fixture({tree:over}) as typeof fetch),/bounded module limit/)
 })

@@ -1,3 +1,4 @@
+import {dojoAutonomousV2RefinementParentAppend} from './dojo-autonomous-v2-refinement'
 import {PRIORITY_WORKFLOW_ROOTS,priorityWorkflowRows} from './priority-workflows-v2'
 import type {MatrixSeedRow} from './matrix-seed-types'
 import {mediaRows,mediaParentAppend} from './media-creation'
@@ -18,6 +19,7 @@ export const extensionParentAppend:Readonly<Record<string,readonly string[]>>={
  ...codeFourMapsParentAppend,
  ...atomicLeafPolicyParentAppend,
  ...codeBridgeDepthParentAppend,
+ ...dojoAutonomousV2RefinementParentAppend,
  'matrix-v5-10000':[...(codeOperationBridgeParentAppend['matrix-v5-10000']??[]),...PRIORITY_WORKFLOW_ROOTS],
  'design-256':[CHAT_ROLLUP_ROOT],
  'design-3':[HOME_INTERFACE_ROOT],

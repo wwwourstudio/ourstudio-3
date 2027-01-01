@@ -9,6 +9,8 @@ export type SourceModuleLeaf={path:string;blob:string;imports:string[];externalI
 // bounded full-inventory envelope while preserving every exact byte/range check.
 // The next transport revision can page this inventory rather than truncate it.
 export const MAX_SOURCE_GRAPH_REGIONS=200_000
+/** Shared bounded public module inventory; read capacity is not write authority. */
+export const MAX_SOURCE_GRAPH_FILES=1500
 export type SourceModuleGraph={schema:'ourstudio.source-module-graph.v1';revision:string;tree:string;files:SourceModuleLeaf[];edgeCount:number;functionCount:number;regionCount?:number;complete:boolean;manifestFileCount?:number;inventory?:{path:string;blob:string;classification:'metadata-only'}[]}
 /** Public tracked source inventory only. This read policy does not expand
  * the independent allowedSystemSource write scope or grant any credentials. */
@@ -18,7 +20,7 @@ export const externalSourceSpecifier=(x:unknown):x is string=>typeof x==='string
 export function validSourceModuleGraph(g:unknown):g is SourceModuleGraph{
  if(!g||typeof g!=='object'||Array.isArray(g))return false
  const v=g as SourceModuleGraph
- if(v.schema!=='ourstudio.source-module-graph.v1'||!gitHash(v.revision)||!gitHash(v.tree)||!Array.isArray(v.files)||!v.files.length||v.files.length>1500||typeof v.complete!=='boolean'||!Number.isSafeInteger(v.edgeCount)||v.edgeCount<0||v.edgeCount>25000||!Number.isSafeInteger(v.functionCount)||v.functionCount<0||v.functionCount>30000)return false
+ if(v.schema!=='ourstudio.source-module-graph.v1'||!gitHash(v.revision)||!gitHash(v.tree)||!Array.isArray(v.files)||!v.files.length||v.files.length>MAX_SOURCE_GRAPH_FILES||typeof v.complete!=='boolean'||!Number.isSafeInteger(v.edgeCount)||v.edgeCount<0||v.edgeCount>25000||!Number.isSafeInteger(v.functionCount)||v.functionCount<0||v.functionCount>30000)return false
  if(v.files.some(f=>!f||typeof f!=='object'||!Array.isArray(f.functions)||f.functions.some(n=>!n||typeof n!=='object')||f.externalImports!==undefined&&(!Array.isArray(f.externalImports)||f.externalImports.length>400||!f.externalImports.every(externalSourceSpecifier))))return false
  // A region inventory is an exact, contiguous partition of the decoded source.
  // Older receipts remain readable but do not qualify complete region coverage.

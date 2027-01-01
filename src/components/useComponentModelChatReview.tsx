@@ -1,3 +1,4 @@
+import type {CandidateDiagnosticSelection} from '../sourceCandidateDiagnostic'
 import {useMixedSourceChatReview} from './useMixedSourceChatReview'
 import {CANDIDATE_REPAIR_TARGET} from '../candidateRepairOperationDescriptor'
 import type {StoredLeafCandidate} from '../ownerDojoTranscript'
@@ -20,7 +21,7 @@ import type {LeafCandidate,LeafCompileReceipt} from '../dojoSourceLeafPlan'
 import {SOURCE_LEAF_OPERATION_TARGET} from '../sourceLeafOperationDescriptor'
 
 type Command=NonNullable<ReturnType<typeof parseModuleOrGraphOperationCommand>>
-type Context={user?:User;revision?:number;graph:SourceModuleGraph|null;ready:boolean;busy:boolean;candidateReady:boolean;mounted:RefObject<boolean>;controller:RefObject<AbortController|null>;setBusy:(value:boolean)=>void;append:(row:Row)=>void;clearInput:()=>void;setPendingQuestion:(value:string)=>void;sourceSite?:GraphOperationChatOptions['sourceSite'];onInspectSourceLeaf?:(id:string)=>boolean;setLeafEvents:Dispatch<SetStateAction<SourceLeafEvent[]>>;setLeafRunning:(value:boolean)=>void;setLeafCandidate:(value:LeafCandidate|null)=>void;setLeafBefore:(value:Record<string,string>)=>void;setLeafCompile:(value:LeafCompileReceipt|null)=>void}
+type Context={user?:User;revision?:number;graph:SourceModuleGraph|null;ready:boolean;busy:boolean;candidateReady:boolean;mounted:RefObject<boolean>;controller:RefObject<AbortController|null>;setBusy:(value:boolean)=>void;append:(row:Row)=>void;clearInput:()=>void;setPendingQuestion:(value:string)=>void;sourceSite?:GraphOperationChatOptions['sourceSite'];onInspectSourceLeaf?:(id:string,diagnostic?:CandidateDiagnosticSelection)=>boolean;setLeafEvents:Dispatch<SetStateAction<SourceLeafEvent[]>>;setLeafRunning:(value:boolean)=>void;setLeafCandidate:(value:LeafCandidate|null)=>void;setLeafBefore:(value:Record<string,string>)=>void;setLeafCompile:(value:LeafCompileReceipt|null)=>void}
 const scope=(ctx:Context)=>ctx.user&&Number.isSafeInteger(ctx.revision)?JSON.stringify([ctx.user.uid,ctx.revision]):''
 const authorized=(ctx:Context)=>Boolean(ctx.mounted.current&&ctx.user&&auth.currentUser===ctx.user&&ctx.user.emailVerified)
 const matches=(ctx:Context,binding:ComponentModelReviewBinding)=>scope(ctx)===binding.scopeKey&&ctx.graph?.revision===binding.sourceRevision&&ctx.graph?.tree===binding.sourceTree

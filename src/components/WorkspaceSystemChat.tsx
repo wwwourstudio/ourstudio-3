@@ -22,7 +22,7 @@ export function WorkspaceSystemChat({systemUser,systemScope,sourceProjectSite,ge
  onConversationGraph={systemScope.setConversationGraph}
  activeView={systemScope.view}
  onNavigateView={view=>{systemScope.selectElement('');systemScope.navigate(view);setMobilePanel('preview')}}
- onInspectSourceLeaf={id=>{const fn=systemScope.sourceDiagnostics?.moduleGraph?sourceFunctionById(systemScope.sourceDiagnostics.moduleGraph,id):null,path=fn?.path??pathFromModuleId(id);if(!path)return false;systemScope.inspectSourceFile(path,fn??undefined);setMobilePanel('preview');return true}}
+ onInspectSourceLeaf={(id,diagnostic)=>{if(diagnostic){systemScope.inspectDiagnostic(diagnostic);setMobilePanel('preview');return true}const fn=systemScope.sourceDiagnostics?.moduleGraph?sourceFunctionById(systemScope.sourceDiagnostics.moduleGraph,id):null,path=fn?.path??pathFromModuleId(id);if(!path)return false;systemScope.inspectSourceFile(path,fn??undefined);setMobilePanel('preview');return true}}
  selectedSourceVisual={systemScope.selectedVisual}
  selectedSourceInspectorOpen={systemScope.selectionInspectorOpen}
  onToggleSourceInspector={systemScope.setSelectionInspectorOpen}
