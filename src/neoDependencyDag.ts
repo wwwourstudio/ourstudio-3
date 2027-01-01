@@ -24,7 +24,7 @@ export type NeoDagAdapter<Input,Note>={
  run:(action:NeoDagAction<Input,Note>,context:{signal:AbortSignal;deadlineMs:number;executionId:string;observeWorkerStart:()=>void})=>Promise<NeoDagVerification<Note>>
  verify:(action:NeoDagAction<Input,Note>,result:NeoDagVerification<Note>)=>Promise<boolean>|boolean
 }
-export type NeoDagOptions<Note>={concurrency?:number;signal?:AbortSignal;previous?:NeoDagReport<Note>;isCurrent:()=>boolean;onOutcome?:(outcome:NeoDagOutcome<Note>)=>void;onWorkerStart?:(nodeId:string,neoId:string,executionId:string)=>void}
+export type NeoDagOptions<Note>={concurrency?:number;trancheSize?:number;signal?:AbortSignal;previous?:NeoDagReport<Note>;isCurrent:()=>boolean;onOutcome?:(outcome:NeoDagOutcome<Note>)=>void;onWorkerStart?:(nodeId:string,neoId:string,executionId:string)=>void}
 const validId=(x:unknown):x is string=>typeof x==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,179}$/.test(x)
 const hash=(x:unknown)=>sha256(canonicalJson(x))
 const bytes=(x:unknown)=>new TextEncoder().encode(canonicalJson(x)).length
@@ -90,9 +90,10 @@ export async function runNeoDependencyDagTranches<Input,Note>(untrustedPlan:NeoD
 async function runNeoDag<Input,Note>(untrustedPlan:NeoDagPlan<Input>,adapter:NeoDagAdapter<Input,Note>,options:NeoDagOptions<Note>,allowTranches:boolean):Promise<NeoDagReport<Note>>{
  // Freeze behavior against mutable caller inputs during asynchronous admission.
  const plan=structuredClone(untrustedPlan),check=validateNeoDagBudget(plan,allowTranches?NEO_SITE_DAG_LIMITS.nodes:NEO_DAG_LIMITS.nodes),start=now(),planDigest=await hash(plan),scope=plan.scope
- const byId=new Map(plan.nodes.map(n=>[n.id,n])),segmented=plan.nodes.length>NEO_DAG_LIMITS.nodes
+ const trancheSize=options.trancheSize??NEO_DAG_LIMITS.nodes;if(!Number.isSafeInteger(trancheSize)||trancheSize<1||trancheSize>NEO_DAG_LIMITS.nodes)throw Error('Invalid dependency tranche budget.')
+ const byId=new Map(plan.nodes.map(n=>[n.id,n])),segmented=plan.nodes.length>trancheSize
  const tranches:NeoDagNode<Input>[][]=[]
- if(segmented){for(let i=0;i<check.order.length;i+=NEO_DAG_LIMITS.nodes)tranches.push(check.order.slice(i,i+NEO_DAG_LIMITS.nodes).map(id=>byId.get(id)!))}
+ if(segmented){for(let i=0;i<check.order.length;i+=trancheSize)tranches.push(check.order.slice(i,i+trancheSize).map(id=>byId.get(id)!))}
  else tranches.push([...plan.nodes])
  const validCurrent=()=>{try{return options.isCurrent()}catch{return false}}
  const concurrency=Math.max(1,Math.min(MAX_PARALLEL_NEO_INSTANCES,recommendedNeoConcurrency(),Number.isFinite(options.concurrency)?Math.floor(options.concurrency!):MAX_PARALLEL_NEO_INSTANCES))
@@ -100,7 +101,7 @@ async function runNeoDag<Input,Note>(untrustedPlan:NeoDagPlan<Input>,adapter:Neo
  const finished=new Map<string,NeoDagOutcome<Note>>(),active=new Map<string,Promise<void>>()
  const prior=options.previous?.schema===NEO_DAG_SCHEMA&&canonicalJson(options.previous.scope)===canonicalJson(scope)?new Map(options.previous.outcomes.filter(o=>o.status==='verified'||o.status==='reused').map(o=>[o.nodeId,o])):new Map<string,NeoDagOutcome<Note>>()
  let peakAdmitted=0,peakObservedWorkers=0,observedActive=0,workerStarts=0,reused=0
- const abort=new AbortController(),forward=()=>abort.abort(),deadline=setTimeout(forward,segmented?NEO_SITE_DAG_LIMITS.runDeadlineMs:NEO_DAG_LIMITS.runDeadlineMs),scopeTimer=setInterval(()=>{if(!validCurrent())forward()},200);options.signal?.addEventListener('abort',forward,{once:true});if(options.signal?.aborted||!validCurrent())abort.abort()
+ const abort=new AbortController(),forward=()=>abort.abort(),deadline=setTimeout(forward,allowTranches&&segmented?NEO_SITE_DAG_LIMITS.runDeadlineMs:NEO_DAG_LIMITS.runDeadlineMs),scopeTimer=setInterval(()=>{if(!validCurrent())forward()},200);options.signal?.addEventListener('abort',forward,{once:true});if(options.signal?.aborted||!validCurrent())abort.abort()
  const finish=(out:NeoDagOutcome<Note>)=>{finished.set(out.nodeId,out);notify(()=>options.onOutcome?.(structuredClone(out)))}
  const blockedRoots=(deps:readonly string[])=>[...new Set(deps.flatMap(id=>{const o=finished.get(id);if(!o||o.status==='verified'||o.status==='reused')return [];return o.status==='blocked'?o.blockedBy:[id]}))].sort()
  async function execute(node:NeoDagNode<Input>){

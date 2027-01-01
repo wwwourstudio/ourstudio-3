@@ -47,6 +47,32 @@ function ExecutionIcon({state,className='size-3.5'}:{state:QueueExecutionState;c
  const cls=className+' shrink-0';return state==='verified'?<CheckCircle2 aria-label="Verified complete" className={cls+' text-emerald-400'}/>:state==='error'?<XCircle aria-label="Error" className={cls+' text-red-400'}/>:state==='working'?<LoaderCircle aria-label="Working" className={cls+' text-sky-400'}/>:state==='blocked'?<AlertTriangle aria-label="Blocked" className={cls+' text-amber-400'}/>:<Circle aria-label="Incomplete" className={cls+' text-white/40'}/>
 }
 
+/** Compact display only: keep stored node labels, identity and search untouched. */
+export function graphLabelTitle(label:string,maxChars=64):string {
+ const chars=Array.from(label)
+ if(chars.length<=maxChars&&!/[\r\n]/.test(label))return label
+ const first=label.trim().split(/\r?\n/)[0]?.trim()??''
+ if(first&&first!==label.trim()&&Array.from(first).length<=maxChars)return first
+ const clean=label.trim().replace(/\s+/g,' ')
+ if(Array.from(clean).length<=maxChars)return clean
+ const head=Array.from(clean).slice(0,maxChars-1).join('')
+ const sentence=head.match(/^(.{5,}?)[.!?](?=\s|$)/)?.[0]
+ if(sentence)return sentence
+ const split=head.lastIndexOf(' ')
+ return (split>=Math.floor(maxChars/2)?head.slice(0,split):head).trimEnd()+'…'
+}
+export function GraphLabelDetails({label,className=''}:{label:string;className?:string}){
+ const title=graphLabelTitle(label)
+ if(title===label)return null
+ const clean=label.trim().replace(/\s+/g,' '),prefix=title.endsWith('…')?title.slice(0,-1):title
+ const excerpt=(clean.startsWith(prefix)?clean.slice(prefix.length).trimStart():clean)||clean
+ return <div className={'min-w-0 text-left '+className} data-graph-label-details="true"><p className="line-clamp-2 text-[11px] leading-relaxed text-muted break-words [overflow-wrap:anywhere]">{excerpt}</p><details className="group mt-1 min-w-0"><summary className="w-fit cursor-pointer rounded text-[11px] font-medium text-white/75 hover:text-white focus-visible:outline focus-visible:outline-white" title={'Full description of '+title}><span className="group-open:hidden">Read more</span><span className="hidden group-open:inline">Read less</span></summary><p className="mt-2 whitespace-pre-wrap break-words text-[11px] leading-relaxed text-muted [overflow-wrap:anywhere]" data-graph-label-full="true">{label}</p></details></div>
+}
+function GraphRootCard({label,compact,status,selected,className,onInspect,children}:{label:string;compact:boolean;status:string;selected:boolean;className:string;onInspect:(opener:HTMLElement)=>void;children:ReactNode}){
+ const attrs={'data-map-root':'true','data-map-status':status,'data-map-highlight':selected?'true':undefined} as const
+ return compact&&graphLabelTitle(label)!==label?<div {...attrs} className={className}><button type="button" aria-current={selected?'true':undefined} className="flex w-full min-w-0 flex-col items-center text-center" onClick={e=>onInspect(e.currentTarget)}>{children}</button><GraphLabelDetails label={label} className="mt-2 w-full"/></div>:<button {...attrs} type="button" aria-current={selected?'true':undefined} className={className} onClick={e=>onInspect(e.currentTarget)}>{children}</button>
+}
+
 export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=false,inspectorMode='properties',traceIds=[],traceStatus,inspectNode,drillInto,actionFor=()=>null,handleFixLeaf,shortAction=a=>a.label,customStatus,executionStatus,executionChildStates,renderNodeStatus}:{focusNode:DepNode;selectedNodeId:string;inspectorOpen?:boolean;inspectorMode?:'todo'|'properties';traceIds?:string[];traceStatus?:'error'|'warning';inspectNode:(node:DepNode,opener?:HTMLElement)=>void;drillInto:(node:DepNode)=>void;actionFor?:(node:DepNode)=>LeafAction|null|undefined;handleFixLeaf?:(node:DepNode)=>void;shortAction?:(a:LeafAction)=>string;customStatus?:(node:DepNode)=>string;executionStatus?:(node:DepNode)=>QueueExecutionState;executionChildStates?:QueueExecutionState[];renderNodeStatus?:(id:string)=>ReactNode}){
  const rootTone=statusTone(focusNode.status),visibleChildren=focusNode.children,mapLayoutRef=useRef<HTMLDivElement>(null),childStates=executionChildStates??(executionStatus?visibleChildren.map(executionStatus):[])
  const [flow,setFlow]=useState<{focus:string;ids:string[]}>({focus:'',ids:[]})
@@ -60,10 +86,9 @@ export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=fa
 
  return (          <div ref={mapLayoutRef} className="relative isolate mx-auto flex w-full max-w-4xl flex-col items-center">
             <MindMapConnectors container={mapLayoutRef} layoutId={focusNode.id + ':' + visibleChildren.map(child=>child.id).join('|')} traceIds={traceIds} traceStatus={traceStatus} flowIds={fired.current.focus===focusNode.id&&flow.focus===focusNode.id?flow.ids.filter(id=>visibleChildren.some(c=>c.id===id&&(c.errorCount>0||c.warningCount>0||['error','blocked'].includes(executionStatus?.(c)??'')))):[]}/>
-            <button
-              type="button"
-              data-map-root="true" data-map-status={executionStatus?.(focusNode)??(customStatus?.(focusNode).startsWith("Planned")?"planned":focusNode.status)} data-map-highlight={selectedNodeId===focusNode.id?"true":undefined} aria-current={selectedNodeId===focusNode.id ? 'true' : undefined}
-              onClick={event => inspectNode(focusNode,event.currentTarget)}
+            <GraphRootCard label={focusNode.label} compact={Boolean(customStatus)}
+              status={executionStatus?.(focusNode)??(customStatus?.(focusNode).startsWith("Planned")?"planned":focusNode.status)} selected={selectedNodeId===focusNode.id}
+              onInspect={opener=>inspectNode(focusNode,opener)}
               className={`group relative z-10 flex w-full min-w-0 max-w-[280px] flex-col items-center rounded-xl border px-3 py-2 text-center transition-all ${rootTone.border} ${rootTone.bg} ${
                 selectedNodeId === focusNode.id ? 'brightness-125' : 'hover:border-white/50'
               }`}
@@ -74,7 +99,7 @@ export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=fa
                   {focusNode.kind} map
                 </span>
               </div>
-              <div className="mt-1 text-sm font-bold text-white">{focusNode.label}</div>{renderNodeStatus?.(focusNode.id)}
+              <div className="mt-1 min-w-0 max-w-full break-words text-sm font-bold text-white [overflow-wrap:anywhere]">{customStatus?graphLabelTitle(focusNode.label):focusNode.label}</div>{renderNodeStatus?.(focusNode.id)}
               <div className="mt-0.5 text-[11px] text-muted/80">{focusNode.sublabel}</div>
               <div className="mt-2 flex items-center gap-2 text-[10px]">
                 <span className="rounded-full bg-black/35 px-2 py-0.5 text-white/75 tabular-nums">
@@ -94,7 +119,7 @@ export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=fa
                   </span>
                 )}
               </div>
-            </button>
+            </GraphRootCard>
 
             {/* A measured trunk and branches join parent and cards behind the interactive content. */}
             {visibleChildren.length > 0 && (
@@ -115,7 +140,7 @@ export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=fa
                             <div className="flex items-start justify-between gap-1.5">
                               <div className="flex min-w-0 items-center gap-1.5">
                                 {executionStatus?<ExecutionIcon state={executionStatus(child)}/>:customStatus?.(child).startsWith("Planned")?<Circle aria-label="Planned" className="size-3.5 shrink-0 text-white/40"/>:<StatusIcon status={child.status} />}
-                                <span className="min-w-0 break-words text-xs font-semibold text-white">{child.label}</span>
+                                <span className="min-w-0 break-words text-xs font-semibold text-white [overflow-wrap:anywhere]">{customStatus?graphLabelTitle(child.label):child.label}</span>
                               </div>
                               <span className="shrink-0 rounded bg-white/[0.05] px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide text-muted">{child.kind}</span>
                             </div>
@@ -123,6 +148,7 @@ export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=fa
                             {(child.id.startsWith('leaf-hook-') || child.id.startsWith('leaf-view-')) && <span className="mt-1 inline-block rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-white/70">Demo · not connected</span>}
 
                           </button>
+                          {customStatus&&<GraphLabelDetails label={child.label} className="px-2.5 pb-1.5"/>}
                           <div className="px-2.5 pb-1.5 text-[10px]">
                             {renderNodeStatus?.(child.id)}{customStatus&&<p className="break-all text-muted">{child.sublabel}</p>}{hasSubMap&&<p className="mb-1 text-muted">{child.children.length} dependencies</p>}
                             {customStatus?<p className={tone.text}>{customStatus(child)}</p>:child.status!=='ok'?<p className={`font-medium ${tone.text}`}>{[child.errorCount?`${child.errorCount} ${child.errorCount===1?'error':'errors'}`:null,child.warningCount?`${child.warningCount} ${child.warningCount===1?'warning':'warnings'}`:null].filter(Boolean).join(' · ')||tone.label}</p>:!hasSubMap&&<p className={tone.text}>Static checks clear</p>}

@@ -5,7 +5,7 @@ import {neoDagSummary} from './neoDagPresentation'
 import type {SiteNeoMode} from './siteNeoDependencyDag'
 import type {ContextMenuTab,ContextMenuMediaTab} from './PreviewContextMenu'
 import {BrandKitSummary} from './components/BrandKitSummary'
-import { DependencyGraphCanvas, statusTone, StatusIcon } from './components/DependencyGraphCanvas'
+import { DependencyGraphCanvas, statusTone, StatusIcon, graphLabelTitle } from './components/DependencyGraphCanvas'
 import { MapTodoTimeline } from './components/MapTodoTimeline'
 import { MatrixNavigation, MatrixComponentDetails, MatrixGraphSearch } from './components/MatrixNavigation'
 import {matrixPlanLabel,isMatrixPlan} from './matrixGraph'
@@ -532,7 +532,7 @@ export function DependencyMapView({
         </div>
 
         <div className={'flex flex-wrap items-center gap-1.5'+(projectGraph?' ml-auto justify-end':'')}>
-          <button
+          {!projectGraph&&<><button
             type="button"
             disabled={trace.running||Boolean(neoDagRun?.running)}
             onClick={() => runCompileTrace(false)}
@@ -547,7 +547,14 @@ export function DependencyMapView({
             onClick={()=>{if(todoRootId){setTodoRootId(null)}else{setTodoRootId(projectGraph?'site-root':selectedNode.id);setInspectorMode('properties');if(projectGraph)setInspectorOpen(false)}}}
             className={`inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-[11px] ${todoRootId?'bg-white/10 text-white':'text-muted hover:bg-white/5 hover:text-white'}`}>
             {projectGraph?'Graph Navigation':<>To-do <span className="tabular-nums text-white/65">{branchTodoCount}</span></>}
-          </button>
+          </button></>}
+          {projectGraph&&<>
+            <div role="group" aria-label="Graph display mode" className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-line bg-shell p-0.5">
+              <button type="button" aria-pressed={!todoRootId} onClick={()=>{setTodoRootId(null);setInspectorOpen(false)}} className={'inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-md px-2 text-[11px] font-medium '+(!todoRootId?'bg-white/10 text-white':'text-muted hover:text-white')}>Graph View</button>
+              <button ref={mapTodoToggle} type="button" aria-controls={todoRootId?'dependency-map-todo-main':undefined} aria-expanded={Boolean(todoRootId)} aria-pressed={Boolean(todoRootId)} onClick={()=>{if(!todoRootId){setTodoRootId('site-root');setInspectorMode('properties');setInspectorOpen(false)}}} className={'inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-md px-2 text-[11px] font-medium '+(todoRootId?'bg-white/10 text-white':'text-muted hover:text-white')}>Graph Navigation</button>
+            </div>
+            <button type="button" disabled={trace.running||Boolean(neoDagRun?.running)} onClick={()=>runCompileTrace(false)} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-line px-3 text-[11px] font-semibold text-white hover:bg-white/10 disabled:opacity-50"><Play className="size-3"/>{trace.running||neoDagRun?.running?'Checking…':'Compile'}</button>
+          </>}
           {!projectGraph&&<button ref={mapDetailsToggle} type="button" aria-controls={inspectorOpen?"dependency-map-inspector":undefined} aria-expanded={inspectorOpen&&inspectorMode==='properties'}
             onClick={() => {if(inspectorOpen&&inspectorMode==='properties')closeInspector(false);else{inspectorReturnFocus.current=mapDetailsToggle.current;setInspectorMode('properties');setInspectorOpen(true)}}}
             className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-shell px-2.5 text-[11px] text-muted hover:text-white">
@@ -582,12 +589,13 @@ export function DependencyMapView({
                   }`}
                 >
                   <StatusIcon status={crumb.status} className="size-3" />
-                  <span>{crumb.label}</span>
+                  <span title={projectGraph?crumb.label:undefined}>{projectGraph?graphLabelTitle(crumb.label,48):crumb.label}</span>
                 </button>
               </div>
             )
           })}
         </nav>
+        {(projectGraph||focusId!=='site-root')&&<div className="ml-auto flex shrink-0 items-center gap-1">
         {focusId !== 'site-root' && (
           <button
             type="button"
@@ -603,6 +611,8 @@ export function DependencyMapView({
             <span>Up one level</span>
           </button>
         )}
+        {projectGraph&&<button type="button" data-map-fix-current="true" disabled={trace.running||Boolean(neoDagRun?.running)} title={'Fix all eligible issues in '+selectedNode.label} onClick={()=>runCompileTrace(true)} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-white px-2.5 text-[11px] font-semibold text-black hover:bg-white/90 disabled:opacity-50"><Wrench className="size-3"/>Fix</button>}
+        </div>}
       </div>
 
       {/* Live compiler trace banner */}
@@ -649,7 +659,7 @@ export function DependencyMapView({
           <div className="shrink-0 border-b border-line px-2.5 py-1.5">
             <div className="flex items-center gap-1.5">
               {inspectorMode==='properties'&&<StatusIcon status={selectedNode.status} />}
-              <span className="min-w-0 flex-1 truncate text-xs font-semibold text-white">{inspectorMode==='todo'?'Dependency to-do':selectedNode.label}</span>
+              <span className="min-w-0 flex-1 truncate text-xs font-semibold text-white">{inspectorMode==='todo'?'Dependency to-do':projectGraph?graphLabelTitle(selectedNode.label):selectedNode.label}</span>
               <button type="button" aria-label="Close dependency details" onClick={() => closeInspector()} className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-white/10 hover:text-white "><XCircle className="size-3.5" /></button>
             </div>
             {inspectorMode==='properties'&&<div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] tabular-nums text-muted">

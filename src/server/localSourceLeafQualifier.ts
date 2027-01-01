@@ -9,11 +9,11 @@ const sha=(s:string)=>createHash('sha256').update(s).digest('hex')
 const blob=(b:Buffer)=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex')
 /** No live writes, Git pushes, command selection or candidate execution.
  * Compile the exact graph-edited candidate in the existing confined Mac compiler. */
-export function createLocalSourceLeafQualifier(deps:string,readManifest:()=>Promise<ExactSourceManifest|null>){
+export function createLocalSourceLeafQualifier(deps:string,readManifest:()=>Promise<ExactSourceManifest|null>,materialize=materializeCanonicalSource){
  return async(candidate:LeafCandidate,signal:AbortSignal):Promise<LeafCompileReceipt|null>=>{
   if(process.platform!=='darwin'||!validLeafCandidate(candidate)||signal.aborted)return null
   const manifest=await readManifest();if(!manifest||manifest.revision!==candidate.revision||manifest.tree!==candidate.tree||signal.aborted)return null
-  const temp=await materializeCanonicalSource(manifest,deps,signal);if(!temp)return null
+  const temp=await materialize(manifest,deps,signal);if(!temp)return null
   try{
    if(!verifyExactLocalSource(temp.root,manifest))return null
    const graph=buildExactSourceModuleGraph(temp.root,manifest,signal);if(!graph)return null
@@ -26,7 +26,7 @@ export function createLocalSourceLeafQualifier(deps:string,readManifest:()=>Prom
     const source=manifest.files.find(f=>f.path===path);if(!source)return null
     const bytes=readFileSync(join(temp.root,path)),text=bytes.toString('utf8');if(blob(bytes)!==source.sha||!Buffer.from(text).equals(bytes))return null
     let out=text
-    for(const edit of candidate.edits.filter(e=>e.path===path).sort((a,b)=>b.start-a.start)){if(edit.blob!==source.sha||edit.end>text.length||sha(text.slice(edit.start,edit.end))!==edit.beforeSha256)return null;out=out.slice(0,edit.start)+edit.replacement+out.slice(edit.end)}
+    for(const edit of candidate.edits.filter(e=>e.path===path).sort((a,b)=>b.start-a.start)){if(edit.blob!==source.sha||edit.end>text.length||sha(text.slice(edit.start,edit.end))!==edit.beforeSha256||text.slice(edit.start,edit.end)===edit.replacement)return null;out=out.slice(0,edit.start)+edit.replacement+out.slice(edit.end)}
     const after=Buffer.from(out);if(after.length>512000)return null
     writeFileSync(join(temp.root,path),after);changed.set(path,blob(after))
    }
