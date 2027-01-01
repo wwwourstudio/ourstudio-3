@@ -1,52 +1,17 @@
-import {isAxiomChatCommand,parseAxiomChatCommand,runAxiomChat,axiomChatReply,specialistHelp,type AxiomChatReceipt} from '../axiomBrowserRuntime/chat'
-import {PromptAssistActions} from './PromptAssistActions'
-import {ComposerSuggestionRail} from './ComposerSuggestionRail'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type DragEvent, type ReactNode } from 'react'
-import type { User } from 'firebase/auth'
-import {auth} from '../firebase'
+import type {AxiomChatReceipt} from '../axiomBrowserRuntime/chat'
+import {useHomeSubmission} from './useHomeSubmission'
+import {HomeComposer} from './HomeComposer'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {useHomeProjectMenu,useHomeProjectOpenFocus} from './useHomeProjectMenu'
+import {useHomeFileDrag} from './useHomeFileDrag'
+import type {StudioHomeProps} from './StudioHomeProps'
 import { WaveguideBackground } from '../WaveguideBackground'
 import {HomeProjectChooser} from './HomeProjectChooser'
-import {OWNER_LOCAL_ONLY} from '../localOnlyMode'
 import { BrandLogo } from './BrandLogo'
-import { Icon } from './Icon'
 import { AccountSettingsMenu } from './AccountSettingsMenu'
-import type { AccountViewId } from '../dependencyMap'
-import { SendStopButton } from './SendStopButton'
-import { ComposerAttachmentButton } from './ComposerAttachmentButton'
-import { HomeTypingPlaceholder } from './HomeTypingPlaceholder'
-import { HOME_MEDIA_ACCEPT, homeSuggestions, validateHomeAttachment, homePlaceholderPhrases } from '../homeComposerContext'
-import type { ProjectRecord } from '../projectStorage'
+import { homeSuggestions, validateHomeAttachment, homePlaceholderPhrases } from '../homeComposerContext'
 
-export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0, readOnlyPreview=false, interactivePreview=false, initialDraft, onInitialDraftConsumed, previewFeedback, planning, onImport, importError, projects, onOpenProject, onRenameProject, onCreateNew, authUser, accountDialogOpen=false, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin,onOpenDepMapAccount,showAdminMode=false, cloudStatus='idle' }: {
-  readOnlyPreview?:boolean
-  interactivePreview?:boolean
-  initialDraft?:{text:string;attachment?:File}
-  onInitialDraftConsumed?:()=>void
-  previewFeedback?:ReactNode
-  routeScene?:'loading'|'entering'|'settled'
-  routeParticlePulse?:number
-  onStart: (prompt: string, attachment?: File) => void
-  onResume?: () => void
-  planning?: ReactNode
-  onImport?: (file: File) => void
-  importError?: string
-  projects: ProjectRecord[]
-  onOpenProject:(id:string, prompt?:string, attachment?:File)=>void
-  onRenameProject:(id:string,name:string)=>Promise<void>
-  onCreateNew:()=>void
-  authUser:User|null
-  accountDialogOpen?:boolean
-  onOpenAccount:(view?:AccountViewId)=>void
-  getAdminToken?:()=>Promise<string>
-  onOpenPrivateAdmin?:()=>void
-  showAdminMode?:boolean
-  onOpenDepMapAccount?:()=>void
-  onSignOut:()=>void
-  cloudStatus?:'idle'|'syncing'|'synced'|'error'
-  busy?:boolean
-  planningAttachment?:string
-  onRemovePlanningAttachment?:()=>void
-}) {
+export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0, readOnlyPreview=false, interactivePreview=false, initialDraft, onInitialDraftConsumed, previewFeedback, planning, onImport, importError, projects, onOpenProject, onRenameProject, onCreateNew, authUser, accountDialogOpen=false, busy, planningAttachment, onRemovePlanningAttachment, onOpenAccount, onSignOut, getAdminToken,onOpenPrivateAdmin,onOpenDepMapAccount,showAdminMode=false, cloudStatus='idle' }: StudioHomeProps) {
   const accountRef=useRef<HTMLDivElement>(null)
   const [accountOpen,setAccountOpen]=useState(false)
   const [selectedId, setSelectedId] = useState('')
@@ -92,11 +57,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
     if(hasUnsent&&!confirmed){setPendingOpenId(id);setMenuOpen(true);return}
     closeMenu();onOpenProject(id)
   }
-  useEffect(()=>{
-    if(!pendingOpenId)return
-    const confirmation=menu.current?.querySelector<HTMLButtonElement>('[data-open-cancel]')
-    confirmation?.focus()
-  },[pendingOpenId])
+  useHomeProjectOpenFocus(pendingOpenId,menu)
   function openGuestAccount(){
     if(renaming||sendLock.current)return
     menuTrigger.current?.focus();closeMenu();onOpenAccount('signin')
@@ -113,112 +74,9 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
     if(problem){setAttachmentError(problem);setAttachment(null);return false}
     setAttachment({scope,file});return true
   }
-  // Only real file drags are accepted. Text/URL drags retain native behavior.
-  function hasFiles(event:DragEvent<HTMLElement>){return Array.from(event.dataTransfer.types).includes('Files')}
-  function overFiles(event:DragEvent<HTMLElement>){
-    if(!hasFiles(event))return
-    event.preventDefault()
-    event.dataTransfer.dropEffect=busy||planning||sending?'none':'copy'
-    if(!busy&&!planning&&!sending)setFileDragging(true)
-  }
-  function leaveFiles(event:DragEvent<HTMLElement>){
-    if(!hasFiles(event))return
-    const rect=event.currentTarget.getBoundingClientRect()
-    if(event.clientX<=rect.left||event.clientX>=rect.right||event.clientY<=rect.top||event.clientY>=rect.bottom)setFileDragging(false)
-  }
-  function dropFiles(event:DragEvent<HTMLElement>){
-    if(!hasFiles(event))return
-    event.preventDefault()
-    setFileDragging(false)
-    if(busy||planning||sendLock.current)return
-    setFocusInside(true)
-    if(event.dataTransfer.files.length!==1){setAttachmentError('Choose one image or video at a time.')}
-    else attach(event.dataTransfer.files[0])
-    input.current?.focus()
-  }
-  useEffect(()=>{
-    const clear=()=>setFileDragging(false)
-    window.addEventListener('dragend',clear)
-    window.addEventListener('blur',clear)
-    return()=>{window.removeEventListener('dragend',clear);window.removeEventListener('blur',clear)}
-  },[])
-  useLayoutEffect(()=>{
-    if(!menuOpen||!menu.current||!menuTrigger.current)return
-    const holder=menu.current,trigger=menuTrigger.current
-    const place=()=>{
-      const rect=trigger.getBoundingClientRect(),viewport=window.visualViewport
-      const top=viewport?.offsetTop??0,height=viewport?.height??window.innerHeight
-      const above=Math.max(0,rect.top-top-15),below=Math.max(0,top+height-rect.bottom-15)
-      holder.dataset.menuSide=below>=280||below>=above?'below':'above'
-      holder.style.setProperty('--os-menu-height',Math.min(320,holder.dataset.menuSide==='above'?above:below)+'px')
-    }
-    place()
-    const observer=new ResizeObserver(place)
-    const layout=holder.closest('.os-home-layout')
-    if(layout)observer.observe(layout)
-    window.addEventListener('resize',place)
-    window.visualViewport?.addEventListener('resize',place)
-    window.visualViewport?.addEventListener('scroll',place)
-    return()=>{observer.disconnect();window.removeEventListener('resize',place);window.visualViewport?.removeEventListener('resize',place);window.visualViewport?.removeEventListener('scroll',place)}
-  },[menuOpen])
-  useEffect(()=>{
-    if(!menuOpen)return
-    const outside=(event:PointerEvent)=>{if(!menu.current?.contains(event.target as Node))closeMenu()}
-    const key=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();closeMenu();menuTrigger.current?.focus()}}
-    document.addEventListener('pointerdown',outside)
-    document.addEventListener('keydown',key)
-    return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',key)}
-  },[menuOpen,renaming])
-  async function saveRename(event:FormEvent<HTMLFormElement>){
-    event.preventDefault()
-    if(renaming||!rename||rename.id!==selected?.id)return
-    setRenaming(true);setRenameError('')
-    try{await onRenameProject(rename.id,rename.name);setRename(null);requestAnimationFrame(()=>menu.current?.querySelector<HTMLButtonElement>('[aria-label="Rename active site"]')?.focus())}
-    catch(error){setRenameError(error instanceof Error?error.message:'Site name could not be saved.')}
-    finally{setRenaming(false)}
-  }
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const text = value.trim()
-    if(busy||renaming||sendLock.current||specialistBusy||(!text&&!selected)||(!text&&!staged))return
-    // The trusted interactive source preview can only stage a local request.
-    // It must not run a specialist with the outer owner session or mutate the actual project.
-    if(interactivePreview){onStart(text,staged);setValue('');setAttachment(null);closeMenu();return}
-    if(isAxiomChatCommand(text)&&!staged&&!selected&&!accountDialogOpen){
-      const request=parseAxiomChatCommand(text)
-      setValue('')
-      if(!request){setSpecialist({reply:specialistHelp});return}
-      const owner=auth.currentUser,token=++specialistEpoch.current
-      let visible=true;const hidden=()=>{if(document.visibilityState!=='visible')visible=false}
-      document.addEventListener('visibilitychange',hidden)
-      const current=()=>visible&&specialistEpoch.current===token&&auth.currentUser===owner
-      setSpecialistBusy(true);setSpecialist(null)
-      void runAxiomChat(request,current).then(receipt=>{if(current())setSpecialist({reply:axiomChatReply(receipt),receipt})}).catch(e=>{if(current())setSpecialist({reply:e instanceof Error?e.message:'Local model failed.'})}).finally(()=>{document.removeEventListener('visibilitychange',hidden);if(specialistEpoch.current===token)setSpecialistBusy(false)})
-      return
-    }
-    // A short, single decorative handoff sweep. No AI completion or simulated
-    // progress is claimed. Retain the exact prompt and attachment; repeated
-    // Enter/click cannot queue a second dispatch.
-    sendLock.current=true
-    const handoff=()=>{
-      sendTimer.current=null;sendLock.current=false;setSending(false)
-      if(selected)onOpenProject(selected.id,text,staged)
-      else onStart(text,staged)
-      setValue('');setAttachment(null);closeMenu()
-    }
-    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){handoff();return}
-    setSending(true)
-    sendTimer.current=window.setTimeout(handoff,480)
-  }
-  // A user/account/route change cancels an unsent decorative handoff, leaving
-  // the old owner's prompt in its existing scoped draft rather than dispatching.
-  useEffect(()=>{
-    if(sendTimer.current!==null){
-      window.clearTimeout(sendTimer.current)
-      sendTimer.current=null;sendLock.current=false;setSending(false)
-    }
-  },[scope,authUser?.uid,routeScene,accountDialogOpen,busy])
-  useEffect(()=>()=>{if(sendTimer.current!==null)window.clearTimeout(sendTimer.current)},[])
+  const {overFiles,leaveFiles,dropFiles}=useHomeFileDrag({busy,planning,sending,setFileDragging,sendLock,setFocusInside,setAttachmentError,attach,input})
+  const {saveRename}=useHomeProjectMenu({menuOpen,menu,menuTrigger,renaming,closeMenu,rename,selected,setRenaming,setRenameError,onRenameProject,setRename})
+  const submit=useHomeSubmission({value,busy,renaming,sendLock,specialistBusy,selected,staged,interactivePreview,onStart,setValue,setAttachment,closeMenu,accountDialogOpen,specialistEpoch,setSpecialist,setSpecialistBusy,sendTimer,setSending,onOpenProject,scope,authUser,routeScene})
   const suggestions=useMemo(()=>homeSuggestions(selected),[selected])
   const phrases=homePlaceholderPhrases(suggestions)
   const showPlaceholder=routeScene==='settled'&&!expanded&&!value
@@ -231,32 +89,7 @@ export function StudioHome({ onStart, routeScene='settled', routeParticlePulse=0
       <div data-el="source-home-background" data-studio-route-group="home-vignette" className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(20,20,20,0.18)_0%,rgba(10,10,12,0.74)_100%)]" aria-hidden="true" />
       <div data-studio-route-group="home" className={`os-home-layout relative z-10 flex w-full max-w-[700px] flex-col items-center gap-4 sm:gap-7 ${expanded?staged?"-mt-12":"-mt-4":""}`}>
         <BrandLogo size="lg" className="os-home-brandmark" />
-        {planning ?? <div data-el="source-home-composer" className="w-full space-y-3" data-composer-expanded={expanded?'true':'false'}
-          onFocusCapture={event=>{if(event.target instanceof HTMLElement&&event.target.closest('form'))setFocusInside(true)}}
-          onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setFocusInside(false)}}>
-          <form onSubmit={submit} data-composer-expanded={expanded?"true":"false"} data-home-composer-state={sending?"sending":busy?"pending":expanded?"expanded":"idle"} data-home-composer-focused={focusInside?"true":"false"} aria-busy={sending||busy||undefined} className={`os-home-composer relative isolate flex w-full min-w-0 overflow-hidden rounded-2xl border border-white/[0.06] shadow-[0_20px_70px_#0007] transition-colors ${fileDragging?"ring-1 ring-white/50":""} ${expanded?"flex-col p-2 sm:p-3":"flex-row items-center gap-1 p-1 sm:p-1.5"}`}>
-            {expanded&&suggestions.length>0&&<div className="os-home-pill-fold" data-pills-visible={showSuggestions?"true":"false"} inert={!showSuggestions} aria-hidden={!showSuggestions}><div className="min-h-0 overflow-hidden"><ComposerSuggestionRail label="Suggested next actions" className="px-1 pb-2">{suggestions.map(s=><button key={s.label} type="button" onMouseDown={e=>e.preventDefault()} onClick={()=>{if(sendLock.current)return;if(s.kind==='resume'&&selected)openSavedProject(selected.id);else{setValue(s.prompt);input.current?.focus()}}} className="os-composer-suggestion min-h-8 max-w-full rounded-full border border-white/10 bg-white/[0.025] px-2.5 text-xs text-white/75 transition-colors hover:bg-white/[0.08] hover:text-white sm:px-3">{s.label}</button>)}</ComposerSuggestionRail></div></div>}
-            {staged&&<div className="flex min-w-0 items-center gap-2 border-b border-white/10 px-2 py-2 text-xs"><span className="min-w-0 flex-1 truncate">{staged.name}</span><span className="shrink-0 text-white/50">Local</span><button type="button" onClick={()=>setAttachment(null)} disabled={sending} aria-label={`Remove ${staged.name}`} className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-white/10">×</button></div>}
-            <label data-el="source-home-prompt-label" htmlFor="studio-first-prompt" className="sr-only">What would you like to build?</label>
-            <div className="relative min-w-0 flex-1">
-            <textarea data-el="source-home-prompt" ref={input} id="studio-first-prompt" rows={expanded?2:1} value={value} readOnly={sending||specialistBusy} maxLength={4096} onChange={event=>setValue(event.target.value)}
-              onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}
-              placeholder={showPlaceholder||focusInside?'':selected?(suggestions[0]?.label??'What should we improve next?'):'What would you like to build?'}
-              className={`block w-full min-w-0 resize-none bg-transparent px-2 py-2 ${expanded?"text-base":"text-sm sm:text-base"} leading-6 text-white outline-none ${showPlaceholder?"placeholder:text-transparent":"placeholder:text-white/75"} ${expanded?"field-sizing-content min-h-16 max-h-48":"[field-sizing:fixed] h-10 min-h-10 max-h-10 overflow-hidden"}`}/>
-            {showPlaceholder&&<HomeTypingPlaceholder phrases={phrases}/>}
-            </div>
-            <div className={`flex min-w-0 items-center gap-1 ${expanded?'justify-between':'shrink-0 justify-end'}`}>
-              {expanded&&<ComposerAttachmentButton disabled={sending} accept={HOME_MEDIA_ACCEPT} onChange={e=>{const f=e.target.files?.[0];e.target.value='';return f?attach(f):false}} onMenuOpenChange={setAttachmentMenuOpen} signedIn={Boolean(authUser)} onSignIn={OWNER_LOCAL_ONLY?undefined:()=>onOpenAccount('signin')}/>}
-              <div className="flex shrink-0 items-center gap-0"><PromptAssistActions draft={value} alwaysVisible allowBlog scope={JSON.stringify([authUser?.uid??null,scope,routeScene])} onApply={!selected&&!sending&&!busy&&routeScene==='settled'&&!accountDialogOpen?text=>{if(interactivePreview||(auth.currentUser?.uid??null)===(authUser?.uid??null)){setValue(text);input.current?.focus()}}:undefined}/><SendStopButton running={false} canSend={!sending&&!specialistBusy&&Boolean(value.trim()||selected&&staged)} onStop={()=>{}}/></div>
-            </div>
-            {attachmentError&&<p role="alert" className="px-2 pb-1 text-xs text-red-300">{attachmentError}</p>}
-            {staged&&<p className="px-2 pb-1 text-[11px] text-white/60">Local media. Place it explicitly in the editor; chat does not analyze or upload it.</p>}
-          </form>
-          {specialistBusy&&<p role="status" className="text-xs text-white/70">Dojo is running canonical Axiom locally…</p>}
-          {specialist&&<div className="rounded-lg border border-white/10 p-3 text-xs" aria-label="Dojo home reply"><strong>Dojo</strong><p className="mt-1 text-white/80">{specialist.reply}</p>{specialist.receipt&&<details aria-label="Home canonical Axiom receipt"><summary>Canonical Axiom · {specialist.receipt.backend}</summary><pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(specialist.receipt.result,null,2)}</pre></details>}</div>}
-          <HomeProjectChooser menu={menu} menuTrigger={menuTrigger} selected={selected} projects={projects} scope={scope} sending={sending} menuOpen={menuOpen} setMenuOpen={setMenuOpen} closeMenu={closeMenu} rename={rename} setRename={setRename} renaming={renaming} renameError={renameError} setRenameError={setRenameError} saveRename={saveRename} showAdminMode={showAdminMode} onOpenPrivateAdmin={onOpenPrivateAdmin} busy={busy} select={select} openSavedProject={openSavedProject} pendingOpenId={pendingOpenId} setPendingOpenId={setPendingOpenId} createNew={createNew} contextRequest={contextRequest} authUser={authUser} openGuestAccount={openGuestAccount}/>
-
-        </div>}
+        {planning ?? <HomeComposer expanded={expanded} setFocusInside={setFocusInside} submit={submit} sending={sending} busy={busy} focusInside={focusInside} fileDragging={fileDragging} suggestions={suggestions} showSuggestions={showSuggestions} sendLock={sendLock} selected={selected} openSavedProject={openSavedProject} setValue={setValue} input={input} staged={staged} setAttachment={setAttachment} value={value} specialistBusy={specialistBusy} showPlaceholder={showPlaceholder} phrases={phrases} attach={attach} setAttachmentMenuOpen={setAttachmentMenuOpen} authUser={authUser} onOpenAccount={onOpenAccount} scope={scope} routeScene={routeScene} accountDialogOpen={accountDialogOpen} interactivePreview={interactivePreview} attachmentError={attachmentError} specialist={specialist}><HomeProjectChooser menu={menu} menuTrigger={menuTrigger} selected={selected} projects={projects} scope={scope} sending={sending} menuOpen={menuOpen} setMenuOpen={setMenuOpen} closeMenu={closeMenu} rename={rename} setRename={setRename} renaming={renaming} renameError={renameError} setRenameError={setRenameError} saveRename={saveRename} showAdminMode={showAdminMode} onOpenPrivateAdmin={onOpenPrivateAdmin} busy={busy} select={select} openSavedProject={openSavedProject} pendingOpenId={pendingOpenId} setPendingOpenId={setPendingOpenId} createNew={createNew} contextRequest={contextRequest} authUser={authUser} openGuestAccount={openGuestAccount}/></HomeComposer>}
         {planning&&planningAttachment&&<div className="flex w-full items-center gap-2 rounded-xl border border-white/10 bg-[#181818]/95 px-3 py-2 text-xs"><span className="min-w-0 flex-1 truncate">{planningAttachment} · Local media, ready for editor</span><button type="button" onClick={onRemovePlanningAttachment} aria-label={`Remove ${planningAttachment}`} className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-white/10">×</button></div>}
         {interactivePreview&&previewFeedback}
         {!planning && importError && <p role="alert" className="text-xs text-red-300">{importError}</p>}

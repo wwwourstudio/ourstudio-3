@@ -1,0 +1,38 @@
+import {canonicalJson,sha256} from './releaseProtocol'
+import {validLeafCandidate,leafCandidateIdentity,type LeafCandidate} from './dojoSourceLeafPlan'
+import {SYSTEM_PROJECT_REPO} from './protectedSystemProject'
+import type {StoredLeafCandidate} from './ownerDojoTranscript'
+import {verifySourceLeafGraphBinding,type SourceLeafGraphBinding} from './sourceLeafGraphOperationReceipt'
+import {verifyDiagnosticRepairGraphBinding,type DiagnosticRepairGraphBinding} from './diagnosticRepairGraphReceipt'
+import {SOURCE_ASSEMBLY_TARGET,SOURCE_ASSEMBLY_OPERATION,MAX_ASSEMBLY_CHILDREN,validSourceAssemblyIntent,type SourceAssemblyIntent} from './sourceAssemblyOperationDescriptor'
+const hash=(x:unknown)=>sha256(canonicalJson(x))
+const hex=(x:unknown)=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
+type Child={candidate:LeafCandidate;before:Record<string,string>;binding:SourceLeafGraphBinding;repairBinding?:DiagnosticRepairGraphBinding}
+export type AssemblyFileEvidence={path:string;beforeBlob:string;afterBlob:string;afterSha256:string}
+export type SourceAssemblyBinding={schema:'ourstudio.source-assembly-receipt.v1';operation:typeof SOURCE_ASSEMBLY_OPERATION;leaf:typeof SOURCE_ASSEMBLY_TARGET;ownerScope:string;matrixRevision:number;matrixDigest:string;sourceRevision:string;sourceTree:string;ancestorIds:string[];input:SourceAssemblyIntent;children:Child[];files:AssemblyFileEvidence[];candidateDigest:string;rollupDigest:string;status:'candidate-verified-not-compiled';compileAuthorized:false;publishAuthorized:false;receiptDigest:string}
+export async function sourceAssemblyAncestry(){const {MATRIX_SEED}=await import('./matrixGraphSeed'),by=new Map(MATRIX_SEED.map(r=>[r[0],r])),parents=new Map(MATRIX_SEED.flatMap(r=>r[3].map(id=>[id,r[0]] as const))),leaf=by.get(SOURCE_ASSEMBLY_TARGET),ids:string[]=[];if(!leaf||leaf[2]!=='protected'||leaf[3].length||leaf[4]||leaf[5].length)throw Error('Canonical exact-assembly operation unavailable.');for(let id:string|undefined=leaf[0];id;id=parents.get(id))ids.unshift(id);if(ids[0]!=='site-root'||!ids.includes('design-1'))throw Error('Protected exact-assembly ancestry unavailable.');return ids}
+const cmp=(a:string,b:string)=>a<b?-1:a>b?1:0
+/** Rebuild from independently verified atomic Neo receipts, never from supplied new code or compiler flags. */
+export async function assembleExactSourceChildren(owner:string,records:StoredLeafCandidate[]){
+ if(!owner||records.length<2||records.length>MAX_ASSEMBLY_CHILDREN)throw Error('Select 2–48 distinct verified source-leaf candidates.')
+ const ownerScope=await sha256(owner),children:Child[]=[]
+ for(const r of records){if(!r.binding||r.assemblyBinding||!await verifySourceLeafGraphBinding(owner,r,r.binding)||r.repairBinding&&!await verifyDiagnosticRepairGraphBinding(owner,r,r.repairBinding))throw Error('Only independently verified atomic source replacements may be assembled. Mixed new-module or unbound candidate compilation is unavailable.')
+  children.push({candidate:structuredClone(r.candidate),before:structuredClone(r.before),binding:structuredClone(r.binding),...(r.repairBinding?{repairBinding:structuredClone(r.repairBinding)}:{})})}
+ children.sort((a,b)=>cmp(a.binding.candidateDigest,b.binding.candidateDigest));if(new Set(children.map(c=>c.binding.candidateDigest)).size!==children.length||new Set(children.map(c=>c.binding.worker.executionId)).size!==children.length)throw Error('Duplicate candidate or worker receipt cannot contribute twice.')
+ const first=children[0].binding;if(children.some(c=>c.binding.ownerScope!==ownerScope||c.binding.matrixRevision!==first.matrixRevision||c.binding.matrixDigest!==first.matrixDigest||c.binding.sourceRevision!==first.sourceRevision||c.binding.sourceTree!==first.sourceTree))throw Error('Source candidates do not share exact owner, Matrix revision, and pinned source tree.')
+ const edits=children.map(c=>c.candidate.edits[0]).sort((a,b)=>cmp(a.path,b.path)||a.start-b.start||a.end-b.end||cmp(a.id,b.id)),before=Object.fromEntries(children.map(c=>[c.candidate.edits[0].id,c.before[c.candidate.edits[0].id]])),paths=new Map<string,string>(),blobs=new Map<string,string>()
+ for(let i=0;i<edits.length;i++){const e=edits[i],prior=edits[i-1],lower=e.path.toLowerCase();if(paths.has(lower)&&paths.get(lower)!==e.path||blobs.has(e.path)&&blobs.get(e.path)!==e.blob||prior?.path===e.path&&e.start<prior.end)throw Error('Overlapping ranges, case-colliding paths or conflicting file blobs block assembly.');paths.set(lower,e.path);blobs.set(e.path,e.blob)}
+ const candidate:LeafCandidate={schema:'ourstudio.source-leaf-candidate.v2',repository:SYSTEM_PROJECT_REPO,ownerScope,revision:first.sourceRevision,tree:first.sourceTree,edits}
+ if(!validLeafCandidate(candidate)||Object.keys(before).length!==edits.length)throw Error('Exact atomic assembly exceeds supported source compiler bounds or contains duplicate ranges.')
+ return {children,candidate,before,first}
+}
+export async function makeSourceAssemblyBinding(owner:string,records:StoredLeafCandidate[],files:AssemblyFileEvidence[],ancestorIds:string[]){
+ const {children,candidate,before,first}=await assembleExactSourceChildren(owner,records),orderedPaths=[...new Set(candidate.edits.map(e=>e.path))]
+ if(canonicalJson(ancestorIds)!==canonicalJson(await sourceAssemblyAncestry())||files.length!==orderedPaths.length||files.some((f,i)=>!f||Object.keys(f).sort().join(',')!=='afterBlob,afterSha256,beforeBlob,path'||f.path!==orderedPaths[i]||f.beforeBlob!==candidate.edits.find(e=>e.path===f.path)?.blob||!/^[a-f0-9]{40}$/.test(f.afterBlob)||f.afterBlob===f.beforeBlob||!hex(f.afterSha256)))throw Error('Exact assembly file evidence unavailable.')
+ const input={schema:'ourstudio.source-assembly-input.v1' as const,children:children.map(c=>({kind:'source-leaf' as const,digest:c.binding.candidateDigest}))};if(!validSourceAssemblyIntent(input))throw Error('Invalid exact assembly child identity.')
+ const candidateDigest=await sha256(leafCandidateIdentity(candidate));let rollupDigest=await hash([SOURCE_ASSEMBLY_TARGET,first.matrixDigest,candidateDigest,children.map(c=>[c.binding.receiptDigest,c.repairBinding?.receiptDigest??null]),files]);for(const id of ancestorIds.slice(0,-1).reverse())rollupDigest=await hash([id,rollupDigest,'candidate-receipts-only'])
+ const body:Omit<SourceAssemblyBinding,'receiptDigest'>={schema:'ourstudio.source-assembly-receipt.v1',operation:SOURCE_ASSEMBLY_OPERATION,leaf:SOURCE_ASSEMBLY_TARGET,ownerScope:first.ownerScope,matrixRevision:first.matrixRevision,matrixDigest:first.matrixDigest,sourceRevision:first.sourceRevision,sourceTree:first.sourceTree,ancestorIds:[...ancestorIds],input,children,files:structuredClone(files),candidateDigest,rollupDigest,status:'candidate-verified-not-compiled',compileAuthorized:false,publishAuthorized:false}
+ if(new TextEncoder().encode(JSON.stringify(body)).length>2_000_000)throw Error('Assembly receipt exceeds bounded encrypted storage capacity.')
+ return {candidate,before,assemblyBinding:{...body,receiptDigest:await hash(body)}}
+}
+export async function verifySourceAssemblyBinding(owner:string,record:StoredLeafCandidate,untrusted:unknown){try{if(record.binding||record.repairBinding||!untrusted||typeof untrusted!=='object')return false;const b=untrusted as SourceAssemblyBinding;if(!Array.isArray(b.children)||b.children.length>MAX_ASSEMBLY_CHILDREN)return false;const exact=await makeSourceAssemblyBinding(owner,b.children,b.files,b.ancestorIds);return canonicalJson(b)===canonicalJson(exact.assemblyBinding)&&canonicalJson(record.candidate)===canonicalJson(exact.candidate)&&canonicalJson(record.before)===canonicalJson(exact.before)}catch{return false}}

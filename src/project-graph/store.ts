@@ -1,5 +1,7 @@
 import {openDB} from 'idb'
-import {listProjectSiteOperations,qualifyProjectSiteColor} from './site-operation'
+import {qualifyProjectSiteStructure,proposeContactSectionOperation} from './site-structure-operation'
+import {isSiteStructureOperation} from './site-structure-contract'
+import {listProjectSiteOperations,qualifyProjectSiteColor,exactSavedSite} from './site-operation'
 import {validSiteOperationReceipt,verifyStoredSiteOperationReceipt,isSiteCandidateReceipt,type SiteOperationReceipt,type SiteOperationInput,type SavedSiteDescriptor} from './site-operation-contract'
 import {prepareSiteAdoption} from './site-adoption'
 import {validSiteAdoptionReceipt,verifySiteAdoptionReceipt,isSiteAdoptionReceipt,type SiteAdoptionReceipt} from './site-adoption-contract'
@@ -84,9 +86,13 @@ export async function openProjectGraphStore(access:ProjectGraphAccess){
     return {...result,draft:saved.draft}
    },
    async listSiteOperations(descriptor:SavedSiteDescriptor,current:()=>boolean){check();const value=await read();return listProjectSiteOperations(access,value.draft.revision,descriptor,current)},
+   async reviewContactSection(body:string,descriptor:SavedSiteDescriptor,current:()=>boolean){
+    check();const value=await read(),site=await exactSavedSite(access,descriptor,current)
+    return proposeContactSectionOperation(site,body,{projectId:identity.projectId,graphRevision:value.draft.revision,siteVersion:descriptor.index,siteVersionDigest:access.siteVersion!.digest})
+   },
    async runSiteOperation(request:SiteOperationInput,descriptor:SavedSiteDescriptor,current:()=>boolean,signal:AbortSignal,onDispatch?:(id:string)=>void){
     check();const prior=await read();if(request.graphRevision!==prior.draft.revision||signal.aborted||!current())throw Error('Stale or cancelled site operation; no worker assigned.')
-    const receipt=await qualifyProjectSiteColor(access,request,descriptor,()=>!closed&&current(),signal,onDispatch);check();if(!current())throw Error('Site operation scope changed.')
+    const receipt=await (isSiteStructureOperation(request)?qualifyProjectSiteStructure(access,request,descriptor,()=>!closed&&current(),signal,onDispatch):qualifyProjectSiteColor(access,request,descriptor,()=>!closed&&current(),signal,onDispatch));check();if(!current())throw Error('Site operation scope changed.')
     const saved=await commit(prior.draft.revision,{draft:{...prior.draft,revision:prior.draft.revision+1},receipt},signal,current)
     if(!isSiteCandidateReceipt(saved.receipt)||saved.receipt.receiptDigest!==receipt.receiptDigest||!current())throw Error('Site candidate checkpoint readback unavailable.')
     return saved

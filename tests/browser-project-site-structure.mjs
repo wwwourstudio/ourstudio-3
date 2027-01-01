@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict'
+import {createServer} from 'vite'
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??'playwright')
+const vite=await createServer({mode:'owner-local',server:{host:'127.0.0.1',port:0,hmr:false}})
+await vite.listen()
+const origin='http://127.0.0.1:'+vite.httpServer.address().port
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE??'/usr/bin/chromium',args:['--no-sandbox']})
+try{
+ const ctx=await browser.newContext({viewport:{width:1440,height:900}}),page=await ctx.newPage(),errors=[],writes=[],workers=[]
+ page.on('pageerror',e=>errors.push(e.message));page.on('worker',w=>workers.push(w.url()))
+ await ctx.route('**/*',route=>{const req=route.request(),url=new URL(req.url());if(url.origin!==origin)return route.abort();if(req.method()!=='GET')writes.push(req.url());if(url.pathname==='/site-adoption-fixture')return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><div id="root"></div><script type="module" src="/tests/project-site-adoption-fixture.tsx"></script>'});return route.continue()})
+ await page.goto(origin+'/site-adoption-fixture')
+ const chat=page.locator('[data-project-graph-chat]'),panel=page.locator('[data-project-graph-view]'),select=page.getByRole('combobox',{name:'Owned site'}),tab=page.getByRole('button',{name:'Planned workflows'})
+ const count=()=>workers.filter(w=>w.includes('dojoGraphEdit.worker')).length
+ const send=async text=>{await page.getByRole('textbox',{name:'Dojo chat'}).fill(text);await page.getByRole('button',{name:'Send'}).click()}
+ const candidate=async body=>{await send('Add a contact section with "'+body+'"');const r=chat.getByText(/To approve this candidate operation, send Approve site operation/).last();await r.waitFor();assert.match(await r.innerText(),/page-home.*sec-home-contact.*leaf-home-contact-body/s);const digest=(await r.innerText()).match(/Approve site operation ([a-f0-9]{64})/)?.[1];assert(digest);await send('Approve site operation '+digest);const c=chat.getByText(/To apply this exact candidate to the draft, send Adopt site candidate/).last();await c.waitFor();assert.match(await c.innerText(),/leaf-home-contact-body/);const hash=(await c.innerText()).match(/Adopt site candidate ([a-f0-9]{64})/)?.[1];assert(hash);return hash}
+ const adopt=async digest=>send('Adopt site candidate '+digest)
+ const draft=async(n,total)=>page.getByText(new RegExp('Draft V'+n+' of '+total)).waitFor()
+ const contact=()=>page.frameLocator('iframe[title="Actual site preview"]').locator('[data-el="contact-body"]')
+ const baseline=0;assert.equal(await contact().count(),0);const beforeA=await page.evaluate(()=>window.syntheticSiteDigest('proj-workspace-a'))
+ await tab.click();await send('Add a contact section');await chat.getByText(/Give exact approved public contact text/).waitFor();assert.equal(count(),0)
+ await send('Add a contact section with "Email alpha@example.test" and publish');await chat.getByText(/Give exact approved public contact text/).last().waitFor();assert.equal(count(),0)
+ const alpha='Email alpha@example.test for inquiries.';const a=await candidate(alpha);assert.equal(count(),1);assert.equal(await contact().count(),baseline)
+ await page.getByRole('button',{name:'Toggle unsaved change'}).click();await adopt(a);await chat.getByText(/Exact current saved owner site version unavailable|Current editor revision is not the exact saved site|Site adoption scope changed|Exact unconsumed site candidate unavailable or stale/).waitFor();await draft(1,1)
+ await page.getByRole('button',{name:'Toggle unsaved change'}).click();await adopt(a);await chat.getByText(/Adopted exact verified structure in local draft V2/).waitFor();await draft(2,2)
+ await panel.getByText(/Latest site candidate adoption authorization/).click();await panel.getByText(/Exact adopted draft is current/).waitFor();assert.equal(await contact().innerText(),alpha);assert.notEqual(await page.evaluate(()=>window.syntheticSiteDigest('proj-workspace-a')),beforeA)
+ await select.selectOption('proj-workspace-b');await tab.click();const beta='Email beta@example.test for inquiries.';const b=await candidate(beta);assert.equal(count(),2);assert.equal(await contact().count(),0)
+ await adopt(a);await chat.getByText(/Exact unconsumed site candidate unavailable or stale/).waitFor();await draft(1,1)
+ await adopt(b);await chat.getByText(/Adopted exact verified structure in local draft V2/).waitFor();await draft(2,2);assert.equal(await contact().innerText(),beta)
+ await send('Add a contact section with "Duplicate contact text"');await chat.getByText(/A contact section already exists/).waitFor();assert.equal(count(),2)
+ await select.selectOption('proj-workspace-a');await tab.click();await draft(2,2);assert.equal(await contact().innerText(),alpha)
+ await page.getByRole('button',{name:'Undo draft'}).click();await draft(1,2);assert.equal(await contact().count(),baseline);assert.equal(await page.evaluate(()=>window.syntheticSiteDigest('proj-workspace-a')),beforeA)
+ await adopt(a);await chat.getByText(/Exact unconsumed site candidate unavailable/).waitFor();await draft(1,2);assert.equal(count(),2)
+ await page.reload();await tab.click();await draft(1,2);await panel.getByText(/Latest site candidate adoption authorization/).click();await panel.getByText(/Exact adopted draft is retained in history/).waitFor();assert.equal(await contact().count(),baseline)
+ await page.getByRole('button',{name:'Redo draft'}).click();await draft(2,2);await panel.getByText(/Exact adopted draft is current/).waitFor();assert.equal(await contact().innerText(),alpha)
+ const sizes=await page.evaluate(async()=>{const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('ourstudio-project-graph-v1');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});const rows=name=>new Promise((resolve,reject)=>{const r=db.transaction(name).objectStore(name).getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});const latest=await rows('latest'),history=await rows('history'),addresses=await new Promise((resolve,reject)=>{const r=db.transaction('latest').objectStore('latest').getAllKeys();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});const receipts=await Promise.all(latest.map(async(r,i)=>{const key=await new Promise((resolve,reject)=>{const rq=db.transaction('keys').objectStore('keys').get(addresses[i]);rq.onsuccess=()=>resolve(rq.result);rq.onerror=()=>reject(rq.error)});const aad=new TextEncoder().encode(JSON.stringify(['ourstudio.project-graph-draft.v1',addresses[i],r.revision]));const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:r.iv,additionalData:aad},key,r.body);const {draft,receipt}=JSON.parse(new TextDecoder().decode(plain));return {project:draft.identity.projectId,kind:receipt.kind,body:receipt.candidate.request.body,parent:receipt.candidate.request.parentNodeId,section:receipt.candidate.request.sectionNodeId,leaf:receipt.candidate.request.leafId,worker:receipt.candidate.requestId,notes:receipt.candidate.notes.map(n=>n.node)}}));db.close();return {latest:latest.length,history:history.length,receipts}})
+ assert.equal(sizes.latest,2);assert.equal(sizes.history,4);assert.equal(new Set(sizes.receipts.map(r=>r.worker)).size,2);for(const r of sizes.receipts){assert.equal(r.kind,'neo-site-structure-adoption-authorized');assert.equal(r.parent,'page-home');assert.equal(r.section,'sec-home-contact');assert.equal(r.leaf,'leaf-home-contact-body');assert.deepEqual(r.notes,['scope','structure-plan','neo-structure','independent-render-check']);assert.equal(r.body,r.project==='proj-workspace-a'?alpha:beta)}assert.deepEqual(writes,[]);assert.deepEqual(errors,[])
+ console.log('PASS existing Contact component x2 via real Neo graph worker, actual exact new parent/body leaves, reviewed candidate/adoption, actual iframe content, duplicate/compound denied, stale/cross-site/undo/reload/redo, zero provider writes')
+ await ctx.close()
+}finally{await browser.close();await vite.close()}

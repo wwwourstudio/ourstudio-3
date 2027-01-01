@@ -18,9 +18,7 @@ import {researchProviderLabel,validResearchSource,verifyResearchReceipt} from '.
 import {GithubAuditCard} from './GithubAuditCard'
 import {type GoalPassReceipt} from './localGoalPass'
 import {responsiveGeometryCandidates} from './responsiveGeometryRepair'
-import {verifyOwnerLocalSession} from './localMotionClient'
 import {OWNER_LOCAL_ONLY} from './localOnlyMode'
-import {MOTION,PEEL} from '../kits/axiom-site-dojo-scoped-companion-v1/capability-catalog.mjs'
 import {LocalDojoMotion} from './components/LocalDojoMotion'
 import {generalNewSiteScope} from './generalDojoIntent'
 import {originalLocalPrompt,advisoryPromptFor} from './promptBrief'
@@ -160,6 +158,8 @@ import {workspaceGraphPairActions} from './workspaceGraphPairActions'
 import {workspacePreviewPairActions} from './workspacePreviewPairActions'
 import {workspaceFirstDraftPairActions} from './workspaceFirstDraftPairActions'
 import {useWorkspacePreviewEvents} from './useWorkspacePreviewEvents'
+import {useWorkspacePreviewBridge} from './useWorkspacePreviewBridge'
+import {useWorkspacePreviewDocument} from './useWorkspacePreviewDocument'
 import {getSelectedMoveMeta} from './editorSelectionOperations'
 import { canHideElement, hiddenOnPage, setElementHidden, safeDeleteTarget, deleteOwnedElement } from './elementVisibility'
 import { PublishModal } from './PublishModal'
@@ -176,7 +176,6 @@ import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE,isDojoUnavailableMessage } from 
 import { readWorkspaceLocation, workspaceRouteProject, workspaceHref, isSystemGraphLocation, SYSTEM_PREVIEW_HREF, SYSTEM_TODO_HREF, systemWorkspaceReturnState, systemWorkspaceReturnProject } from './workspaceRoute'
 import {
   assets,
-  diffSiteChangedTargets,
   documentFor,
   getActivePage,
   getElementLabel,
@@ -431,97 +430,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   selectedItemsRef.current = selectedItems
   const editModeRef = useRef(editMode)
   editModeRef.current = editMode
-  const waveSeqRef = useRef(0)
-  const pendingWaveRef = useRef<{ ids: string[]; accent: string; key: number; at: number } | null>(null)
-  const aiSkeletonRef = useRef<{ ids: string[]; accent: string } | null>(null)
-  const lastScrollYRef = useRef(0)
-  const liveManualPreviewSite=useRef<Site|null>(null)
-
-  function setAiSkeleton(ids: string[], accent?: string) {
-    const clean = Array.from(new Set(ids.filter(id => /^[a-z0-9_-]+$/i.test(id))))
-    if (!clean.length) return
-    const nextAccent = accent || siteRef.current.accent || '#e6f66a'
-    aiSkeletonRef.current = { ids: clean, accent: nextAccent }
-    iframeRef.current?.contentWindow?.postMessage(
-      { type: 'os-set-skeleton', ids: clean, accent: nextAccent },
-      '*',
-    )
-  }
-
-  function clearAiSkeleton() {
-    if (!aiSkeletonRef.current) return
-    aiSkeletonRef.current = null
-    iframeRef.current?.contentWindow?.postMessage({ type: 'os-clear-skeleton' }, '*')
-  }
-
-  function queuePixelWave(prevSite: Site, nextSite: Site) {
-    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){pendingWaveRef.current=null;clearAiSkeleton();return}
-    const changedIds = diffSiteChangedTargets(prevSite, nextSite)
-    if (!changedIds.length) {
-      clearAiSkeleton()
-      return
-    }
-    aiSkeletonRef.current = null
-    pendingWaveRef.current = {
-      ids: changedIds,
-      accent: nextSite.accent || '#e6f66a',
-      key: ++waveSeqRef.current,
-      at: Date.now(),
-    }
-  }
-
-  function handleIframeLoad() {
-    if(routeLoading?.waitForPreview)setRoutePreviewReady(routeLoading.id)
-    const win = iframeRef.current?.contentWindow
-    if (!win) return
-    win.postMessage(
-      {
-        type: 'os-set-edit-mode',
-        enabled: editModeRef.current,
-        selectedIds: selectedItemsRef.current.map(item => item.id),
-      },
-      '*',
-    )
-    const focus=mapPreviewFocusRef.current
-    if(focus&&focus.projectId===activeProjectIdRef.current&&focus.version===currentRef.current&&focus.pageId===getActivePage(siteRef.current).id&&selectedItemsRef.current.some(item=>item.id===focus.elementId)){win.postMessage({type:'os-focus-element',id:focus.elementId},'*');mapPreviewFocusRef.current=null}
-    const pending = pendingWaveRef.current
-    if (pending && Date.now() - pending.at < 5000) {
-      pendingWaveRef.current = null
-      win.postMessage(
-        { type: 'os-play-wave', ids: pending.ids, accent: pending.accent, key: pending.key },
-        '*',
-      )
-      return
-    }
-    if (aiSkeletonRef.current && aiSkeletonRef.current.ids.length > 0) {
-      win.postMessage(
-        { type: 'os-set-skeleton', ids: aiSkeletonRef.current.ids, accent: aiSkeletonRef.current.accent },
-        '*',
-      )
-    }
-  }
-
-  useEffect(() => {
-    iframeRef.current?.contentWindow?.postMessage(
-      {
-        type: 'os-set-edit-mode',
-        enabled: editMode,
-        selectedIds: selectedItemsRef.current.map(item => item.id),
-      },
-      '*',
-    )
-  }, [editMode])
-
-  useEffect(() => {
-    if (selectedItems.length !== 1) {
-      setToolsOpen(false)
-    }
-    if (!editModeRef.current) return
-    iframeRef.current?.contentWindow?.postMessage(
-      { type: 'os-set-selected', ids: selectedItems.map(item => item.id) },
-      '*',
-    )
-  }, [selectedItems])
+  const {waveSeqRef,pendingWaveRef,lastScrollYRef,liveManualPreviewSite,setAiSkeleton,clearAiSkeleton,queuePixelWave,handleIframeLoad}=useWorkspacePreviewBridge({iframeRef,mapPreviewFocusRef,siteRef,activeProjectIdRef,currentRef,selectedItemsRef,editModeRef,editMode,selectedItems,setToolsOpen,routeLoading,setRoutePreviewReady})
 
   const {persistGuestProjects,persistGuestStyles}=useGuestPersistence({guest,guestInventoryUnavailable,activeProjectId,versions,current,messages,setProjects,setNotice,formatTime})
 
@@ -866,26 +775,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
       return [...added,...rest].slice(0,100)
     })
   },[activeProjectId,current,hasDraft])
-  const [localMotionPreview,setLocalMotionPreview]=useState<{projectId:string;version:number;site:string;capabilities:string[]}|null>(null)
-  const motionActive=Boolean(localMotionPreview&&localMotionPreview.projectId===activeProjectId&&localMotionPreview.version===current&&localMotionPreview.site===JSON.stringify(site)&&!hoverPreviewSite&&!editMode)
-  useEffect(()=>{if(!motionActive||!localMotionPreview)return;let active=true;const check=()=>void verifyOwnerLocalSession({projectId:localMotionPreview.projectId,version:localMotionPreview.version,serializedSite:localMotionPreview.site}).then(ok=>{if(active&&!ok)setLocalMotionPreview(null)});const timer=window.setInterval(check,5000);window.addEventListener('focus',check);return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',check)}},[motionActive,localMotionPreview])
-  const previewSite = hoverPreviewSite ?? site
-  const renderedPreview=useRef<{html:string;project:string;revision:number;images:typeof imageUrls}|null>(null)
-  const previewSrcDoc = useMemo(()=>{
-    const prior=renderedPreview.current
-    if(hasDraft&&editMode&&!hoverPreviewSite&&liveManualPreviewSite.current===rawSite&&prior?.project===activeProjectId&&prior.revision===revision&&prior.images===imageUrls)return prior.html
-    const html=hasDraft?documentFor(previewSite,imageUrls,{
-      editMode:editModeRef.current,
-      selectedIds:selectedItemsRef.current.map(item=>item.id),
-      abSpotlightIds:[],
-      initialScrollY:lastScrollYRef.current,
-      localMotionPreview:motionActive&&localMotionPreview?.capabilities.includes(MOTION),
-      localPeelPreview:motionActive&&localMotionPreview?.capabilities.includes(PEEL),
-    }):''
-    renderedPreview.current={html,project:activeProjectId,revision,images:imageUrls}
-    return html
-  },[hasDraft,previewSite,imageUrls,motionActive,localMotionPreview?.capabilities,editMode,hoverPreviewSite,activeProjectId,revision,rawSite])
-
+  const {previewSrcDoc,setLocalMotionPreview}=useWorkspacePreviewDocument({rawSite,site,hoverPreviewSite,activeProjectId,current,revision,hasDraft,editMode,imageUrls,liveManualPreviewSite,editModeRef,selectedItemsRef,lastScrollYRef})
 
   const {triggerAbSpotlight,startGraphPair,previewGraphPair,cancelGraphPair,chooseGraphPair}=workspaceGraphPairActions({siteRef,activeProjectIdRef,currentRef,localBuildLock,mediaTurnRef,activeAbortRef,activeRunMetaRef,setActiveRun,setLocalBuildBusy,setMessages,setPrompt,setMobilePanel,setNotice,setHoverPreviewSite,commitSite,abSpotlightTimerRef,setAbClickSpotlight,waveSeqRef,pendingWaveRef,iframeRef,goalPassOwnerReady,repairDraftRef,pendingAttachment,graphPairPreviewEpoch,localMessagesRef,setGraphPairFocus,setEditMode,setEditDirty,setSelectedItems,setToolsOpen,setNoticeUndoIndex})
   const {handleChooseAB}=workspacePreviewPairActions({siteRef,activeProjectIdRef,currentRef,localBuildLock,mediaTurnRef,activeAbortRef,activeRunMetaRef,setActiveRun,setLocalBuildBusy,setMessages,setPrompt,setMobilePanel,setNotice,setHoverPreviewSite,commitSite,messages,authUser,verifiedAccountReady,cloudHydratedRef,versionsRef,chooseGraphPair,triggerAbSpotlight,setDrawerOpen,setDrawerView,runPlanFlow,addLog})

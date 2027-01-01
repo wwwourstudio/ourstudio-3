@@ -1,3 +1,6 @@
+import type {StoredLeafCandidate} from '../ownerDojoTranscript'
+import {SourceAssemblyReviewCard} from './SourceAssemblyReviewCard'
+import {SOURCE_ASSEMBLY_TARGET} from '../sourceAssemblyOperationDescriptor'
 import {DIAGNOSTIC_REPAIR_TARGET} from '../diagnosticRepairOperationDescriptor'
 import {useEffect,useRef,useState,type RefObject,type Dispatch,type SetStateAction} from 'react'
 import type {User} from 'firebase/auth'
@@ -24,9 +27,9 @@ const matches=(ctx:Context,binding:ComponentModelReviewBinding)=>scope(ctx)===bi
  * Only the existing exact graph dispatch receives the confirmed typed request. */
 export function useComponentModelChatReview(context:Context){
  const latest=useRef(context);latest.current=context
- const [pending,setPending]=useState<{id:number;prompt:string;user:User;lane:'component-model'|'source-leaf-replacement'}|null>(null),next=useRef(0),running=useRef(false)
- useEffect(()=>setPending(old=>old?.user===context.user?old:null),[context.user])
- async function dispatchModuleCommand(command:Command,question:string,binding?:ComponentModelReviewBinding){
+ const [pending,setPending]=useState<{id:number;prompt:string;user:User;lane:'component-model'|'source-leaf-replacement'|'source-assembly'}|null>(null),[assemblyResult,setAssemblyResult]=useState<{id:number;record:StoredLeafCandidate}|null>(null),next=useRef(0),running=useRef(false)
+ useEffect(()=>{setPending(old=>old?.user===context.user?old:null);setAssemblyResult(null)},[context.user])
+ async function dispatchModuleCommand(command:Command,question:string,binding?:ComponentModelReviewBinding,onResult?:(saved:StoredLeafCandidate)=>void){
   const ctx=latest.current,user=ctx.user
   if(!user||!authorized(ctx)||!ctx.ready||ctx.busy||running.current||binding&&(!ctx.candidateReady||!matches(ctx,binding)))return false
   running.current=true;ctx.clearInput();ctx.setPendingQuestion(question)
@@ -34,10 +37,10 @@ export function useComponentModelChatReview(context:Context){
   const current=()=>authorized(latest.current)&&latest.current.user===user&&!c.signal.aborted&&(!binding||matches(latest.current,binding)&&latest.current.candidateReady)
   const report=(reply:string,speaker?:string)=>{if(current())latest.current.append({question:'',reply,speaker,nodes:[]})}
   ctx.append({question,reply:'Checking the requested operation. Any code changes stay candidate-only.',nodes:[]})
-  const replacement=command.kind==='graph-operation-run'&&(command.leaf===SOURCE_LEAF_OPERATION_TARGET||command.leaf===DIAGNOSTIC_REPAIR_TARGET),sourceCompile=command.kind==='graph-operation-compile-source'
+  const replacement=command.kind==='graph-operation-run'&&(command.leaf===SOURCE_LEAF_OPERATION_TARGET||command.leaf===DIAGNOSTIC_REPAIR_TARGET),sourceCompile=command.kind==='graph-operation-compile-source'||command.kind==='graph-operation-confirm-assembly'
   if(sourceCompile)ctx.setLeafRunning(true)
   if(replacement){ctx.setLeafEvents([]);ctx.setLeafRunning(true);ctx.setLeafCandidate(null);ctx.setLeafBefore({});ctx.setLeafCompile(null)}
-  try{await import('../dojoModuleCreationChat').then(m=>m.executeModuleCreationChat(command,user,ctx.graph,current,c.signal,report,ctx.candidateReady,{expectedMatrixRevision:binding?ctx.revision:undefined,sourceSite:ctx.sourceSite,onLeafEvent:event=>{if(current()){latest.current.setLeafEvents(old=>[...old,event]);latest.current.append({question:'',speaker:event.speaker,reply:event.message,trace:event,nodes:[]})}},onLeafCandidate:saved=>{if(current()){latest.current.setLeafCandidate(saved.candidate);latest.current.setLeafBefore(saved.before);latest.current.setLeafCompile(saved.receipt??null)}}}))}
+  try{await import('../dojoModuleCreationChat').then(m=>m.executeModuleCreationChat(command,user,ctx.graph,current,c.signal,report,ctx.candidateReady,{expectedMatrixRevision:binding||command.kind==='graph-operation-review-assembly'||command.kind==='graph-operation-confirm-assembly'?ctx.revision:undefined,sourceSite:ctx.sourceSite,onLeafEvent:event=>{if(current()){latest.current.setLeafEvents(old=>[...old,event]);latest.current.append({question:'',speaker:event.speaker,reply:event.message,trace:event,nodes:[]})}},onLeafCandidate:saved=>{if(current()){latest.current.setLeafCandidate(saved.candidate);latest.current.setLeafBefore(saved.before);latest.current.setLeafCompile(saved.receipt??null);onResult?.(saved)}}}))}
   catch(error){report(error instanceof Error?error.message:'Module candidate unavailable.')}
   finally{running.current=false;if(ctx.mounted.current&&ctx.controller.current===c){ctx.setBusy(false);if(replacement||sourceCompile)ctx.setLeafRunning(false)}}
   return true
@@ -46,15 +49,16 @@ export function useComponentModelChatReview(context:Context){
   const ctx=latest.current
   if(command.kind==='graph-operation-help'){
    const descriptor=graphOperationFor(command.leaf??'design-26')
-   if(!descriptor||descriptor.lane==='diagnostic-import-repair'||!ctx.user||!authorized(ctx)||!ctx.ready||ctx.busy||running.current)return dispatchModuleCommand(command,question)
-   ctx.clearInput();setPending({id:++next.current,prompt:command.request,user:ctx.user,lane:descriptor.lane})
-   ctx.append({question,reply:descriptor.lane==='source-leaf-replacement'?'Choose the exact source range and enter its complete replacement below. Review it before confirming. Nothing has changed.':'I can prepare the typed component data. Fill in and review the details below, then confirm if they are right. No source has changed.',nodes:[]})
+   if(!descriptor||descriptor.lane!=='component-model'&&descriptor.lane!=='source-leaf-replacement'&&descriptor.lane!=='source-assembly'||!ctx.user||!authorized(ctx)||!ctx.ready||ctx.busy||running.current)return dispatchModuleCommand(command,question)
+   ctx.clearInput();setAssemblyResult(null);setPending({id:++next.current,prompt:command.request,user:ctx.user,lane:descriptor.lane})
+   ctx.append({question,reply:descriptor.lane==='source-assembly'?'Choose the verified source candidates to combine. I will check their current scope and exact ranges before you confirm.':descriptor.lane==='source-leaf-replacement'?'Choose the exact source range and enter its complete replacement below. Review it before confirming. Nothing has changed.':'I can prepare the typed component data. Fill in and review the details below, then confirm if they are right. No source has changed.',nodes:[]})
    return
   }
   return dispatchModuleCommand(command,question)
  }
  const review=(onAudit:()=>void)=>{
   if(!pending||context.user!==pending.user)return null
+  if(pending.lane==='source-assembly'){const ctx=context,key=JSON.stringify([scope(ctx),ctx.graph?.revision??'',ctx.graph?.tree??'']),current=()=>{const live=latest.current;return authorized(live)&&live.user===pending.user&&live.ready&&live.candidateReady&&!live.busy&&!running.current&&JSON.stringify([scope(live),live.graph?.revision??'',live.graph?.tree??''])===key};return <SourceAssemblyReviewCard key={pending.id} scopeKey={key} audited={Boolean(ctx.graph)} active={ctx.ready&&ctx.candidateReady&&Boolean(scope(ctx))&&authorized(ctx)&&Boolean(ctx.sourceSite)} busy={ctx.busy} current={current} load={async signal=>{if(!ctx.user||!ctx.sourceSite||!ctx.graph||ctx.revision===undefined)throw Error('Audit exact source first.');return import('../sourceAssemblyReviewInventory').then(m=>m.listSourceAssemblyChoices(ctx.user!,ctx.sourceSite!,ctx.graph!,ctx.revision!,current,signal))}} preview={async(input,signal)=>{if(!ctx.user||!ctx.sourceSite||!ctx.graph)throw Error('Audit exact source first.');return import('../dojoSourceAssemblyChat').then(m=>m.executeSourceAssemblyChat({leaf:SOURCE_ASSEMBLY_TARGET,input},ctx.user!,ctx.sourceSite!,ctx.graph!,current,signal,ctx.revision))}} prepared={assemblyResult?.id===pending.id?assemblyResult.record:undefined} onConfirm={async(input,reviewDigest)=>{if(!current())return false;let saved=false;await dispatchModuleCommand({kind:'graph-operation-confirm-assembly',input,reviewDigest},'Confirm exact source assembly',undefined,r=>{saved=true;setAssemblyResult({id:pending.id,record:r})});return saved}} onCompile={async digest=>{if(!current())return false;let saved=false;await dispatchModuleCommand({kind:'graph-operation-compile-source',digest},'Compile exact assembly',undefined,r=>{saved=true;setAssemblyResult({id:pending.id,record:r})});return saved}} onCancel={()=>{setPending(null);if(assemblyResult?.id!==pending.id)ctx.append({question:'',reply:'Source assembly review cancelled. No operation was requested.',nodes:[]});setAssemblyResult(null)}} onAudit={onAudit}/> }
   const replacement=pending.lane==='source-leaf-replacement',current=()=>authorized(latest.current)&&latest.current.ready&&latest.current.candidateReady&&!latest.current.busy&&!running.current
   const onConfirm=(request:Extract<GraphOperationRequest,{kind:'graph-operation-run'}>,binding:ComponentModelReviewBinding)=>{const ctx=latest.current;if(!current()||!matches(ctx,binding)||ctx.user!==pending.user||graphOperationFor(request.leaf)?.lane!==pending.lane)return false;void dispatchModuleCommand(request,replacement?'Confirm source leaf replacement':'Confirm component view model',binding);setPending(null);return true}
   const props={request:pending.prompt,scopeKey:scope(context),graph:context.graph,active:context.ready&&context.candidateReady&&Boolean(scope(context))&&authorized(context),busy:context.busy,current,onAudit,onConfirm,onCancel:()=>{setPending(null);latest.current.append({question:'',reply:replacement?'Source replacement review cancelled. No operation was requested.':'Component data review cancelled. No operation was requested.',nodes:[]})}}

@@ -10,7 +10,9 @@ test('site capability source metadata points to actual extracted definitions',()
   'src/builder-data/document-context.ts':['const linkAttrs ='],
   'src/site-modules/types.ts':['export type StoreModuleData','export type BookingModuleData'],
   'src/site-modules/model.ts':['export function defaultCapabilitiesFor'],
-  'src/site-modules/renderer.ts':['export function renderModulePageHtml',"mod.data.kind === 'services'",'data-intake-feedback'],
+  'src/site-modules/renderer.ts':['export function renderModulePageHtml'],
+  'src/site-modules/render-commerce.ts':['export function renderCommerceModule',"mod.data.kind === 'store'"],
+  'src/site-modules/render-interactive.ts':['export function renderInteractiveModule',"mod.data.kind === 'services'",'data-intake-feedback'],
   'src/site-modules/preview-script.ts':['export const MODULES_PREVIEW_SCRIPT','data-intake-feedback'],
   'src/site-modules/lifecycle.ts':['export function attachModuleToSite','export function cascadeDeleteModule'],
  } as const

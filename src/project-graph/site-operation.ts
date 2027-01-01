@@ -7,7 +7,7 @@ import {boundStyleProposal,literalStyleProposal,applyStyleProposal,type StyleEdi
 import {verifyStyleRenderer} from '../previewStyleEdit'
 import {runLocalStyleEdit,styleGraphContract} from '../localCompute'
 import {assertProjectGraphAccess,type ProjectGraphAccess} from './identity'
-import {sealSiteOperationReceipt,validSiteOperationInput,SITE_COLOR_OPERATION,SITE_TEXT_STYLE_OPERATION,isBoundSiteStyle,siteOperationParameter,siteOperationValue,type SavedSiteDescriptor,type SiteOperationInput,type SiteOperationEntry} from './site-operation-contract'
+import {sealSiteOperationReceipt,validSiteOperationInput,SITE_COLOR_OPERATION,SITE_TEXT_STYLE_OPERATION,isBoundSiteStyle,siteOperationParameter,siteOperationValue,type SavedSiteDescriptor,type SiteStyleOperationInput,type SiteOperationEntry} from './site-operation-contract'
 /** Actual rendered dependency graph only. A planned record, label, protected
  * source ID or another site's similarly named leaf is never executable. */
 function boundLeaf(node:DepNode|undefined,pageId:string){return node?.kind==='leaf'&&!node.children.length&&!node.requirementIds?.length&&!node.accountRoute&&node.pageId===pageId&&node.elementId&&/^leaf-[a-zA-Z0-9_-]{1,160}$/.test(node.id)?node:null}
@@ -40,7 +40,7 @@ export async function listProjectSiteOperations(access:ProjectGraphAccess,graphR
  return entries
 }
 /** Shared deterministic reconstruction; no worker or external action. */
-export function reconstructSiteColor(site:import('../builderData').Site,request:SiteOperationInput){
+export function reconstructSiteColor(site:import('../builderData').Site,request:SiteStyleOperationInput){
  const pageId=getActivePage(site).id,map=buildDependencyMap(site),node=boundLeaf(map.nodeMap[request.leafId],pageId)
  if(!node)throw Error('This exact rendered site graph leaf has no qualified '+(isBoundSiteStyle(request)?'style':'color')+' operation binding. No worker assigned.')
  const bound=isBoundSiteStyle(request)
@@ -58,7 +58,7 @@ export function reconstructSiteColor(site:import('../builderData').Site,request:
  if([...issues(candidate)].some(x=>!prior.has(x)))throw Error('The proposed style introduces a new rendered dependency diagnostic. No Neo worker assigned.')
  return {prompt,expected,candidate}
 }
-export async function qualifyProjectSiteColor(access:ProjectGraphAccess,request:SiteOperationInput,descriptor:SavedSiteDescriptor,current:()=>boolean,signal:AbortSignal,onDispatch?:(id:string)=>void){
+export async function qualifyProjectSiteColor(access:ProjectGraphAccess,request:SiteStyleOperationInput,descriptor:SavedSiteDescriptor,current:()=>boolean,signal:AbortSignal,onDispatch?:(id:string)=>void){
  const check=()=>{assertProjectGraphAccess(access);if(signal.aborted||!current())throw Error('Site operation scope changed or cancelled. No candidate adopted.')}
  check();if(!validSiteOperationInput(request)||request.projectId!==access.identity.projectId||request.siteVersion!==descriptor.index||request.siteVersionDigest!==access.siteVersion?.digest)throw Error('Unbound or stale site operation. No Neo worker assigned.')
  const site=structuredClone(await exactSavedSite(access,descriptor,current));check()

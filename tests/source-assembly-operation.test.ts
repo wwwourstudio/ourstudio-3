@@ -1,0 +1,10 @@
+import {parseGraphOperationRequest} from '../src/graphOperationCatalog'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {admitGraphExecutionClosure} from '../src/graphExecutionAdmission'
+import {EMPTY_MATRIX_DRAFT} from '../src/matrixGraphDraft'
+import {SOURCE_ASSEMBLY_TARGET,SOURCE_ASSEMBLY_OPERATION,validSourceAssemblyIntent} from '../src/sourceAssemblyOperationDescriptor'
+const children=[{kind:'source-leaf',digest:'a'.repeat(64)},{kind:'source-leaf',digest:'b'.repeat(64)}],input={schema:'ourstudio.source-assembly-input.v1',children}
+test('exact graph assembly admits only bounded distinct archived source leaf digests; no mixed new-file compiler lane or authority flags',()=>{assert(validSourceAssemblyIntent(input));const a=admitGraphExecutionClosure(EMPTY_MATRIX_DRAFT,SOURCE_ASSEMBLY_TARGET,new Map([[SOURCE_ASSEMBLY_TARGET,input]]));assert(a.admitted);assert.deepEqual(a.requiredIds,[SOURCE_ASSEMBLY_TARGET]);assert.equal(a.operations[0].id,SOURCE_ASSEMBLY_OPERATION);for(const x of [{...input,children:[]},{...input,children:[children[0],children[0]]},{...input,children:[children[0],{...children[1],kind:'new-module'}]},{...input,compile:true},{...input,children:Array.from({length:49},(_,i)=>({kind:'source-leaf',digest:i.toString(16).padStart(64,'0')}))}]){assert(!validSourceAssemblyIntent(x));assert(!admitGraphExecutionClosure(EMPTY_MATRIX_DRAFT,SOURCE_ASSEMBLY_TARGET,new Map([[SOURCE_ASSEMBLY_TARGET,x]])).admitted)}})
+
+test('chat assembly review and digest-bound confirmation never grant compiler authority',()=>{const ds=children.map(c=>c.digest),review=parseGraphOperationRequest('Review source assembly: '+JSON.stringify(ds));assert.deepEqual(review,{kind:'graph-operation-review-assembly',input});const reviewDigest='c'.repeat(64);assert.deepEqual(parseGraphOperationRequest('Confirm source assembly: '+JSON.stringify({reviewDigest,children:ds})),{kind:'graph-operation-confirm-assembly',input,reviewDigest});assert.equal(parseGraphOperationRequest('Confirm source assembly: '+JSON.stringify({reviewDigest,children:ds,compile:true}))?.kind,'graph-operation-invalid')})
