@@ -14,6 +14,24 @@ try{for(const [width,height] of [[1440,900],[390,844],[844,390]]){
  await nav.focus();await nav.press('Enter');await map.getByRole('region',{name:'Graph Navigation'}).waitFor();assert.equal(await nav.evaluate(el=>document.activeElement===el),true);assert.equal(await search.inputValue(),'Resolve stable node ID');await graph.focus();await graph.press('Enter');await canvas.waitFor();assert.equal(await graph.evaluate(el=>document.activeElement===el),true);
  await results.getByRole('button',{name:/Resolve stable node ID/}).click();await inspector.waitFor();assert.equal(await inspector.locator('h2').innerText(),'Resolve stable node ID');await map.getByRole('button',{name:'Back to graph'}).click();await inspector.waitFor({state:'hidden'});assert.equal(await canvas.getByText('Placement',{exact:true}).count(),1);await search.waitFor();assert(await search.evaluate((el,old)=>el===old,originalInput));assert.equal(await search.inputValue(),'');
  await map.getByRole('navigation',{name:'Dependency map hierarchy'}).getByRole('button',{name:'Matrix',exact:true}).click();await search.fill('no-such-leaf-test');await results.getByText('No matching dependency.').waitFor();await nav.click();await results.getByText('No matching dependency.').waitFor();assert.equal(await search.inputValue(),'no-such-leaf-test');await graph.click();await search.fill('design-2');await results.getByRole('button',{name:/^Axiom/}).first().click();await canvas.getByText('Axiom',{exact:true}).waitFor();assert.equal(await inspector.count(),0);await search.waitFor();assert.equal(await search.inputValue(),'');
+ const searchWrap=map.locator('[data-map-search-hidden]');assert.equal(await map.getByRole('heading',{name:'Graph Search'}).count(),0)
+ const scrollCheck=async(view)=>{
+  const viewport=map.locator('[data-map-main-view="'+view+'"]')
+  await viewport.waitFor();await viewport.evaluate(el=>{el.scrollTop=0})
+  await page.waitForFunction(()=>document.querySelector('[data-map-search-hidden]')?.getAttribute('data-map-search-hidden')==='false')
+  assert(await viewport.evaluate(el=>el.scrollHeight-el.clientHeight>24),'fixture must have genuine scrollable '+view)
+  const width=await viewport.evaluate(el=>Math.min(896,el.clientWidth-2*parseFloat(getComputedStyle(el).paddingLeft)))
+  assert(Math.abs((await search.boundingBox()).width-width)<2,'search field/content width mismatch')
+  await search.focus();await viewport.evaluate(el=>{el.scrollTop=80})
+  await page.waitForTimeout(40);assert.equal(await searchWrap.getAttribute('data-map-search-hidden'),'false')
+  await search.evaluate(el=>el.blur());await viewport.evaluate(el=>{el.scrollTop=0});await page.waitForTimeout(40)
+  await viewport.evaluate(el=>{el.scrollTop=80});await page.waitForFunction(()=>document.querySelector('[data-map-search-hidden]')?.getAttribute('data-map-search-hidden')==='true')
+  assert.equal(await searchWrap.evaluate(el=>getComputedStyle(el).opacity),'0')
+  await viewport.evaluate(el=>{el.scrollTop=0});await page.waitForFunction(()=>document.querySelector('[data-map-search-hidden]')?.getAttribute('data-map-search-hidden')==='false')
+  assert.equal(await searchWrap.evaluate(el=>getComputedStyle(el).opacity),'1')
+ }
+ await scrollCheck('properties')
+ await nav.click();await map.getByRole('button',{name:'Expand Super Admin'}).click();await map.getByRole('button',{name:'Expand Axiom'}).click();await scrollCheck('todo')
  await nav.click();await search.fill('Resolve stable node ID');await results.getByRole('button',{name:/Resolve stable node ID/}).click();await inspector.waitFor();assert.equal(await inspector.locator('h2').innerText(),'Resolve stable node ID');
  await map.getByRole('button',{name:'Back to graph'}).click();await map.getByRole('navigation',{name:'Dependency map hierarchy'}).getByRole('button',{name:'Matrix',exact:true}).click();await search.fill('design-322');await results.getByRole('button',{name:'Planned',exact:true}).click();await inspector.waitFor();assert.equal(await inspector.locator('h2').innerText(),'Resolve stable node ID');assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
  console.log('PASS',width,height,'one same search node/geometry/query/focus, lower list/canvas switch, exact leaf/branch/status jumps, empty state, toolbar and inspector, no network writes');await page.close()
