@@ -41,9 +41,13 @@ function isSpec(raw:unknown,depth=0,budget={count:0}):raw is Spec{
  for(const k of ['inputs','outputs','checks','requires'])if(raw[k]!==undefined&&!strings(raw[k],k==='requires'?128:160))return false
  return raw.children===undefined||Array.isArray(raw.children)&&raw.children.every(c=>isSpec(c,depth+1,budget))
 }
-export type MatrixGraphCommand={kind:'create';parent:string;spec:Spec}|{kind:'edit';target:string;patch:Partial<Omit<MatrixDraftRecord,'id'|'parent'|'requires'>>}|{kind:'invalid';reason:string}
+type MatrixCreateGroup={parent:string;spec:Spec}
+const validCreateGroups=(groups:unknown,bulk=false):groups is MatrixCreateGroup[]=>{const budget={count:0};return Array.isArray(groups)&&groups.length>=1&&groups.length<=50&&groups.every(g=>object(g)&&Object.keys(g).sort().join(',')==='parent,spec'&&text(g.parent,400)&&isSpec(g.spec,0,budget))&&new Set(groups.map(g=>g.parent)).size===groups.length&&(!bulk||new TextEncoder().encode(JSON.stringify(groups)).length<=192000)}
+export type MatrixGraphCommand={kind:'create';parent:string;spec:Spec}|{kind:'create-many';graphs:MatrixCreateGroup[]}|{kind:'edit';target:string;patch:Partial<Omit<MatrixDraftRecord,'id'|'parent'|'requires'>>}|{kind:'invalid';reason:string}
 export function parseMatrixGraphCommand(prompt:string):MatrixGraphCommand|null{
  const q=prompt.trim().replace(/^(?:hey )?dojo[,!: ]+/i,'')
+ const many=q.match(/^create (?:matrix |dependency )?graphs\s*:\s*([\s\S]+)$/i)
+ if(many){try{if(new TextEncoder().encode(many[1]).length>192000)throw Error();const v=JSON.parse(many[1]);if(!object(v)||Object.keys(v).join()!=='graphs'||!Array.isArray(v.graphs)||!v.graphs.every(g=>object(g)&&Object.keys(g).sort().join(',')==='graph,parent'))throw Error();const graphs=v.graphs.map(g=>({parent:g.parent,spec:g.graph}));if(!validCreateGroups(graphs,true))throw Error();return {kind:'create-many',graphs}}catch{return {kind:'invalid',reason:'Provide Create graphs: {"graphs":[{"parent":"exact existing branch ID","graph":{"name":"Name","children":[]}}]}. Up to 50 distinct existing parents and 200 total records; no partial changes.'}}}
  const create=q.match(/^create (?:matrix |dependency )?graph\s*:\s*([\s\S]+)$/i)
  if(create){try{const v=JSON.parse(create[1]);if(!object(v)||!text(v.parent,400)||!isSpec(v.graph))throw Error();return {kind:'create',parent:v.parent,spec:v.graph}}catch{return {kind:'invalid',reason:'Provide Create graph: {"parent":"unique branch ID or full path","graph":{"name":"Name","children":[{"name":"Function","purpose":"...","inputs":["..."],"outputs":["..."],"checks":["..."]}]}}.'}}}
  const add=q.match(/^add (?:a |new )?(?:branch|leaf|function)\s+["“]?(.+?)["”]?\s+under\s+(.+?)\.?$/i)
@@ -52,16 +56,17 @@ export function parseMatrixGraphCommand(prompt:string):MatrixGraphCommand|null{
  if(edit){try{const v=JSON.parse(edit[1]);if(!object(v)||!text(v.target,400)||!object(v.patch)||!Object.keys(v.patch).length||!Object.keys(v.patch).every(k=>['label','purpose','inputs','outputs','checks'].includes(k)))throw Error();return {kind:'edit',target:v.target,patch:v.patch}}catch{return {kind:'invalid',reason:'Provide Edit node: {"target":"draft node ID","patch":{"label":"Name","purpose":"...","inputs":[],"outputs":[],"checks":[]}}.'}}}
  return null
 }
-export function applyMatrixCommand(draft:MatrixDraft,command:MatrixGraphCommand,makeId=()=>('matrix-draft-'+crypto.randomUUID())):{draft:MatrixDraft;id:string;created:number}{
+export function applyMatrixCommand(draft:MatrixDraft,command:MatrixGraphCommand,makeId=()=>('matrix-draft-'+crypto.randomUUID())):{draft:MatrixDraft;id:string;created:number;rootIds?:string[]}{
  if(!validateMatrixDraft(draft))throw Error('Current Matrix draft is invalid.')
  if(command.kind==='invalid')throw Error(command.reason)
- const next:MatrixDraft={schema:draft.schema,revision:draft.revision+1,records:structuredClone(draft.records),overrides:structuredClone(draft.overrides)};let id='',created=0
- if(command.kind==='create'){const parent=resolveMatrixNode(draft,command.parent);if(!parent||!matrixScope(parent,draft))throw Error('Choose an exact unique parent inside Super Admin or the OurStudio Admin project.');if(!isSpec(command.spec))throw Error('Invalid nested graph specification.')
+ const next:MatrixDraft={schema:draft.schema,revision:draft.revision+1,records:structuredClone(draft.records),overrides:structuredClone(draft.overrides)};let id='',created=0;const rootIds:string[]=[]
+ if(command.kind==='create'||command.kind==='create-many'){const groups=command.kind==='create'?[{parent:command.parent,spec:command.spec}]:command.graphs;if(!validCreateGroups(groups,command.kind==='create-many'))throw Error('Invalid or oversized nested graph specification.')
+  const parents=groups.map(g=>resolveMatrixNode(draft,g.parent));if(parents.some(p=>!p||!matrixScope(p,draft))||new Set(parents).size!==parents.length)throw Error('Choose distinct exact existing parents inside Super Admin or the OurStudio Admin project.')
   function add(parent:string,s:Spec):string{const id=makeId();const requires=(s.requires??[]).map(q=>resolveMatrixNode(next,q)??q);next.records.push({id,parent,label:s.name,purpose:s.purpose??'',inputs:s.inputs??[],outputs:s.outputs??[],checks:s.checks??[],requires});created++;(s.children??[]).forEach(c=>add(id,c));return id}
-  id=add(parent,command.spec)
+  groups.forEach((g,i)=>rootIds.push(add(parents[i]!,g.spec)));id=rootIds[0]
  }else{const target=resolveMatrixNode(draft,command.target);if(!target||!matrixScope(target,draft)||['site-root','design-1','design-9','design-179','design-12','design-23'].includes(target))throw Error('Choose an editable scoped component; protected root identities cannot change.');let r:MatrixDraftRecord|MatrixDraftOverride|undefined=next.records.find(c=>c.id===target)??next.overrides.find(c=>c.id===target);if(!r){const row=seed.get(target);if(!row)throw Error('Exact node is unavailable.');r={id:target,label:row[1],purpose:'',inputs:[],outputs:[],checks:[]};next.overrides.push(r)}Object.assign(r,command.patch);id=r.id}
  if(!validateMatrixDraft(next))throw Error('Graph rejected: invalid scope, duplicate name, missing reference, cycle, invalid fields or capacity. No graph changed.')
- return {draft:next,id,created}
+ return {draft:next,id,created,...(command.kind==='create-many'?{rootIds}:{})}
 }
 
 

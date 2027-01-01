@@ -35,3 +35,41 @@ export function validCompilerGeneratedProposal(x:unknown,r:Pick<OwnerSourceDiagn
  const p=x as CompilerGeneratedProposal
  return r.total===1&&r.diagnostics.length===1&&r.diagnostics[0].code===2304&&r.diagnostics[0].path===p.path&&sourceDiagnosticPath(p.path)&&gitHash(p.blob)&&p.kind==='compiler-generated-import'&&compilerGeneratedImportSpec(p.title,p.addition)!==null&&integer(p.start,0,512000)&&[p.candidateSha256,p.graphId,p.compilerSha256].every(h=>/^[a-f0-9]{64}$/.test(h))&&p.status==='whole-project-typechecked-not-published'
 }
+
+/** A structured source scope keeps the protected map's selected branch/leaf
+ * identity. A graph record or source inventory entry is not write authority. */
+export function parseScopedSourceRepair(text:string):string|null{
+ const m=/^(?:fix|compile) source scope: (source-(?:dir|module|function|region|regions|region-group):[A-Za-z0-9_./:-]{1,260})$/i.exec(text.trim());return m?.[1]??null
+}
+export const isSourceRepairScope=(id:string)=>parseScopedSourceRepair('Fix source scope: '+id)===id
+export const wantsAutomaticSourceRepair=(text:string)=>Boolean(parseScopedSourceRepair(text)||/^(?:please\s+)?(?:fix|repair|compile)\b/i.test(text.trim())&&isOwnerSourceDiagnosticCommand(text))
+const shaText=async(text:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),n=>n.toString(16).padStart(2,'0')).join('')
+/** Admit only the exact single-diagnostic recipe already issued by the
+ * authenticated local compiler. A separate worker and whole-candidate noEmit
+ * still verify it; the plan alone confers no source publication authority. */
+export async function bindSourceDiagnosticRepair(receipt:OwnerSourceDiagnostics,scope:string,file:import('./protectedSystemProject').SourceFile):Promise<{id:string;code:string}|null>{
+ if(!validSourceDiagnostics(receipt)||receipt.status!=='diagnostics'||receipt.total!==1||!receipt.moduleGraph||!isSourceRepairScope(scope))return null
+ const graph=receipt.moduleGraph,d=receipt.diagnostics[0],p=receipt.proposal??receipt.compilerProposal
+ if(!p||p.path!==d.path||file.path!==d.path||file.revision!==receipt.revision||file.tree!==receipt.tree||graph.revision!==receipt.revision||graph.tree!==receipt.tree||file.blob!==p.blob)return null
+ const module=graph.files.find(f=>f.path===file.path);if(!module||module.blob!==file.blob||!module.regions?.length||module.sourceLength!==file.text.length)return null
+ const lines=file.text.split(/\n/);if(d.line>lines.length||d.column>lines[d.line-1].length+1)return null;const diagnosticOffset=lines.slice(0,d.line-1).reduce((n,l)=>n+l.length+1,0)+d.column-1
+ const inRange=(a:{start:number;end:number})=>diagnosticOffset>=a.start&&diagnosticOffset<a.end
+ let selected=false
+ if(scope==='source-module:'+file.path||scope==='source-dir:.'||scope==='source-regions:'+file.path)selected=true
+ else if(scope.startsWith('source-dir:')){const prefix=scope.slice(11);selected=Boolean(prefix&&graph.files.some(f=>f.path.startsWith(prefix+'/'))&&file.path.startsWith(prefix+'/'))}
+ else if(scope.startsWith('source-function:'))selected=module.functions.some(fn=>fn.id===scope&&inRange(fn))
+ else if(scope.startsWith('source-region:'))selected=module.regions.some(r=>scope==='source-region:'+file.path+':'+r.start&&inRange(r))
+ else if(scope.startsWith('source-region-group:')){const tail=scope.slice(('source-region-group:'+file.path+':').length),index=Number(tail);selected=scope.startsWith('source-region-group:'+file.path+':')&&String(index)===tail&&Number.isSafeInteger(index)&&index>=0&&index%100===0&&module.regions.slice(index,index+100).some(inRange)}
+ if(!selected)return null
+ let start:number,end:number,addition:string
+ if(receipt.proposal){const proof=receipt.proposal.proof;if(d.code!==2307||!graph.files.some(f=>f.path===proof.targetPath&&f.blob===proof.targetBlob))return null;start=file.text.indexOf(proof.before);if(start<0||file.text.indexOf(proof.before,start+proof.before.length)!==-1)return null;end=start+proof.before.length;addition=proof.after;if(diagnosticOffset<start||diagnosticOffset>=end)return null}
+ else if(receipt.compilerProposal){if(d.code!==2304||!compilerGeneratedImportSpec(receipt.compilerProposal.title,receipt.compilerProposal.addition))return null;start=end=receipt.compilerProposal.start;addition=receipt.compilerProposal.addition;if(start>file.text.length)return null}
+ else return null
+ const full=file.text.slice(0,start)+addition+file.text.slice(end);if(await shaText(full)!==p.candidateSha256)return null
+ // Choose one exact native partition range. Insertions on a boundary use the
+ // following range (or final range for EOF); do not synthesize extra edits.
+ const region=module.regions.find(r=>r.start<=start&&r.end>=end&&(start<r.end||start===file.text.length));if(!region)return null
+ const before=file.text.slice(region.start,region.end);if(await shaText(before)!==region.sha256)return null
+ const code=before.slice(0,start-region.start)+addition+before.slice(end-region.start)
+ return code.length<=16000&&code!==before?{id:'source-region:'+file.path+':'+region.start,code}:null
+}
