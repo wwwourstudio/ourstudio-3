@@ -1,5 +1,5 @@
 import type {DepNode} from './dependencyMap'
-import {MATRIX_SEED} from './matrixGraphSeed'
+import {canonicalMatrixContract} from './graphs/autonomous-planner-v1'
 import {EMPTY_MATRIX_DRAFT,matrixDraftRows,validateMatrixDraft,type MatrixDraft} from './matrixGraphDraft'
 
 /** Planned records describe the work; they are not executable or verified merely because they exist. */
@@ -38,7 +38,8 @@ export function buildMatrixGraph(a:Attachments,draft:MatrixDraft=EMPTY_MATRIX_DR
   // Real issue counts roll up from every actual attachment; planned records do not invent compiler errors.
   const errorCount=children.reduce((n,c)=>n+c.errorCount,0),warningCount=children.reduce((n,c)=>n+c.warningCount,0)
   const requirementIds=[...requires,...(reference?[reference]:[])]
-  return {id:key,label,sublabel:key==='site-root'?'Shared capabilities and isolated project graphs. Planned records are not qualified runtime implementations.':reference?'Versioned '+scope+' · '+(records.get(reference)?.[1]??'Unresolved'):'Planned '+(childIds.length?'component branch':'function')+' · '+scope,kind:key==='site-root'?'site':children.length?'group':'leaf',status:errorCount?'error':warningCount?'warning':'ok',ownStatus:'ok',issues:[],issueCount:errorCount+warningCount,errorCount,warningCount,children,requirementIds,...(contracts.has(key)?{matrixContract:contracts.get(key)}:{})}
+  const contract=contracts.get(key)??canonicalMatrixContract(key)
+  return {id:key,label,sublabel:key==='site-root'?'Shared capabilities and isolated project graphs. Planned records are not qualified runtime implementations.':reference?'Versioned '+scope+' · '+(records.get(reference)?.[1]??'Unresolved'):'Planned '+(childIds.length?'component branch':'function')+' · '+scope,kind:key==='site-root'?'site':children.length?'group':'leaf',status:errorCount?'error':warningCount?'warning':'ok',ownStatus:'ok',issues:[],issueCount:errorCount+warningCount,errorCount,warningCount,children,requirementIds,...(contract?{matrixContract:contract}:{})}
  }
  const root=project('site-root')
  if(seen.size!==rows.length)throw Error('Orphan Matrix seed records')

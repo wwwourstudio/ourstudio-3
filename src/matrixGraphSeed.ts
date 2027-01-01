@@ -23,6 +23,8 @@ import {mutationWorkEnvelopeRows} from './graphs/mutation-and-work-envelope'
 import {graphPresentationRows} from './graphs/graph-presentation'
 import {siteFeaturePlatformReleaseRows} from './graphs/site-feature-platform-and-release'
 
+import {autonomousPlannerRows} from './graphs/autonomous-planner-v1'
+
 export type {MatrixSeedRow} from './graphs/matrix-seed-types'
 
 /** Ordered canonical composition; the module boundaries do not change graph identity. */
@@ -49,4 +51,5 @@ export const MATRIX_SEED: readonly MatrixSeedRow[] = [
   ...mutationWorkEnvelopeRows,
   ...graphPresentationRows,
   ...siteFeaturePlatformReleaseRows,
+  ...autonomousPlannerRows,
 ]

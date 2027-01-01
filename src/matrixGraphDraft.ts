@@ -1,3 +1,4 @@
+import {canonicalMatrixContract} from './graphs/autonomous-planner-v1'
 import {MATRIX_SEED,type MatrixSeedRow} from './matrixGraphSeed'
 export type MatrixDraftRecord={id:string;parent:string;label:string;purpose:string;inputs:string[];outputs:string[];checks:string[];requires:string[]}
 export type MatrixDraftOverride={id:string;label:string;purpose:string;inputs:string[];outputs:string[];checks:string[]}
@@ -111,7 +112,7 @@ export function applyMatrixCommand(draft:MatrixDraft,command:MatrixGraphCommand,
   const parents=groups.map(g=>resolver.resolve(g.parent));if(parents.some(p=>!p||!scope(p))||new Set(parents).size!==parents.length)throw Error('Choose distinct exact existing parents inside Super Admin or the OurStudio Admin project.')
   function add(parent:string,s:Spec):string{const id=makeId();const requires=(s.requires??[]).map(q=>resolver.resolve(q)??q);next.records.push({id,parent,label:s.name,purpose:s.purpose??'',inputs:s.inputs??[],outputs:s.outputs??[],checks:s.checks??[],requires});resolver.add(id,parent,s.name);created++;(s.children??[]).forEach(c=>add(id,c));return id}
   groups.forEach((g,i)=>rootIds.push(add(parents[i]!,g.spec)));id=rootIds[0]
- }else{const target=resolveMatrixNode(draft,command.target);if(!target||!matrixScope(target,draft)||['site-root','design-1','design-9','design-179','design-12','design-23'].includes(target))throw Error('Choose an editable scoped component; protected root identities cannot change.');let r:MatrixDraftRecord|MatrixDraftOverride|undefined=next.records.find(c=>c.id===target)??next.overrides.find(c=>c.id===target);if(!r){const row=seed.get(target);if(!row)throw Error('Exact node is unavailable.');r={id:target,label:row[1],purpose:'',inputs:[],outputs:[],checks:[]};next.overrides.push(r)}Object.assign(r,command.patch);id=r.id}
+ }else{const target=resolveMatrixNode(draft,command.target);if(!target||!matrixScope(target,draft)||['site-root','design-1','design-9','design-179','design-12','design-23'].includes(target))throw Error('Choose an editable scoped component; protected root identities cannot change.');let r:MatrixDraftRecord|MatrixDraftOverride|undefined=next.records.find(c=>c.id===target)??next.overrides.find(c=>c.id===target);if(!r){const row=seed.get(target);if(!row)throw Error('Exact node is unavailable.');r={id:target,label:row[1],...(canonicalMatrixContract(target)??{purpose:'',inputs:[],outputs:[],checks:[]})};next.overrides.push(r)}Object.assign(r,command.patch);id=r.id}
  if(!validateMatrixDraft(next))throw Error('Graph rejected: invalid scope, duplicate name, missing reference, cycle, invalid fields or capacity. No graph changed.')
  return {draft:next,id,created,...(command.kind==='create-many'?{rootIds}:{})}
 }

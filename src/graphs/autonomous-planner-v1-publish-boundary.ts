@@ -1,0 +1,13 @@
+import type {PlannedMatrixContract} from './autonomous-planner-types'
+
+/** Version 1 generic planned contract. Stable IDs; never infer runtime qualification. */
+export const autonomousPlannerPublish: readonly PlannedMatrixContract[] = [
+  ["matrix-v5-10097","Publication separation boundary","protected",["matrix-v5-10098"],null,["matrix-v4-43","matrix-v5-257"],"Graph create/edit approval is not authorization to publish.",["Verified draft and independently qualified executable candidate"],["Separate release admission or blocked state"],["Graph create/edit approval is not authorization to publish"]],
+  ["matrix-v5-10098","Freeze exact release objective","protected",["matrix-v5-10099"],null,[],"No publish from graph authoring or mere compile.",["Owner selected revision and explicit publish intent"],["Pinned release request"],["No publish from graph authoring or mere compile"]],
+  ["matrix-v5-10099","Confirm compile and benchmark gates","protected",["matrix-v5-10100"],null,[],"Required graph branches independently pass; no bypass.",["Exact candidate and required current evidence"],["Release readiness or failure path"],["Required graph branches independently pass; no bypass"]],
+  ["matrix-v5-10100","Resolve site-local release authority","protected",["matrix-v5-10101"],null,[],"Matrix only authorizes/version-controls shared contracts; no central platform account.",["Approved site repo, Firebase/host/domain connection and owner permission"],["Scoped release target"],["Matrix only authorizes/version-controls shared contracts; no central platform account"]],
+  ["matrix-v5-10101","Hand off to dedicated publish workflow","protected",["matrix-v5-10102","matrix-v5-10103","matrix-v5-10104"],null,[],"No source push or deployment from planner itself.",["Explicitly approved qualified candidate and site release graph"],["Publication plan bound to exact site revision"],["No source push or deployment from planner itself"]],
+  ["matrix-v5-10102","Verify release gate evidence","protected",[],null,[],"Failed or unknown gate blocks.",["Candidate digest and observed compile/benchmark receipts"],["Release admission verdict"],["Failed or unknown gate blocks"]],
+  ["matrix-v5-10103","Preserve exact publication target","protected",[],null,[],"No other site or platform owner credentials.",["Owner-approved repository/host/domain and expected main"],["Site-local target receipt"],["No other site or platform owner credentials"]],
+  ["matrix-v5-10104","Report draft-only or release-ready outcome","protected",[],null,[],"Never mark live until actual dedicated release verification.",["Planning, qualification and approval state"],["Truthful next action"],["Never mark live until actual dedicated release verification"]],
+]

@@ -2,7 +2,7 @@ import type {MatrixSeedRow} from './matrix-seed-types'
 
 /** Canonical Matrix records for dojo planning intelligence. Order is preserved by the seed index. */
 export const dojoPlanningRows: readonly MatrixSeedRow[] = [
-["matrix-v5-189","Planning intelligence","protected",["matrix-v5-190","matrix-v5-208","matrix-v5-228","matrix-v5-257","matrix-v5-277","matrix-v5-296"],null,[]],
+["matrix-v5-189","Planning intelligence","protected",["matrix-v5-190","matrix-v5-208","matrix-v5-228","matrix-v5-257","matrix-v5-277","matrix-v5-296","matrix-v5-10000"],null,[]],
 ["matrix-v5-190","Context intake","protected",["matrix-v5-191","matrix-v5-197","matrix-v5-203"],null,[]],
 ["matrix-v5-191","Conversation","protected",["matrix-v5-192","matrix-v5-193","matrix-v5-194","matrix-v5-195","matrix-v5-196"],null,[]],
 ["matrix-v5-192","Normalize request","protected",[],null,[]],
