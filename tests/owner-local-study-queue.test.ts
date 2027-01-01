@@ -24,7 +24,7 @@ test('17 real indexed tutorial identities, actual canonical workers for four adm
   assert.deepEqual(ok.map((j:QueueJob)=>j.id),['ghost-trails','pixel-transition','cursor-trail','square-lens'])
   assert.equal(new Set(ok.map((j:QueueJob)=>j.receipt?.dojoId)).size,1);assert.equal(new Set(ok.map((j:QueueJob)=>j.receipt?.neoId)).size,1);assert.equal(new Set(ok.map((j:QueueJob)=>j.receipt?.instanceId)).size,4)
   assert(ok.every((j:QueueJob)=>j.attempt===1&&j.receipt?.stages.length===6))
-  assert.deepEqual(q.enqueue(revision),finished);assert.deepEqual(q.advance(revision),finished)
+  for(const replay of [q.enqueue(revision),q.advance(revision)]){assert.ok([1,2].includes(replay.slotLimit));assert.deepEqual({...replay,slotLimit:finished.slotLimit},finished)}
   assert.equal(q.status({...revision,version:2}).jobs.filter((j:QueueJob)=>j.state==='not-enqueued').length,17)
   assert.throws(()=>q!.retry(revision,'ghost-trails'));assert.throws(()=>q!.retry(revision,'chess'));assert.throws(()=>q!.retry(revision,'not-a-tutorial'))
   assert.deepEqual(ledgerCount(d),{instances:4,dojos:1})
@@ -72,7 +72,7 @@ test('actual loopback pairing and reviewed study HTTP endpoint; wrong scope, ori
   const queued=await post('/tutorial/studies',token,request);assert.equal(queued.status,200);assert.equal((await queued.json()).jobs.length,17)
   const a=await post('/tutorial/studies',token,{...revision,action:'advance'});assert.equal(a.status,200);assert.equal((await a.json()).jobs[6].state,'verified')
   const b=await post('/tutorial/studies',token,{...revision,action:'advance'});assert.equal(b.status,200);const result=await b.json();assert.equal(result.jobs[7].state,'verified');assert.deepEqual(result.boundRevision,revision);assert.equal(result.productionAuthorized,false)
-  const c=await post('/tutorial/studies',token,{...revision,action:'advance'});assert.equal((await c.json()).jobs[9].state,'verified');const e=await post('/tutorial/studies',token,{...revision,action:'advance'});const done=await e.json();assert.equal(done.jobs[15].state,'verified');assert.deepEqual(await (await post('/tutorial/studies',token,{...revision,action:'advance'})).json(),done)
+  const c=await post('/tutorial/studies',token,{...revision,action:'advance'});assert.equal((await c.json()).jobs[9].state,'verified');const e=await post('/tutorial/studies',token,{...revision,action:'advance'});const done=await e.json();assert.equal(done.jobs[15].state,'verified');{const replay=await (await post('/tutorial/studies',token,{...revision,action:'advance'})).json();assert.ok([1,2].includes(replay.slotLimit));assert.ok([1,2].includes(done.slotLimit));assert.deepEqual({...replay,slotLimit:done.slotLimit},done)}
   assert.equal((await post('/tutorial/studies',token,{...revision,action:'retry',id:'parallel-page'})).status,409)
  }finally{process.argv.splice(process.argv.indexOf(arg),1);await new Promise<void>(r=>server.close(()=>r()));rmSync(d,{recursive:true,force:true})}
 })

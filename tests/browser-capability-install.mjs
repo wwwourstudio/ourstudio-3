@@ -23,26 +23,25 @@ try{
    return route.continue()
  })
  await context.addInitScript(site=>{
-  if(window!==window.top||localStorage.getItem('ourstudio.guest.activeProject.v2')==='cap-test')return
-  localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([{id:'cap-test',name:'Fixture',updatedAt:'fixture',versions:[{site,label:'Original'}],current:0,messages:[]}]))
-  localStorage.setItem('ourstudio.guest.activeProject.v2','cap-test')
+  if(window!==window.top||localStorage.getItem('ourstudio.guest.activeProject.v2')==='proj-cap-test')return
+  localStorage.setItem('ourstudio.guest.projects.v2',JSON.stringify([{id:'proj-cap-test',name:'Fixture',updatedAt:'fixture',versions:[{site,label:'Original'}],current:0,messages:[]}]))
+  localStorage.setItem('ourstudio.onboarding-tour.v1',JSON.stringify({dismissed:true,completed:false,lastChapter:0}));localStorage.setItem('ourstudio.guest.activeProject.v2','proj-cap-test')
  },original)
  const page=await context.newPage();page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message))
- await page.goto(base+'/builder?project=cap-test')
+ await page.goto(base+'/builder?project=proj-cap-test')
  await page.frameLocator('iframe[title$="website preview"]').getByRole('heading',{level:1}).waitFor()
- const snapshot=()=>page.evaluate(()=>{const p=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')).find(p=>p.id==='cap-test');return p.versions[p.current]})
- const ask=async text=>{const composer=page.getByPlaceholder(/Describe a change/);await composer.fill(text);await page.getByRole('button',{name:'Send prompt'}).click()}
+ const snapshot=()=>page.evaluate(()=>{const p=JSON.parse(localStorage.getItem('ourstudio.guest.projects.v2')).find(p=>p.id==='proj-cap-test');return p.versions[p.current]})
+ const ask=async text=>{const composer=page.getByRole('textbox',{name:'Describe a website change'});await composer.click();await composer.fill(text);if(await composer.inputValue()!==text)await composer.fill(text);await page.getByRole('button',{name:'Send prompt'}).click()}
  const card=()=>page.getByRole('region',{name:'Capability questions'})
  const form=async(values,selects={})=>{
   await card().waitFor()
   for(const [name,value] of Object.entries(values))await card().locator('[name="'+name+'"]').fill(value)
   for(const [name,value] of Object.entries(selects))await card().locator('[name="'+name+'"]').selectOption(value)
  }
- await page.getByRole('button',{name:'Capabilities',exact:true}).click()
- await page.getByRole('button',{name:'Add Store module',exact:true}).click()
+ await ask('Add store')
  await card().waitFor()
  assert.equal((await snapshot()).site.modules?.length??0,0)
- assert.equal(await page.locator('[data-dependency-state=waiting] svg').count(),0);assert.equal(await page.locator('[data-dependency-state=waiting][data-progress-kind=historical-reply]').count(),1)
+ assert.equal(await page.locator('[data-dependency-state=waiting] svg').count(),0);assert.equal(await card().count(),1)
  await form({name:'Test catalog',slug:'test-catalog',heading:'Explicit catalog',subtitle:'One real fixture item',currency:'$',shippingNote:'Pickup',productName:'Test item',productCategory:'General',productPrice:'25.50',description:'Fixture item description'},{checkoutMode:'cart',inStock:'yes',placeholder:'neutral'})
  await page.evaluate(()=>{window.__fixtureStorageSet=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new Error('fixture quota')}})
  await card().getByRole('button',{name:'Add store preview'}).click()
@@ -85,7 +84,7 @@ try{
  await page.frameLocator('iframe[title$="website preview"]').locator('body').waitFor()
  assert.deepEqual((await snapshot()).site.modules.map(m=>m.id),['test-booking'])
  assert.equal((await snapshot()).site.title,original.title)
- assert(calls.every(c=>c[0]==='/api/ai/status'&&c[1]==='GET'&&c[2]===null))
+ assert(calls.every(c=>c[0]==='/api/axiom/status'&&c[1]==='GET'&&c[2]===null))
  assert.deepEqual(errors,[])
  // Additional fixture: the exported renderer's local preview carts scope even
  // identical product IDs to their own section. No checkout or export action.
