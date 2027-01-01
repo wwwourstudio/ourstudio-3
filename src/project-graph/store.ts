@@ -1,0 +1,88 @@
+import {openDB} from 'idb'
+import {sha256} from '../releaseProtocol'
+import {emptyProjectGraph,validateProjectGraphDraft,type ProjectGraphDraft} from './draft'
+import {assertProjectGraphAccess,type ProjectGraphAccess} from './identity'
+import {runNeoProjectGraphDraft} from './run'
+import type {MatrixGraphCommand} from '../matrixGraphDraft'
+const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true})
+type MutationReceipt={kind:'neo-graph-edit';workerId:string;receiptDigest:string}|{kind:'restore-exact-revision';sourceRevision:number;sourceDigest:string}
+type Snapshot={draft:ProjectGraphDraft;receipt:MutationReceipt|null}
+type Stored={revision:number;iv:Uint8Array<ArrayBuffer>;body:ArrayBuffer}
+const digestPattern=/^[a-f0-9]{64}$/
+function validReceipt(r:unknown,revision:number):r is MutationReceipt{
+ if(!r||typeof r!=='object'||Array.isArray(r))return false
+ const v=r as MutationReceipt
+ if(v.kind==='neo-graph-edit')return Object.keys(v).sort().join(',')==='kind,receiptDigest,workerId'&&typeof v.workerId==='string'&&/^neo-[a-f0-9-]{36}$/.test(v.workerId)&&typeof v.receiptDigest==='string'&&digestPattern.test(v.receiptDigest)
+ return v.kind==='restore-exact-revision'&&Object.keys(v).sort().join(',')==='kind,sourceDigest,sourceRevision'&&Number.isSafeInteger(v.sourceRevision)&&v.sourceRevision>=0&&v.sourceRevision<revision&&typeof v.sourceDigest==='string'&&digestPattern.test(v.sourceDigest)
+}
+/** Separate DB and identity: never inspect, migrate or mutate system Matrix keys.
+ * Graph records are planned descriptions; no application, provider or source writes. */
+export async function openProjectGraphStore(access:ProjectGraphAccess){
+ assertProjectGraphAccess(access);await access.revalidate()
+ const {identity}=access,address=identity.scopeDigest,history=(revision:number)=>[address,revision]
+ let closed=false;const check=()=>{if(closed)throw Error('Project graph store closed.');assertProjectGraphAccess(access)}
+ const aad=(revision:number)=>encoder.encode(JSON.stringify(['ourstudio.project-graph-draft.v1',address,revision]))
+ const db=await openDB('ourstudio-project-graph-v1',1,{upgrade(d){d.createObjectStore('keys');d.createObjectStore('latest');d.createObjectStore('history')}})
+ try{
+  check()
+  const fresh=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);check()
+  const kt=db.transaction('keys','readwrite'),old=await kt.store.get(address)
+  try{check();if(!old)await kt.store.add(fresh,address);await kt.done}catch(error){try{kt.abort()}catch{};await kt.done.catch(()=>{});throw error}
+  const key:CryptoKey=old??fresh
+  const empty=():Snapshot=>({draft:emptyProjectGraph(identity),receipt:null})
+  async function unseal(stored:Stored,revision:number):Promise<Snapshot>{
+   check();if(!stored||stored.revision!==revision||!(stored.iv instanceof Uint8Array)||stored.iv.length!==12||!(stored.body instanceof ArrayBuffer))throw Error('Invalid project graph record.')
+   const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(stored.iv),additionalData:aad(revision)},key,stored.body);check()
+   const snapshot=JSON.parse(decoder.decode(bytes)) as Snapshot
+   if(!snapshot||Object.keys(snapshot).sort().join(',')!=='draft,receipt'||!validateProjectGraphDraft(snapshot.draft,identity)||snapshot.draft.revision!==revision||!validReceipt(snapshot.receipt,revision))throw Error('Project graph receipt or scope integrity failed.')
+   return snapshot
+  }
+  async function read():Promise<Snapshot>{
+   check();const stored=await db.get('latest',address) as Stored|undefined;check()
+   return stored?unseal(stored,stored.revision):empty()
+  }
+  async function readRevision(revision:number):Promise<Snapshot>{
+   check();if(!Number.isSafeInteger(revision)||revision<0)throw Error('Invalid project graph history revision.')
+   if(revision===0)return empty()
+   const row=await db.get('history',history(revision)) as Stored|undefined;check()
+   if(!row)throw Error('Project graph history revision unavailable.')
+   return unseal(row,revision)
+  }
+  async function commit(expectedRevision:number,snapshot:Snapshot,signal?:AbortSignal){
+   check();if(signal?.aborted||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||!validateProjectGraphDraft(snapshot.draft,identity)||snapshot.draft.revision!==expectedRevision+1||!validReceipt(snapshot.receipt,snapshot.draft.revision))throw Error('Invalid project graph mutation.')
+   const plain=JSON.stringify(snapshot),iv=crypto.getRandomValues(new Uint8Array(12)),body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(snapshot.draft.revision)},key,encoder.encode(plain))
+   await access.revalidate();check();if(signal?.aborted)throw Error('Project graph request cancelled.')
+   const tx=db.transaction(['latest','history'],'readwrite',{durability:'strict'})
+   const abort=()=>{try{tx.abort()}catch{}};signal?.addEventListener('abort',abort,{once:true})
+   try{
+    const latest=tx.objectStore('latest'),prior=await latest.get(address) as Stored|undefined
+    check();if(signal?.aborted||(prior?.revision??0)!==expectedRevision)throw Error('Stale project graph revision. Re-read before editing.')
+    const row={revision:snapshot.draft.revision,iv,body};await tx.objectStore('history').add(row,history(row.revision));check()
+    if(signal?.aborted)throw Error('Project graph request cancelled.')
+    await latest.put(row,address);check();if(signal?.aborted)throw Error('Project graph request cancelled.');await tx.done
+   }catch(error){abort();await tx.done.catch(()=>{});throw error}finally{signal?.removeEventListener('abort',abort)}
+   check();const saved=await read()
+   if(JSON.stringify(saved)!==plain)throw Error('Project graph readback differs. Reopen before further changes.')
+   return saved
+  }
+  return {
+   identity,
+   read,
+   readRevision,
+   async apply(expectedRevision:number,command:MatrixGraphCommand,signal:AbortSignal,onStart?:(id:string)=>void){
+    check();await access.revalidate();const prior=await read()
+    if(prior.draft.revision!==expectedRevision||signal.aborted)throw Error('Stale or cancelled project graph request.')
+    const result=await runNeoProjectGraphDraft(access,prior.draft,command,signal,onStart);check()
+    const saved=await commit(expectedRevision,{draft:result.draft,receipt:{kind:'neo-graph-edit',workerId:result.workerId,receiptDigest:result.receiptDigest}},signal)
+    return {...result,draft:saved.draft}
+   },
+   async restore(expectedRevision:number,historicalRevision:number,explicit:true,signal?:AbortSignal){
+    if(explicit!==true||!Number.isSafeInteger(historicalRevision)||historicalRevision<0||historicalRevision>=expectedRevision)throw Error('Explicit earlier project graph revision required.')
+    check();const prior=await read(),source=await readRevision(historicalRevision)
+    if(prior.draft.revision!==expectedRevision)throw Error('Stale project graph restore.')
+    const sourceDigest=await sha256(JSON.stringify(source));return commit(expectedRevision,{draft:{...source.draft,revision:expectedRevision+1},receipt:{kind:'restore-exact-revision',sourceRevision:historicalRevision,sourceDigest}},signal)
+   },
+   close(){closed=true;db.close()},
+  }
+ }catch(error){db.close();throw error}
+}

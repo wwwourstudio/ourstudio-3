@@ -50,6 +50,10 @@ import {ProjectChecklistCard} from './components/ProjectChecklistCard'
 import {WorkspaceEditor} from './components/WorkspaceEditor'
 import {ProjectPreviewCanvas} from './components/ProjectPreviewCanvas'
 import {ProjectChatTranscript,ProjectChatControls} from './components/ProjectChatSurface'
+import {useAccountDepContext} from './useAccountDepContext'
+import {useProjectGraphWorkspace} from './project-graph/useProjectGraphWorkspace'
+import {ProjectGraphMapSurface,ProjectGraphChatTurns} from './project-graph/ProjectGraphSurface'
+import {parseProjectGraphRequest} from './project-graph/plan'
 import {sourceProjectEditPrompt} from './sourceProjectGraph'
 import {useSystemGraphPresentation} from './useSystemGraphPresentation'
 import {useWorkspaceRouteEntrance} from './useWorkspaceRouteEntrance'
@@ -394,29 +398,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   function recordCloudFailure(phase:CloudSyncPhase,error:unknown,projectId?:string){
     const failure=cloudFailureFor(phase,error,projectId);settleCloudPhase(phase,failure);return failure.reason
   }
-  const accountDepContext = useMemo<AccountDepContext>(() => {
-    void authTick
-    const providerId = authUser?.providerData[0]?.providerId
-    const providerLabel =
-      providerId === 'github.com'
-        ? 'GitHub'
-        : providerId === 'password'
-          ? 'Email & Password'
-          : providerId === 'google.com'
-            ? 'Google'
-            : 'Google · GitHub · Email'
-    return {
-      signedIn: Boolean(authUser),
-      email: authUser?.email,
-      displayName: authUser?.displayName,
-      emailVerified: authUser?.emailVerified,
-      providerLabel,
-      isPasswordUser: Boolean(authUser?.providerData.some(p => p.providerId === 'password')),
-      cloudStatus,
-      cloudFailureReason: currentCloudFailures(cloudFailures).map(f=>f.projectId&&f.projectId!==activeProjectId?'Another private project save was not confirmed. Open that project to retry.':f.reason).join(' '),
-      cloudRetryable: currentCloudFailures(cloudFailures).some(f=>f.retryable&&f.phase!=='hydrate'&&(!f.projectId||f.projectId===activeProjectId)),
-    }
-  }, [authUser, authTick, cloudStatus,cloudFailures,activeProjectId])
+  const accountDepContext=useAccountDepContext(authUser,authTick,cloudStatus,cloudFailures,activeProjectId)
   const openAuthModal = (view: AccountViewId = 'signin') => {
     if(OWNER_LOCAL_ONLY){setNotice('Cloud accounts are disabled in the owner-local build.');return}
     setAuthModalView(view)
@@ -424,6 +406,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   }
   useEffect(()=>{if(OWNER_LOCAL_ONLY||!isSystemGraphLocation(window.location))return;if(!authUser){setAuthModalView('signin');setAuthModalOpen(true);return}if(verifiedAccountReady&&verifiedPlatformAdmin&&privateAdminOwner!==authUser.uid){setAuthModalOpen(false);openPrivateAdmin()}},[authUser?.uid,verifiedAccountReady,verifiedPlatformAdmin,privateAdminOwner,systemRouteEpoch,openPrivateAdmin])
   const cloudHydratedRef = useRef(false)
+  const projectGraphWorkspace=useProjectGraphWorkspace({user:authUser,projectId:activeProjectId,projectName:projectDisplayName(activeProject),allowed:Boolean(authUser&&verifiedAccountReady&&cloudHydratedRef.current&&privateAdminOwner!==authUser.uid&&workspaceView==='builder'),currentProjectId:()=>activeProjectIdRef.current})
   const cloudSaveTimerRef = useRef<number | null>(null)
   const runTimersRef = useRef<number[]>([])
   const runIntervalRef = useRef<number | null>(null)
@@ -3333,6 +3316,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     const text=normalizeDojoAddress(normalized.text??incoming)
     if (!text) return
     if(activeRun||localBuildBusy||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('Wait for the current request to finish. Your draft is unchanged.');return}
+    if(!pendingAttachment&&!repairDraftRef.current&&!(overrideItems??selectedItems).length&&parseProjectGraphRequest(text)){setPrompt('');setMobilePanel('chat');localBuildLock.current=true;setLocalBuildBusy(true);void projectGraphWorkspace.handlePrompt(text).finally(()=>{localBuildLock.current=false;setLocalBuildBusy(false)});return}
     const component=planComponentCodeRequest(text)
     if(component){setPrompt('');if(component.kind==='clarify'){setMessages(prev=>[...prev,{prompt:incoming,reply:component.question}]);return}
      const owner=auth.currentUser,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,c=new AbortController();localBuildLock.current=true;setLocalBuildBusy(true);const current=()=>auth.currentUser===owner&&activeProjectIdRef.current===project&&currentRef.current===version&&siteRef.current===base&&!c.signal.aborted
@@ -4334,6 +4318,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
                 </Assistant>
               </div>
             )}
+            <ProjectGraphChatTurns workspace={projectGraphWorkspace}/>
         </ProjectChatTranscript>
         <ProjectChatControls>
           <div className="os-studio-tools-scroll">
@@ -4850,15 +4835,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
         </div>
           </div>
 
-          {!privateAdminActive&&<div
-            aria-hidden={drawerView !== 'map'}
-            inert={drawerView !== 'map'}
-            className={`absolute inset-0 flex min-h-0 flex-col bg-shell p-2 sm:p-4 xl:p-5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              drawerView === 'map'
-                ? 'pointer-events-auto scale-100 opacity-100'
-                : 'pointer-events-none scale-[1.015] opacity-0'
-            }`}
-          >
+          {!privateAdminActive&&<ProjectGraphMapSurface active={drawerView==='map'} workspace={projectGraphWorkspace} onPlan={parent=>{if(prompt.trim()){setNotice('Finish the current prompt first.');return}setDrawerView('logs');setDrawerOpen(false);setMobilePanel('chat');setPrompt('Plan a workflow for [name] under '+parent)}}>
             <DependencyMapView
               key={`${isolatedDepNodeId ?? 'site-root'}-${mapFocusKey}`}
               site={site}
@@ -4894,7 +4871,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
               onOpenAccountView={view => openAuthModal(view)}
               onLog={addLog}
             />
-          </div>}
+          </ProjectGraphMapSurface>}
         </div>
         {privateAdminActive?<WorkspaceSystemDiagnostics systemScope={systemScope} sourceDrawerOpen={sourceDrawerOpen} setSourceDrawerOpen={setSourceDrawerOpen} sourceLogFilter={sourceLogFilter} setSourceLogFilter={setSourceLogFilter} sourceLogs={sourceLogs} openSystemLogComponent={openSystemLogComponent} focusedGraphName={focusedMatrixGraph??sourceTree.root.label} setMobilePanel={setMobilePanel} hostInstancePair={hostInstancePair} siteInstancePair={siteInstancePair}/>:<DiagnosticsDrawer
           drawerOpen={drawerOpen}

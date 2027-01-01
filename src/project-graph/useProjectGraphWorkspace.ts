@@ -1,0 +1,70 @@
+import {useEffect,useRef,useState} from 'react'
+import type {User} from 'firebase/auth'
+import type {openVerifiedCloudProjectGraph} from './cloud-owner'
+import {admitProjectGraphReview,parseProjectGraphRequest,proposeProjectGraphPlan,type ProjectGraphReview} from './plan'
+type Store=Awaited<ReturnType<typeof openVerifiedCloudProjectGraph>>
+type OpenStore=typeof openVerifiedCloudProjectGraph
+type Snapshot=Awaited<ReturnType<Store['read']>>
+type Turn={id:string;prompt?:string;reply:string;speaker:'Dojo'|'Neo'}
+type Scope={user:User|null;projectId:string;projectName:string;allowed:boolean;currentProjectId:()=>string|null}
+const unavailable='Planned workflows require this exact verified existing cloud-owned project. Guest, unsynced local and review-server projects are not connected to this graph store. Your existing site map is unchanged.'
+const openCloud:OpenStore=async(...args)=>(await import('./cloud-owner')).openVerifiedCloudProjectGraph(...args)
+export function useProjectGraphWorkspace(scope:Scope,openStore:OpenStore=openCloud){
+ const key=JSON.stringify([scope.user?.uid??null,scope.projectId,scope.allowed]),scopeRef=useRef({key,scope});scopeRef.current={key,scope}
+ const live=useRef<{key:string;store:Store}|null>(null),opening=useRef<{key:string;promise:Promise<Store>}|null>(null),review=useRef<{key:string;review:ProjectGraphReview}|null>(null),request=useRef<{key:string;controller:AbortController}|null>(null)
+ const [snapshot,setSnapshot]=useState<{key:string;value:Snapshot}|null>(null),[status,setStatus]=useState<{key:string;message:string}|null>(null),[turns,setTurns]=useState<{key:string;items:Turn[]}>({key,items:[]}),[busy,setBusy]=useState<string|null>(null)
+ const still=(k:string)=>scopeRef.current.key===k&&scopeRef.current.scope.currentProjectId()===scopeRef.current.scope.projectId
+ const permitted=(k:string)=>still(k)&&scopeRef.current.scope.allowed&&!!scopeRef.current.scope.user
+ function append(k:string,reply:string,speaker:'Dojo'|'Neo'='Dojo',prompt?:string){if(still(k))setTurns(prev=>({key:k,items:[...(prev.key===k?prev.items:[]),{id:crypto.randomUUID(),prompt,reply,speaker}].slice(-50)}))}
+ useEffect(()=>{
+  setSnapshot(null);setStatus(null);setTurns({key,items:[]});setBusy(null)
+  return ()=>{if(request.current?.key===key){request.current.controller.abort();request.current=null}if(review.current?.key===key)review.current=null;if(live.current?.key===key){live.current.store.close();live.current=null}if(opening.current?.key===key)opening.current=null}
+ },[key])
+ async function ensureStore(k:string){
+  if(!permitted(k))throw Error(unavailable)
+  if(live.current?.key===k)return live.current.store
+  if(opening.current?.key===k)return opening.current.promise
+  const {user,projectId}=scopeRef.current.scope
+  const promise=(async()=>{
+   const store=await openStore(user!,projectId,()=>permitted(k)?projectId:null)
+   if(!permitted(k)){store.close();throw Error('Active project changed. Reopen its graph.')}
+   try{const value=await store.read();if(!permitted(k))throw Error('Active project changed. Reopen its graph.');live.current={key:k,store};setSnapshot({key:k,value});setStatus({key:k,message:'Encrypted owner-local planned workflow graph · revision '+value.draft.revision});return store}catch(error){store.close();throw error}
+  })()
+  opening.current={key:k,promise}
+  try{return await promise}finally{if(opening.current?.promise===promise)opening.current=null}
+ }
+ async function open(){
+  if(!permitted(key)){setStatus({key,message:unavailable});return false}
+  setStatus({key,message:'Verifying exact project ownership…'})
+  try{const store=await ensureStore(key),value=await store.read();if(!permitted(key))return false;setSnapshot({key,value});setStatus({key,message:'Encrypted owner-local planned workflow graph · revision '+value.draft.revision});return true}catch(error){if(still(key))setStatus({key,message:error instanceof Error?error.message:unavailable});return false}
+ }
+ async function handlePrompt(text:string){
+  const parsed=parseProjectGraphRequest(text);if(!parsed)return false
+  if(!permitted(key)){append(key,unavailable,'Dojo',text);return true}
+  if(request.current?.key===key){append(key,'Wait for the current project graph request.','Dojo',text);return true}
+  const controller=new AbortController();request.current={key,controller};setBusy(key)
+  const current=()=>permitted(key)&&!controller.signal.aborted
+  append(key,parsed.kind==='natural-approve'?'Checking the exact reviewed project graph plan.':'Reviewing authorized local graph requirements. No graph changed.','Dojo',text)
+  const hidden=()=>{if(document.visibilityState!=='visible')controller.abort()};document.addEventListener('visibilitychange',hidden)
+  try{
+   const store=await ensureStore(key);if(!current())return true
+   const value=await store.read();if(!current())return true;setSnapshot({key,value})
+   if(parsed.kind==='natural-help'){review.current=null;append(key,'Use Plan a workflow for Booking under Project graph, or specify its input, output and check. Approve the exact review digest to save a planned record.');return true}
+   if(parsed.kind==='natural-plan'){
+    review.current=null;const proposed=await proposeProjectGraphPlan(value.draft,scopeRef.current.scope.projectName,parsed.intent);if(!current())return true
+    if(proposed.review)review.current={key,review:proposed.review};append(key,proposed.message);return true
+   }
+   const admitted=await admitProjectGraphReview(review.current?.key===key?review.current.review:null,value.draft,parsed.digest);review.current=null
+   if(!current())return true
+   const result=await store.apply(value.draft.revision,admitted,controller.signal,id=>{if(current())append(key,'Observed graph-record worker start · '+id+'. Checking the assigned project record.','Neo')})
+   if(current()){
+    const saved=await store.read();if(!current())return true;setSnapshot({key,value:saved});setStatus({key,message:'Encrypted owner-local planned workflow graph · revision '+saved.draft.revision})
+    append(key,'Saved '+result.created+' planned record'+(result.created===1?'':'s')+' in '+scopeRef.current.scope.projectName+'. Encrypted revision '+saved.draft.revision+' independently verified and read back. Graph receipt '+result.receiptDigest+'. No executable source, site or provider changed.')
+   }
+   return true
+  }catch(error){if(still(key)){const message=error instanceof Error?error.message:'Project graph request unavailable.';append(key,message);setStatus({key,message});if(live.current?.key===key){live.current.store.close();live.current=null}}return true}
+  finally{document.removeEventListener('visibilitychange',hidden);if(request.current?.controller===controller){request.current=null;setBusy(old=>old===key?null:old)}}
+ }
+ return {key,projectName:scope.projectName,allowed:permitted(key),snapshot:snapshot?.key===key?snapshot.value:null,status:status?.key===key?status.message:unavailable,turns:turns.key===key?turns.items:[],busy:busy===key,open,handlePrompt}
+}
+export type ProjectGraphWorkspace=ReturnType<typeof useProjectGraphWorkspace>
