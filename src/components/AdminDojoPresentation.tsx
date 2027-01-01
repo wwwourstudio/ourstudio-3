@@ -62,7 +62,7 @@ export function TechnicalQuestion({text}:{text:string}) {
  const raw=text.replace(/^\[Dot\]\s+/i,'')
  const command=raw.replace(/^dojo[,!:]\s*/i,'')
  const title=/^create source module\s*[:\n]/i.test(command)?'Prepare one new source module':/^edit source leaves?\s*[:\n]/i.test(command)?'Prepare exact source edits':/^create (?:dependency |matrix )?graphs\s*[:\n]/i.test(command)?'Create dependency graphs':/^create (?:dependency |matrix )?graph\s*[:\n]/i.test(command)?'Create a dependency graph':/^edit (?:dependency |matrix )?graph\s*[:\n]/i.test(command)?'Update a dependency graph':/^(?:build|create) component(?: graph)?\s*[:\n]/i.test(command)?'Build a component graph':/\x60\x60\x60|source-(?:function|region):|\{\s*"(?:edits|graph|leaves|code)"\s*:/i.test(raw)?'Review technical request':null
- return title?<ChatDisclosure summary={title} question><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs text-muted">{raw}</pre></ChatDisclosure>:<p className="rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 wrap-break-word">{raw}</p>
+ return title?<ChatDisclosure summary={title} question><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs text-muted">{raw}</pre></ChatDisclosure>:<p data-chat-copy className="rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 wrap-break-word">{raw}</p>
 }
 export function plainDojoReply(row:Row) {
  if(row.graphReview)return 'Your graph plan is ready to review.'

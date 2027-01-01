@@ -15,8 +15,8 @@ export function ProjectGraphChatTurns({workspace}:{workspace:ProjectGraphWorkspa
  if(!workspace.turns.length&&!workspace.busy)return null
  return <section aria-label="Project graph Dojo review" className="space-y-4" data-project-graph-chat="true">
   <p className="text-[10px] text-muted">Local plan review · {workspace.projectName} · review messages reset on reload or site switch; saved graph records are retained.</p>
-  {workspace.turns.map(turn=><div key={turn.id} className="space-y-2">{turn.prompt&&<p className="ml-7 rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 break-words">{turn.prompt}</p>}<Assistant showLabel speaker={turn.speaker} presentation={{operation:'graph',state:'recorded'}}><p className="whitespace-pre-wrap break-words leading-relaxed text-muted">{turn.reply}</p></Assistant></div>)}
-  {workspace.busy&&<Assistant showLabel working presentation={{operation:'graph',state:'active',phase:'Project graph request'}}><p className="text-muted">Waiting for exact scoped graph evidence.</p></Assistant>}
+  {workspace.turns.map(turn=><div key={turn.id} data-chat-turn className="space-y-2">{turn.prompt&&<p data-chat-question data-chat-copy className="ml-7 rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 break-words">{turn.prompt}</p>}<Assistant showLabel speaker={turn.speaker} presentation={{operation:'graph',state:'recorded'}}><p data-chat-copy data-chat-reply className="whitespace-pre-wrap break-words leading-relaxed text-muted">{turn.reply}</p></Assistant></div>)}
+  {workspace.busy&&<Assistant showLabel working presentation={{operation:'graph',state:'active',phase:'Project graph request'}}><p data-chat-copy data-chat-reply className="text-muted">Waiting for exact scoped graph evidence.</p></Assistant>}
  </section>
 }
 function AdoptionEvidence({receipt,workspace}:{receipt:SiteAdoptionReceipt;workspace:ProjectGraphWorkspace}){

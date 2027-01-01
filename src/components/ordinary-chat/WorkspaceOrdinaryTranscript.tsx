@@ -32,7 +32,7 @@ export function WorkspaceOrdinaryTranscript({scope}:{scope:TranscriptScope}){
         <ProjectChatTranscript scrollRef={chat}>
             {messages.length === 0 && !activeRun && (
               <Assistant showLabel>
-                <p className="leading-relaxed text-muted">{hasDraft ? 'Your saved website draft is ready to preview. Use Edit to select or rearrange its elements.' : activeProject.initialPrompt ? 'Planning has not finished. Your original prompt is saved below; send it when you are ready to resume.' : 'Describe what you would like to build. We will clarify the missing details before building.'}</p>
+                <p data-chat-copy data-chat-reply className="leading-relaxed text-muted">{hasDraft ? 'Your saved website draft is ready to preview. Use Edit to select or rearrange its elements.' : activeProject.initialPrompt ? 'Planning has not finished. Your original prompt is saved below; send it when you are ready to resume.' : 'Describe what you would like to build. We will clarify the missing details before building.'}</p>
               </Assistant>
             )}
             {hasDraft&&!logoStudioOpen&&<BlogEditor key={activeProjectId+':'+current} site={site} save={next=>commitSite(next,'Article added to draft')}/>}
@@ -42,14 +42,14 @@ export function WorkspaceOrdinaryTranscript({scope}:{scope:TranscriptScope}){
             {messages.map((message,i)=>!memoryExpanded&&chatRollup?.indices.has(i)?null:<ProjectMessageCard key={i} message={message} i={i} scope={scope}/>)}
             {requestedTodo?.projectId===activeProjectId&&requestedTodo.revision===current&&requestedTodo.owner===(authUser?.uid??null)&&!activeRun&&<ProjectChecklistCard key={activeProjectId+':'+current} checklist={checklist} onAction={item=>openNextAction({key:item.key,label:item.label,detail:item.detail,kind:'required',item})} disabled={localBuildBusy} onClose={()=>setRequestedTodo(null)}/>}
             {activeRun && (
-              <div className="space-y-4">
-                <div className="ml-7 space-y-1">
+              <div data-chat-turn className="space-y-4">
+                <div data-chat-question className="ml-7 space-y-1">
                   {activeRun.target && (
                     <div className="inline-flex items-center gap-1 rounded-md border border-line bg-shell px-2 py-0.5 text-[10px] font-medium text-muted">
                       <span>{activeRun.target}</span>
                     </div>
                   )}
-                  <p className="rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 wrap-break-word">{activeRun.prompt}</p>
+                  <p data-chat-copy className="rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 wrap-break-word">{activeRun.prompt}</p>
                 </div>
                 <Assistant working showLabel presentation={activeProjectAssistantPresentation(activeRun.run,activeRun.dependencyTimeline)}>
                   {activeRun.dependencyTimeline ? <DependencyGraphTimeline snapshot={activeRun.dependencyTimeline} /> : <ThinkingTodo run={activeRun.run} />}

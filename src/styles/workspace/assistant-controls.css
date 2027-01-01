@@ -158,3 +158,9 @@
   transform-origin: 12px 12px;
   animation: os-stop-core-breathe 1.8s ease-in-out infinite;
 }
+
+/* Natural conversation only. Preserve compact task cards, evidence and the composer. */
+[data-project-chat-transcript] [data-chat-copy] { line-height: 1.8; }
+[data-project-chat-transcript] [data-chat-reply] { margin-block-start: 4px; }
+[data-project-chat-transcript] [data-chat-turn] > [data-chat-question] { margin-block-end: 24px; }
+[data-project-chat-transcript] [data-chat-turn]:not(:last-child) { margin-block-end: 28px; }
