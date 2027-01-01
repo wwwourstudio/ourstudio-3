@@ -9,11 +9,11 @@ import type {QueueExecutionState} from '../queueExecutionStatus'
 export function statusTone(status: DepStatus) {
   if (status === 'error') {
     return {
-      border: 'border-red-500/40',
+      border: 'border-white/15',
       bg: 'bg-panel',
-      text: 'text-red-300',
-      dot: 'bg-red-400',
-      stroke: '#f87171',
+      text: 'text-white/75',
+      dot: 'bg-white/45',
+      stroke: '#999999',
       label: 'Error',
     }
   }
@@ -39,22 +39,22 @@ export function statusTone(status: DepStatus) {
 
 export function StatusIcon({ status, className = 'size-3.5' }: { status: DepStatus; className?: string }) {
   if (status === 'error') return <XCircle className={`${className} text-red-400 shrink-0`} />
-  if (status === 'warning') return <AlertTriangle className={`${className} text-white/60 shrink-0`} />
+  if (status === 'warning') return <AlertTriangle className={`${className} text-amber-400 shrink-0`} />
   return <CheckCircle2 className={`${className} text-white/65 shrink-0`} />
 }
 
 function ExecutionIcon({state,className='size-3.5'}:{state:QueueExecutionState;className?:string}){
- const cls=className+' shrink-0';return state==='verified'?<CheckCircle2 aria-label="Verified complete" className={cls+' text-white/65'}/>:state==='error'?<XCircle aria-label="Error" className={cls+' text-red-400'}/>:state==='working'?<LoaderCircle aria-label="Working" className={cls+' text-white/65'}/>:state==='blocked'?<AlertTriangle aria-label="Blocked" className={cls+' text-white/60'}/>:<Circle aria-label="Incomplete" className={cls+' text-white/40'}/>
+ const cls=className+' shrink-0';return state==='verified'?<CheckCircle2 aria-label="Verified complete" className={cls+' text-emerald-400'}/>:state==='error'?<XCircle aria-label="Error" className={cls+' text-red-400'}/>:state==='working'?<LoaderCircle aria-label="Working" className={cls+' text-sky-400'}/>:state==='blocked'?<AlertTriangle aria-label="Blocked" className={cls+' text-amber-400'}/>:<Circle aria-label="Incomplete" className={cls+' text-white/40'}/>
 }
 
-export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=false,inspectorMode='properties',traceIds=[],traceStatus,inspectNode,drillInto,actionFor=()=>null,handleFixLeaf,shortAction=a=>a.label,customStatus,executionStatus,executionChildStates,renderNodeStatus}:{focusNode:DepNode;selectedNodeId:string;inspectorOpen?:boolean;inspectorMode?:'todo'|'properties';traceIds?:string[];traceStatus?:'error'|'warning';inspectNode:(node:DepNode)=>void;drillInto:(node:DepNode)=>void;actionFor?:(node:DepNode)=>LeafAction|null|undefined;handleFixLeaf?:(node:DepNode)=>void;shortAction?:(a:LeafAction)=>string;customStatus?:(node:DepNode)=>string;executionStatus?:(node:DepNode)=>QueueExecutionState;executionChildStates?:QueueExecutionState[];renderNodeStatus?:(id:string)=>ReactNode}){
+export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=false,inspectorMode='properties',traceIds=[],traceStatus,inspectNode,drillInto,actionFor=()=>null,handleFixLeaf,shortAction=a=>a.label,customStatus,executionStatus,executionChildStates,renderNodeStatus}:{focusNode:DepNode;selectedNodeId:string;inspectorOpen?:boolean;inspectorMode?:'todo'|'properties';traceIds?:string[];traceStatus?:'error'|'warning';inspectNode:(node:DepNode,opener?:HTMLElement)=>void;drillInto:(node:DepNode)=>void;actionFor?:(node:DepNode)=>LeafAction|null|undefined;handleFixLeaf?:(node:DepNode)=>void;shortAction?:(a:LeafAction)=>string;customStatus?:(node:DepNode)=>string;executionStatus?:(node:DepNode)=>QueueExecutionState;executionChildStates?:QueueExecutionState[];renderNodeStatus?:(id:string)=>ReactNode}){
  const rootTone=statusTone(focusNode.status),visibleChildren=focusNode.children,mapLayoutRef=useRef<HTMLDivElement>(null),childStates=executionChildStates??(executionStatus?visibleChildren.map(executionStatus):[])
  return (          <div ref={mapLayoutRef} className="relative isolate mx-auto flex w-full max-w-4xl flex-col items-center">
             <MindMapConnectors container={mapLayoutRef} layoutId={focusNode.id + ':' + visibleChildren.map(child=>child.id).join('|')} traceIds={traceIds} traceStatus={traceStatus}/>
             <button
               type="button"
-              data-map-root="true" aria-current={selectedNodeId===focusNode.id ? 'true' : undefined}
-              onClick={() => inspectNode(focusNode)}
+              data-map-root="true" data-map-status={executionStatus?.(focusNode)??(customStatus?.(focusNode).startsWith("Planned")?"planned":focusNode.status)} data-map-highlight={selectedNodeId===focusNode.id?"true":undefined} aria-current={selectedNodeId===focusNode.id ? 'true' : undefined}
+              onClick={event => inspectNode(focusNode,event.currentTarget)}
               className={`group relative z-10 flex w-full min-w-0 max-w-[280px] flex-col items-center rounded-xl border px-3 py-2 text-center transition-all ${rootTone.border} ${rootTone.bg} ${
                 selectedNodeId === focusNode.id ? 'brightness-125' : 'hover:border-white/50'
               }`}
@@ -73,7 +73,7 @@ export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=fa
                 </span>
                 {customStatus&&visibleChildren.some(c=>customStatus(c).startsWith('Planned'))&&<span className="rounded-full bg-white/5 px-2 py-0.5 text-muted">{visibleChildren.filter(c=>customStatus(c).startsWith('Planned')).length} Planned</span>}
                 {focusNode.errorCount > 0 && (
-                  <span className="rounded-full bg-white/5 px-2 py-0.5 text-red-300 tabular-nums">
+                  <span className="rounded-full bg-white/5 px-2 py-0.5 text-white/75 tabular-nums">
                     {focusNode.errorCount} err
                   </span>
                 )}
@@ -98,10 +98,10 @@ export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=fa
                       const cardAction=actionFor(child)
                       const hasSubMap = child.children.length > 0
                       return (
-                        <article key={child.id} data-dep-card={child.id} data-map-child={child.id}
-                          className={`os-map-card relative flex min-w-0 flex-col rounded-lg border ${tone.border} ${isSelected?'bg-white/[0.09] ring-1 ring-white/45':'bg-panel/90'} os-map-card-enter`}>
+                        <article key={child.id} data-dep-card={child.id} data-map-child={child.id} data-map-status={executionStatus?.(child)??(customStatus?.(child).startsWith("Planned")?"planned":child.status)} data-map-highlight={isSelected||!hasSubMap&&child.status==='error'?"true":undefined}
+                          className={`os-map-card relative flex min-w-0 flex-col rounded-lg border ${tone.border} ${isSelected?'bg-white/[0.06]':'bg-panel/90'} os-map-card-enter`}>
                           <button type="button" data-map-inspect={child.id} aria-expanded={isSelected&&inspectorOpen&&inspectorMode==='properties'}
-                            onClick={() => inspectNode(child)} onDoubleClick={() => drillInto(child)}
+                            onClick={event => inspectNode(child,event.currentTarget)} onDoubleClick={() => drillInto(child)}
                             className="block min-w-0 rounded-t-lg px-2.5 pb-1 pt-2.5 text-left hover:bg-white/[0.035] ">
                             <div className="flex items-start justify-between gap-1.5">
                               <div className="flex min-w-0 items-center gap-1.5">
@@ -121,7 +121,7 @@ export function DependencyGraphCanvas({focusNode,selectedNodeId,inspectorOpen=fa
                           <div data-map-card-actions="true" className="flex min-w-0 flex-wrap items-center justify-end gap-1 border-t border-white/[0.06] px-2 py-1">
                             {hasSubMap && <button type="button" onClick={() => drillInto(child)} className="os-map-action inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[10px] font-medium text-white/75 hover:bg-white/10 hover:text-white">Open sub-map <ChevronRight className="size-3"/></button>}
                             {cardAction && <button type="button" onClick={() => handleFixLeaf?.(child)} className="os-map-action inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md bg-white/[0.08] px-2 text-[10px] font-medium text-white hover:bg-white/[0.14]"><Wrench className="size-3"/>{shortAction(cardAction)}</button>}
-                            <button type="button" aria-expanded={isSelected&&inspectorOpen&&inspectorMode==='properties'} onClick={() => inspectNode(child)} className="os-map-action inline-flex min-h-8 items-center whitespace-nowrap rounded-md px-2 text-[10px] font-medium text-muted hover:bg-white/10 hover:text-white">View properties</button>
+                            <button type="button" aria-expanded={isSelected&&inspectorOpen&&inspectorMode==='properties'} data-map-card-inspect={child.id} onClick={event => inspectNode(child,event.currentTarget)} className="os-map-action inline-flex min-h-8 items-center whitespace-nowrap rounded-md px-2 text-[10px] font-medium text-muted hover:bg-white/10 hover:text-white">View properties</button>
                           </div>
                         </article>
                       )

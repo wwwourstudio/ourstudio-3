@@ -55,7 +55,7 @@ try{
     return near(end.x,r.left+r.width/2)&&near(end.y,r.top)||near(end.x,r.left)&&near(end.y,r.top+r.height/2)
   })
   const active=connectors.locator('[data-map-active-path="leaf-account-session"]');await active.waitFor()
-  assert.equal(await active.getAttribute('stroke'),'#fbbf24')
+  assert.equal(await active.getAttribute('stroke'),'#b0b0b0')
   assert.equal(await active.evaluate(e=>getComputedStyle(e).animationName),'none')
   assert.equal(await map.locator('[data-map-child]').evaluateAll(cards=>cards.some(c=>c.className.includes('emerald'))),false)
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)

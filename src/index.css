@@ -744,8 +744,8 @@
   .os-map-toolbar {padding:4px 6px;gap:4px}
   .os-map-toolbar>div {gap:4px}
   @container (min-width:500px) {
-    .os-map-main[data-map-inspector-open="true"] {grid-template-columns:minmax(0,1fr) 224px;grid-template-rows:minmax(0,1fr)}
-    .os-map-inspector {max-height:none;border-top:0;border-left:1px solid var(--color-line)}
+    .os-map-main[data-map-project="false"][data-map-inspector-open="true"] {grid-template-columns:minmax(0,1fr) 224px;grid-template-rows:minmax(0,1fr)}
+    .os-map-main[data-map-project="false"] .os-map-inspector {max-height:none;border-top:0;border-left:1px solid var(--color-line)}
   }
 }
 
@@ -932,3 +932,14 @@ body:has(#root > .os-builder-viewport) #root {
   .os-builder-composer[data-composer-expanded="true"] textarea{min-height:48px;max-height:80px}
   .os-builder-pill-fold [role="group"]{padding-block:4px}
 }
+
+/* One restrained status-colored rim, shared by graph cards. Never fill a card with status color. */
+@property --os-rim-turn { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+@keyframes os-map-rim { to { --os-rim-turn: 360deg; } }
+[data-map-status] { --os-rim: #8b8b8b; }
+[data-map-status="error"] { --os-rim: #f87171; }
+[data-map-status="warning"], [data-map-status="blocked"] { --os-rim: #fbbf24; }
+[data-map-status="working"] { --os-rim: #38bdf8; }
+[data-map-status="verified"] { --os-rim: #34d399; }
+[data-map-highlight="true"][data-map-status]::after { content: ''; pointer-events: none; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; z-index: 1; background: conic-gradient(from var(--os-rim-turn), transparent 0deg 195deg, var(--os-rim) 310deg, transparent 360deg); mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); mask-composite: exclude; animation: os-map-rim 3s linear 2; }
+@media (prefers-reduced-motion: reduce) { [data-map-highlight="true"][data-map-status]::after { animation: none; } }

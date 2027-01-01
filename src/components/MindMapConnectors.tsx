@@ -66,6 +66,6 @@ export function MindMapConnectors({container,layoutId,traceIds,traceStatus}:{
     strokeLinecap="round" strokeLinejoin="round">
     <path data-map-trunk="true" d={geometry.trunk} stroke="#858585" strokeOpacity=".65" strokeWidth="1.4" vectorEffect="non-scaling-stroke"/>
     {geometry.branches.map(branch=><path key={branch.id} data-map-connector={branch.id} d={branch.path} stroke="#858585" strokeOpacity=".65" strokeWidth="1.4" vectorEffect="non-scaling-stroke"/>)}
-    {traceStatus&&geometry.branches.filter(branch=>traceIds.includes(branch.id)).map(branch=><path key={branch.id+traceStatus} data-map-active-path={branch.id} d={branch.tracePath} stroke={traceStatus==='error'?'#f87171':'#fbbf24'} strokeWidth="2" strokeDasharray="6 9" vectorEffect="non-scaling-stroke" className="os-map-flow"/>)}
+    {traceStatus&&geometry.branches.filter(branch=>traceIds.includes(branch.id)).map(branch=><path key={branch.id+traceStatus} data-map-active-path={branch.id} d={branch.tracePath} stroke="#b0b0b0" strokeWidth="2" strokeDasharray="6 9" vectorEffect="non-scaling-stroke"/>)}
   </svg>
 }

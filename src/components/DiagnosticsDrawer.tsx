@@ -192,15 +192,9 @@ export function DiagnosticsDrawer({
             aria-expanded={drawerOpen}
             aria-label={`${errorCount} errors`}
             title="Show errors"
-            className={`inline-flex h-7 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-raised ${
-              drawerOpen && logFilter === 'error'
-                ? 'bg-raised text-red-400'
-                : errorCount > 0
-                  ? 'text-red-400'
-                  : 'text-muted hover:text-ink'
-            }`}
+            className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-muted transition-colors hover:text-white"
           >
-            <Icon name="error" size={14} />
+            <span className="inline-flex text-red-400"><Icon name="error" size={14} /></span>
             <span className="tabular-nums">{errorCount}</span>
           </button>
           <button
@@ -209,15 +203,9 @@ export function DiagnosticsDrawer({
             aria-expanded={drawerOpen}
             aria-label={`${warningCount} warnings`}
             title="Show warnings"
-            className={`inline-flex h-7 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-raised ${
-              drawerOpen && logFilter === 'warning'
-                ? 'bg-raised text-white/70'
-                : warningCount > 0
-                  ? 'text-white/70'
-                  : 'text-muted hover:text-ink'
-            }`}
+            className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-muted transition-colors hover:text-white"
           >
-            <Icon name="warning" size={14} />
+            <span className="inline-flex text-amber-400"><Icon name="warning" size={14} /></span>
             <span className="tabular-nums">{warningCount}</span>
           </button>
           <button
@@ -226,15 +214,9 @@ export function DiagnosticsDrawer({
             aria-expanded={drawerOpen}
             aria-label={`${infoCount} info messages`}
             title="Show info messages"
-            className={`inline-flex h-7 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-raised ${
-              drawerOpen && logFilter === 'info'
-                ? 'bg-raised text-sky-400'
-                : infoCount > 0
-                  ? 'text-sky-400'
-                  : 'text-muted hover:text-ink'
-            }`}
+            className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-muted transition-colors hover:text-white"
           >
-            <Icon name="info" size={14} />
+            <span className="inline-flex text-sky-400"><Icon name="info" size={14} /></span>
             <span className="tabular-nums">{infoCount}</span>
           </button>
           <button
@@ -256,7 +238,7 @@ export function DiagnosticsDrawer({
             {responsiveStatus !== 'verified' && <span className="sr-only xl:not-sr-only">{responsiveStatus === 'failed' ? 'Responsive layout failed' : 'Responsive layout pending'}</span>}
           </button>}
         </div>
-        {matrixWorkspace&&onOpenDependencyMap?<button type="button" title="Dependency map" aria-label="Dependency map" aria-pressed={Boolean(dependencyView)} onClick={onOpenDependencyMap} className="ml-auto inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted hover:bg-raised hover:text-white aria-pressed:bg-raised aria-pressed:text-white"><Icon name="map" size={15}/><span>Map</span></button>:<span className="min-w-0 truncate text-right tabular-nums" aria-label={versionLabel??`Version ${currentVersionNumber} · Local session`}>
+        {matrixWorkspace&&onOpenDependencyMap?<button type="button" title="Dependency map" aria-label="Dependency map" aria-pressed={Boolean(dependencyView)} onClick={onOpenDependencyMap} className="group ml-auto inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-transparent px-2.5 text-xs font-medium text-muted"><span className="inline-flex transition-colors group-hover:text-white group-focus-visible:text-white"><Icon name="map" size={15}/></span><span>Map</span></button>:<span className="min-w-0 truncate text-right tabular-nums" aria-label={versionLabel??`Version ${currentVersionNumber} · Local session`}>
           <span className="sm:hidden" aria-hidden="true">{versionLabel??("V"+currentVersionNumber)}</span><span className="hidden sm:inline" aria-hidden="true">{versionLabel??("Version "+currentVersionNumber+" · Local session")}</span>
         </span>}
       </footer>

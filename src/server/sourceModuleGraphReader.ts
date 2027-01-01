@@ -59,7 +59,7 @@ export function buildExactSourceModuleGraph(root:string,manifest:ExactSourceMani
   for(let i=0;i+1<offsets.length;i++){const start=offsets[i],end=offsets[i+1];regions.push({start,end,kind:boundaries.get(start)??'Source',sha256:createHash('sha256').update(source.slice(start,end),'utf8').digest('hex')})}
   files.push({sourceLength:source.length,regions,path:f.path,blob:f.sha,externalImports:[...externalImports].sort(),imports:[...imports].sort(),unresolved:[...unresolved].sort(),functions,syntax})
  }
- const graph:SourceModuleGraph={schema:'ourstudio.source-module-graph.v1',revision:manifest.revision,tree:manifest.tree,files,edgeCount:files.reduce((n,f)=>n+f.imports.length,0),functionCount:files.reduce((n,f)=>n+f.functions.length,0),regionCount:files.reduce((n,f)=>n+(f.regions?.length??0),0),complete}
+ const graph:SourceModuleGraph={schema:'ourstudio.source-module-graph.v1',revision:manifest.revision,tree:manifest.tree,files,edgeCount:files.reduce((n,f)=>n+f.imports.length,0),functionCount:files.reduce((n,f)=>n+f.functions.length,0),regionCount:files.reduce((n,f)=>n+(f.regions?.length??0),0),complete,manifestFileCount:manifest.files.length,inventory:manifest.files.filter(f=>!sourceModulePath(f.path)).map(f=>({path:f.path,blob:f.sha,classification:'metadata-only'}))}
  return !signal.aborted&&verifyExactLocalSource(root,manifest)&&validSourceModuleGraph(graph)?graph:null
  }catch{return null}finally{api?.close()}
 }
