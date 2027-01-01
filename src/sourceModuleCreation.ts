@@ -14,7 +14,9 @@ export type NewModuleCandidate={
 export type NewModuleReview={ownerScope:string;revision:string;tree:string;path:string;importerId:string;candidateDigest:string}
 /** Narrow first slice: one explicitly reviewed direct child of src/components.
  * No new directory, configuration, declaration file or sensitive name. */
-export const newModulePath=(v:unknown):v is string=>typeof v==='string'&&/^src\/components\/[A-Z][A-Za-z0-9]{0,63}\.ts$/.test(v)&&!/(?:secret|credential|private|token|auth|security|password|key)/i.test(v.slice(15))
+export {newModulePath} from './sourceModuleCreationPath'
+import {newModulePath} from './sourceModuleCreationPath'
+import {validComponentModelIntent,type ComponentModelIntent} from './componentModelSynthesis'
 export function validNewModuleCandidate(raw:unknown):raw is NewModuleCandidate{
  if(!keys(raw,'creation,importer,ownerScope,repository,revision,schema,tree'))return false
  const c=raw as NewModuleCandidate,f=c.creation
@@ -25,8 +27,11 @@ export function validNewModuleCandidate(raw:unknown):raw is NewModuleCandidate{
 export const newModuleIdentity=(c:NewModuleCandidate)=>JSON.stringify([c.schema,c.repository,c.ownerScope,c.revision,c.tree,[c.importer.id,c.importer.path,c.importer.blob,c.importer.start,c.importer.end,c.importer.beforeSha256,c.importer.replacement],[c.creation.path,c.creation.expected,c.creation.mode,c.creation.sha256,c.creation.blob,c.creation.content]])
 export type NewModuleCompileReceipt={schema:'ourstudio.source-module-creation-compile.v1';revision:string;tree:string;candidateDigest:string;manifestDigest:string;createdPath:string;createdBlob:string;importerPath:string;importerBlob:string;status:'clean'|'diagnostics';total:number;diagnostics:{path:string;line:number;column:number;code:number;repair:'relative-import'|'review'}[];outputDigest:string;sourceChanged:false;publishAuthorized:false}
 export type NewModuleIntent={path:string;content:string;importer:{id:string;code:string}}
-export function parseNewModuleCommand(text:string):{kind:'prepare';intent:NewModuleIntent}|{kind:'compile';digest:string}|{kind:'invalid'}|null{
+export function parseNewModuleCommand(text:string):{kind:'prepare';intent:NewModuleIntent}|{kind:'compile';digest:string}|{kind:'synthesize';intent:ComponentModelIntent}|{kind:'invalid'}|null{
  const s=text.trim().replace(/^dojo[,!:]\s*/i,'')
+ const typed=s.match(/^synthesize component module:\s*([\s\S]+)$/i)
+ if(typed){if(enc.encode(typed[1]).length>20000)return {kind:'invalid'};try{const intent:unknown=JSON.parse(typed[1]);return validComponentModelIntent(intent)?{kind:'synthesize',intent}:{kind:'invalid'}}catch{return {kind:'invalid'}}}
+ if(/^synthesize component module\b/i.test(s))return {kind:'invalid'}
  const compile=s.match(/^compile source module:\s*([a-f0-9]{64})$/i)
  if(compile)return {kind:'compile',digest:compile[1].toLowerCase()}
  if(/^compile source module\b/i.test(s))return {kind:'invalid'}

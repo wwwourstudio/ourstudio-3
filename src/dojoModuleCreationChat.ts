@@ -1,19 +1,20 @@
 import type {User} from 'firebase/auth'
 import type {SourceModuleGraph} from './sourceModuleGraph'
 import {parseNewModuleCommand} from './sourceModuleCreation'
+import {runNeoComponentModel} from './runNeoComponentModel'
 import {runDojoModuleCreation} from './runDojoModuleCreation'
 import {openOwnerModuleCreationArchive} from './ownerModuleCreationArchive'
 import {qualifyOwnerModuleCreation} from './ownerSourceCiClient'
 export async function executeModuleCreationChat(command:NonNullable<ReturnType<typeof parseNewModuleCommand>>,user:User,graph:SourceModuleGraph|null,current:()=>boolean,signal:AbortSignal,report:(message:string,speaker?:string)=>void){
- if(command.kind==='invalid'){report('Use Create source module: {"path":"src/components/NewModule.ts","content":"exact TypeScript","importer":{"id":"source-region:...","code":"exact replacement"}} or Compile source module: followed by its reviewed digest.');return}
+ if(command.kind==='invalid'){report('Use Synthesize component module: with a typed component-model goal and first importer range, Create source module: {"path":"src/components/NewModule.ts","content":"exact TypeScript","importer":{"id":"source-region:...","code":"exact replacement"}} or Compile source module: followed by its reviewed digest.');return}
  if(!current()||signal.aborted)throw Error('Owner session unavailable.')
  const archive=await openOwnerModuleCreationArchive(user.uid,current)
  try{
- if(command.kind==='prepare'){
+ if(command.kind==='prepare'||command.kind==='synthesize'){
   if(!graph)throw Error('Audit source code first to load the exact importer graph.')
-  const artifact=await runDojoModuleCreation(user.uid,graph,command.intent,current,signal,id=>report('Neo started the assigned module artifact worker '+id+'.','Neo'))
+  const artifact=command.kind==='synthesize'?await runNeoComponentModel(user.uid,graph,command.intent,current,signal,(id,role)=>report('Neo started the assigned '+role+' worker '+id+'.','Neo')):await runDojoModuleCreation(user.uid,graph,command.intent,current,signal,id=>report('Neo started the assigned module artifact worker '+id+'.','Neo'))
   await archive.save(artifact)
-  if(current())report('I prepared the new module and importer as one exact encrypted candidate. Two observed workers independently verified. No publication is supported. Nothing changed on main. Review '+artifact.candidate.creation.path+' and the original request, then, if the owner-local module compiler is enabled, send Compile source module: '+artifact.candidateDigest)
+  if(current())report((artifact.synthesis?'Neo generated new TypeScript from your typed component goal. Three observed workers and an independent exact-source check verified the candidate.':'I prepared the new module and importer as one exact encrypted candidate. Two observed workers independently verified.')+' No source was published. Review '+artifact.candidate.creation.path+' and the original request, then, if the owner-local module compiler is enabled, send Compile source module: '+artifact.candidateDigest)
  }else{
   const record=await archive.read(command.digest);if(!record)throw Error('Exact reviewed owner-local module candidate unavailable.')
   if(record.receipt){report('This exact candidate already has a saved compiler receipt: '+record.receipt.status+'. No new compile was requested.');return}

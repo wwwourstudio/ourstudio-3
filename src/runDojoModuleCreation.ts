@@ -1,10 +1,11 @@
 import {readBrowserSourceSnapshot,readBrowserSourceFile,gitSourceBlob,digestSource} from './browserSystemSource'
 import {sourceFunctionById,type SourceModuleGraph} from './sourceModuleGraph'
 import {runDisposableNeoWorker} from './neoWorkerPool'
+import type {ComponentModelEvidence} from './componentModelSynthesis'
 import {newModuleIdentity,validNewModuleCandidate,type NewModuleCandidate,type NewModuleIntent} from './sourceModuleCreation'
 const sha=(s:string)=>digestSource('SHA-256',new TextEncoder().encode(s))
 type Note={id:string;code:string;beforeSha256:string;afterSha256:string}
-export type ModuleCreationArtifact={candidate:NewModuleCandidate;candidateDigest:string;before:string;workers:[{id:string;digest:string},{id:string;digest:string}]}
+export type ModuleCreationArtifact={candidate:NewModuleCandidate;candidateDigest:string;before:string;workers:[{id:string;digest:string},{id:string;digest:string}];synthesis?:ComponentModelEvidence}
 export async function runDojoModuleCreation(owner:string,graph:SourceModuleGraph,intent:NewModuleIntent,current:()=>boolean,signal:AbortSignal,onStart:(id:string)=>void,ports={snapshot:readBrowserSourceSnapshot,file:readBrowserSourceFile}):Promise<ModuleCreationArtifact>{
  const check=()=>{if(!current()||signal.aborted)throw Error('Owner or source scope changed. No candidate adopted.')}
  check();const exact=sourceFunctionById(graph,intent.importer.id);if(!exact)throw Error('Exact importer leaf absent.')
