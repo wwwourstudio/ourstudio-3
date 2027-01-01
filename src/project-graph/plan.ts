@@ -1,5 +1,5 @@
 import {SITE_BLUEPRINT_CARDS} from './blueprint'
-import {parseNaturalGraphRequest,type NaturalGraphIntent} from '../naturalGraphPlanner'
+import {parseNaturalGraphRequest,type NaturalGraphIntent} from '../naturalGraphIntent'
 import {GENERAL_CAPABILITIES} from '../generalDojoGraph'
 import {generalNewSiteScope} from '../generalDojoIntent'
 import type {MatrixGraphCommand} from '../matrixGraphDraft'

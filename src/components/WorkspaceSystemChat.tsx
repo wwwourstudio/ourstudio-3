@@ -11,6 +11,7 @@ type Props={systemUser:User;systemScope:ReturnType<typeof useSystemEditorScope>;
 /** Presentation bridge: caller must already have verified the exact owner. */
 export function WorkspaceSystemChat({systemUser,systemScope,sourceProjectSite,getToken,setMobilePanel,onClose}:Props){
  return <Suspense fallback={<span role="status" className="sr-only">Loading Dojo</span>}><OwnerScopeChat
+ key={systemUser.uid}
  embedded
  getToken={getToken}
  ownerGraphUser={systemUser}

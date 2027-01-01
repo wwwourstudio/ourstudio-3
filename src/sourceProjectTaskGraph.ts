@@ -1,7 +1,7 @@
 import {workflowLibraryAsDependencyTree,workflowTemplateMapId} from './workflowLibrary'
 import type {DepIssue,DepNode} from './dependencyMap'
 import type {QueueView} from './server/adminWorkQueue'
-import {validOwnerTaskId} from './ownerAdminGraphContract'
+import {validOwnerTaskId} from './ownerGraphIdentifiers'
 /** Project the actual signed-in owner's declared task subgraphs into the
  * same ordinary editor map. Historical seed claims are not promoted to work. */
 export function sourceProjectTaskGraph(queue:QueueView):DepNode|null{

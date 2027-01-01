@@ -1,5 +1,5 @@
 import type {DepNode} from '../dependencyMap'
-import {isMatrixPlan} from '../matrixGraph'
+import {isMatrixPlan} from '../matrixPlanPresentation'
 
 export function describeNodeRole(node: DepNode): string {
   const id = (node.elementId ?? node.id).toLowerCase()

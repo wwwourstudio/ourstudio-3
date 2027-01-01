@@ -2,7 +2,7 @@ import {useMemo,useState} from 'react'
 import {Circle,Search} from 'lucide-react'
 import {StatusIcon,graphLabelTitle,GraphLabelDetails} from './DependencyGraphCanvas'
 import type {DepNode} from '../dependencyMap'
-import {isMatrixPlan,matrixPlanLabel} from '../matrixGraph'
+import {isMatrixPlan,matrixPlanLabel} from '../matrixPlanPresentation'
 type Open=(id:string)=>void
 function label(n:DepNode){return n.errorCount?'Failed · '+n.errorCount:n.warningCount?'Warning · '+n.warningCount:isMatrixPlan(n)?'Planned':n.status==='ok'?'Static clear':'Not verified'}
 function Pill({node,onClick}:{node:DepNode;onClick?:()=>void}){const status=label(node),icon=!node.errorCount&&!node.warningCount&&isMatrixPlan(node)?<Circle aria-hidden="true" className="size-3 shrink-0 text-white/40"/>:<StatusIcon status={node.status} className="size-3"/>;const cls='inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 px-2 py-1 text-[10px] text-muted';return onClick?<button type="button" onClick={onClick} className={cls} aria-label={status}>{icon}{status}</button>:<span className={cls}>{icon}{status}</span>}

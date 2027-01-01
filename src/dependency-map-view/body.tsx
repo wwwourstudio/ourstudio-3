@@ -1,7 +1,7 @@
 import {DependencyGraphCanvas} from '../components/DependencyGraphCanvas'
 import {MapTodoTimeline} from '../components/MapTodoTimeline'
 import {MatrixDirectory,MatrixGraphSearch} from '../components/MatrixNavigation'
-import {matrixPlanLabel} from '../matrixGraph'
+import {matrixPlanLabel} from '../matrixPlanPresentation'
 import {GraphInventory} from '../components/GraphParameters'
 import {getNodeAncestors} from '../dependencyMap'
 import type {DependencyMapViewProps} from './types'

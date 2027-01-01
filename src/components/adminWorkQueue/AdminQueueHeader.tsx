@@ -1,0 +1,13 @@
+import type {AdminWorkQueueProps} from './adminQueueTypes'
+import type {AdminQueueModel} from './useAdminWorkQueue'
+import {scopeNames} from './queuePresentation'
+import type {QueueScope} from '../../server/adminWorkQueue'
+export function AdminQueueHeader({model,props}:{model:AdminQueueModel;props:Pick<AdminWorkQueueProps,'view'|'ownerGraphUser'>}){
+ const {graph,todo,setTodo,history,current,state,setPath,setHistoryRequest,setHistory,localCandidates,scope,openScope,path,by}=model
+ const {view,ownerGraphUser}=props
+ return <>
+  <div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><h1 className={view!==undefined&&todo?"text-sm font-semibold":"text-xl font-semibold"}>OurStudio Improvements</h1><p className="text-[11px] text-muted">{graph?.sourceRunner==='scoped-repair-receipts'?'Dojo and Neo · scoped source receipts':ownerGraphUser?'Owner-private cloud graph · source execution separate':'Dojo plans; Neo checks. Source execution pending.'}</p></div>{graph&&<button type="button" onClick={()=>setTodo(!todo)} className="rounded-md border border-white/15 px-2 py-1 text-xs">{todo?'Dependencies':'To-do'}</button>}{graph&&<button type="button" onClick={()=>{if(history&&current&&state(current)==='verified')setPath(p=>p.slice(0,-1));if(!history&&ownerGraphUser)setHistoryRequest({uid:ownerGraphUser.uid,nonce:Date.now()});setHistory(v=>!v)}} className="rounded-md border border-white/15 px-2 py-1 text-xs">{history?'Show unfinished':'Verified history ('+graph.nodes.filter(n=>n.receipt||n.sourceReceipt).length+')'+(localCandidates.length?' · '+localCandidates.length+' candidates':'')}</button>}</div>
+  {graph&&<nav aria-label="Private dependency scopes" className="flex flex-wrap gap-2 text-xs"><button type="button" aria-pressed={scope===null&&todo} onClick={()=>openScope(null)} className="min-h-9 rounded-lg border border-line px-3 py-1.5 aria-pressed:bg-white/10">All To-do</button>{(Object.keys(scopeNames) as QueueScope[]).map(key=><button type="button" key={key} aria-pressed={scope===key} disabled={!graph.nodes.some(n=>n.scope===key)} onClick={()=>openScope(key)} className="min-h-9 rounded-lg border border-line px-3 py-1.5 aria-pressed:bg-white/10 disabled:opacity-40">{scopeNames[key]}</button>)}{scope&&graph.nodes.filter(n=>n.scope===scope).length>1&&<select aria-label={scopeNames[scope]+' dependency map'} className="max-w-full rounded border border-white/15 bg-shell px-2 py-1" value={[...path].reverse().find(id=>by.get(id)?.scope===scope)??''} onChange={e=>openScope(scope,e.target.value)}>{graph.nodes.filter(n=>n.scope===scope).map(n=><option key={n.id} value={n.id}>{n.label}</option>)}</select>}</nav>}
+
+ </>
+}

@@ -5,14 +5,16 @@ export const GRAPH_OPERATION_CATALOG=[{
  id:'axiom.component-model-candidate.v1',leaf:'design-26',project:'system:ourstudio',
  label:'Code synthesis · typed component model',input:'ourstudio.component-model-goal.v1 + exact first importer leaf',
  output:'owner-local verified new-module candidate; compilation and publication not granted',
+ inputSchema:'ourstudio.component-model-goal.v1',outputSchema:'ourstudio.source-module-creation.v1',verifierId:'axiom.exact-component-model-verifier.v1',
  state:'candidate-only',load:()=>import('./runNeoComponentModel'),validate:validComponentModelIntent
 }] as const
 export type GraphOperationDescriptor=typeof GRAPH_OPERATION_CATALOG[number]
-export type GraphOperationRequest={kind:'graph-operation-list'}|{kind:'graph-operation-help';request:string}|{kind:'graph-operation-run';leaf:string;input:unknown}|{kind:'graph-operation-invalid'}
+export type GraphOperationRequest={kind:'graph-operation-list'}|{kind:'graph-operation-check';target:string}|{kind:'graph-operation-help';request:string}|{kind:'graph-operation-run';leaf:string;input:unknown}|{kind:'graph-operation-invalid'}
 export const graphOperationFor=(leaf:string)=>GRAPH_OPERATION_CATALOG.find(o=>o.leaf===leaf)
 export function parseGraphOperationRequest(text:string):GraphOperationRequest|null{
  const s=text.trim().replace(/^dojo[,!:]\s*/i,'')
  if(/^show graph operations$/i.test(s))return {kind:'graph-operation-list'}
+ const check=s.match(/^(?:check|compile) executable graph:?\s+([A-Za-z0-9_:-]{1,128})$/i);if(check)return {kind:'graph-operation-check',target:check[1]}
  const confirmation=s.match(/^(?:i\s+)?confirm(?: and run)? (?:this|the) component view[- ]model:\s*([\s\S]+)$/i)
  if(confirmation){try{if(new TextEncoder().encode(confirmation[1]).length>20000)throw Error();const input:unknown=JSON.parse(confirmation[1]);const entry=GRAPH_OPERATION_CATALOG.find(o=>o.validate(input));return entry?{kind:'graph-operation-run',leaf:entry.leaf,input}:{kind:'graph-operation-invalid'}}catch{return {kind:'graph-operation-invalid'}}}
  const m=s.match(/^run graph operation:\s*([\s\S]+)$/i)

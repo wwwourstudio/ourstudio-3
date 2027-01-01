@@ -1,3 +1,5 @@
+import {validOwnerGraphUid,validOwnerTaskId} from './ownerGraphIdentifiers'
+export {validOwnerGraphUid,validOwnerTaskId} from './ownerGraphIdentifiers'
 import {planOwnerAdminTask} from './privateAdminTaskPlanner'
 import type {QueueNode,QueueView} from './server/adminWorkQueue'
 export const ADMIN_GRAPH_COLLECTION='ownerAdminGraphs',ADMIN_GRAPH_SCHEMA='ourstudio.owner-admin-graph.v1',ADMIN_GRAPH_CHUNK=128_000,ADMIN_GRAPH_MAX=6_000_000,ADMIN_GRAPH_TASK_MAX=200
@@ -8,8 +10,6 @@ const rec=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Ar
 const hash=(x:unknown):x is string=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const ident=(x:unknown):x is string=>typeof x==='string'&&/^[a-zA-Z0-9.-]{1,100}$/.test(x)
 const text=(x:unknown,max:number):x is string=>typeof x==='string'&&x.trim().length>0&&x.length<=max&&!/[\x00-\x1f]/.test(x)
-export const validOwnerGraphUid=(uid:unknown):uid is string=>typeof uid==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(uid)
-export const validOwnerTaskId=(id:unknown):id is string=>typeof id==='string'&&/^task-[a-f0-9-]{36}$/.test(id)
 export function ownerGraphManifest(raw:unknown,uid:string):OwnerGraphManifest|null{if(!rec(raw)||!validOwnerGraphUid(uid)||raw.schema!==ADMIN_GRAPH_SCHEMA||raw.ownerUid!==uid||raw.enabled!==true||!hash(raw.revision)||raw.revision!==raw.snapshotDigest||!hash(raw.seedDigest)||!(raw.previousRevision===null||hash(raw.previousRevision))||!Number.isSafeInteger(raw.byteLength)||Number(raw.byteLength)<1||Number(raw.byteLength)>ADMIN_GRAPH_MAX||raw.chunkCount!==Math.ceil(Number(raw.byteLength)/ADMIN_GRAPH_CHUNK)||raw.receiptTrust!=='operator-host-snapshot')return null;return raw as unknown as OwnerGraphManifest}
 export function ownerTaskState(raw:unknown,uid:string):OwnerTaskState|null{if(!rec(raw)||raw.schema!=='ourstudio.owner-admin-tasks.v1'||raw.ownerUid!==uid||!Number.isSafeInteger(raw.revision)||Number(raw.revision)<0||Number(raw.revision)>ADMIN_GRAPH_TASK_MAX||(raw.revision===0?raw.lastTaskId!==null:!validOwnerTaskId(raw.lastTaskId)))return null;return {schema:'ourstudio.owner-admin-tasks.v1',ownerUid:uid,revision:Number(raw.revision),lastTaskId:raw.lastTaskId as string|null}}
 export function ownerTask(raw:unknown,uid:string,id:string):OwnerGraphTask|null{if(!rec(raw)||raw.ownerUid!==uid||raw.id!==id||!validOwnerTaskId(id)||!Number.isSafeInteger(raw.index)||Number(raw.index)<1||Number(raw.index)>ADMIN_GRAPH_TASK_MAX||!text(raw.label,500)||raw.status!=='planned'||Object.keys(raw).some(k=>!['ownerUid','id','index','label','status','createdAt'].includes(k)))return null;return {ownerUid:uid,id,index:Number(raw.index),label:raw.label,status:'planned'}}

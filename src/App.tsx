@@ -1,12 +1,12 @@
 import {workspaceProjectMaintenance} from './workspaceProjectMaintenance'
 import {workspaceMediaActions} from './workspaceMediaActions'
 import {workspaceProjectNavigation} from './workspaceProjectNavigation'
-import {parseTutorialSkillCommand,techniqueScope,intakeTutorialReference,applyVerifiedHeroTrace,requestedHeroTraceInBrief} from './neoTechniqueClient'
+import {parseTutorialSkillCommand,techniqueScope,intakeTutorialReference,applyVerifiedHeroTrace} from './neoTechniqueClient'
 import {classifyEvidenceQuestion,snapshotSiteEvidence,resolveEvidenceRepair,compoundRepairIntent,normalizeDojoAddress,isNextPillQuestion} from './dojoEvidenceQuestion'
 import {runDojoSiteEvidence} from './dojoSiteEvidenceClient'
 import {planDojoGraphEdit,planImageAppearanceEdit,graphEditReply,type GraphEditPlan} from './dojoGraphEdit'
 import {runDojoGraphEdit} from './dojoGraphEditClient'
-import {isGraphPairRequest,planGraphPair,runGraphPair,verifyGraphPair,type GraphPairDecision} from './dojoGraphPair'
+import {isGraphPairRequest} from './dojoGraphPair'
 import {createBuilderEditBrief,resolveBuilderEditBrief,type BuilderEditBrief} from './builderEditBrief'
 import {isAxiomChatCommand,parseAxiomChatCommand,runAxiomChat,validAxiomChatReceipt,axiomChatReply,specialistHelp} from './axiomBrowserRuntime/chat'
 import {researchReply,researchProviderLabel,validResearchSource,verifyResearchReceipt} from './neoResearch'
@@ -23,7 +23,7 @@ import {verifyOwnerLocalSession} from './localMotionClient'
 import {OWNER_LOCAL_ONLY} from './localOnlyMode'
 import {MOTION,PEEL} from '../kits/axiom-site-dojo-scoped-companion-v1/capability-catalog.mjs'
 import {LocalDojoMotion} from './components/LocalDojoMotion'
-import {generalNewSiteScope,scopeForSite,followUpForScope} from './generalDojoIntent'
+import {generalNewSiteScope,scopeForSite} from './generalDojoIntent'
 import {GENERAL_CAPABILITIES,planCapabilityRemoval,compileGeneralDojo} from './generalDojoGraph'
 import {originalLocalPrompt,advisoryPromptFor} from './promptBrief'
 import {detectCategory} from './plannerContract'
@@ -34,7 +34,7 @@ import {canonicalJson,sha256} from './releaseProtocol'
 import {bindSiteNeoDagScope,planSiteNeoDag,runSiteNeoDependencyDag,type SiteNeoMode} from './siteNeoDependencyDag'
 import {makeNeoDagExecution,neoDagSummary,neoNodeUi,neoJobLabel,type NeoDagExecution,type NeoDagMapRun} from './neoDagPresentation'
 import {neoIdForNode} from './neoDependencyDag'
-import { runLocalGraph, runLocalRepair, runLocalInitialPreview, runLocalCopyEdit, runLocalStyleEdit, runLocalNameEdit } from './localCompute'
+import { runLocalGraph, runLocalRepair, runLocalCopyEdit, runLocalStyleEdit, runLocalNameEdit } from './localCompute'
 import { assistantPlainText, exactRewindVersion, messageTiming, reuseMessagePrompt, timestampAppendedMessages } from './chatMessageActions'
 import {checkBrandParameters,type BrandParameterDraft} from './brandKitParameters'
 import {BrandKitWorkflowCard} from './components/BrandKitWorkflowCard'
@@ -54,6 +54,7 @@ import {useOwnedProjectGraphWorkspace} from './project-graph/useProjectGraphWork
 import {ProjectGraphMapSurface,ProjectGraphChatTurns} from './project-graph/ProjectGraphSurface'
 import {parseProjectGraphRequest} from './project-graph/plan'
 import {sourceProjectEditPrompt} from './sourceProjectGraph'
+import {protectedGraphCommand} from './protectedGraphCommand'
 import {useSystemGraphPresentation} from './useSystemGraphPresentation'
 import {useWorkspaceRouteEntrance,useWorkspaceInitialRoute} from './useWorkspaceRouteEntrance'
 import {WorkspaceHistoryDrawer} from './components/WorkspaceHistoryDrawer'
@@ -81,7 +82,7 @@ import {SYSTEM_PROJECT_ID} from './protectedSystemProject'
 import {PromptAssistActions} from './components/PromptAssistActions'
 import {ComposerSuggestionRail} from './components/ComposerSuggestionRail'
 import {queueQuestionBlock as composerQuestionBlock} from './promptQueue'
-import {PrivateChatMemoryCard,usePrivateChatMemory} from './components/PrivateChatMemoryCard'
+import {PrivateChatMemoryCard,useProjectChatRollup} from './components/PrivateChatMemoryCard'
 import {BrandKitSummary} from './components/BrandKitSummary'
 import { buildElementGraph,elementGraphReference } from './elementGraph'
 import {selectedElementRole,graphSelectionShape} from './selectedElementRole'
@@ -95,7 +96,6 @@ import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
   buildHomepageSiteFromVariant,
   convertBlueprintToModule,
-  requestAiExpandGraph,
   requestAiImages,
   requestAiPlan,
   slugifyPage,
@@ -164,6 +164,9 @@ import {WorkspaceSelectionMenu} from './components/WorkspaceSelectionMenu'
 import {workspaceContentActions} from './workspaceContentActions'
 import {workspaceElementSelectionActions} from './workspaceElementSelectionActions'
 import {workspaceElementMutationActions} from './workspaceElementMutationActions'
+import {workspaceGraphPairActions} from './workspaceGraphPairActions'
+import {workspacePreviewPairActions} from './workspacePreviewPairActions'
+import {workspaceFirstDraftPairActions} from './workspaceFirstDraftPairActions'
 import {useWorkspacePreviewEvents} from './useWorkspacePreviewEvents'
 import {getSelectedMoveMeta} from './editorSelectionOperations'
 import { canHideElement, hiddenOnPage, setElementHidden, safeDeleteTarget, deleteOwnedElement } from './elementVisibility'
@@ -247,9 +250,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const [messageClock,setMessageClock]=useState(()=>Date.now())
   useEffect(()=>{const timer=window.setInterval(()=>setMessageClock(Date.now()),30000);return()=>window.clearInterval(timer)},[])
   const memoryProject=useMemo(()=>({...activeProject,id:activeProjectId,versions,current,messages}),[activeProjectId,activeProject.cloudRevision,activeProject.initialPrompt,versions,current,messages])
-  const conversationMemory=usePrivateChatMemory(memoryProject,authUser?.uid??null,false)
-  const [memoryExpanded,setMemoryExpanded]=useState(false)
-  useEffect(()=>setMemoryExpanded(false),[activeProjectId])
+  const {memory:conversationMemory,rollup:chatRollup,expanded:memoryExpanded,setExpanded:setMemoryExpanded}=useProjectChatRollup(memoryProject,authUser?.uid??null)
 
   const localMessagesRef = useRef(messages)
   localMessagesRef.current = messages
@@ -1589,6 +1590,9 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   },[hasDraft,previewSite,imageUrls,motionActive,localMotionPreview?.capabilities,editMode,hoverPreviewSite,activeProjectId,revision,rawSite])
 
 
+  const {triggerAbSpotlight,startGraphPair,previewGraphPair,cancelGraphPair,chooseGraphPair}=workspaceGraphPairActions({siteRef,activeProjectIdRef,currentRef,localBuildLock,mediaTurnRef,activeAbortRef,activeRunMetaRef,setActiveRun,setLocalBuildBusy,setMessages,setPrompt,setMobilePanel,setNotice,setHoverPreviewSite,commitSite,abSpotlightTimerRef,setAbClickSpotlight,waveSeqRef,pendingWaveRef,iframeRef,goalPassOwnerReady,repairDraftRef,pendingAttachment,graphPairPreviewEpoch,localMessagesRef,setGraphPairFocus,setEditMode,setEditDirty,setSelectedItems,setToolsOpen,setNoticeUndoIndex})
+  const {handleChooseAB}=workspacePreviewPairActions({siteRef,activeProjectIdRef,currentRef,localBuildLock,mediaTurnRef,activeAbortRef,activeRunMetaRef,setActiveRun,setLocalBuildBusy,setMessages,setPrompt,setMobilePanel,setNotice,setHoverPreviewSite,commitSite,messages,authUser,verifiedAccountReady,cloudHydratedRef,versionsRef,chooseGraphPair,triggerAbSpotlight,setDrawerOpen,setDrawerView,runPlanFlow,addLog})
+  const {startFirstDraftPair}=workspaceFirstDraftPairActions({siteRef,activeProjectIdRef,currentRef,localBuildLock,setLocalBuildBusy,setMessages,setPrompt,setMobilePanel,setNotice,commitSite,authUser,verifiedAccountReady,cloudHydratedRef,setProjects})
   function mediaActions(){return workspaceMediaActions({setLogoStudioOpen,setSelectedItems,setWavePulse,setMessages,setMobilePanel,setNotice,addLog,siteRef,commitSite,triggerAbSpotlight,messages,current,imageUrls,authUser,selectedItemsRef,brandKitReviewSerial,activeRunMetaRef,localBuildLock,mediaTurnRef,setMediaTurn,activeProjectIdRef,currentRef})}
   function handleGenerateLogoPair(request:LogoPairRequest){return mediaActions().handleGenerateLogoPair(request)}
   function handleChooseLogo(msgIndex:number,choice:'A'|'B',spec:CustomLogoSpec){return mediaActions().handleChooseLogo(msgIndex,choice,spec)}
@@ -1597,305 +1601,6 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   function handleChooseAiImage(msgIndex:number,choice:'A'|'B',option:AiImageOption){return mediaActions().handleChooseAiImage(msgIndex,choice,option)}
   function handleSwitchToCuratedVisual(msgIndex:number){return mediaActions().handleSwitchToCuratedVisual(msgIndex)}
   function handleChooseVisualPreset(msgIndex:number,choice:'A'|'B',preset:VisualPreset){return mediaActions().handleChooseVisualPreset(msgIndex,choice,preset)}
-
-  function triggerAbSpotlight(label: string, baseSite: Site, nextSite: Site) {
-    const ids = diffSiteChangedTargets(baseSite, nextSite)
-    if (abSpotlightTimerRef.current) window.clearTimeout(abSpotlightTimerRef.current)
-    setAbClickSpotlight({ label, ids })
-    if (ids.length > 0) {
-      const waveKey = ++waveSeqRef.current
-      pendingWaveRef.current = {
-        ids,
-        accent: nextSite.accent || '#e6f66a',
-        key: waveKey,
-        at: Date.now(),
-      }
-      iframeRef.current?.contentWindow?.postMessage(
-        { type: 'os-play-wave', ids, accent: nextSite.accent || '#e6f66a', key: waveKey },
-        '*',
-      )
-    }
-    abSpotlightTimerRef.current = window.setTimeout(() => {
-      setAbClickSpotlight(null)
-      abSpotlightTimerRef.current = null
-    }, 2600)
-  }
-
-  async function startGraphPair(text:string,items:SelectedElement[],fromComposer:boolean,submittedPrompt=text){
-    const user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,basis=JSON.stringify(base)
-    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||!goalPassOwnerReady(owner)||repairDraftRef.current||pendingAttachment){setNotice('Finish the current input or verify the current owner workspace before comparing. Your draft is unchanged.');return}
-    let decision:GraphPairDecision;try{decision=planGraphPair(base,items)}catch{decision={reason:'The current rendered element graph could not be inspected. Open a normal draft page first.'}}
-    if(!decision.plan){setMessages(prev=>[...prev,{prompt:text,reply:decision.reason+' Your draft is unchanged.'}]);if(fromComposer)setPrompt('');setMobilePanel('chat');return}
-    const plan=decision.plan,abort=new AbortController(),startedAt=performance.now(),steps:TodoStepItem[]=[{label:'Resolve one exact A/B graph scope',status:'done'},{label:'Neo checks both alternatives',status:'in_progress'}]
-    const onHide=()=>{if(document.visibilityState!=='visible')abort.abort()};document.addEventListener('visibilitychange',onHide)
-    const currentScope=()=>auth.currentUser===user&&activeProjectIdRef.current===project&&currentRef.current===version&&JSON.stringify(siteRef.current)===basis&&goalPassOwnerReady(owner)
-    graphPairPreviewEpoch.current++;setHoverPreviewSite(null);localBuildLock.current=true;setLocalBuildBusy(true);setMobilePanel('chat');setNotice('Dojo is building two local graph alternatives…')
-    activeAbortRef.current=abort;activeRunMetaRef.current={prompt:text,startedAt,retryBaseVersion:version,steps};setActiveRun({prompt:text,run:{phaseLabel:'Verifying both exact alternatives…',elapsedMs:0,startedAt,running:true,steps,thoughts:[]}})
-    try{
-      const pair=await runGraphPair(base,plan,project,version,owner,abort.signal);
-      if(abort.signal.aborted||!currentScope())return
-      if(!await verifyGraphPair(base,pair.receipt,pair.a,pair.b,project,version,owner))throw Error('The two exact alternatives could not be independently rechecked. No draft revision changed.')
-      if(abort.signal.aborted||!currentScope())return
-      setEditMode(false);setEditDirty(false);setSelectedItems([]);setToolsOpen(false);setHoverPreviewSite(pair.a.site)
-      if(fromComposer)setPrompt(previous=>previous.trim()===submittedPrompt?'':previous)
-      setGraphPairFocus({project,version,index:localMessagesRef.current.length,choice:'A'})
-      setMessages(prev=>[...prev,{prompt:text,reply:'Two verified '+plan.scope.sectionLabel+' alternatives are ready. Compare A and B, then choose Use to save one. No draft revision has changed. The alternatives are scoped local graph edits, not generated images or a learned model output.',versionIndex:version,localGraphPair:pair.receipt,abChoices:{kind:'local-edit',selected:'A',scope:plan.scope,a:pair.a,b:pair.b}}])
-    }catch(e){if(currentScope()&&!abort.signal.aborted)setNotice(e instanceof Error?e.message:'The exact A/B graph could not be verified. Your draft is unchanged.')}
-    finally{if(activeAbortRef.current===abort){activeAbortRef.current=null;activeRunMetaRef.current=null;setActiveRun(null)}document.removeEventListener('visibilitychange',onHide);localBuildLock.current=false;setLocalBuildBusy(false)}
-  }
-  function previewGraphPair(i:number,choice:'A'|'B'|null){
-    const epoch=++graphPairPreviewEpoch.current,msg=localMessagesRef.current[i],pair=msg?.abChoices,receipt=msg?.localGraphPair,user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,basis=JSON.stringify(base)
-    if(!choice){setHoverPreviewSite(null);return}
-    if(!pair||pair.kind!=='local-edit'||pair.locked||msg.versionIndex!==version||!receipt||!goalPassOwnerReady(owner)||activeRunMetaRef.current||localBuildLock.current)return
-    void verifyGraphPair(base,receipt,pair.a,pair.b,project,version,owner).then(ok=>{if(!ok||epoch!==graphPairPreviewEpoch.current||auth.currentUser!==user||project!==activeProjectIdRef.current||version!==currentRef.current||JSON.stringify(siteRef.current)!==basis||localMessagesRef.current[i]?.abChoices?.locked)return;setGraphPairFocus({project,version,index:i,choice});setHoverPreviewSite(choice==='A'?pair.a.site:pair.b.site);setMobilePanel('preview')})
-  }
-  function cancelGraphPair(i:number){const msg=localMessagesRef.current[i];if(msg?.abChoices?.kind!=='local-edit'||msg.abChoices.locked||activeRunMetaRef.current||localBuildLock.current)return;graphPairPreviewEpoch.current++;setHoverPreviewSite(null);setMessages(prev=>prev.map((m,index)=>index===i&&m.abChoices?{...m,abChoices:{...m.abChoices,locked:true,cancelled:true}}:m));setNotice('Comparison closed. Your draft is unchanged.')}
-  async function chooseGraphPair(i:number,choice:'A'|'B'){
-    const msg=localMessagesRef.current[i],pair=msg?.abChoices,receipt=msg?.localGraphPair,user=auth.currentUser,owner=user?.uid??null,project=activeProjectIdRef.current,version=currentRef.current,base=siteRef.current,basis=JSON.stringify(base)
-    graphPairPreviewEpoch.current++;setHoverPreviewSite(null)
-    if(!pair||pair.kind!=='local-edit'||pair.locked||!receipt||msg.versionIndex!==version||!goalPassOwnerReady(owner)||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setNotice('This comparison no longer belongs to the exact active draft. Nothing changed.');return}
-    localBuildLock.current=true;setLocalBuildBusy(true)
-    try{if(!await verifyGraphPair(base,receipt,pair.a,pair.b,project,version,owner)||auth.currentUser!==user||project!==activeProjectIdRef.current||version!==currentRef.current||JSON.stringify(siteRef.current)!==basis||!goalPassOwnerReady(owner)||localMessagesRef.current[i]?.abChoices?.locked)throw Error('The exact candidate or draft revision changed. Nothing was applied.')
-      const chosen=choice==='A'?pair.a:pair.b;commitSite(chosen.site,'Verified A/B option '+choice,'Dojo / Neo','The selected candidate was independently checked; unrelated graph leaves unchanged.');setNoticeUndoIndex(version);setSelectedItems([]);setEditMode(false);setEditDirty(false);setMobilePanel('preview')
-      setMessages(prev=>prev.map((m,index)=>index===i&&m.abChoices?{...m,versionIndex:currentRef.current,abChoices:{...m.abChoices,selected:choice,locked:true}}:m))
-      setNotice('Saved verified option '+choice+'. You can undo it.')
-    }catch(e){setNotice(e instanceof Error?e.message:'The exact pair could not be verified. Nothing changed.')}
-    finally{localBuildLock.current=false;setLocalBuildBusy(false)}
-  }
-
-  function handleChooseAB(msgIndex: number, choice: 'A' | 'B') {
-    const msg = messages[msgIndex]
-    if (!msg?.abChoices) return
-    if(msg.abChoices.kind==='local-edit'){void chooseGraphPair(msgIndex,choice);return}
-    const chosen = choice === 'A' ? msg.abChoices.a : msg.abChoices.b
-    const other = choice === 'A' ? msg.abChoices.b : msg.abChoices.a
-    const baseForDiff = msg.abChoices.selected === choice ? other.site : siteRef.current
-    setHoverPreviewSite(null)
-
-    // First-draft local A/B is a design choice, not the historical remote
-    // homepage expansion path. Exact current scope is required before saving.
-    if(msg.abChoices.kind==='local-preview'){
-      const receipt=msg.localPreviewExecution
-      const stable=(candidate:Site)=>{const {activePageId,sections,...content}=candidate;return canonicalJson(content)}
-      if(msg.abChoices.locked||!receipt||receipt.projectId!==activeProjectIdRef.current||msg.versionIndex!==currentRef.current||
-        activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||(auth.currentUser?.uid??null)!==(authUser?.uid??null)||(authUser!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))||
-        stable(siteRef.current)!==stable(msg.abChoices.a.site)||!verifySavedPreviewPair(msg.prompt,msg.abChoices.a.site,msg.abChoices.b.site)){setNotice('This design choice belongs to an older draft. Your current edits were preserved.');return}
-      if(choice!=='A')commitSite(chosen.site,`Selected draft ${choice}: ${chosen.title}`,'Dojo / Neo','Selected the independently checked visual composition.')
-      setMessages(prev=>prev.map((m,idx)=>idx===msgIndex&&m.abChoices?{...m,abChoices:{...m.abChoices,selected:choice,locked:true},versionIndex:currentRef.current}:m))
-      const needsQuestions=detectCategory(advisoryPromptFor(msg.prompt))!=='unspecified'
-      setMobilePanel(needsQuestions?'chat':'preview')
-      if(requestedHeroTraceInBrief(msg.prompt)){
-        const base=siteRef.current,project=activeProjectIdRef.current,version=currentRef.current,user=auth.currentUser,owner=user?.uid??null,target=base.pages?.find(p=>p.sections.includes('hero')),basis=canonicalJson(base)
-        if(target){
-         localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Applying the requested verified Neo technique…')
-         const currentScope=()=>auth.currentUser===user&&activeProjectIdRef.current===project&&currentRef.current===version&&canonicalJson(siteRef.current)===basis
-         void(async()=>{try{
-          const scope=await techniqueScope(owner,project),result=await applyVerifiedHeroTrace(base,target.id,scope)
-          if(currentScope()){commitSite(result.site,'Applied requested original hero trace','Dojo / Neo','Verified original numeric technique rendered after exact A/B choice.','leaf-neo-hero-trace');setMessages(prev=>[...prev,{prompt:'',reply:result.reused?'The retained original hero-trace recipe has been applied to your selected composition without recomputing it.':'The requested original hero trace has been applied to your selected composition. Its verified Neo recipe is retained.',versionIndex:currentRef.current,tutorialStudy:{reference:'OurStudio original',logicalInstanceId:result.jobId,graph:result.graph.map(n=>({...n,state:'verified' as const}))}}])}
-         }catch(e){if(currentScope())setMessages(prev=>[...prev,{prompt:'',reply:e instanceof Error?e.message:'Requested Neo technique dependency unavailable. Your selected draft was preserved.'}])}
-         finally{localBuildLock.current=false;setLocalBuildBusy(false)}})();return
-        }
-      }
-      if(needsQuestions){setDrawerOpen(false);setDrawerView('logs');runPlanFlow('auto','new-site',msg.prompt)}
-      else {
-        // For untyped briefs retain the exact current requirement pills.
-        // A direction choice alone must not start a different text edit.
-        setMobilePanel('chat');setNotice('Direction selected. Review the remaining exact required details in chat.')
-      }
-      return
-    }
-
-    // Phase B: Choosing A or B on an unlocked Homepage A/B card triggers full graph expansion
-    if (msg.abChoices.kind === 'homepage' && !msg.abChoices.locked && msg.abChoices.plan) {
-      const lockedPlan = { ...msg.abChoices.plan, chosenHomepage: choice }
-      const baseHomeSite: Site = {
-        ...chosen.site,
-        buildPhase: 'compiled',
-        buildPlan: lockedPlan,
-      }
-      setMessages(prev =>
-        prev.map((m, idx) =>
-          idx === msgIndex && m.abChoices
-            ? { ...m, abChoices: { ...m.abChoices, selected: choice, locked: true, plan: lockedPlan } }
-            : m,
-        ),
-      )
-      commitSite(baseHomeSite, `Locked Homepage ${choice}: ${chosen.title}`, 'Homepage A/B', `Selected option ${choice} (${chosen.title}) — building remaining top-level pages and module graphs.`)
-      triggerAbSpotlight(`Homepage ${choice}: ${chosen.title}`, baseForDiff, baseHomeSite)
-
-      const startedAt = performance.now()
-      let stepStartedAt = startedAt
-      const retryBaseVersion=currentRef.current
-      const expandAbort = new AbortController()
-      activeAbortRef.current?.abort()
-      activeAbortRef.current = expandAbort
-      const expandSteps: TodoStepItem[] = [
-        { label: `Locked Homepage ${choice} (${chosen.title})`, status: 'done' },
-        { label: 'Generating top-level module blueprints', status: 'in_progress', detail: 'Calling architect to craft domain-specific modules.' },
-        { label: 'Attaching data, views & runtime hooks', status: 'pending' },
-        { label: 'Compiling full dependency map', status: 'pending' },
-      ]
-      activeRunMetaRef.current = {
-        prompt: `Build remaining pages for ${lockedPlan.brandName}`,
-        target: `Based on Homepage ${choice}`,
-        startedAt,
-        retryBaseVersion,
-        retryAction: { kind: 'expand-graph', msgIndex, choice },
-        steps: expandSteps,
-      }
-      setActiveRun({
-        prompt: `Build remaining pages for ${lockedPlan.brandName}`,
-        target: `Based on Homepage ${choice}`,
-        run: {
-          phaseLabel: 'Expanding module dependency graphs…',
-          elapsedMs: 0,
-          startedAt,
-          running: true,
-          steps: expandSteps.map(s => ({ ...s })),
-          thoughts: [
-            `Keeping ${chosen.title} palette (${baseHomeSite.accent}) consistent across every attached module.`,
-            'Building only the pages and capabilities required by your prompt and answers.',
-          ],
-        },
-      })
-      const pushExpandState = (phaseLabel: string, steps: TodoStepItem[]) => {
-        setActiveRun(prev =>
-          prev ? { ...prev, run: { ...prev.run, phaseLabel, steps: steps.map(s => ({ ...s })) } } : prev,
-        )
-      }
-
-      void (async () => {
-        let activeIdx = 1
-        try {
-          const expanded = await requestAiExpandGraph({
-            originalPrompt: lockedPlan.originalPrompt,
-            archetype: lockedPlan.archetype,
-            brandName: lockedPlan.brandName,
-            chosenLabel: chosen.title,
-            chosenAccent: baseHomeSite.accent,
-            answeredAssumptions: lockedPlan.answers,
-            signal: expandAbort.signal,
-          })
-          expandSteps[1] = {
-            ...expandSteps[1],
-            status: 'done',
-            durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
-            detail: `Planned ${expanded.modules.length} module blueprint${expanded.modules.length === 1 ? '' : 's'}.`,
-          }
-          activeIdx = 2
-          stepStartedAt = performance.now()
-          expandSteps[2] = { ...expandSteps[2], status: 'in_progress' }
-          pushExpandState('Attaching modules & hooks…', expandSteps)
-
-          let workingSite: Site = { ...baseHomeSite, modules: [] }
-          const builtNames: string[] = []
-          for (const bp of expanded.modules) {
-            const mod = await convertBlueprintToModule(bp)
-            workingSite = attachModuleToSite(workingSite, mod)
-            builtNames.push(`${mod.name} (${countModuleDependencies(mod)} deps)`)
-          }
-          workingSite = {
-            ...workingSite,
-            activePageId: 'home',
-            sections: workingSite.pages?.find(p => p.id === 'home')?.sections ?? ['hero'],
-            buildPhase: 'compiled',
-          }
-          expandSteps[2] = {
-            ...expandSteps[2],
-            status: 'done',
-            durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
-            detail: builtNames.length ? builtNames.join(', ') : 'No extra modules attached.',
-          }
-          activeIdx = 3
-          stepStartedAt = performance.now()
-          expandSteps[3] = { ...expandSteps[3], status: 'in_progress' }
-          pushExpandState('Compiling dependency map…', expandSteps)
-
-          const compileReport = autoCompileSite(workingSite)
-          expandSteps[3] = {
-            ...expandSteps[3],
-            status: 'done',
-            durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
-            detail: `${compileReport.compiled.errorCount} errors, ${compileReport.fixesApplied.length} auto-fix${compileReport.fixesApplied.length === 1 ? '' : 'es'}.`,
-          }
-          const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
-          const committedVersionIndex = versionsRef.current.length
-          commitSite(
-            compileReport.site,
-            `Built ${builtNames.length} module${builtNames.length === 1 ? '' : 's'}`,
-            'Graph Compiler',
-            `Expanded full graph: ${builtNames.join(', ')}.`,
-            'site-root',
-          )
-          setActiveRun(null)
-          const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
-          setMessages(prev => [
-            ...prev,
-            {
-              prompt: `Expand graph for Option ${choice}: ${chosen.title}`,
-              reply: `${expanded.reply}${builtNames.length ? ` Added ${builtNames.join(', ')}.` : ''}`,
-              siteSnapshot: compileReport.site,
-              versionIndex: committedVersionIndex,
-              processingElapsedMs:measuredElapsedMs,
-              todo: {
-                steps: expandSteps.map(s => s.label),
-                stepItems: expandSteps.map(s => ({ ...s })),
-                thoughts: [
-                  'Every module owns its complete nested dependency graph and can be removed cleanly with one command.',
-                ],
-                durationMs,
-              },
-            },
-          ])
-        } catch (error) {
-          if (expandAbort.signal.aborted) return
-          const errMsg = error instanceof Error ? error.message : 'Unable to expand module graph.'
-          const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
-          expandSteps[activeIdx] = {
-            ...expandSteps[activeIdx],
-            status: 'failed',
-            durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
-            error: errMsg,
-          }
-          addLog('error', 'Graph Compiler', errMsg)
-          setNotice(errMsg)
-          setActiveRun(null)
-          const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
-          setMessages(prev => [
-            ...prev,
-            {
-              prompt: `Expand graph for Option ${choice}`,
-              reply: errMsg,
-              retryBaseVersion,
-              processingElapsedMs:measuredElapsedMs,
-              todo: {
-                steps: expandSteps.map(s => s.label),
-                stepItems: expandSteps.map(s => ({ ...s })),
-                thoughts: ['Graph expansion paused before committing incomplete modules. Click Retry to run it again.'],
-                durationMs,
-                failed: true,
-                retryAction: { kind: 'expand-graph', msgIndex, choice },
-              },
-            },
-          ])
-        } finally {
-          if (activeAbortRef.current === expandAbort) activeAbortRef.current = null
-          activeRunMetaRef.current = null
-        }
-      })()
-      return
-    }
-
-    setMessages(prev =>
-      prev.map((m, idx) =>
-        idx === msgIndex && m.abChoices ? { ...m, abChoices: { ...m.abChoices, selected: choice } } : m,
-      ),
-    )
-    if (msg.abChoices.selected !== choice) {
-      commitSite(chosen.site, `Option ${choice}: ${chosen.title}`, 'A/B Test', `Switched to option ${choice} (${chosen.title}).`)
-    }
-    triggerAbSpotlight(`Option ${choice}: ${chosen.title}`, baseForDiff, chosen.site)
-  }
 
   function handleFollowUp(option: FollowUpOption) {
     setHoverPreviewSite(null)
@@ -2808,40 +2513,6 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     setPublishTarget({site:siteRef.current,versionIndex:currentRef.current});setPublishModalOpen(true)
   }
 
-  function startFirstDraftPair(text:string,projectId:string,owner:string|null){
-    const ownerUser=auth.currentUser
-    if(localBuildLock.current||activeProjectIdRef.current!==projectId||(ownerUser?.uid??null)!==owner||(authUser?.uid??null)!==owner||(owner!==null&&(!verifiedAccountReady||!cloudHydratedRef.current))){setPrompt(text);setNotice('Wait for your current private workspace before preparing the draft.');return}
-        // User submission authorizes only a local draft, not release or external
-        // tools. Retain current owner/revision while the bounded Neo returns.
-        const baseVersion=currentRef.current,baseSite=JSON.stringify(siteRef.current)
-        localBuildLock.current=true;setLocalBuildBusy(true);setPrompt('')
-        void (async()=>{
-          try{
-            const run=await runLocalInitialPreview(text,projectId,baseVersion)
-            if(activeProjectIdRef.current!==projectId||currentRef.current!==baseVersion||JSON.stringify(siteRef.current)!==baseSite||auth.currentUser!==ownerUser||(owner!==null&&!cloudHydratedRef.current))return
-            if(!run)throw Error('No qualified provisional preview for this request.')
-            const preview=run.result.a,alternate=run.result.b
-            commitSite(preview.site,'Initial local preview A','Dojo / Neo','Two independently checked draft compositions. Missing owner inputs and connections remain unresolved.')
-            if(preview.intent.name)setProjects(prev=>prev.map(p=>p.id===projectId?{...p,name:projectNameAfterBuild(p.name,preview.intent.name)}:p))
-            const isApp = preview.site.dojoIntent?.kind === 'app'
-            const reply = [
-              isApp ? 'Compare two layout drafts. The app features still need to be built and tested.' : 'Compare two complete draft layouts before deciding. Neither has been published.',
-              'Choose A or B, then we can fill the remaining public details.',
-              requestedHeroTraceInBrief(text)?'After you choose, Dojo will run the verified original Neo ghost-trail technique on that composition.':'',
-              preview.intent.visual?.status === 'owner-input' ? 'Your colors still need review.' : '',
-              preview.site.dojoIntent ? followUpForScope(preview.site.dojoIntent) : '',
-            ].filter(Boolean).join(' ')
-            const option=(draft:typeof preview)=>({title:draft.site.previewArt?.composition==='stacked'?'Artwork-first stacked composition':'Split artwork and copy',summary:'Same brief and page roles; original vector art, not a photo.',site:draft.site})
-            setMessages([{prompt:text,reply,versionIndex:currentRef.current,localPreviewExecution:run.execution,abChoices:{kind:'local-preview',selected:'A',locked:false,a:option(preview),b:option(alternate)}}])
-            // No factual questionnaire runs until the exact current direction is chosen.
-            setMobilePanel('chat')
-
-          }catch(e){
-            if(activeProjectIdRef.current===projectId&&currentRef.current===baseVersion&&auth.currentUser===ownerUser&&(owner===null||cloudHydratedRef.current)){setPrompt(text);setNotice(e instanceof Error?e.message:'Local preview unavailable; your brief is preserved.')}
-          }finally{localBuildLock.current=false;setLocalBuildBusy(false)}
-        })()
-  }
-
   useEffect(()=>{const u=goalUndo.current;if(u&&(u.projectId!==activeProjectId||u.owner!==(authUser?.uid??null)||u.version!==current))goalUndo.current=null},[activeProjectId,authUser?.uid,current])
 
   function goalPassOwnerReady(owner:string|null){return owner===(authUser?.uid??null)&&(owner===null?guest:verifiedAccountReady&&cloudHydratedRef.current&&acknowledgedCloud.current.has(activeProjectIdRef.current)&&!conflicts.current.has(activeProjectIdRef.current))}
@@ -3736,8 +3407,8 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
             {hasDraft&&!logoStudioOpen&&<BlogEditor key={activeProjectId+':'+current} site={site} save={next=>commitSite(next,'Article added to draft')}/>}
             {hasDraft&&<BrandKitSummary site={site} onOpen={()=>{setBrandingTab('parameters');setLogoStudioOpen(true);setSelectedItems([]);setMobilePanel('chat')}}/>}
             {guest&&hasDraft&&!isEmptyPlanningProject(activeProject)&&<div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] px-2.5 py-2 text-[11px] text-muted" role="note"><span className="min-w-0 flex-1">{OWNER_LOCAL_ONLY?'Local draft stays on this device.':'Guest draft stays on this device.'}</span>{!OWNER_LOCAL_ONLY&&<button type="button" className="rounded-md px-1.5 py-1 font-medium text-white/80 hover:bg-white/5 hover:text-white " onClick={()=>openAuthModal('signin')}>Sign in to save your work</button>}</div>}
-            {conversationMemory && <PrivateChatMemoryCard memory={conversationMemory} open={memoryExpanded} onToggle={()=>setMemoryExpanded(v=>!v)}/> }
-            {messages.map((message, i) => conversationMemory&&!memoryExpanded&&i<conversationMemory.artifact.recent.start?null:<div key={i} id={'studio-chat-message-'+i} className="space-y-4">
+            {conversationMemory&&chatRollup&&<PrivateChatMemoryCard key={activeProjectId+authUser?.uid} memory={conversationMemory} rollup={chatRollup} scope={activeProjectId} open={memoryExpanded} onToggle={()=>setMemoryExpanded(v=>!v)}/>}
+            {messages.map((message, i) => !memoryExpanded&&chatRollup?.indices.has(i)?null:<div key={i} id={'studio-chat-message-'+i} className="space-y-4">
               {message.prompt.trim()&&<div className="ml-7 space-y-1">
                 {message.target && (
                   <div className="inline-flex items-center gap-1 rounded-md border border-line bg-shell px-2 py-0.5 text-[10px] font-medium text-muted">
@@ -4421,7 +4092,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
           {/* The full-width protected homepage already renders the same moving field. Keep the visible surrounding gutter static instead of allocating a second animated canvas. */}
           {systemUser&&systemScope.view==='preview'&&routeScene==='settled'?<div aria-hidden="true" data-system-static-gutter className="pointer-events-none absolute inset-0 bg-[#101012]" style={{backgroundImage:'radial-gradient(circle at center,rgba(110,110,110,.35) 0 1px,transparent 1.3px)',backgroundSize:'22px 22px'}}/>:<WaveguideBackground pulseKey={wavePulse+routeParticleKey} active={routeScene!=='loading'} interactive={routeScene==='settled'} background="#101012" />}
           {systemUser?<Suspense fallback={<span role="status" className="sr-only">Loading preview</span>}>
-            {systemScope.view==='preview'?<SourceProjectCanvas device={device} editing={systemScope.visualEditing} selected={systemScope.selectedElement} candidate={systemScope.sourceStatus?.candidate} faultId={systemScope.faultElement} onReviewCandidate={()=>systemScope.navigate('source')} onGraph={systemScope.setRenderedGraph} onSelect={(id,visual)=>{systemScope.selectElement(id,visual);if(id)setMobilePanel('chat')}} onGraphLeaf={id=>{systemScope.selectElement(id);systemScope.navigate('dependencies');setMobilePanel('preview')}} onEditLeaf={(id,tab)=>{systemScope.selectElement(id,systemScope.selectedVisual??undefined);systemScope.setSelectionTab(tab);systemScope.setSelectionInspectorOpen(true);setMobilePanel('chat')}} onNotice={setNotice} onOpenHome={()=>{if(systemUser&&auth.currentUser?.uid===systemUser.uid)closePrivateAdmin(true)}} onContinueHome={(text,attachment)=>{if(!systemUser||auth.currentUser?.uid!==systemUser.uid)return;sourceHomeHandoff.current={owner:systemUser.uid,text,attachment};closePrivateAdmin(true)}}/>:<div className={`relative z-10 flex min-h-0 w-full min-w-0 flex-col ${systemScope.view==='source'?'overflow-auto':'overflow-hidden'}`}>{systemScope.view==='source'?<><button type="button" onClick={()=>systemScope.navigate('dependencies')} className="mb-2 rounded-md border border-line px-3 py-2 text-xs">Back to dependency graph</button><OwnerScopeSource key={systemUser.uid} user={systemUser} inspectPath={systemScope.inspectPath} inspectFunction={systemScope.inspectFunction} generatedFile={systemScope.generatedFile} request={systemScope.request} expectedRevision={systemScope.expectedRevision} importRequest={systemScope.importRequest} publishRequested={false} onStatus={systemScope.sourceResult} job={systemScope.sourceJob}/></>:(sourceProjectSite?<><div role="status" className="px-3 text-xs text-muted">{!systemScope.sourceDiagnostics?.moduleGraph?'Source inventory loading or unavailable. Dojo can retry with Audit source code.':null}{systemScope.queueUnavailable?' Private to-do retrieval unavailable.':null}</div><DependencyMapView key={systemScope.view} site={sourceProjectSite} projectGraph={sourceTree} onFocusedGraphChange={setFocusedMatrixGraph} projectLeafValue={editSourceGraphLeaf} onGraphAuthoring={prompt=>{if(systemScope.requestedDojo){setNotice('Wait for the current Dojo request.');return}systemScope.askDojo(prompt)}} initialTodo={systemScope.view==='todo'} projectGraphCommand={(mode,id)=>{systemScope.askDojo(/^(?:design-|matrix-v[45]-|matrix-draft-|site-root$)/.test(id??'')?(mode==='repair'?'Check graph ':'Compile graph ')+(id??'site-root'):/^source-(?:dir|module|function|region|regions|region-group):/.test(id??'')?(mode==='repair'?'Fix source scope: ':'Compile source scope: ')+id:mode==='repair'&&systemScope.faultElement===id?'Repair broken leaf':'Check graph '+(id??'site-root'));setMobilePanel('chat')}} initialFocusNodeId={systemScope.selectedElement||undefined} focusRequestKey={sourceMapFocusKey} onBackToSite={()=>systemScope.navigate('preview')} onApplySite={()=>{}} onInspectElement={id=>{if(id.startsWith('generated-code:')){systemScope.inspectGenerated(id.slice(15));setMobilePanel('preview');return}const fn=systemScope.sourceDiagnostics?.moduleGraph?sourceFunctionById(systemScope.sourceDiagnostics.moduleGraph,id):null,path=fn?.path??pathFromModuleId(id);if(path){systemScope.inspectSourceFile(path,fn??undefined);setMobilePanel('preview')}else{systemScope.inspectElement(id);setMobilePanel('chat')}}} onLog={()=>{}} /></>:<p role="status">Source project metadata unavailable.</p>)}</div>}
+            {systemScope.view==='preview'?<SourceProjectCanvas device={device} editing={systemScope.visualEditing} selected={systemScope.selectedElement} candidate={systemScope.sourceStatus?.candidate} faultId={systemScope.faultElement} onReviewCandidate={()=>systemScope.navigate('source')} onGraph={systemScope.setRenderedGraph} onSelect={(id,visual)=>{systemScope.selectElement(id,visual);if(id)setMobilePanel('chat')}} onGraphLeaf={id=>{systemScope.selectElement(id);systemScope.navigate('dependencies');setMobilePanel('preview')}} onEditLeaf={(id,tab)=>{systemScope.selectElement(id,systemScope.selectedVisual??undefined);systemScope.setSelectionTab(tab);systemScope.setSelectionInspectorOpen(true);setMobilePanel('chat')}} onNotice={setNotice} onOpenHome={()=>{if(systemUser&&auth.currentUser?.uid===systemUser.uid)closePrivateAdmin(true)}} onContinueHome={(text,attachment)=>{if(!systemUser||auth.currentUser?.uid!==systemUser.uid)return;sourceHomeHandoff.current={owner:systemUser.uid,text,attachment};closePrivateAdmin(true)}}/>:<div className={`relative z-10 flex min-h-0 w-full min-w-0 flex-col ${systemScope.view==='source'?'overflow-auto':'overflow-hidden'}`}>{systemScope.view==='source'?<><button type="button" onClick={()=>systemScope.navigate('dependencies')} className="mb-2 rounded-md border border-line px-3 py-2 text-xs">Back to dependency graph</button><OwnerScopeSource key={systemUser.uid} user={systemUser} inspectPath={systemScope.inspectPath} inspectFunction={systemScope.inspectFunction} generatedFile={systemScope.generatedFile} request={systemScope.request} expectedRevision={systemScope.expectedRevision} importRequest={systemScope.importRequest} publishRequested={false} onStatus={systemScope.sourceResult} job={systemScope.sourceJob}/></>:(sourceProjectSite?<><div role="status" className="px-3 text-xs text-muted">{!systemScope.sourceDiagnostics?.moduleGraph?'Source inventory loading or unavailable. Dojo can retry with Audit source code.':null}{systemScope.queueUnavailable?' Private to-do retrieval unavailable.':null}</div><DependencyMapView key={systemScope.view} site={sourceProjectSite} projectGraph={sourceTree} onFocusedGraphChange={setFocusedMatrixGraph} projectLeafValue={editSourceGraphLeaf} onGraphAuthoring={prompt=>{if(systemScope.requestedDojo){setNotice('Wait for the current Dojo request.');return}systemScope.askDojo(prompt)}} initialTodo={systemScope.view==='todo'} projectGraphCommand={(mode,id)=>{systemScope.askDojo(protectedGraphCommand(mode,id,sourceTree.nodeMap[id],systemScope.faultElement));setMobilePanel('chat')}} initialFocusNodeId={systemScope.selectedElement||undefined} focusRequestKey={sourceMapFocusKey} onBackToSite={()=>systemScope.navigate('preview')} onApplySite={()=>{}} onInspectElement={id=>{if(id.startsWith('generated-code:')){systemScope.inspectGenerated(id.slice(15));setMobilePanel('preview');return}const fn=systemScope.sourceDiagnostics?.moduleGraph?sourceFunctionById(systemScope.sourceDiagnostics.moduleGraph,id):null,path=fn?.path??pathFromModuleId(id);if(path){systemScope.inspectSourceFile(path,fn??undefined);setMobilePanel('preview')}else{systemScope.inspectElement(id);setMobilePanel('chat')}}} onLog={()=>{}} /></>:<p role="status">Source project metadata unavailable.</p>)}</div>}
           </Suspense>:!hasDraft ? (() => {
             const newerBuilt = resolveNewerBuiltVersion(versions, current, messages)
             return (

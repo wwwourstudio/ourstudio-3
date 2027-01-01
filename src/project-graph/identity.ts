@@ -1,4 +1,4 @@
-import {validOwnerGraphUid} from '../ownerAdminGraphContract'
+import {validOwnerGraphUid} from '../ownerGraphIdentifiers'
 import {sha256} from '../releaseProtocol'
 
 export type ProjectGraphIdentity=Readonly<{ownerScope:string;projectId:string;scopeDigest:string;rootId:string}>
