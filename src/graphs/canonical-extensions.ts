@@ -1,3 +1,4 @@
+import {PRIORITY_WORKFLOW_ROOTS,priorityWorkflowRows} from './priority-workflows-v2'
 import type {MatrixSeedRow} from './matrix-seed-types'
 import {mediaRows,mediaParentAppend} from './media-creation'
 import {HOME_INTERFACE_ROOT,homeInterfaceRows} from './home-interface-v1'
@@ -9,7 +10,7 @@ import {atomicLeafPolicyRows,atomicLeafPolicyParentAppend} from './atomic-leaf-p
 import {codeBridgeDepthRows,codeBridgeDepthParentAppend} from './code-bridge-depth-v1'
 
 /** Preserve existing seed order; extensions append only explicitly declared edges. */
-export const extensionRows:readonly MatrixSeedRow[]=[...mediaRows,...homeInterfaceRows,...nativeComputeRows,...codeOperationBridgeRows,...codeFourMapsRows,...chatRollupRows,...atomicLeafPolicyRows,...codeBridgeDepthRows]
+export const extensionRows:readonly MatrixSeedRow[]=[...mediaRows,...homeInterfaceRows,...nativeComputeRows,...codeOperationBridgeRows,...codeFourMapsRows,...chatRollupRows,...atomicLeafPolicyRows,...codeBridgeDepthRows,...priorityWorkflowRows]
 export const extensionParentAppend:Readonly<Record<string,readonly string[]>>={
  ...mediaParentAppend,
  ...nativeComputeParentAppend,
@@ -17,6 +18,7 @@ export const extensionParentAppend:Readonly<Record<string,readonly string[]>>={
  ...codeFourMapsParentAppend,
  ...atomicLeafPolicyParentAppend,
  ...codeBridgeDepthParentAppend,
+ 'matrix-v5-10000':[...(codeOperationBridgeParentAppend['matrix-v5-10000']??[]),...PRIORITY_WORKFLOW_ROOTS],
  'design-256':[CHAT_ROLLUP_ROOT],
  'design-3':[HOME_INTERFACE_ROOT],
 }

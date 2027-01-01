@@ -41,7 +41,8 @@ import {WorkspaceSiteMap} from './components/WorkspaceSiteMap'
 import {WorkspaceSiteDiagnostics} from './components/WorkspaceSiteDiagnostics'
 import {useWorkspaceRouteEntrance,useWorkspaceInitialRoute} from './useWorkspaceRouteEntrance'
 import {WorkspaceHistoryDrawer} from './components/WorkspaceHistoryDrawer'
-import {useScopedHistory} from './useScopedHistory'
+import {useWorkspaceChromeMenus} from './useWorkspaceChromeMenus'
+import {useWorkspaceChromeKeyboard} from './useWorkspaceChromeKeyboard'
 import {WorkspaceSystemDiagnostics} from './components/WorkspaceSystemDiagnostics'
 import {usePrivateSystemWorkspaceAuthority} from './usePrivateSystemWorkspaceAuthority'
 import {usePrivateSystemRouteAdmission} from './usePrivateSystemRouteAdmission'
@@ -51,7 +52,7 @@ import {WorkspaceSystemDrawers} from './components/WorkspaceSystemDrawers'
 import {WorkspaceSystemUnavailable} from './components/WorkspaceSystemUnavailable'
 import {WorkspaceSystemChat} from './components/WorkspaceSystemChat'
 import {WorkspaceOrdinaryNotifications} from './components/WorkspaceOrdinaryNotifications'
-import {exportWorkspaceSite} from './workspaceSiteExport'
+import {workspaceVersionNavigation} from './workspaceVersionNavigation'
 import {useWorkspaceReleaseState} from './useWorkspaceReleaseState'
 import {SYSTEM_PROJECT_ID} from './protectedSystemProject'
 import {queueQuestionBlock as composerQuestionBlock} from './promptQueue'
@@ -64,8 +65,8 @@ import {WorkspaceSitePublishReview} from './components/WorkspaceSitePublishRevie
 import {WorkspaceSiteAccountDialog} from './components/WorkspaceSiteAccountDialog'
 import {WorkspaceSelectionActionsMenu} from './components/WorkspaceSelectionActionsMenu'
 import {mobilePlanningPanel} from './mobilePlanningPanel'
-import {bindAxiomInstancePair,type AxiomInstancePair} from './axiomSiteInstance'
-import {readTourPersistence} from './components/OnboardingTour'
+import {useWorkspaceAxiomInstances} from './useWorkspaceAxiomInstances'
+import {useWorkspaceTourState} from './useWorkspaceTourState'
 import {auth,firebaseTarget} from './firebase'
 import {WorkspaceIdentityBoundary,type WorkspaceIdentityProps} from './workspaceIdentityBoundary'
 import { type AiImageOption } from './ImageABCard'
@@ -142,14 +143,9 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const [notice, setNotice] = useState('')
   const [backupError,setBackupError] = useState('')
   const [exporting, setExporting] = useState(false)
-  const [historyOpen,setHistoryOpen]=useScopedHistory(isSystemGraphLocation(window.location)?'system:'+(authUser?.uid??'pending'):'site:'+activeProjectId)
-  const [accountOpen, setAccountOpen] = useState(false)
+  const {historyOpen,setHistoryOpen,accountOpen,setAccountOpen,projectsOpen,setProjectsOpen,pagesOpen,setPagesOpen,deviceOpen,setDeviceOpen,newPageName,setNewPageName,accountRef,projectsRef,pagesMenuRef,deviceMenuRef}=useWorkspaceChromeMenus(authUser?.uid??null,activeProjectId)
   const {privateAdminOwner,setPrivateAdminOwner,systemUser,systemScope,sourceHomeHandoff,systemPresentation,verifiedPlatformAdmin,privateAdminToken,adminRouteAttempt,systemRouteEpoch,setSystemRouteEpoch,openPrivateAdmin,closePrivateAdmin}=usePrivateSystemWorkspaceAuthority({authUser,setMobilePanel,setNotice,workspaceViewRef,workspaceProjectRef,showRouteLoader,projects,readCloudHydrated:()=>cloudHydratedRef.current,switchProject,navigateWorkspace})
 
-  const [projectsOpen, setProjectsOpen] = useState(false)
-  const [pagesOpen, setPagesOpen] = useState(false)
-  const [deviceOpen, setDeviceOpen] = useState(false)
-  const [newPageName, setNewPageName] = useState('')
   const [hoverPreviewSite, setHoverPreviewSite] = useState<Site | null>(null)
   const graphPairPreviewEpoch=useRef(0)
   const [graphPairFocus,setGraphPairFocus]=useState<{project:string;version:number;index:number;choice:'A'|'B'}|null>(null)
@@ -187,10 +183,6 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const {runTimersRef,runIntervalRef,activeAbortRef,activeRunMetaRef}=useWorkspaceRunLifecycle()
   const {logs,setLogs,nextLogId,addLog}=useWorkspaceRuntimeLogs(activeProject,formatTime)
   const dragDepthRef = useRef(0)
-  const accountRef = useRef<HTMLDivElement>(null)
-  const projectsRef = useRef<HTMLDivElement>(null)
-  const pagesMenuRef = useRef<HTMLDivElement>(null)
-  const deviceMenuRef = useRef<HTMLDivElement>(null)
   const chat = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const enhancedBuilderDraft=useRef<{brief:BuilderEditBrief;owner:string|null;projectId:string;version:number;site:string}|null>(null)
@@ -202,26 +194,8 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const activePage = getActivePage(site)
   const {editMode,setEditMode,editDirty,setEditDirty,selectedItems,setSelectedItems,selected,savedElementStyles,setSavedElementStyles,toolsOpen,setToolsOpen,lastSingleSelectedRef,contextMenu,setContextMenu,inspectorFocus,setInspectorFocus,selectionGraph,selectedRole,selectedRef,selectedItemsRef,editModeRef,moveMeta,parentLabel,hasSelectedOverrides}=useWorkspaceSelectionState({site,versions,current,pageId:activePage.id,guest})
   const sitePages = site.pages ?? []
-  const [hostInstancePair,setHostInstancePair]=useState<AxiomInstancePair|null>(null)
-  const [siteInstancePair,setSiteInstancePair]=useState<AxiomInstancePair|null>(null)
-  const [tourOpen,setTourOpen]=useState(false)
-  useEffect(()=>{
-    let alive=true
-    const scope=authUser?`private:${authUser.uid}`:'guest'
-    void bindAxiomInstancePair('ourstudio-host',scope,'ourstudio-shell').then(pair=>{if(alive)setHostInstancePair(pair)}).catch(()=>{})
-    return()=>{alive=false}
-  },[authUser?.uid])
-  useEffect(()=>{
-    let alive=true
-    const scope=authUser?`private:${authUser.uid}`:'guest'
-    void bindAxiomInstancePair('site',scope,systemUser?SYSTEM_PROJECT_ID:activeProjectId).then(pair=>{if(alive)setSiteInstancePair(pair)}).catch(()=>{})
-    return()=>{alive=false}
-  },[authUser?.uid,activeProjectId,systemUser?.uid])
-  useEffect(()=>{
-    if(workspaceView==='builder'&&!readTourPersistence().dismissed){
-      setTourOpen(true)
-    }
-  },[workspaceView])
+  const {hostInstancePair,siteInstancePair}=useWorkspaceAxiomInstances(authUser,activeProjectId,systemUser)
+  const {tourOpen,setTourOpen}=useWorkspaceTourState(workspaceView)
 
   const siteRef = useRef(site)
   siteRef.current = site
@@ -235,58 +209,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
 
   const {drafts,confirmed,conflicts,cloudSnapshotRef,cloudWrites,ownerNameSave,acknowledgedCloud,deletingProjects,retryCloudSync,reconnect}=useOwnerPersistence({authUser,verifiedAccountReady,cloudHydratedRef,initialStore,projects,activeProject,activeProjectId,activeProjectIdRef,versions,current,messages,activeAbortRef,runTimersRef,runIntervalRef,openAuthModal,addLog,setProjects,setActiveProjectId,setVersions,setCurrent,setMessages,setPrompt,setMobilePanel,setRevision,setNotice,navigateWorkspace,cloudStatus,setCloudStatus,cloudFailuresRef,cloudRetryInFlight,recordCloudFailure,settleCloudPhase})
 
-  useEffect(() => {
-    const onPointerDown = (event: MouseEvent) => {
-      if (accountOpen && accountRef.current && !accountRef.current.contains(event.target as Node)) {
-        setAccountOpen(false)
-      }
-      if (projectsOpen && projectsRef.current && !projectsRef.current.contains(event.target as Node)) {
-        setProjectsOpen(false)
-      }
-      if (pagesOpen && pagesMenuRef.current && !pagesMenuRef.current.contains(event.target as Node)) {
-        setPagesOpen(false)
-      }
-      if (deviceOpen && deviceMenuRef.current && !deviceMenuRef.current.contains(event.target as Node)) {
-        setDeviceOpen(false)
-      }
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setAccountOpen(false)
-        setProjectsOpen(false)
-        setHistoryOpen(false)
-        setPagesOpen(false)
-        setDeviceOpen(false)
-        return
-      }
-      if(systemUser)return
-      const target = event.target as HTMLElement | null
-      const isEditable =
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      if (isEditable) return
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
-        event.preventDefault()
-        if (event.shiftKey) {
-          redoVersion()
-        } else {
-          undoVersion()
-        }
-      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'y') {
-        event.preventDefault()
-        redoVersion()
-      }
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [accountOpen, projectsOpen, pagesOpen, deviceOpen, current, versions.length,systemUser])
+  useWorkspaceChromeKeyboard({accountOpen,accountRef,setAccountOpen,projectsOpen,projectsRef,setProjectsOpen,pagesOpen,pagesMenuRef,setPagesOpen,deviceOpen,deviceMenuRef,setDeviceOpen,setHistoryOpen,current,versionCount:versions.length,systemUser,redoVersion,undoVersion})
 
   function navigationActions(){return workspaceProjectNavigation({transitionWorkspace,setWorkspaceView,launchLockRef,brandKitReviewSerial,repairDraftRef,homeHandoffRef,setPendingAttachment,activeAbortRef,activeRunMetaRef,runTimersRef,runIntervalRef,clearAiSkeleton,setActiveRun,projects,activeProjectId,authUser,setProjectsOpen,setPrompt,setMobilePanel,setPublishModalOpen,setPublishTarget,setDrawerView,setActiveProjectId,setVersions,setCurrent,setMessages,setSelectedItems,setEditMode,setEditDirty,setHoverPreviewSite,setRevision,setNotice,addLog,setLocalBuildError,siteRef,versionsRef,currentRef,setExpanded,setDrawerOpen,setProjects,activeProjectIdRef,persistGuestProjects})}
   function navigateWorkspace(projectId?: string, replace=false, verifiedBuild=false, opening:'new'|'saved'='saved'){return navigationActions().navigateWorkspace(projectId,replace,verifiedBuild,opening)}
@@ -421,29 +344,11 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
 
   const {routeMediaFile,handleAttachFile}=workspaceMediaAttachmentActions({builderComposerLocked,interactionLocked:()=>Boolean(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current),authUser,selected,editMode,setNotice,addLog,applyMediaFile,setPendingAttachment})
 
-  const exportSite=(targetSite:Site=site,versionIndex:number=current)=>exportWorkspaceSite(targetSite,versionIndex,activeProject.name,imageUrls,setNotice,setExporting,addLog)
-
-  function rollbackToVersion(index: number) {
-    const target = versions[index]
-    if (!target) return
-    queuePixelWave(siteRef.current, target.site)
-    setCurrent(index)
-    setSelectedSingle(null)
-    setRevision(r => r + 1)
-    setWavePulse(p => p + 1)
-    setNotice(`Rolled back to V${index + 1}.`)
-    addLog('info', 'History', `Rolled back preview to V${index + 1} · ${target.label}`)
-  }
-
-  function undoVersion() {
-    if (current <= 0) return
-    rollbackToVersion(current - 1)
-  }
-
-  function redoVersion() {
-    if (current >= versions.length - 1) return
-    rollbackToVersion(current + 1)
-  }
+  function versionNavigation(){return workspaceVersionNavigation({site,current,activeProjectName:activeProject.name,imageUrls,setNotice,setExporting,addLog,versions,siteRef,queuePixelWave,setCurrent,setSelectedSingle,setRevision,setWavePulse})}
+  function exportSite(...args:Parameters<ReturnType<typeof workspaceVersionNavigation>['exportSite']>){return versionNavigation().exportSite(...args)}
+  function rollbackToVersion(...args:Parameters<ReturnType<typeof workspaceVersionNavigation>['rollbackToVersion']>){return versionNavigation().rollbackToVersion(...args)}
+  function undoVersion(...args:Parameters<ReturnType<typeof workspaceVersionNavigation>['undoVersion']>){return versionNavigation().undoVersion(...args)}
+  function redoVersion(...args:Parameters<ReturnType<typeof workspaceVersionNavigation>['redoVersion']>){return versionNavigation().redoVersion(...args)}
 
   const errorCount = logs.filter(entry => entry.level === 'error').length
   const warningCount = logs.filter(entry => entry.level === 'warning').length

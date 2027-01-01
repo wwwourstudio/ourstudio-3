@@ -1,3 +1,4 @@
+import {createLocalSourceStyleSynthesizer} from '../src/server/localSourceStyleSynthesis.ts'
 import {createLocalBrowserReviewedMixedCompiler} from '../src/server/localMixedSourceAssembly.ts'
 import {createLocalSourceLeafQualifier,createLocalCompiledHomePreview} from '../src/server/localSourceLeafQualifier.ts'
 import {join,dirname} from 'node:path'
@@ -15,7 +16,9 @@ const local=createLocalCiReservationStore(c.privateDirectory),ownerCi=createOwne
 const localRoot=realpathSync(process.cwd()),dependencies=join(dirname(c.privateDirectory),'owner-local-runtime-20261230','dependencies','node_modules'),diagnostics=createLocalSourceDiagnostics(localRoot,dependencies,()=>ownerCi.sourceManifest?.()??Promise.resolve(null),join(dirname(dependencies),'package-lock.json'),materializeCanonicalSource,c.ownerUid),locate=createLocalSourceLocator(localRoot,dependencies,()=>ownerCi.sourceManifest?.()??Promise.resolve(null))
 const compiledHomePreview=process.env.OURSTUDIO_ENABLE_COMPILED_HOME_PREVIEW==='1'?createLocalCompiledHomePreview(dependencies,()=>ownerCi.sourceManifest?.()??Promise.resolve(null)):undefined
 const qualifyMixed=process.env.OURSTUDIO_ENABLE_MIXED_SOURCE_COMPILE==='1'?createLocalBrowserReviewedMixedCompiler(dependencies,()=>ownerCi.sourceManifest?.()??Promise.resolve(null)):undefined
-const app=localOwnerCiApp(authority,OWNER_CI_LOCAL_PORT,async current=>independentlyReadRecentCandidates(await local.recentCandidatePointers(c.ownerUid),(base,id)=>ownerCi.status(base,id),current),diagnostics,locate,createLocalSourceLeafQualifier(dependencies,()=>ownerCi.sourceManifest?.()??Promise.resolve(null)),undefined,compiledHomePreview,qualifyMixed),server=app.listen(OWNER_CI_LOCAL_PORT,'127.0.0.1',()=>console.log('OurStudio source CI listening on loopback only. Owner Firebase sign-in required; no pairing code.'))
+const sourceInventory=process.env.OURSTUDIO_ENABLE_PAGED_SOURCE_INVENTORY==='1'?(await import('../src/server/ownerLocalSourceInventoryPort.ts')).createOwnerLocalSourceInventoryPort(localRoot,dependencies,()=>ownerCi.sourceManifest?.()??Promise.resolve(null)):undefined
+const synthesizeStyle=process.env.OURSTUDIO_ENABLE_SOURCE_STYLE_SYNTHESIS==='1'?createLocalSourceStyleSynthesizer(localRoot,dependencies,()=>ownerCi.sourceManifest?.()??Promise.resolve(null),c.ownerUid):undefined
+const app=localOwnerCiApp(authority,OWNER_CI_LOCAL_PORT,async current=>independentlyReadRecentCandidates(await local.recentCandidatePointers(c.ownerUid),(base,id)=>ownerCi.status(base,id),current),diagnostics,locate,createLocalSourceLeafQualifier(dependencies,()=>ownerCi.sourceManifest?.()??Promise.resolve(null)),undefined,compiledHomePreview,qualifyMixed,sourceInventory,synthesizeStyle),server=app.listen(OWNER_CI_LOCAL_PORT,'127.0.0.1',()=>console.log('OurStudio source CI listening on loopback only. Owner Firebase sign-in required; no pairing code.'))
 server.headersTimeout=10000;server.requestTimeout=45000;server.keepAliveTimeout=4000;server.maxHeadersCount=32
-server.on('error',()=>{local.close();process.exitCode=1})
-for(const event of ['SIGINT','SIGTERM'] as const)process.once(event,()=>server.close(()=>{local.close();process.exit(0)}))
+server.on('error',()=>{sourceInventory?.close();local.close();process.exitCode=1})
+for(const event of ['SIGINT','SIGTERM'] as const)process.once(event,()=>server.close(()=>{sourceInventory?.close();local.close();process.exit(0)}))

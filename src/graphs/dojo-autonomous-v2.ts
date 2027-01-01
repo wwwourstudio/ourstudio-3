@@ -1,0 +1,13 @@
+import type {PlannedMatrixContract} from './autonomous-planner-types'
+import {dojoAutonomousV2Part1} from './dojo-autonomous-v2-part-1'
+import {dojoAutonomousV2Part2} from './dojo-autonomous-v2-part-2'
+import {dojoAutonomousV2Part3} from './dojo-autonomous-v2-part-3'
+import {dojoAutonomousV2Part4} from './dojo-autonomous-v2-part-4'
+import {dojoAutonomousV2Part5} from './dojo-autonomous-v2-part-5'
+import {dojoAutonomousV2Part6} from './dojo-autonomous-v2-part-6'
+import {dojoAutonomousV2Part7} from './dojo-autonomous-v2-part-7'
+import {dojoAutonomousV2Part8} from './dojo-autonomous-v2-part-8'
+import {dojoAutonomousV2Part9} from './dojo-autonomous-v2-part-9'
+import {dojoAutonomousV2Part10} from './dojo-autonomous-v2-part-10'
+export const DOJO_AUTONOMOUS_V2_ROOT='matrix-v5-dojo-autonomous-v2'
+export const dojoAutonomousV2Contracts:readonly PlannedMatrixContract[]=[...dojoAutonomousV2Part1,...dojoAutonomousV2Part2,...dojoAutonomousV2Part3,...dojoAutonomousV2Part4,...dojoAutonomousV2Part5,...dojoAutonomousV2Part6,...dojoAutonomousV2Part7,...dojoAutonomousV2Part8,...dojoAutonomousV2Part9,...dojoAutonomousV2Part10]

@@ -1,6 +1,7 @@
 import {AdminDojoWorkspaceView} from './AdminDojoWorkspaceView'
 import type {AdminDojoChatProps} from '../admin-dojo/chatProps'
 import {planDispatch} from '../admin-dojo/planDispatch'
+import {sourceStyleDispatch} from '../admin-dojo/sourceStyleDispatch'
 import {candidateDispatch} from '../admin-dojo/candidateDispatch'
 import {diagnosticDispatch} from '../admin-dojo/diagnosticDispatch'
 import {auditDispatch} from '../admin-dojo/auditDispatch'
@@ -74,7 +75,8 @@ export function AdminDojoChat(props:AdminDojoChatProps){
   if(!ready||busy||failed||!text.trim()||manifestCommand&&(!ownerGraphUser||auth.currentUser!==ownerGraphUser||!ownerGraphUser.emailVerified))return
   const displayQuestion=text.trim(),dotMarked=/^\[Dot\]\s+/i.test(displayQuestion);text=dotMarked?displayQuestion.replace(/^\[Dot\]\s+/i,''):displayQuestion;if(!text)return;setPendingQuestion(displayQuestion)
   const moduleRoute=moduleReview.route(text,displayQuestion);if(moduleRoute){await moduleRoute;return}
-  const context:AdminDojoDispatchContext={ownerGraphUser,selectedSourceElement,onMatrixGraphCheck,onMatrixGraphCommand,graphReview,controller,mounted,setInput,setRows,setBusy,setMatrixWorking,onNavigateView,activeView,navPending,moduleGraph,onInspectSourceLeaf,sourceSite,archiveRef,setMemoryStatus,setLeafEvents,setLeafCandidate,setLeafBefore,setLeafCompile,setLeafRunning,onComponentGraphCreated,onStressLeaf,onRepairFault,liveFault,onSourceLabelRequest,setLocatorWorking,setSourceDiagnosticWorking,rows,memoryReady,leafCandidate,sourceStatus,sourceJob,setModuleGraph,sourceDiagnosticsChanged,setGithubWorking,setNativeWorking,getToken,setAuditWorking,setAuditProgress,onSourceImportRequest,request,mode,setFailed,setReady}
+  const context:AdminDojoDispatchContext={ownerGraphUser,matrixGraphRevision,selectedSourceElement,onMatrixGraphCheck,onMatrixGraphCommand,graphReview,controller,mounted,setInput,setRows,setBusy,setMatrixWorking,onNavigateView,activeView,navPending,moduleGraph,onInspectSourceLeaf,sourceSite,archiveRef,setMemoryStatus,setLeafEvents,setLeafCandidate,setLeafBefore,setLeafCompile,setLeafRunning,onComponentGraphCreated,onStressLeaf,onRepairFault,liveFault,onSourceLabelRequest,setLocatorWorking,setSourceDiagnosticWorking,rows,memoryReady,leafCandidate,sourceStatus,sourceJob,setModuleGraph,sourceDiagnosticsChanged,setGithubWorking,setNativeWorking,getToken,setAuditWorking,setAuditProgress,onSourceImportRequest,request,mode,setFailed,setReady}
+  const style=sourceStyleDispatch(context,text,displayQuestion);if(style){if(style instanceof Promise)await style;return}
   const planned=planDispatch(context,text,displayQuestion,manifestCommand);if(planned instanceof Promise){await planned;return}if(planned===null)return;text=planned
   const candidate=candidateDispatch(context,text,displayQuestion);if(candidate){if(candidate instanceof Promise)await candidate;return}
   setInput('');setBusy(true);const c=new AbortController();controller.current=c
