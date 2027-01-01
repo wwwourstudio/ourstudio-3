@@ -1,0 +1,302 @@
+{"graphs":[
+{"parent":"design-229","graph":
+  {"name":"CI observation lifecycle (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["New commit and workflow IDs"],"outputs":["CI status receipt"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve actual run","purpose":"Resolve actual run","inputs":["New commit and workflow IDs"],"outputs":["Required check records"],"checks":["No stale CI from prior commit"]},
+    {"name":"Assess required outcomes","purpose":"Assess required outcomes","inputs":["Current check conclusions"],"outputs":["CI status receipt"],"checks":["No success while checks pending"]}
+  ]}
+},
+{"parent":"design-230","graph":
+  {"name":"CI diagnostic mapping (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["Workflow log and pinned revision"],"outputs":["Affected graph leaf"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Parse actual check failure","purpose":"Parse actual check failure","inputs":["Workflow log and pinned revision"],"outputs":["Actionable diagnostic"],"checks":["Redact secrets"]},
+    {"name":"Map to dependency leaf","purpose":"Map to dependency leaf","inputs":["Diagnostic and source index"],"outputs":["Affected graph leaf"],"checks":["Unknown remains unresolved"]}
+  ]}
+},
+{"parent":"design-231","graph":
+  {"name":"Source promotion receipt (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["Returned commit ID and tree digest"],"outputs":["Immutable promotion record"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Bind actual Git commit","purpose":"Bind actual Git commit","inputs":["Returned commit ID and tree digest"],"outputs":["Commit evidence"],"checks":["Verify exact repository"]},
+    {"name":"Persist release ledger entry","purpose":"Persist release ledger entry","inputs":["Commit and candidate receipt"],"outputs":["Immutable promotion record"],"checks":["No duplicate or hidden update"]}
+  ]}
+},
+{"parent":"design-233","graph":
+  {"name":"Owner publish authority (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["Owner session and candidate identity"],"outputs":["Valid admission or denied state"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Capture explicit publish intent","purpose":"Capture explicit publish intent","inputs":["Owner session and candidate identity"],"outputs":["Scoped publish approval"],"checks":["Approval bound to exact candidate"]},
+    {"name":"Recheck release authority","purpose":"Recheck release authority","inputs":["Current grant and intended target"],"outputs":["Valid admission or denied state"],"checks":["Revoked or changed candidate requires reapproval"]}
+  ]}
+},
+{"parent":"design-234","graph":
+  {"name":"Exact artifact qualification (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["Candidate digest and compile output"],"outputs":["Qualified release manifest"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve compiled artifact manifest","purpose":"Resolve compiled artifact manifest","inputs":["Candidate digest and compile output"],"outputs":["Pinned artifact"],"checks":["No modifications after gate"]},
+    {"name":"Verify benchmark and artifact binding","purpose":"Verify benchmark and artifact binding","inputs":["Quality evidence and exact candidate"],"outputs":["Qualified release manifest"],"checks":["No publish on below-benchmark result"]}
+  ]}
+},
+{"parent":"design-235","graph":
+  {"name":"Hosting target verification (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["Owner grant and selected hosting project"],"outputs":["Bound destination receipt"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve approved host account","purpose":"Resolve approved host account","inputs":["Owner grant and selected hosting project"],"outputs":["Scoped target identity"],"checks":["Reject unrelated account"]},
+    {"name":"Verify domain association","purpose":"Verify domain association","inputs":["Target and expected domain"],"outputs":["Bound destination receipt"],"checks":["No unauthorized domain change"]}
+  ]}
+},
+{"parent":"design-236","graph":
+  {"name":"Deploy execution lifecycle (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["Verified manifest and target grant"],"outputs":["Actual deployment receipt"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Stage approved artifact","purpose":"Stage approved artifact","inputs":["Verified manifest and target grant"],"outputs":["Deployment input bundle"],"checks":["No additional artifact or service change"]},
+    {"name":"Observe deploy result","purpose":"Observe deploy result","inputs":["Adapter response and release ID"],"outputs":["Actual deployment receipt"],"checks":["Pending/failure not live"]}
+  ]}
+},
+{"parent":"design-237","graph":
+  {"name":"HTTPS readback lifecycle (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["Expected deployment route and digest"],"outputs":["Readback report"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Read targeted public artifact","purpose":"Read targeted public artifact","inputs":["Expected deployment route and digest"],"outputs":["Observed artifact bytes"],"checks":["Only authorized hosting target"]},
+    {"name":"Compare artifact bytes","purpose":"Compare artifact bytes","inputs":["Expected and actual manifest"],"outputs":["Readback report"],"checks":["Any mismatch remains unresolved"]}
+  ]}
+},
+{"parent":"design-238","graph":
+  {"name":"Live behavior verification (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["Approved routes and release policy"],"outputs":["Live behavior evidence"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Select required behavior checks","purpose":"Select required behavior checks","inputs":["Approved routes and release policy"],"outputs":["Scoped smoke test plan"],"checks":["No write or customer data mutation"]},
+    {"name":"Observe expected behavior","purpose":"Observe expected behavior","inputs":["Verified live revision and checks"],"outputs":["Live behavior evidence"],"checks":["Reject missing/incorrect route"]}
+  ]}
+},
+{"parent":"design-239","graph":
+  {"name":"Release evidence finalization (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["Compile, benchmark, commit, CI, deployment/readback"],"outputs":["Auditable release state"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Gather release evidence","purpose":"Gather release evidence","inputs":["Compile, benchmark, commit, CI, deployment/readback"],"outputs":["Complete release evidence chain"],"checks":["All required receipts exact revision"]},
+    {"name":"Write final release receipt","purpose":"Write final release receipt","inputs":["Qualified evidence and publication scope"],"outputs":["Auditable release state"],"checks":["No published status if unresolved"]}
+  ]}
+},
+{"parent":"design-241","graph":
+  {"name":"Prior revision selection (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["Owner project and requested prior version"],"outputs":["Immutable rollback plan"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Read verified release ledger","purpose":"Read verified release ledger","inputs":["Owner project and requested prior version"],"outputs":["Eligible rollback version"],"checks":["Only verified matching project"]},
+    {"name":"Pin rollback target","purpose":"Pin rollback target","inputs":["Selected prior release and digest"],"outputs":["Immutable rollback plan"],"checks":["Do not replace current history silently"]}
+  ]}
+},
+{"parent":"design-242","graph":
+  {"name":"Rollback impact preview (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["Current and prior graph/source"],"outputs":["Reviewable rollback scope"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Compare schema and capability versions","purpose":"Compare schema and capability versions","inputs":["Current and prior graph/source"],"outputs":["Affected dependency list"],"checks":["Detect incompatible data migration"]},
+    {"name":"Present approval impact","purpose":"Present approval impact","inputs":["Affected routes/data and candidate plan"],"outputs":["Reviewable rollback scope"],"checks":["No destructive mutation until approved"]}
+  ]}
+},
+{"parent":"design-243","graph":
+  {"name":"Restore exact tree (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["Prior SHA and manifest"],"outputs":["New rollback candidate"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve prior immutable source","purpose":"Resolve prior immutable source","inputs":["Prior SHA and manifest"],"outputs":["Verified prior tree"],"checks":["Digest matches ledger"]},
+    {"name":"Create restore draft","purpose":"Create restore draft","inputs":["Prior tree and current parent"],"outputs":["New rollback candidate"],"checks":["Current history preserved"]}
+  ]}
+},
+{"parent":"design-244","graph":
+  {"name":"Rollback nonforce commit (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["Approved repo and rollback candidate"],"outputs":["Non-force commit receipt"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Check expected current head","purpose":"Check expected current head","inputs":["Approved repo and rollback candidate"],"outputs":["Eligible parent commit"],"checks":["Reject divergence"]},
+    {"name":"Record new restore commit","purpose":"Record new restore commit","inputs":["Verified candidate and approval"],"outputs":["Non-force commit receipt"],"checks":["No history rewrite"]}
+  ]}
+},
+{"parent":"design-245","graph":
+  {"name":"Rollback compile qualification (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["Rollback candidate and compiler manifest"],"outputs":["Qualified rollback candidate"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Run pinned restore checks","purpose":"Run pinned restore checks","inputs":["Rollback candidate and compiler manifest"],"outputs":["Compile outcome"],"checks":["Required gates pass"]},
+    {"name":"Validate quality compatibility","purpose":"Validate quality compatibility","inputs":["Restore benchmark and current policy"],"outputs":["Qualified rollback candidate"],"checks":["Failed or unsafe restore blocks"]}
+  ]}
+},
+{"parent":"design-246","graph":
+  {"name":"Rollback deployment lifecycle (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["Owner grant and restore candidate"],"outputs":["Deployment receipt"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve approved rollback target","purpose":"Resolve approved rollback target","inputs":["Owner grant and restore candidate"],"outputs":["Scoped publish target"],"checks":["No other environment changes"]},
+    {"name":"Deploy and observe","purpose":"Deploy and observe","inputs":["Verified artifact and target"],"outputs":["Deployment receipt"],"checks":["No claim until completion"]}
+  ]}
+},
+{"parent":"design-247","graph":
+  {"name":"Rollback live verification (Axiom workflow)","purpose":"Decompose the existing release record into planned checked operations.","inputs":["Expected rollback digest and route"],"outputs":["Auditable restore receipt"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Read restored revision","purpose":"Read restored revision","inputs":["Expected rollback digest and route"],"outputs":["Live rollback readback"],"checks":["Exact bytes match"]},
+    {"name":"Retain previous history and evidence","purpose":"Retain previous history and evidence","inputs":["Prior/current release ledger"],"outputs":["Auditable restore receipt"],"checks":["No lost notes or erased before state"]}
+  ]}
+},
+{"parent":"design-114","graph":
+  {"name":"Wordmark asset resolution (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Brand kit logo variants and surface"],"outputs":["Accessible logo display"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Select approved asset","purpose":"Select approved asset","inputs":["Brand kit logo variants and surface"],"outputs":["Correct logo variant"],"checks":["No improvised brand substitution"]},
+    {"name":"Verify image rendering","purpose":"Verify image rendering","inputs":["Variant dimensions and background"],"outputs":["Accessible logo display"],"checks":["Preserve aspect ratio and contrast"]}
+  ]}
+},
+{"parent":"design-115","graph":
+  {"name":"Palette resolution (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Brand and appearance token maps"],"outputs":["Contrast findings"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Read semantic colors","purpose":"Read semantic colors","inputs":["Brand and appearance token maps"],"outputs":["Resolved role colors"],"checks":["Valid CSS colors and stable role names"]},
+    {"name":"Measure foreground contrast","purpose":"Measure foreground contrast","inputs":["Text/icon colors and mapped backgrounds"],"outputs":["Contrast findings"],"checks":["Accessible states and no indiscriminate status color"]}
+  ]}
+},
+{"parent":"design-116","graph":
+  {"name":"Typography resolution (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Brand font and installed/approved resources"],"outputs":["Legible text layout"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Select font stack","purpose":"Select font stack","inputs":["Brand font and installed/approved resources"],"outputs":["Resolved typeface"],"checks":["Use licensed source and predictable fallback"]},
+    {"name":"Verify type metrics","purpose":"Verify type metrics","inputs":["Font scale, line height and viewport"],"outputs":["Legible text layout"],"checks":["No clipping and zoom supports 200%"]}
+  ]}
+},
+{"parent":"design-117","graph":
+  {"name":"Icon system resolution (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Action/severity and shared icon mapping"],"outputs":["Accessible icon control"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve icon role","purpose":"Resolve icon role","inputs":["Action/severity and shared icon mapping"],"outputs":["Consistent icon glyph"],"checks":["Correct meaning and accessible name"]},
+    {"name":"Verify icon presentation","purpose":"Verify icon presentation","inputs":["Size, contrast and focus state"],"outputs":["Accessible icon control"],"checks":["Gray default, severity color only as warranted"]}
+  ]}
+},
+{"parent":"design-118","graph":
+  {"name":"Spacing token evaluation (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Design system scale and component slot"],"outputs":["Layout report"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve spacing","purpose":"Resolve spacing","inputs":["Design system scale and component slot"],"outputs":["Computed spacing"],"checks":["No inconsistent arbitrary padding"]},
+    {"name":"Verify responsive bounds","purpose":"Verify responsive bounds","inputs":["Container width and token usage"],"outputs":["Layout report"],"checks":["No overflow at supported sizes"]}
+  ]}
+},
+{"parent":"design-119","graph":
+  {"name":"Button control behavior (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Action, availability and user role"],"outputs":["Single action result"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve interaction state","purpose":"Resolve interaction state","inputs":["Action, availability and user role"],"outputs":["Enabled/disabled/pressed state"],"checks":["No action while disabled"]},
+    {"name":"Verify accessible activation","purpose":"Verify accessible activation","inputs":["Keyboard pointer and focus input"],"outputs":["Single action result"],"checks":["Focus visible and no duplicate dispatch"]}
+  ]}
+},
+{"parent":"design-120","graph":
+  {"name":"Input control behavior (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Current value and validation schema"],"outputs":["Validated value or specific feedback"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Bind field model","purpose":"Bind field model","inputs":["Current value and validation schema"],"outputs":["Editable typed value"],"checks":["No accidental reset on re-render"]},
+    {"name":"Handle input and errors","purpose":"Handle input and errors","inputs":["Keyboard/paste and schema constraints"],"outputs":["Validated value or specific feedback"],"checks":["Accessible label and no sensitive logging"]}
+  ]}
+},
+{"parent":"design-121","graph":
+  {"name":"Menu control behavior (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Context and capability grants"],"outputs":["Selected action or restored focus"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve available actions","purpose":"Resolve available actions","inputs":["Context and capability grants"],"outputs":["Scoped action list"],"checks":["Do not show unauthorized action"]},
+    {"name":"Manage menu focus","purpose":"Manage menu focus","inputs":["Open/close/arrow/Escape events"],"outputs":["Selected action or restored focus"],"checks":["Keyboard navigation and click outside work"]}
+  ]}
+},
+{"parent":"design-122","graph":
+  {"name":"Modal lifecycle (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["User intent and content scope"],"outputs":["Restored focus or confirmation"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Open contextual modal","purpose":"Open contextual modal","inputs":["User intent and content scope"],"outputs":["Focused modal"],"checks":["One wrapper and accessible dialog title"]},
+    {"name":"Dismiss safely","purpose":"Dismiss safely","inputs":["Escape/close and pending edits"],"outputs":["Restored focus or confirmation"],"checks":["No silent loss of unsaved state"]}
+  ]}
+},
+{"parent":"design-123","graph":
+  {"name":"Loading and transition state (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Request state and previous content"],"outputs":["Stable content display"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Classify real async activity","purpose":"Classify real async activity","inputs":["Request state and previous content"],"outputs":["Truthful loading or transition"],"checks":["No infinite loader on settled request"]},
+    {"name":"Settle visual transition","purpose":"Settle visual transition","inputs":["Result/error and motion preference"],"outputs":["Stable content display"],"checks":["Reduced motion and focus preserved"]}
+  ]}
+},
+{"parent":"design-124","graph":
+  {"name":"Accessibility verification (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Component markup and interaction states"],"outputs":["Verification evidence"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Inspect semantic structure","purpose":"Inspect semantic structure","inputs":["Component markup and interaction states"],"outputs":["Accessibility findings"],"checks":["Labels, roles and hierarchy correct"]},
+    {"name":"Exercise keyboard and contrast","purpose":"Exercise keyboard and contrast","inputs":["Focus sequence and token colors"],"outputs":["Verification evidence"],"checks":["No keyboard trap or inaccessible actionable element"]}
+  ]}
+},
+{"parent":"design-125","graph":
+  {"name":"Motion preference adaptation (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["OS/browser preference and animation role"],"outputs":["Single transition or static highlight"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Read user motion preference","purpose":"Read user motion preference","inputs":["OS/browser preference and animation role"],"outputs":["Allowed motion mode"],"checks":["Respect reduced-motion setting"]},
+    {"name":"Apply bounded animation","purpose":"Apply bounded animation","inputs":["Visible target and allowed motion"],"outputs":["Single transition or static highlight"],"checks":["No continuous distracting status motion"]}
+  ]}
+},
+{"parent":"design-250","graph":
+  {"name":"Owner snapshot admission (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Owner UID and project scope"],"outputs":["Accepted snapshot or conflict"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Verify snapshot ownership","purpose":"Verify snapshot ownership","inputs":["Owner UID and project scope"],"outputs":["Scoped manifest"],"checks":["No cross-tenant graph read"]},
+    {"name":"Check snapshot version","purpose":"Check snapshot version","inputs":["Expected revision and digest"],"outputs":["Accepted snapshot or conflict"],"checks":["No stale overwrite"]}
+  ]}
+},
+{"parent":"design-251","graph":
+  {"name":"Snapshot chunk integrity (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Chunk count, size and digest list"],"outputs":["Authenticated assembled snapshot"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Validate manifest layout","purpose":"Validate manifest layout","inputs":["Chunk count, size and digest list"],"outputs":["Expected chunk index"],"checks":["Reject missing/extra chunk"]},
+    {"name":"Verify chunk payload","purpose":"Verify chunk payload","inputs":["Stored chunk bytes and expected hash"],"outputs":["Authenticated assembled snapshot"],"checks":["No partially assembled read"]}
+  ]}
+},
+{"parent":"design-252","graph":
+  {"name":"Node identity preservation (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Graph rows and existing stable IDs"],"outputs":["Preservation report"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Index immutable identities","purpose":"Index immutable identities","inputs":["Graph rows and existing stable IDs"],"outputs":["Unique identity map"],"checks":["No duplicate or reassigned node IDs"]},
+    {"name":"Compare revision identities","purpose":"Compare revision identities","inputs":["Previous and candidate graph"],"outputs":["Preservation report"],"checks":["Rename/move retain established IDs"]}
+  ]}
+},
+{"parent":"design-253","graph":
+  {"name":"Atomic revision transaction (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Current manifest revision and candidate base"],"outputs":["New atomic revision receipt"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Compare expected head","purpose":"Compare expected head","inputs":["Current manifest revision and candidate base"],"outputs":["Transaction eligibility"],"checks":["Conflict leaves previous state intact"]},
+    {"name":"Commit manifest","purpose":"Commit manifest","inputs":["Verified chunks and candidate digest"],"outputs":["New atomic revision receipt"],"checks":["No newly visible partial chunks"]}
+  ]}
+},
+{"parent":"design-254","graph":
+  {"name":"Bounded subgraph retrieval (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Owner scope and exact graph node"],"outputs":["Bounded child slice"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve requested root","purpose":"Resolve requested root","inputs":["Owner scope and exact graph node"],"outputs":["Authorized subgraph query"],"checks":["No unrelated branch expansion"]},
+    {"name":"Page requested children","purpose":"Page requested children","inputs":["Authorized index and page cursor"],"outputs":["Bounded child slice"],"checks":["Stable order; no duplicate or missing rows"]}
+  ]}
+},
+{"parent":"design-255","graph":
+  {"name":"Receipt index integrity (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Run, leaf, worker and graph revision"],"outputs":["Verified receipt metadata"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Bind receipt to exact identity","purpose":"Bind receipt to exact identity","inputs":["Run, leaf, worker and graph revision"],"outputs":["Index key"],"checks":["No latest-only alias"]},
+    {"name":"Read scoped receipt","purpose":"Read scoped receipt","inputs":["Owner and index key"],"outputs":["Verified receipt metadata"],"checks":["No cross-owner result or missing digest"]}
+  ]}
+},
+{"parent":"design-257","graph":
+  {"name":"Chat note encryption lifecycle (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Run/task identity and owner-visible content"],"outputs":["Ciphertext and digest"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Scope note payload","purpose":"Scope note payload","inputs":["Run/task identity and owner-visible content"],"outputs":["Authorized plaintext envelope"],"checks":["No secret material or unauthorized note content"]},
+    {"name":"Encrypt and persist","purpose":"Encrypt and persist","inputs":["Owner-bound key and scoped note"],"outputs":["Ciphertext and digest"],"checks":["Random nonce; no raw key export"]}
+  ]}
+},
+{"parent":"design-258","graph":
+  {"name":"Execution history identity (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Run, task, leaf and worker metadata"],"outputs":["Exact execution record"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Create linked identifiers","purpose":"Create linked identifiers","inputs":["Run, task, leaf and worker metadata"],"outputs":["Stable execution record key"],"checks":["All required IDs present"]},
+    {"name":"Resolve historical association","purpose":"Resolve historical association","inputs":["Requested IDs and revision"],"outputs":["Exact execution record"],"checks":["No inference from transcript alone"]}
+  ]}
+},
+{"parent":"design-259","graph":
+  {"name":"Source diff archival (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Pinned source revisions and changed leaves"],"outputs":["Archive digest and retrieval key"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Capture exact before/after","purpose":"Capture exact before/after","inputs":["Pinned source revisions and changed leaves"],"outputs":["Immutable source diff"],"checks":["Only intended code ranges"]},
+    {"name":"Persist protected diff","purpose":"Persist protected diff","inputs":["Encrypted diff and owner scope"],"outputs":["Archive digest and retrieval key"],"checks":["No plaintext shared storage"]}
+  ]}
+},
+{"parent":"design-260","graph":
+  {"name":"Historical archive retrieval (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Owner and specific run/leaf/revision"],"outputs":["Authenticated historical result"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Locate requested record","purpose":"Locate requested record","inputs":["Owner and specific run/leaf/revision"],"outputs":["Exact archive reference"],"checks":["Do not substitute latest record"]},
+    {"name":"Verify readback","purpose":"Verify readback","inputs":["Encrypted artifact and stored digest"],"outputs":["Authenticated historical result"],"checks":["Missing archives reported explicitly"]}
+  ]}
+},
+{"parent":"design-261","graph":
+  {"name":"Receipt digest verification (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Exact recorded receipt fields"],"outputs":["Integrity verdict"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Canonicalize receipt data","purpose":"Canonicalize receipt data","inputs":["Exact recorded receipt fields"],"outputs":["Canonical bytes"],"checks":["Deterministic encoding"]},
+    {"name":"Compare computed digest","purpose":"Compare computed digest","inputs":["Canonical bytes and stored checksum"],"outputs":["Integrity verdict"],"checks":["Mismatch rejects receipt"]}
+  ]}
+},
+{"parent":"design-262","graph":
+  {"name":"Reload restoration (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Owner session and saved revision"],"outputs":["Truthful resumed status"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Load latest valid checkpoint","purpose":"Load latest valid checkpoint","inputs":["Owner session and saved revision"],"outputs":["Restored history state"],"checks":["No wrong-owner or incomplete snapshot"]},
+    {"name":"Reconcile unfinished work","purpose":"Reconcile unfinished work","inputs":["Saved pending task and actual lease state"],"outputs":["Truthful resumed status"],"checks":["Never infer active worker from stale UI"]}
+  ]}
+},
+{"parent":"design-264","graph":
+  {"name":"Quota admission control (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Provider usage and local capacity"],"outputs":["Allow, throttle or overflow decision"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Measure authorized quota","purpose":"Measure authorized quota","inputs":["Provider usage and local capacity"],"outputs":["Timestamped usage estimate"],"checks":["Unknown distinguished from zero"]},
+    {"name":"Evaluate next operation","purpose":"Evaluate next operation","inputs":["Expected reads/writes and headroom"],"outputs":["Allow, throttle or overflow decision"],"checks":["No unexpected paid plan"]}
+  ]}
+},
+{"parent":"design-265","graph":
+  {"name":"Encrypted checkpoint transaction (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Exact owner history revision and manifest"],"outputs":["Protected checkpoint evidence"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Capture consistent snapshot","purpose":"Capture consistent snapshot","inputs":["Exact owner history revision and manifest"],"outputs":["Checkpoint candidate"],"checks":["No partial or mixed-revision backup"]},
+    {"name":"Encrypt and attest","purpose":"Encrypt and attest","inputs":["Owner key, snapshot and checksum"],"outputs":["Protected checkpoint evidence"],"checks":["Verify readback before backup success"]}
+  ]}
+},
+{"parent":"design-266","graph":
+  {"name":"Local overflow transition (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Usage threshold and approved local destination"],"outputs":["Owner-local backup receipt"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Detect imminent limit","purpose":"Detect imminent limit","inputs":["Usage threshold and approved local destination"],"outputs":["Overflow eligibility"],"checks":["No surprise data transfer"]},
+    {"name":"Write and verify local checkpoint","purpose":"Write and verify local checkpoint","inputs":["Protected bytes and available capacity"],"outputs":["Owner-local backup receipt"],"checks":["No cloud deletion or raw secrets"]}
+  ]}
+},
+{"parent":"design-267","graph":
+  {"name":"Drive backup routing (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Owner-approved Drive folder and grant"],"outputs":["Drive backup receipt"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Verify destination consent","purpose":"Verify destination consent","inputs":["Owner-approved Drive folder and grant"],"outputs":["Authorized backup target"],"checks":["No unapproved shared folder"]},
+    {"name":"Upload protected checkpoint","purpose":"Upload protected checkpoint","inputs":["Encrypted artifact and digest"],"outputs":["Drive backup receipt"],"checks":["Verify exact checksum and owner access"]}
+  ]}
+},
+{"parent":"design-268","graph":
+  {"name":"Restore evidence (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Owner binding and backup digest"],"outputs":["Restore verification evidence"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Verify candidate checkpoint","purpose":"Verify candidate checkpoint","inputs":["Owner binding and backup digest"],"outputs":["Qualified restore artifact"],"checks":["Reject wrong-owner or tampered state"]},
+    {"name":"Compare isolated restored state","purpose":"Compare isolated restored state","inputs":["Expected record IDs and restored records"],"outputs":["Restore verification evidence"],"checks":["No live overwrite"]}
+  ]}
+},
+{"parent":"design-269","graph":
+  {"name":"Revision conflict recovery (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Expected head and observed head"],"outputs":["Merged or review-required candidate"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Identify divergent revisions","purpose":"Identify divergent revisions","inputs":["Expected head and observed head"],"outputs":["Conflict report"],"checks":["No last-write-wins auto overwrite"]},
+    {"name":"Prepare reconciliation candidate","purpose":"Prepare reconciliation candidate","inputs":["Both manifests and owner-approved edits"],"outputs":["Merged or review-required candidate"],"checks":["Retain originals"]}
+  ]}
+},
+{"parent":"design-271","graph":
+  {"name":"Reuse consent decision (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Data provenance and contributor grant"],"outputs":["Eligibility decision"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Locate relevant consent","purpose":"Locate relevant consent","inputs":["Data provenance and contributor grant"],"outputs":["Allowed reuse scope"],"checks":["No implicit consent"]},
+    {"name":"Check revocation and scope","purpose":"Check revocation and scope","inputs":["Consent record and target capability"],"outputs":["Eligibility decision"],"checks":["Deny expired/revoked consent"]}
+  ]}
+},
+{"parent":"design-272","graph":
+  {"name":"Private context removal (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Candidate and site-specific data mapping"],"outputs":["Sanitized artifact receipt"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Identify sensitive fields","purpose":"Identify sensitive fields","inputs":["Candidate and site-specific data mapping"],"outputs":["Redaction plan"],"checks":["No customer details in shared output"]},
+    {"name":"Verify sanitized candidate","purpose":"Verify sanitized candidate","inputs":["Redacted artifact and privacy scan"],"outputs":["Sanitized artifact receipt"],"checks":["Fail closed on unresolved sensitive content"]}
+  ]}
+},
+{"parent":"design-273","graph":
+  {"name":"Capability qualification admission (Axiom workflow)","purpose":"Decompose existing infrastructure or design workflow into planned checked operations.","inputs":["Candidate immutable version and benchmark"],"outputs":["Approved reference"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Check qualification receipts","purpose":"Check qualification receipts","inputs":["Candidate immutable version and benchmark"],"outputs":["Qualified or planned state"],"checks":["No fake verified status"]},
+    {"name":"Resolve compatible contract","purpose":"Resolve compatible contract","inputs":["Accepted version and requested site capability"],"outputs":["Approved reference"],"checks":["No unqualified executable fallback"]}
+  ]}
+}
+]}

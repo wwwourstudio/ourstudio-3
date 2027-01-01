@@ -2,9 +2,14 @@ import {graphBlueprintDescriptors,loadGraphBlueprint,blueprintParentPath} from '
 import {applyMatrixCommand,type MatrixDraft} from './matrixGraphDraft'
 import {sha256} from './releaseProtocol'
 import type {NaturalGraphReview,NaturalGraphReviewCard} from './naturalGraphPlanner'
-export function listProtectedGraphBlueprints(){
- const rows=graphBlueprintDescriptors('protected')
- return 'Available reusable Axiom blueprints (planned, not runtime-qualified): '+rows.map(r=>r.name+' ['+r.id+'] · '+r.records+' records · '+r.depth+' layers').join('; ')+'. Show graph blueprint <exact name or ID> to inspect one blueprint. No graph changed.'
+export function listProtectedGraphBlueprints(filter?:string,page=1){
+ const rows=graphBlueprintDescriptors('protected'),family=(d:typeof rows[number])=>d.family??'core',families=new Map<string,{blueprints:number;records:number}>()
+ for(const d of rows){const f=family(d),prior=families.get(f)??{blueprints:0,records:0};families.set(f,{blueprints:prior.blueprints+1,records:prior.records+d.records})}
+ if(!filter)return 'Available reusable Axiom blueprints (planned, not runtime-qualified): '+rows.length+' blueprints / '+rows.reduce((n,d)=>n+d.records,0)+' records. '+[...families].map(([id,v])=>id+' · '+v.blueprints+' blueprints, '+v.records+' records').join('; ')+'. Show graph blueprints <family or filter> to browse exact names; then Show graph blueprint <ID> to inspect one. No graph changed.'
+ const term=filter.normalize('NFKC').toLowerCase().trim(),exactFamily=rows.filter(d=>family(d).toLowerCase()===term),matches=exactFamily.length?exactFamily:rows.filter(d=>[d.id,d.name,family(d)].some(s=>s.toLowerCase().includes(term)))
+ if(!matches.length)return 'No authorized blueprint matched '+filter+'. Show graph blueprints to see available families. No graph changed.'
+ const size=8,total=Math.ceil(matches.length/size),p=Math.max(1,Math.min(total,Math.floor(page)||1)),shown=matches.slice((p-1)*size,p*size)
+ return 'Blueprints matching '+filter+' · Page '+p+' of '+total+' ('+matches.length+' found). '+shown.map(r=>r.name+' ['+r.id+'] · '+r.records+' records · '+r.depth+' layers'+(r.batch?' · batch '+r.batch+' of '+r.batchCount:'')).join('; ')+'. '+(p<total?'Show graph blueprints '+filter+' page '+(p+1)+' for more. ':'')+' Show graph blueprint <ID> to inspect one. No graph changed.'
 }
 export async function proposeBlueprintGraph(owner:string,draft:MatrixDraft,query:string,current:()=>boolean):Promise<{message:string;review?:NaturalGraphReview}>{
  if(!owner||!current())throw Error('Protected owner graph authorization unavailable.')

@@ -1,0 +1,260 @@
+{"graphs":[
+{"parent":"design-88","graph":
+  {"name":"Context action execution contracts (Axiom UI)","purpose":"One menu presents actual qualified actions; protected source routes are distinct from ordinary draft mutations.","inputs":["Selection ID","Current workspace","Page revision"],"outputs":["Qualified action and evidence"],"checks":["All actions respect actual mode and existing eligibility"],"children":[
+    {"name":"A/B AI Builder","purpose":"Compare two independently verified choices for the same rendered scope; no automatic adoption.","inputs":["Selected element","Draft revision"],"outputs":["A/B comparison and chosen draft"],"checks":["Source mode disabled until qualified"],"children":[
+      {"name":"Candidate comparison lifecycle","purpose":"Compare two independently verified choices for the same rendered scope; no automatic adoption.","inputs":["Selected element","Draft revision"],"outputs":["A/B comparison and chosen draft"],"checks":["Source mode disabled until qualified"],"children":[
+        {"name":"Resolve eligible comparison","purpose":"Plan only supported roles and leaf-level changes.","inputs":["Selection"],"outputs":["Two pinned plans"],"checks":["Unsupported protected source A/B stays unavailable"],"children":[
+          {"name":"Validate single graph instance","purpose":"Resolve selected ID and unique page occurrence; reject shared or multi-selected elements.","inputs":["Selected element","Renderer graph","Current page"],"outputs":["Exact comparison scope"],"checks":["One allowed leaf or explicit site accent"]},
+          {"name":"Choose role-specific variants","purpose":"Derive two different allowed font sizes, corner radii, spacing or accent values.","inputs":["Graph selection role","Current parameters"],"outputs":["Two typed graph edit plans"],"checks":["Distinct value pair, same property and scope"]}
+        ]},
+        {"name":"Execute and independently verify","purpose":"Use existing graph pair worker path and isolate both variants.","inputs":["Pair plans"],"outputs":["Verified options"],"checks":["Both options independently pass"],"children":[
+          {"name":"Bind identical base revision","purpose":"Pin owner, project, version, original graph and both options.","inputs":["Original site draft","Two plans"],"outputs":["Pair input identity"],"checks":["No writes before choice"]},
+          {"name":"Run two scoped graph edits","purpose":"Execute candidate A then B with the existing local lease.","inputs":["Pair input identity"],"outputs":["Candidate A and B receipts"],"checks":["Distinct digests; no learned-model claim"]},
+          {"name":"Verify option renderers","purpose":"Check exact candidate scope, allowed change and rendered result.","inputs":["Pair receipts","Original graph"],"outputs":["Verified comparison options"],"checks":["No unrelated diff"]}
+        ]},
+        {"name":"Review and adopt exact option","purpose":"Commit only the owner's selected valid candidate.","inputs":["Owner choice"],"outputs":["Candidate adoption receipt"],"checks":["Neither source main nor publication changes"],"children":[
+          {"name":"Preview options without mutation","purpose":"Display A/B variations and restore base on hover/close.","inputs":["Verified candidates"],"outputs":["Review interface"],"checks":["No draft mutation while previewing"]},
+          {"name":"Apply selected version","purpose":"Recheck current owner/project/revision and selected digest before ordinary draft commit.","inputs":["Explicit option choice","Pair receipt"],"outputs":["New draft revision or blocked choice"],"checks":["Stale choice rejected"]}
+        ]}
+      ]}
+    ]},
+    {"name":"Edit text menu","purpose":"Select the content inspector or exact protected source text proposal.","inputs":["Graph selection"],"outputs":["Text-edit workflow"],"checks":["Selection remains current"],"children":[
+      {"name":"Text control lifecycle","purpose":"Select the content inspector or exact protected source text proposal.","inputs":["Graph selection"],"outputs":["Text-edit workflow"],"checks":["Selection remains current"],"children":[
+        {"name":"Identify editable text role","purpose":"Inspect graph and mode before opening editing.","inputs":["Selection"],"outputs":["Text control route"],"checks":["Correct workspace mode"],"children":[
+          {"name":"Resolve text-bearing element","purpose":"Distinguish text/button/link from media/container by actual rendered role.","inputs":["Selected element","Current renderer graph"],"outputs":["Text capability verdict"],"checks":["No content edit for non-text element"]},
+          {"name":"Choose scoped content route","purpose":"Open ordinary content inspector or SourceProjectSelection literal label editor.","inputs":["Editable text role","Workspace mode"],"outputs":["Focused text control"],"checks":["No source changes on menu click"]}
+        ]},
+        {"name":"Validate and apply requested text","purpose":"Keep text changes tied to exact owner draft or source candidate.","inputs":["Text intent"],"outputs":["Scoped change result"],"checks":["Source mode requires qualified Dojo route"],"children":[
+          {"name":"Bind original and intended text","purpose":"Capture original value and owner input for exact leaf/context.","inputs":["Selected control","Draft version"],"outputs":["Text edit intent"],"checks":["No silent assumption"]},
+          {"name":"Apply permitted text edit","purpose":"Use ordinary updateElementText or source exact label proposal; protected source remains candidate until compiled.","inputs":["Text intent","Scope"],"outputs":["Draft revision or candidate"],"checks":["No preview-only source save"]}
+        ]}
+      ]}
+    ]},
+    {"name":"Swap media menu","purpose":"Open appropriate media mode for selected image, video or hero.","inputs":["Media selection"],"outputs":["Media panel or draft result"],"checks":["Only authorized assets"],"children":[
+      {"name":"Authorized media transition","purpose":"Open appropriate media mode for selected image, video or hero.","inputs":["Media selection"],"outputs":["Media panel or draft result"],"checks":["Only authorized assets"],"children":[
+        {"name":"Resolve media target","purpose":"Bind actual rendered media or hero node.","inputs":["Selected media"],"outputs":["Media tool availability"],"checks":["Target identity verified"],"children":[
+          {"name":"Check media role and page","purpose":"Resolve media target id, type and current page.","inputs":["Selected graph element"],"outputs":["Media selection contract"],"checks":["No unrelated asset replacement"]},
+          {"name":"Open library panel","purpose":"Set content tab with library mode in ordinary editor; source mode does not pretend arbitrary media swap works.","inputs":["Media selection","Workspace mode"],"outputs":["Focused media panel or blocker"],"checks":["Protected source restrictions remain"]}
+        ]},
+        {"name":"Review media replacement","purpose":"Use authorized asset or qualified generation/edit when available.","inputs":["Media input"],"outputs":["Draft media candidate"],"checks":["No unrelated content changes"],"children":[
+          {"name":"Validate selected asset type and ownership","purpose":"Check file or URL source, image/video MIME and project scope.","inputs":["Chosen asset","Current owner"],"outputs":["Admitted media input"],"checks":["Unsupported type blocked"]},
+          {"name":"Commit exact media override","purpose":"Apply admitted media to selected ordinary draft ID and show truthful preview; source graph mutation requires separate qualified editing.","inputs":["Admitted media","Selected ID"],"outputs":["Scoped media override"],"checks":["No silent source or provider operation"]}
+        ]}
+      ]}
+    ]},
+    {"name":"Style and font menu","purpose":"Navigate to appropriate styling controls based on selected renderer role.","inputs":["Selected component"],"outputs":["Style editing path"],"checks":["Style controls are role-specific"],"children":[
+      {"name":"Declared style edit cycle","purpose":"Navigate to appropriate styling controls based on selected renderer role.","inputs":["Selected component"],"outputs":["Style editing path"],"checks":["Style controls are role-specific"],"children":[
+        {"name":"Resolve property eligibility","purpose":"Bind graph parameters and exact renderer role.","inputs":["Selection"],"outputs":["Style route"],"checks":["Field allowlist preserved"],"children":[
+          {"name":"Read declared style contract","purpose":"Find writable declared CSS keys and effective inherited values.","inputs":["Graph instance","Style state"],"outputs":["Allowed style fields"],"checks":["No arbitrary CSS injection"]},
+          {"name":"Open correct inspector role","purpose":"Route selected text/container/button/media to existing style tab; protected mode exposes static CSS class only.","inputs":["Allowed fields","Workspace mode"],"outputs":["Focused style panel"],"checks":["No unsupported rich source controls"]}
+        ]},
+        {"name":"Preview and commit style","purpose":"Stage bounded candidate and update only approved field.","inputs":["Style field"],"outputs":["Candidate change"],"checks":["Unrelated fields preserved"],"children":[
+          {"name":"Validate requested style value","purpose":"Normalize CSS value type/range and token ownership.","inputs":["Property key","Owner value"],"outputs":["Validated style patch"],"checks":["Reject unsafe or undeclared value"]},
+          {"name":"Commit or route exact proposal","purpose":"Ordinary draft merges approved patch; protected source must prepare exact class token change through Dojo.","inputs":["Validated patch","Workspace scope"],"outputs":["Draft update or code candidate"],"checks":["No publish or preview-only source write"]}
+        ]}
+      ]}
+    ]},
+    {"name":"Layout and spacing menu","purpose":"Navigate to role-appropriate geometry and spacing tools.","inputs":["Selected element"],"outputs":["Layout edit workflow"],"checks":["No unrestricted layout mutation"],"children":[
+      {"name":"Responsive layout edit cycle","purpose":"Navigate to role-appropriate geometry and spacing tools.","inputs":["Selected element"],"outputs":["Layout edit workflow"],"checks":["No unrestricted layout mutation"],"children":[
+        {"name":"Read selected layout requirements","purpose":"Measure current geometry and constraints.","inputs":["Selection"],"outputs":["Layout route"],"checks":["Current page version"],"children":[
+          {"name":"Identify layout kind","purpose":"Distinguish section, container, text, media and list record.","inputs":["Selected graph instance"],"outputs":["Layout role"],"checks":["No wrong target"]},
+          {"name":"Open layout tools","purpose":"Focus layout tab and applicable theme/spacing controls; protected source uses explicit static classes only.","inputs":["Layout role","Workspace mode"],"outputs":["Focused layout control"],"checks":["No unqualified source transform"]}
+        ]},
+        {"name":"Validate layout edit","purpose":"Check requested units and constraints before commit.","inputs":["Layout intent"],"outputs":["Verified candidate geometry"],"checks":["Responsive validation remains separate"],"children":[
+          {"name":"Normalize requested geometry","purpose":"Validate width/height, margin/padding, ratio or alignment against field contract.","inputs":["Requested value","Unit/role rules"],"outputs":["Scoped geometry patch"],"checks":["No invalid ranges"]},
+          {"name":"Commit and verify rendered geometry","purpose":"Apply ordinary draft patch; schedule responsive evidence and retain undo; source requires qualified proposal.","inputs":["Geometry patch","Exact revision"],"outputs":["New draft or blocker"],"checks":["No unsupported source save"]}
+        ]}
+      ]}
+    ]},
+    {"name":"Motion and shader menu","purpose":"Route selected element to bounded animation controls.","inputs":["Selection"],"outputs":["Motion editing path"],"checks":["Reduced motion verification"],"children":[
+      {"name":"Supported motion edit cycle","purpose":"Route selected element to bounded animation controls.","inputs":["Selection"],"outputs":["Motion editing path"],"checks":["Reduced motion verification"],"children":[
+        {"name":"Resolve motion capability","purpose":"Distinguish current implemented preset runtime from planned shader authoring.","inputs":["Selection"],"outputs":["Motion controls"],"checks":["Qualified runtime only"],"children":[
+          {"name":"Load existing animation parameters","purpose":"Read scroll, hover, shader, trigger, strength and speed values.","inputs":["Element ID","Animation override"],"outputs":["Motion state"],"checks":["No fabricated shader support"]},
+          {"name":"Open motion inspector","purpose":"Set motion tab for ordinary editor; protected source uses class proposal if supported.","inputs":["Motion state","Workspace mode"],"outputs":["Focused motion controls"],"checks":["No runtime mutation on menu open"]}
+        ]},
+        {"name":"Apply bounded preview","purpose":"Check preset compatibility and explicit owner selection.","inputs":["Motion intent"],"outputs":["Motion edit result"],"checks":["No invented rendering receipt"],"children":[
+          {"name":"Validate preset and trigger","purpose":"Accept only declared motion/hover/shader preset values and measured parameters.","inputs":["Selected animation preset","Trigger settings"],"outputs":["Motion patch"],"checks":["No arbitrary shader code"]},
+          {"name":"Preview then persist allowed animation","purpose":"Send exact animation preview and scoped ordinary override; honor reduced-motion and source restrictions.","inputs":["Validated motion patch"],"outputs":["Draft motion candidate"],"checks":["No unqualified source change"]}
+        ]}
+      ]}
+    ]},
+    {"name":"View dependency","purpose":"Open the exact live graph branch inspector, not a generic source view.","inputs":["Selected element"],"outputs":["Exact dependency view"],"checks":["No source edits"],"children":[
+      {"name":"Dependency navigation transaction","purpose":"Open the exact live graph branch inspector, not a generic source view.","inputs":["Selected element"],"outputs":["Exact dependency view"],"checks":["No source edits"],"children":[
+        {"name":"Resolve current dependency identity","purpose":"Use renderer and dependency maps rather than label matching.","inputs":["Selection"],"outputs":["Validated graph branch ID"],"checks":["Current revision only"],"children":[
+          {"name":"Locate unique selected dependency","purpose":"Resolve selected ID in active page's current element/dependency map.","inputs":["Graph selection","Current project/page"],"outputs":["Exact dependency ID"],"checks":["No ambiguous graph route"]},
+          {"name":"Revalidate before navigation","purpose":"Compare current project, page, version and live resolver output to prior ID.","inputs":["Stored dependency ID","Live graph"],"outputs":["Current target or stale result"],"checks":["Stale selection blocked"]}
+        ]},
+        {"name":"Navigate and inspect exact component","purpose":"Keep dependency graph mode intact.","inputs":["Validated target"],"outputs":["Inspector route"],"checks":["No draft change"],"children":[
+          {"name":"Open dependency inspector","purpose":"Switch to graph workspace and focus exact component ID.","inputs":["Current target ID"],"outputs":["Opened inspector"],"checks":["No separate code-first screen"]},
+          {"name":"Return to original branch","purpose":"Preserve graph path, selection and Back to graph navigation.","inputs":["Selected component context"],"outputs":["Restored branch"],"checks":["No loss of unrelated page state"]}
+        ]}
+      ]}
+    ]},
+    {"name":"Show and Hide","purpose":"Toggle visibility on eligible page-owned elements while retaining content.","inputs":["Selected record"],"outputs":["Visibility changes"],"checks":["No public release"],"children":[
+      {"name":"Reversible visibility transaction","purpose":"Toggle visibility on eligible page-owned elements while retaining content.","inputs":["Selected record"],"outputs":["Visibility changes"],"checks":["No public release"],"children":[
+        {"name":"Admit visibility change","purpose":"Use canHideElement and current state.","inputs":["Selected element"],"outputs":["Admitted toggle"],"checks":["Scope and role checked"],"children":[
+          {"name":"Recheck page-owned eligibility","purpose":"Resolve selected ID and reject shared, linked or unsupported item.","inputs":["Selected ID","Current site/page"],"outputs":["Visibility eligibility"],"checks":["Protected source visibility disabled"]},
+          {"name":"Derive exact visibility toggle","purpose":"Read hiddenOnPage current record and choose opposite state.","inputs":["Current visibility"],"outputs":["Visibility intent"],"checks":["No duplicate active hidden ID"]}
+        ]},
+        {"name":"Apply reversible visibility","purpose":"Keep content and overrides intact.","inputs":["Admitted toggle"],"outputs":["Draft visibility receipt"],"checks":["Not deletion"],"children":[
+          {"name":"Update visibility set and commit","purpose":"Use setElementHidden on exact page; record prior revision.","inputs":["Admitted toggle","Draft"],"outputs":["Page visibility revision"],"checks":["No record or asset deletion"]},
+          {"name":"Refresh selection and undo","purpose":"Clear hidden selection, show restore affordance and restore if requested.","inputs":["Committed toggle","Prior version"],"outputs":["UI state and undo path"],"checks":["Show restores existing content"]}
+        ]}
+      ]}
+    ]},
+    {"name":"Delete review","purpose":"Require safe deletion target and explicit confirmation.","inputs":["Owned selected element"],"outputs":["Reviewed deletion"],"checks":["No source/public mutation"],"children":[
+      {"name":"Reviewed deletion transaction","purpose":"Require safe deletion target and explicit confirmation.","inputs":["Owned selected element"],"outputs":["Reviewed deletion"],"checks":["No source/public mutation"],"children":[
+        {"name":"Determine eligible deletion target","purpose":"Distinguish removing page section, record and optional parent confirmation.","inputs":["Selection"],"outputs":["Delete preview"],"checks":["No mutation before confirmation"],"children":[
+          {"name":"Resolve safe delete target","purpose":"Use safeDeleteTarget plus current page ownership; reject shared or last required item.","inputs":["Selected ID","Current draft"],"outputs":["Owned target or blocker"],"checks":["Protected source deletion unavailable"]},
+          {"name":"Describe scope before confirmation","purpose":"Explain section vs owned record and retained reusable content; parent deletion only if actual callback is supplied.","inputs":["Safe delete target"],"outputs":["Confirmation summary"],"checks":["No hidden side effects"]}
+        ]},
+        {"name":"Confirm and persist removal","purpose":"Apply only the reviewed target on current version.","inputs":["Confirmation"],"outputs":["Delete or cancel receipt"],"checks":["Undo available"],"children":[
+          {"name":"Revalidate immediately on confirm","purpose":"Check target still exists and same ownership/current scope.","inputs":["Explicit confirm","Reviewed target"],"outputs":["Authorized delete intent"],"checks":["Stale target denied"]},
+          {"name":"Delete exact owned element","purpose":"Use deleteOwnedElement; remove only record overrides or page section binding; store undo revision.","inputs":["Delete intent","Current site"],"outputs":["New draft revision"],"checks":["Other items and shared content retained"]},
+          {"name":"Cancel without mutation","purpose":"Close confirmation or return to menu and preserve prior state.","inputs":["Cancel action"],"outputs":["Unmodified draft"],"checks":["No delete handler invoked"]}
+        ]}
+      ]}
+    ]},
+    {"name":"Select parent element","purpose":"Navigate one structural level upward without editing.","inputs":["Selected element"],"outputs":["Parent selection"],"checks":["Current renderer graph"],"children":[
+      {"name":"Parent navigation transaction","purpose":"Navigate one structural level upward without editing.","inputs":["Selected element"],"outputs":["Parent selection"],"checks":["Current renderer graph"],"children":[
+        {"name":"Resolve parent node","purpose":"Use actual graph shape and parent relationship.","inputs":["Selection"],"outputs":["Parent descriptor"],"checks":["Exact parent only"],"children":[
+          {"name":"Read stable parent ID","purpose":"Find direct parent of current ID in renderer graph.","inputs":["Selected leaf","Current graph"],"outputs":["Parent ID"],"checks":["No guessed hierarchy"]},
+          {"name":"Construct parent descriptor","purpose":"Read renderer role/tag and style metadata.","inputs":["Parent ID","Rendered graph"],"outputs":["Parent selection descriptor"],"checks":["Valid active-page element"]}
+        ]},
+        {"name":"Update selection and overlay","purpose":"Keep chosen context and focus coherent.","inputs":["Parent selection"],"outputs":["Updated UI context"],"checks":["No source change"],"children":[
+          {"name":"Select parent instance","purpose":"Set single selected item using descriptor.","inputs":["Parent descriptor"],"outputs":["Selected parent"],"checks":["Old child selection replaced"]},
+          {"name":"Refresh breadcrumbs and inspector","purpose":"Rebind overlay and context to current parent.","inputs":["Parent selection"],"outputs":["Visible parent controls"],"checks":["No draft mutation"]}
+        ]}
+      ]}
+    ]},
+    {"name":"Duplicate supported record","purpose":"Duplicate only existing supported page-owned record types.","inputs":["Supported record"],"outputs":["New draft record"],"checks":["Protected source duplicate disabled"],"children":[
+      {"name":"Typed duplication transaction","purpose":"Duplicate only existing supported page-owned record types.","inputs":["Supported record"],"outputs":["New draft record"],"checks":["Protected source duplicate disabled"],"children":[
+        {"name":"Resolve duplicable kind","purpose":"Use actual App menu eligibility for journey, pricing, testimonial, FAQ.","inputs":["Record selection"],"outputs":["Duplicate proposal"],"checks":["Supported collection only"],"children":[
+          {"name":"Identify owned record ID","purpose":"Bind selected ID to one supported record collection.","inputs":["Selection","Current draft"],"outputs":["Duplicable record source"],"checks":["No generic DOM clone"]},
+          {"name":"Allocate fresh stable identity","purpose":"Copy approved fields, generate unique record ID and prepare override treatment.","inputs":["Record source","Existing IDs"],"outputs":["New record proposal"],"checks":["No duplicate ID"]}
+        ]},
+        {"name":"Insert and verify draft record","purpose":"Persist only the new copy in correct collection.","inputs":["Duplicate proposal"],"outputs":["Draft revision"],"checks":["No source graph mutation"],"children":[
+          {"name":"Insert copy in owned list","purpose":"Use existing typed duplicate helper and maintain collection order/limits.","inputs":["Duplicate proposal","Current list"],"outputs":["Updated collection"],"checks":["Original remains unchanged"]},
+          {"name":"Select and verify copy","purpose":"Read exact new ID and render graph, retain undo version.","inputs":["Updated collection","Prior revision"],"outputs":["New record view and undo"],"checks":["No cross-page data leakage"]}
+        ]}
+      ]}
+    ]},
+    {"name":"Move earlier and later","purpose":"Reorder one supported element among siblings with exact boundary checks.","inputs":["Supported record"],"outputs":["Order candidate"],"checks":["No publish"],"children":[
+      {"name":"Sibling order transaction","purpose":"Reorder one supported element among siblings with exact boundary checks.","inputs":["Supported record"],"outputs":["Order candidate"],"checks":["No publish"],"children":[
+        {"name":"Resolve reorder contract","purpose":"Identify correct list and index; disable impossible direction.","inputs":["Selection"],"outputs":["Reorder intent"],"checks":["No unsupported arbitrary DOM reorder"],"children":[
+          {"name":"Find current list membership","purpose":"Resolve selected section, journey, pricing, testimonial, FAQ or hero row.","inputs":["Selection","Current page/list"],"outputs":["Collection kind and index"],"checks":["Unique membership"]},
+          {"name":"Check adjacent direction","purpose":"Calculate +/- 1 destination from current index and bounds.","inputs":["Collection and index","Direction"],"outputs":["Permitted destination"],"checks":["No boundary overflow"]}
+        ]},
+        {"name":"Reorder and preserve identity","purpose":"Use list mutation not duplicated component.","inputs":["Reorder intent"],"outputs":["Draft order update"],"checks":["Source move unavailable"],"children":[
+          {"name":"Reorder exact typed collection","purpose":"Apply reorderArray to current intended list and page binding.","inputs":["Destination","Current collection"],"outputs":["Updated order"],"checks":["Every original ID retained once"]},
+          {"name":"Commit and verify layout","purpose":"Commit draft version and check actual order, responsive layout and undo.","inputs":["Updated order","Prior version"],"outputs":["Rendered order receipt"],"checks":["No unintended sibling mutations"]}
+        ]}
+      ]}
+    ]},
+    {"name":"Reset size and position","purpose":"Remove geometry overrides, preserving unrelated style and content.","inputs":["Selected element"],"outputs":["Geometry reset"],"checks":["No unrelated override changed"],"children":[
+      {"name":"Geometry reset transaction","purpose":"Remove geometry overrides, preserving unrelated style and content.","inputs":["Selected element"],"outputs":["Geometry reset"],"checks":["No unrelated override changed"],"children":[
+        {"name":"Resolve resettable geometry","purpose":"Inspect selected element width/height/transform state.","inputs":["Selection"],"outputs":["Reset patch"],"checks":["Target current"],"children":[
+          {"name":"Detect actual geometry override","purpose":"Check current selected style for width, height or transform fields.","inputs":["Selected ID","Style state"],"outputs":["Reset eligibility"],"checks":["No reset if absent"]},
+          {"name":"Construct geometry-only removal","purpose":"Prepare removal of width, height and transform only.","inputs":["Current style"],"outputs":["Scoped reset patch"],"checks":["Other style keys preserved"]}
+        ]},
+        {"name":"Commit and verify inherited geometry","purpose":"Restore defaults while retaining undo.","inputs":["Reset patch"],"outputs":["Draft geometry restore"],"checks":["Protected source reset unavailable"],"children":[
+          {"name":"Apply exact field deletion","purpose":"Use resetElementGeometry on selected ordinary draft instance.","inputs":["Reset patch","Draft"],"outputs":["New style map"],"checks":["Delete empty style record only if no remaining keys"]},
+          {"name":"Re-render restored bounds","purpose":"Measure new default geometry and offer undo.","inputs":["Updated style","Prior revision"],"outputs":["Reset result"],"checks":["No content loss"]}
+        ]}
+      ]}
+    ]},
+    {"name":"Reset styles and overrides","purpose":"Expose actual resetElementOverrides scope and plan a style-only alternative without pretending current behavior is narrower.","inputs":["Selected overrides"],"outputs":["Reset workflow"],"checks":["Truthful scope"],"children":[
+      {"name":"Override reset transaction","purpose":"Expose actual resetElementOverrides scope and plan a style-only alternative without pretending current behavior is narrower.","inputs":["Selected overrides"],"outputs":["Reset workflow"],"checks":["Truthful scope"],"children":[
+        {"name":"Inventory affected override families","purpose":"Check actual style, text, media and link overrides.","inputs":["Selection"],"outputs":["Reset review"],"checks":["Do not present all-family reset as style-only"],"children":[
+          {"name":"Read exact override keys","purpose":"Collect all present override families for selected ID.","inputs":["Selection","Draft override maps"],"outputs":["Affected keys"],"checks":["Current Reset styles actually clears all four families"]},
+          {"name":"Describe intended reset scope","purpose":"Show which custom values would be removed; plan separate style-only choice when desired.","inputs":["Affected keys","Owner reset intent"],"outputs":["Reset review"],"checks":["No silent content reset"]}
+        ]},
+        {"name":"Apply approved reset scope","purpose":"Preserve historical revision and verify inherited behavior.","inputs":["Reviewed reset"],"outputs":["Scoped reset result"],"checks":["Protected source must use exact candidate"],"children":[
+          {"name":"Clear exact intended overrides","purpose":"Use existing all-family reset only when whole reset intended; style-only route needs qualified patch.","inputs":["Reviewed reset scope","Current draft"],"outputs":["Reset candidate"],"checks":["No unrelated ID effects"]},
+          {"name":"Validate inherited defaults and undo","purpose":"Confirm restored appearance and retained prior revision.","inputs":["Reset candidate","Previous values"],"outputs":["Restore receipt"],"checks":["No accidental deletion of other content"]}
+        ]}
+      ]}
+    ]},
+    {"name":"Help and shortcuts","purpose":"Provide contextual help without changing project state.","inputs":["Menu help action"],"outputs":["Guidance and navigation"],"checks":["No mutation"],"children":[
+      {"name":"Accessible help lifecycle","purpose":"Provide contextual help without changing project state.","inputs":["Menu help action"],"outputs":["Guidance and navigation"],"checks":["No mutation"],"children":[
+        {"name":"Expose actual supported help","purpose":"Describe selection, multi-select, inline typing, drag handles and hidden controls.","inputs":["Help action"],"outputs":["Contextual help"],"checks":["No unsupported shortcut promises"],"children":[
+          {"name":"Choose mode-specific help text","purpose":"Show only supported behavior for ordinary or protected source workspace.","inputs":["Workspace mode","Capabilities"],"outputs":["Help copy"],"checks":["Source mode limitations stated"]},
+          {"name":"Toggle help disclosure","purpose":"Set Help & shortcuts expanded state and keep menu focus.","inputs":["Help button activation"],"outputs":["Visible guidance"],"checks":["No draft change"]}
+        ]},
+        {"name":"Keyboard and dismissal behavior","purpose":"Preserve menu and prior focus contract.","inputs":["Keyboard input"],"outputs":["Accessible menu state"],"checks":["Focus restoration"],"children":[
+          {"name":"Navigate enabled menu items","purpose":"Resolve enabled buttons and support ArrowUp/Down, Home/End; skip disabled.","inputs":["Menu key events"],"outputs":["Focused enabled item"],"checks":["Keyboard operation tested"]},
+          {"name":"Dismiss and restore focus","purpose":"Handle Escape, Tab, pointer outside and resize; restore prior focus when safe.","inputs":["Dismissal event","Previous focus"],"outputs":["Closed menu"],"checks":["No accidental action"]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-87","graph":
+  {"name":"Exact selection lifecycle contracts (Axiom UI)","purpose":"Selection overlays reflect actual graph-backed renderer identities and coordinate geometry.","inputs":["Renderer graph","Iframe event","Page version"],"outputs":["Current selection and overlay"],"checks":["Scope-specific controls only"],"children":[
+    {"name":"Renderer target acquisition","purpose":"Resolve current iframe event to actual editable instance.","inputs":["Renderer events"],"outputs":["Exact selected instances"],"checks":["Scope validated"],"children":[
+      {"name":"Scoped selection admission","purpose":"Resolve current iframe event to actual editable instance.","inputs":["Renderer events"],"outputs":["Exact selected instances"],"checks":["Scope validated"],"children":[
+        {"name":"Message and scope handling","purpose":"Accept only messages from current frame and edit state.","inputs":["MessageEvent","Current preview frame","Admitted event","Current renderer graph"],"outputs":["Admitted event","Resolved selection"],"checks":["Each exact function returns evidence or a blocker"],"children":[
+          {"name":"Validate iframe event origin","purpose":"Match event.source to current renderer frame and active edit mode; ignore stale frame.","inputs":["MessageEvent","Current preview frame"],"outputs":["Admitted event"],"checks":["No unrelated iframe input"]},
+          {"name":"Resolve stable data-element ID","purpose":"Read data-el marker and map it to active graph instance.","inputs":["Admitted event","Current renderer graph"],"outputs":["Resolved selection"],"checks":["Unknown ID rejected"]}
+        ]},
+        {"name":"Role and selection state","purpose":"Read actual element role and selection modifiers.","inputs":["Resolved element","Descriptor","Modifier keys","Prior selection"],"outputs":["Renderer descriptor","Selection set"],"checks":["Each exact function returns evidence or a blocker"],"children":[
+          {"name":"Read rendered descriptor","purpose":"Capture tag, text, media kind and normalized computed colors.","inputs":["Resolved element"],"outputs":["Renderer descriptor"],"checks":["No inferred role from label alone"]},
+          {"name":"Handle modifier selection","purpose":"Apply Shift selection or single selection; prevent stale duplicates.","inputs":["Descriptor","Modifier keys","Prior selection"],"outputs":["Selection set"],"checks":["Same page and current graph"]}
+        ]}
+      ]}
+    ]},
+    {"name":"Overlay geometry","purpose":"Measure actual target geometry and project into canvas/iframe coordinate space.","inputs":["Exact selected ID"],"outputs":["Observed overlay geometry"],"checks":["Bounds and selection match"],"children":[
+      {"name":"Geometry synchronization","purpose":"Measure actual target geometry and project into canvas/iframe coordinate space.","inputs":["Exact selected ID"],"outputs":["Observed overlay geometry"],"checks":["Bounds and selection match"],"children":[
+        {"name":"Target bounds and transforms","purpose":"Calculate visible geometry and clipping.","inputs":["Selected DOM element","Frame bounds","Target geometry","Canvas transform"],"outputs":["Target geometry","Overlay bounds"],"checks":["Each exact function returns evidence or a blocker"],"children":[
+          {"name":"Read target bounding box","purpose":"Measure current selected element rect and scroll origin.","inputs":["Selected DOM element","Frame bounds"],"outputs":["Target geometry"],"checks":["Nonvisible target not overlaid"]},
+          {"name":"Transform overlay position","purpose":"Translate iframe coordinates into canvas space consistently with zoom/device preview.","inputs":["Target geometry","Canvas transform"],"outputs":["Overlay bounds"],"checks":["Avoid pointer offset drift"]}
+        ]},
+        {"name":"Resize and focus updates","purpose":"Reconcile selection on viewport/mutation changes.","inputs":["Viewport and target events","Target liveness","Current selection"],"outputs":["Updated overlay","Cleared overlay state"],"checks":["Each exact function returns evidence or a blocker"],"children":[
+          {"name":"Update overlay on layout shift","purpose":"Re-measure on scroll, resize, content and selected target change.","inputs":["Viewport and target events"],"outputs":["Updated overlay"],"checks":["No stale geometry"]},
+          {"name":"Clear disconnected overlay","purpose":"Remove handles and labels when target unmounts or scope changes.","inputs":["Target liveness","Current selection"],"outputs":["Cleared overlay state"],"checks":["No hidden target active"]}
+        ]}
+      ]}
+    ]},
+    {"name":"Selection accessibility","purpose":"Keep selected element, breadcrumbs, handles and keyboard context in sync.","inputs":["Selection","Focus"],"outputs":["Accessible overlay state"],"checks":["No draft mutation"],"children":[
+      {"name":"Accessible state projection","purpose":"Keep selected element, breadcrumbs, handles and keyboard context in sync.","inputs":["Selection","Focus"],"outputs":["Accessible overlay state"],"checks":["No draft mutation"],"children":[
+        {"name":"Visible selection and breadcrumb","purpose":"Display selected hierarchy without changing project state.","inputs":["Selected graph leaf","Parent map","Renderer descriptor"],"outputs":["Breadcrumb path","Accessible selection name"],"checks":["Each exact function returns evidence or a blocker"],"children":[
+          {"name":"Resolve breadcrumb chain","purpose":"Map stable ancestor IDs to graph labels and current target.","inputs":["Selected graph leaf","Parent map"],"outputs":["Breadcrumb path"],"checks":["No guessed parent"]},
+          {"name":"Announce selected role","purpose":"Expose current element label/role and available controls to assistive tech.","inputs":["Renderer descriptor"],"outputs":["Accessible selection name"],"checks":["No misleading action"]}
+        ]},
+        {"name":"Keyboard focus and clearing","purpose":"Keep typing and selection modes separate.","inputs":["Key or background event","Editing session","Prior focus","Current route"],"outputs":["Cleared or retained state","Focus state"],"checks":["Each exact function returns evidence or a blocker"],"children":[
+          {"name":"Handle Escape and background selection","purpose":"Clear edit selection according to mode without unexpected commit.","inputs":["Key or background event","Editing session"],"outputs":["Cleared or retained state"],"checks":["Active inline typing treated separately"]},
+          {"name":"Preserve focus across panel switch","purpose":"Restore focus to valid selected target or panel control after inspection.","inputs":["Prior focus","Current route"],"outputs":["Focus state"],"checks":["No focus trapped in detached iframe"]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-89","graph":
+  {"name":"Scoped selector-to-Dojo workflow (Axiom UI)","purpose":"Transfer selection context to composer and exact source/ordinary draft planning without invented scope.","inputs":["Selection context","Composer draft"],"outputs":["Verified route or blocker"],"checks":["No unsent draft overwrite"],"children":[
+    {"name":"Selection context binding","purpose":"Capture exact graph instance and owner/project revision for chat.","inputs":["Selected graph node"],"outputs":["Scoped prompt context"],"checks":["No hidden mutation"],"children":[
+      {"name":"Prompt context admission","purpose":"Capture exact graph instance and owner/project revision for chat.","inputs":["Selected graph node"],"outputs":["Scoped prompt context"],"checks":["No hidden mutation"],"children":[
+        {"name":"Pin identity and fields","purpose":"Bind current selected item to current graph and effective properties.","inputs":["Selected item","Current project state","SourceProjectElement","Selected tab"],"outputs":["Pinned selection context","Exact literal hint or unavailable"],"checks":["Each exact function returns evidence or a blocker"],"children":[
+          {"name":"Capture stable selection scope","purpose":"Record selected IDs, owner/project/page/current revision and graph identity.","inputs":["Selected item","Current project state"],"outputs":["Pinned selection context"],"checks":["Stale scope rejected"]},
+          {"name":"Read available text/class values","purpose":"For protected source, retrieve actual static text or class hint from SourceProjectSelection.","inputs":["SourceProjectElement","Selected tab"],"outputs":["Exact literal hint or unavailable"],"checks":["No fake editable property"]}
+        ]},
+        {"name":"Construct editable prompt","purpose":"Formulate exact change request and preserve unsent user input.","inputs":["Literal hint","Owner-entered value","Existing composer text","Selected scope"],"outputs":["Typed prompt","Prefill or blocker"],"checks":["Each exact function returns evidence or a blocker"],"children":[
+          {"name":"Build typed source proposal text","purpose":"Use sourceProjectEditPrompt for exact label or className change with before/new value.","inputs":["Literal hint","Owner-entered value"],"outputs":["Typed prompt"],"checks":["No raw arbitrary code execution"]},
+          {"name":"Preserve composer draft","purpose":"Avoid overwriting unrelated unsent draft or pending required question.","inputs":["Existing composer text","Selected scope"],"outputs":["Prefill or blocker"],"checks":["No auto-send on selection"]}
+        ]}
+      ]}
+    ]},
+    {"name":"Dojo edit dispatch","purpose":"Run only the qualified plan associated with selection.","inputs":["Sent prompt"],"outputs":["Scoped action result"],"checks":["Dojo alone presents result"],"children":[
+      {"name":"Scoped execution and receipt","purpose":"Run only the qualified plan associated with selection.","inputs":["Sent prompt"],"outputs":["Scoped action result"],"checks":["Dojo alone presents result"],"children":[
+        {"name":"Admit current user request","purpose":"Check current owner, tab, graph and project before send.","inputs":["Typed prompt","Source graph","Typed edit intent","Draft capability map"],"outputs":["Qualified target","Eligible recipe"],"checks":["Each exact function returns evidence or a blocker"],"children":[
+          {"name":"Revalidate source locator match","purpose":"Verify unique static label/class or exact native leaf identity from pinned source.","inputs":["Typed prompt","Source graph"],"outputs":["Qualified target"],"checks":["Ambiguous target stays blocked"]},
+          {"name":"Resolve ordinary candidate adapter","purpose":"Select existing graph edit or exact draft field helper appropriate to role.","inputs":["Typed edit intent","Draft capability map"],"outputs":["Eligible recipe"],"checks":["No unqualified source path"]}
+        ]},
+        {"name":"Execute and explain outcome","purpose":"Use Dojo/Neo candidate contract and preserve natural chat.","inputs":["Qualified target","Owner intent","Candidate receipt","Graph path"],"outputs":["Exact candidate receipt or blocker","Plain summary and detail link"],"checks":["Each exact function returns evidence or a blocker"],"children":[
+          {"name":"Prepare exact candidate","purpose":"Route source through exact leaf worker and compile; ordinary draft through existing scoped graph edit.","inputs":["Qualified target","Owner intent"],"outputs":["Exact candidate receipt or blocker"],"checks":["No source publication"]},
+          {"name":"Roll up into chat and graph","purpose":"Summarize actual result and next step; retain code/details behind disclosure.","inputs":["Candidate receipt","Graph path"],"outputs":["Plain summary and detail link"],"checks":["No fake success or missing evidence"]}
+        ]}
+      ]}
+    ]}
+  ]}
+}
+]}

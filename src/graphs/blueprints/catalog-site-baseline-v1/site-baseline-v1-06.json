@@ -1,0 +1,366 @@
+{"graphs":[
+{"parent":"design-v2-10235","graph":
+  {"name":"New site initialization (Site blueprint)","purpose":"New site initialization within the current site scope.","inputs":["Owner-approved creation intent and project kind"],"outputs":["Isolated site draft identity"],"checks":["Never clone another owner’s data or protected system source"],"children":[
+    {"name":"Identity allocation","purpose":"Identity allocation within the current site scope.","inputs":["Approved project kind and owner scope"],"outputs":["Fresh stable site ID"],"checks":["Check owner UID and uniqueness"],"children":[
+      {"name":"Registry reservation","purpose":"Registry reservation within the current site scope.","inputs":["Site ID and normalized display name"],"outputs":["Versioned registry entry candidate"],"checks":["Reject collision or protected system identity"],"children":[
+        {"name":"Contract baseline selection","purpose":"Contract baseline selection within the current site scope.","inputs":["Project kind and qualified baseline profile"],"outputs":["Nine entry contract references"],"checks":["No optional commerce or media module installed by default"],"children":[
+          {"name":"Scoped draft bootstrap","purpose":"Scoped draft bootstrap within the current site scope.","inputs":["Registry candidate and contract references"],"outputs":["Initial empty project graph and manifest"],"checks":["Every graph instance belongs to current site"],"children":[
+            {"name":"Commit isolated draft identity","purpose":"Commit isolated draft identity within the current site scope.","inputs":["Expected registry revision and new site ID"],"outputs":["Owner-local registry receipt"],"checks":["No prior site mutation"]},
+            {"name":"Verify initial graph completeness","purpose":"Verify initial graph completeness within the current site scope.","inputs":["Initial manifest and nine entry IDs"],"outputs":["Verified baseline or blockers"],"checks":["Planned capabilities do not become verified"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10054","graph":
+  {"name":"Initial DNA configuration (Site blueprint)","purpose":"Initial DNA configuration within the current site scope.","inputs":["Owner draft brief and site identity"],"outputs":["Versioned design guideline"],"checks":["No arbitrary asset or identity assumptions"],"children":[
+    {"name":"Brand evidence intake","purpose":"Brand evidence intake within the current site scope.","inputs":["Provided existing logo, colors, fonts and tone"],"outputs":["Attributed inputs"],"checks":["Retain source provenance"],"children":[
+      {"name":"Design token proposal","purpose":"Design token proposal within the current site scope.","inputs":["Brand evidence and experience constraints"],"outputs":["Candidate design token set"],"checks":["Use accessible semantic roles"],"children":[
+        {"name":"Visual token qualification","purpose":"Visual token qualification within the current site scope.","inputs":["Palette and typography candidates"],"outputs":["Validated token profile"],"checks":["Confirm contrast, font availability and approved assets"],"children":[
+          {"name":"Application contract","purpose":"Application contract within the current site scope.","inputs":["Qualified token profile and component slots"],"outputs":["Version-pinned defaults"],"checks":["No overwrite of individual site overrides"],"children":[
+            {"name":"Apply token default revision","purpose":"Apply token default revision within the current site scope.","inputs":["Expected DNA revision and approved candidate"],"outputs":["New draft DNA revision"],"checks":["No live source mutation"]},
+            {"name":"Verify responsive sample","purpose":"Verify responsive sample within the current site scope.","inputs":["Representative supported component and token profile"],"outputs":["Observed contrast and layout evidence"],"checks":["No assumed pass without render"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10062","graph":
+  {"name":"Public route lifecycle (Site blueprint)","purpose":"Public route lifecycle within the current site scope.","inputs":["Owner-approved page intent and draft route manifest"],"outputs":["Validated public page plan"],"checks":["Only explicitly public content"],"children":[
+    {"name":"Route contract","purpose":"Route contract within the current site scope.","inputs":["Slug, route type and intended access policy"],"outputs":["Canonical route candidate"],"checks":["No reserved/ambiguous paths"],"children":[
+      {"name":"Navigation registration","purpose":"Navigation registration within the current site scope.","inputs":["Approved canonical route and label"],"outputs":["Navigation entry and page relation"],"checks":["Stable page ID and unique slug"],"children":[
+        {"name":"Component composition","purpose":"Component composition within the current site scope.","inputs":["Page purpose and qualified component references"],"outputs":["Page instance graph"],"checks":["No optional feature installed automatically"],"children":[
+          {"name":"Public rendering qualification","purpose":"Public rendering qualification within the current site scope.","inputs":["Approved page draft and permitted content projection"],"outputs":["Preview artifact and validation scope"],"checks":["No access to private records"],"children":[
+            {"name":"Resolve page in preview","purpose":"Resolve page in preview within the current site scope.","inputs":["Pinned draft revision and route"],"outputs":["Observed route render evidence"],"checks":["Correct page, expected 404 and no unauthorized content"]},
+            {"name":"Validate navigation and SEO","purpose":"Validate navigation and SEO within the current site scope.","inputs":["Public route table and metadata"],"outputs":["Link and metadata receipt"],"checks":["No private route in navigation/sitemap"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10016","graph":
+  {"name":"Public API route contract (Site blueprint)","purpose":"Public API route contract within the current site scope.","inputs":["Owner-approved API purpose and public data schema"],"outputs":["Public endpoint plan"],"checks":["No privileged operation implicit"],"children":[
+    {"name":"Request admission","purpose":"Request admission within the current site scope.","inputs":["Declared HTTP method and exposed fields"],"outputs":["Bound request shape"],"checks":["Deny unknown/malformed method or input"],"children":[
+      {"name":"Public query projection","purpose":"Public query projection within the current site scope.","inputs":["Allowed resource identifier and field allowlist"],"outputs":["Scoped read projection"],"checks":["No owner or private fields returned"],"children":[
+        {"name":"Response constraints","purpose":"Response constraints within the current site scope.","inputs":["Public data and response schema"],"outputs":["Sanitized response candidate"],"checks":["No secrets, private source or cross-site data"],"children":[
+          {"name":"Isolated API verification","purpose":"Isolated API verification within the current site scope.","inputs":["Endpoint contract and authorized test fixture"],"outputs":["Public response evidence"],"checks":["No production API mutation"],"children":[
+            {"name":"Verify public field allowlist","purpose":"Verify public field allowlist within the current site scope.","inputs":["Fixture response and schema"],"outputs":["Allowed fields verdict"],"checks":["Reject hidden/private field leakage"]},
+            {"name":"Verify rejection behavior","purpose":"Verify rejection behavior within the current site scope.","inputs":["Invalid input and unauthorized fixture requests"],"outputs":["Negative test receipt"],"checks":["Deny instead of returning privileged data"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10036","graph":
+  {"name":"Private route admission (Site blueprint)","purpose":"Private route admission within the current site scope.","inputs":["Authenticated route request and site role policy"],"outputs":["Role-scoped private page plan"],"checks":["Public visitor cannot read private route"],"children":[
+    {"name":"Route classification","purpose":"Route classification within the current site scope.","inputs":["Requested route type and role contract"],"outputs":["Private route declaration"],"checks":["Default deny; owner and user permissions distinct"],"children":[
+      {"name":"Session enforcement","purpose":"Session enforcement within the current site scope.","inputs":["Authenticated claims and current site role"],"outputs":["Verified route access decision"],"checks":["Reject stale or revoked session"],"children":[
+        {"name":"Protected view composition","purpose":"Protected view composition within the current site scope.","inputs":["Permitted dashboard/account route and local capabilities"],"outputs":["Role-gated view graph"],"checks":["No protected system Matrix or unrelated tenant data"],"children":[
+          {"name":"Private response projection","purpose":"Private response projection within the current site scope.","inputs":["Authorized record query and field allowlist"],"outputs":["Scoped view data"],"checks":["No unauthorized business record exposure"],"children":[
+            {"name":"Test owner dashboard access","purpose":"Test owner dashboard access within the current site scope.","inputs":["Verified owner fixture and private route"],"outputs":["Authorized dashboard evidence"],"checks":["Only current site owner modules"]},
+            {"name":"Test unauthorized route denial","purpose":"Test unauthorized route denial within the current site scope.","inputs":["Unauthenticated/wrong-role fixture"],"outputs":["Denial receipt"],"checks":["No page/data rendered for unauthorized user"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10034","graph":
+  {"name":"Account settings route lifecycle (Site blueprint)","purpose":"Account settings route lifecycle within the current site scope.","inputs":["Verified site session and requested settings operation"],"outputs":["Role-gated account settings view"],"checks":["No provider action automatically"],"children":[
+    {"name":"Identity display scope","purpose":"Identity display scope within the current site scope.","inputs":["Current user claims and allowed profile fields"],"outputs":["Minimum account data model"],"checks":["No credential or private system metadata"],"children":[
+      {"name":"Action classification","purpose":"Action classification within the current site scope.","inputs":["Requested account operation and role"],"outputs":["Allowed action or review-required status"],"checks":["Sensitive provider/recovery changes require explicit approval"],"children":[
+        {"name":"Settings edit admission","purpose":"Settings edit admission within the current site scope.","inputs":["Typed validated patch and expected revision"],"outputs":["Scoped candidate action"],"checks":["No cross-account mutation"],"children":[
+          {"name":"Independent account checks","purpose":"Independent account checks within the current site scope.","inputs":["Owner/user fixture and action policy"],"outputs":["Permission verification evidence"],"checks":["No production mutation during test"],"children":[
+            {"name":"Confirm allowed profile field","purpose":"Confirm allowed profile field within the current site scope.","inputs":["Current owner/user role and edited field"],"outputs":["Allowed field decision"],"checks":["Reject privileged/unknown field"]},
+            {"name":"Verify unauthorized action denied","purpose":"Verify unauthorized action denied within the current site scope.","inputs":["Wrong-role fixture and same action"],"outputs":["Denial evidence"],"checks":["No data or credential exposure"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10005","graph":
+  {"name":"Private API authorization contract (Site blueprint)","purpose":"Private API authorization contract within the current site scope.","inputs":["Requested private method and authenticated actor"],"outputs":["Scoped API authorization plan"],"checks":["Never trust client role alone"],"children":[
+    {"name":"Resource identity resolution","purpose":"Resource identity resolution within the current site scope.","inputs":["Site ID and canonical record identity"],"outputs":["Exact current-site resource"],"checks":["Reject foreign tenant and ambiguous ID"],"children":[
+      {"name":"Role-action decision","purpose":"Role-action decision within the current site scope.","inputs":["Verified claims and action permission"],"outputs":["Allow/deny decision"],"checks":["Default deny; revoke stale grants"],"children":[
+        {"name":"Request contract enforcement","purpose":"Request contract enforcement within the current site scope.","inputs":["Allowed action and typed payload"],"outputs":["Validated private action envelope"],"checks":["No unknown attributes or broad query access"],"children":[
+          {"name":"Response and audit boundary","purpose":"Response and audit boundary within the current site scope.","inputs":["Authorized output and audit policy"],"outputs":["Redacted API result and decision receipt"],"checks":["No secret or unrelated record returned"],"children":[
+            {"name":"Exercise permitted private API","purpose":"Exercise permitted private API within the current site scope.","inputs":["Isolated authorized fixture"],"outputs":["Expected allowed response"],"checks":["No production state changes"]},
+            {"name":"Exercise cross-tenant negative case","purpose":"Exercise cross-tenant negative case within the current site scope.","inputs":["Isolated foreign-resource fixture"],"outputs":["Denied response evidence"],"checks":["No information disclosure"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10138","graph":
+  {"name":"Essential tool reference resolution (Site blueprint)","purpose":"Essential tool reference resolution within the current site scope.","inputs":["Current site identity and required base tools"],"outputs":["Authorized qualified reference set"],"checks":["Do not copy protected code or optional features"],"children":[
+    {"name":"Request shared contract","purpose":"Request shared contract within the current site scope.","inputs":["Site actor and requested dashboard/login/domain tool ID"],"outputs":["Scoped Matrix capability request"],"checks":["Owner and capability scope verified"],"children":[
+      {"name":"Resolve approved version","purpose":"Resolve approved version within the current site scope.","inputs":["Authorized contract catalog response"],"outputs":["Pinned qualified version reference"],"checks":["No fallback to unknown or unqualified version"],"children":[
+        {"name":"Bind site permissions and parameters","purpose":"Bind site permissions and parameters within the current site scope.","inputs":["Qualified version and site role/schema"],"outputs":["Site-local tool instance contract"],"checks":["No private Matrix record access"],"children":[
+          {"name":"Verify tool availability","purpose":"Verify tool availability within the current site scope.","inputs":["Site binding and actual runtime evidence"],"outputs":["Availability status and workflow receipt"],"checks":["Planned reference not executable by default"],"children":[
+            {"name":"Expose only eligible tool","purpose":"Expose only eligible tool within the current site scope.","inputs":["Qualified binding and user role"],"outputs":["Visible shared control or disabled reason"],"checks":["No automatic provider action"]},
+            {"name":"Validate reference provenance","purpose":"Validate reference provenance within the current site scope.","inputs":["Version reference and authorization receipt"],"outputs":["Reference verification result"],"checks":["No copied or floating shared definition"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10217","graph":
+  {"name":"Qualified shared capability gateway (Site blueprint)","purpose":"Qualified shared capability gateway within the current site scope.","inputs":["Approved site capability request and revision"],"outputs":["Scoped Matrix response"],"checks":["No direct protected dependency edge"],"children":[
+    {"name":"Identity and scope admission","purpose":"Identity and scope admission within the current site scope.","inputs":["Site Dojo identity and owner grant"],"outputs":["Authorized request context"],"checks":["Reject cross-site or revoked caller"],"children":[
+      {"name":"Capability contract selection","purpose":"Capability contract selection within the current site scope.","inputs":["Requested capability ID and version policy"],"outputs":["Qualified version candidate"],"checks":["No optional module selected without request"],"children":[
+        {"name":"Minimal contract response","purpose":"Minimal contract response within the current site scope.","inputs":["Approved capability version and scope"],"outputs":["Allowed inputs/outputs and recipe IDs"],"checks":["No private Axiom source, other tenant data or secrets"],"children":[
+          {"name":"Instance binding verification","purpose":"Instance binding verification within the current site scope.","inputs":["Returned contract and current project graph"],"outputs":["Scoped, versioned reference evidence"],"checks":["Reject stale or incompatible contract"],"children":[
+            {"name":"Check version and revocation","purpose":"Check version and revocation within the current site scope.","inputs":["Pinned qualified ID and current registry policy"],"outputs":["Valid or revoked link decision"],"checks":["No new work after revocation"]},
+            {"name":"Record site reference receipt","purpose":"Record site reference receipt within the current site scope.","inputs":["Authorized contract and site identity"],"outputs":["Local audit evidence"],"checks":["Shared definition remains unchanged"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10157","graph":
+  {"name":"Minimum site data contract (Site blueprint)","purpose":"Minimum site data contract within the current site scope.","inputs":["Site identity and core entity requirements"],"outputs":["Site-local schema candidate"],"checks":["No optional business table preinstalled"],"children":[
+    {"name":"Entity classification","purpose":"Entity classification within the current site scope.","inputs":["Content, assets, account and owner-private types"],"outputs":["Typed entity definitions"],"checks":["Separate public projection and private records"],"children":[
+      {"name":"Field and identifier constraints","purpose":"Field and identifier constraints within the current site scope.","inputs":["Entity type and required fields"],"outputs":["Schema and identity constraints"],"checks":["No unbounded or secret fields"],"children":[
+        {"name":"Access policy binding","purpose":"Access policy binding within the current site scope.","inputs":["Entity schema and site roles"],"outputs":["Per-resource read/write contract"],"checks":["No cross-tenant reads or writes"],"children":[
+          {"name":"Isolated data qualification","purpose":"Isolated data qualification within the current site scope.","inputs":["Schema and authorized fixture records"],"outputs":["Data validation evidence"],"checks":["No live database changes"],"children":[
+            {"name":"Verify schema acceptance","purpose":"Verify schema acceptance within the current site scope.","inputs":["Required and invalid field fixture cases"],"outputs":["Typed validation results"],"checks":["Reject missing or invalid fields"]},
+            {"name":"Verify owner isolation","purpose":"Verify owner isolation within the current site scope.","inputs":["Same and foreign owner records in fixture"],"outputs":["Authorization evidence"],"checks":["No foreign record read or mutation"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10175","graph":
+  {"name":"Connection setup admission (Site blueprint)","purpose":"Connection setup admission within the current site scope.","inputs":["Owner-approved connector intent and site identity"],"outputs":["Scoped connection candidate"],"checks":["Permanent connection tools present; real connection requires explicit configuration"],"children":[
+    {"name":"Provider target verification","purpose":"Provider target verification within the current site scope.","inputs":["Selected provider account/project and grant"],"outputs":["Verified owner-scoped target"],"checks":["No automatically created provider or billing"],"children":[
+      {"name":"Capability configuration","purpose":"Capability configuration within the current site scope.","inputs":["Allowed service operations and provider limits"],"outputs":["Connection scope and availability"],"checks":["Least privilege, quota-aware"],"children":[
+        {"name":"Data binding contract","purpose":"Data binding contract within the current site scope.","inputs":["Provider schema and site entity map"],"outputs":["Typed adapter reference"],"checks":["No raw credential in graph/chat"],"children":[
+          {"name":"Connection health qualification","purpose":"Connection health qualification within the current site scope.","inputs":["Owner-approved bounded checks and binding"],"outputs":["Observed availability receipt"],"checks":["Unknown not green; no writes unless approved"],"children":[
+            {"name":"Check allowed read readiness","purpose":"Check allowed read readiness within the current site scope.","inputs":["Scoped connection and harmless read check"],"outputs":["Read readiness result"],"checks":["No out-of-scope access"]},
+            {"name":"Check quota and recovery route","purpose":"Check quota and recovery route within the current site scope.","inputs":["Observed headroom and owner backup policy"],"outputs":["Admit/throttle/block decision"],"checks":["No paid service activation"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10185","graph":
+  {"name":"Draft storage and recovery (Site blueprint)","purpose":"Draft storage and recovery within the current site scope.","inputs":["Exact site revision and approved local storage"],"outputs":["Recoverable private site state"],"checks":["No automatic cloud transfer"],"children":[
+    {"name":"Revision capture","purpose":"Revision capture within the current site scope.","inputs":["Current owner/site identity and graph digest"],"outputs":["Versioned checkpoint input"],"checks":["No mixed revision"],"children":[
+      {"name":"Encryption and local persistence","purpose":"Encryption and local persistence within the current site scope.","inputs":["Checkpoint data and local key policy"],"outputs":["Encrypted checkpoint receipt"],"checks":["No export of key or plaintext"],"children":[
+        {"name":"Readback verification","purpose":"Readback verification within the current site scope.","inputs":["Stored manifest and expected digest"],"outputs":["Verified checkpoint"],"checks":["Reject missing or tampered chunks"],"children":[
+          {"name":"Conflict-aware restoration","purpose":"Conflict-aware restoration within the current site scope.","inputs":["Approved checkpoint and current revision"],"outputs":["Isolated restore candidate"],"checks":["Never overwrite silently"],"children":[
+            {"name":"Verify restored data identities","purpose":"Verify restored data identities within the current site scope.","inputs":["Expected records and isolated restored snapshot"],"outputs":["Recovery evidence"],"checks":["No cross-site data"]},
+            {"name":"Record restore decision","purpose":"Record restore decision within the current site scope.","inputs":["Conflict findings and owner choice"],"outputs":["New draft or blocked status"],"checks":["Preserve prior history"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10087","graph":
+  {"name":"Site element edit transaction (Site blueprint)","purpose":"Site element edit transaction within the current site scope.","inputs":["Actual rendered element identity and user edit intent"],"outputs":["Scoped draft change plan"],"checks":["One shared inspector and correct site adapter"],"children":[
+    {"name":"Selection and capability resolution","purpose":"Selection and capability resolution within the current site scope.","inputs":["Selected element and current graphical parent"],"outputs":["Exact leaf and allowed fields"],"checks":["Reject stale/ambiguous selection"],"children":[
+      {"name":"Draft change recipe","purpose":"Draft change recipe within the current site scope.","inputs":["Typed edit input and qualified local contract"],"outputs":["Preview-only candidate delta"],"checks":["No mutation outside selected instance"],"children":[
+        {"name":"Independent preview verification","purpose":"Independent preview verification within the current site scope.","inputs":["Exact draft candidate and viewport"],"outputs":["Observed render evidence"],"checks":["No fake runtime success"],"children":[
+          {"name":"Version ledger admission","purpose":"Version ledger admission within the current site scope.","inputs":["Verified delta and expected draft revision"],"outputs":["New draft change receipt"],"checks":["No publication on edit"],"children":[
+            {"name":"Commit eligible draft mutation","purpose":"Commit eligible draft mutation within the current site scope.","inputs":["Verified patch and current revision"],"outputs":["Owner-local new draft revision"],"checks":["Reject conflicts"]},
+            {"name":"Preserve undo data","purpose":"Preserve undo data within the current site scope.","inputs":["Prior and candidate scoped states"],"outputs":["Inverse/replay evidence"],"checks":["Never force rewrite shared or published history"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10247","graph":
+  {"name":"Version history and undo contract (Site blueprint)","purpose":"Version history and undo contract within the current site scope.","inputs":["Current draft history and requested action"],"outputs":["Scoped history transaction"],"checks":["No live release rewrite"],"children":[
+    {"name":"Revision selection","purpose":"Revision selection within the current site scope.","inputs":["Exact version IDs and owner/site lineage"],"outputs":["Eligible previous/destination revision"],"checks":["Reject unrelated site and invalid position"],"children":[
+      {"name":"Inverse/replay candidate","purpose":"Inverse/replay candidate within the current site scope.","inputs":["Before/after change evidence and current head"],"outputs":["Undo/redo candidate"],"checks":["No stale replay on divergent revision"],"children":[
+        {"name":"Restore preview state","purpose":"Restore preview state within the current site scope.","inputs":["Candidate and selected page/leaf context"],"outputs":["Isolated restored view"],"checks":["Stable element identities"],"children":[
+          {"name":"History verification","purpose":"History verification within the current site scope.","inputs":["Restored candidate and expected evidence"],"outputs":["Validated history operation"],"checks":["Retain prior receipts and published revision"],"children":[
+            {"name":"Read exact history record","purpose":"Read exact history record within the current site scope.","inputs":["Scoped version ID and stored digest"],"outputs":["Historical notes and diff evidence"],"checks":["No latest-record substitution"]},
+            {"name":"Admit new restoration revision","purpose":"Admit new restoration revision within the current site scope.","inputs":["Verified restored draft and expected current revision"],"outputs":["New history receipt"],"checks":["No force push or implicit publish"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10011","graph":
+  {"name":"Role-bound security gate (Site blueprint)","purpose":"Role-bound security gate within the current site scope.","inputs":["Site graph revision and access policy"],"outputs":["Scoped security verification plan"],"checks":["No access to shared protected records"],"children":[
+    {"name":"Identity and resource binding","purpose":"Identity and resource binding within the current site scope.","inputs":["Actor claims and canonical site/resource ID"],"outputs":["Authorization input"],"checks":["Reject unrelated actor/resource"],"children":[
+      {"name":"Capability and action check","purpose":"Capability and action check within the current site scope.","inputs":["Role and requested operation"],"outputs":["Permit or default-deny decision"],"checks":["No client role assumption"],"children":[
+        {"name":"Negative fixture verification","purpose":"Negative fixture verification within the current site scope.","inputs":["Isolated test fixture and policy revision"],"outputs":["Boundary evidence"],"checks":["No offensive testing against external hosts"],"children":[
+          {"name":"Security receipt rollup","purpose":"Security receipt rollup within the current site scope.","inputs":["Required boundary checks and observed outcomes"],"outputs":["Site gate state"],"checks":["Unknown or failed remains blocked"],"children":[
+            {"name":"Verify authorized baseline access","purpose":"Verify authorized baseline access within the current site scope.","inputs":["Same-owner test account and resource"],"outputs":["Allowed access evidence"],"checks":["Only minimum approved fields"]},
+            {"name":"Verify cross-tenant isolation","purpose":"Verify cross-tenant isolation within the current site scope.","inputs":["Wrong-owner fixture and scoped action"],"outputs":["Denial evidence"],"checks":["No protected data returned"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10264","graph":
+  {"name":"Quality gate and repair routing (Site blueprint)","purpose":"Quality gate and repair routing within the current site scope.","inputs":["Current candidate and required benchmark contracts"],"outputs":["Evidence-backed quality gate"],"checks":["No success inferred from planned graph"],"children":[
+    {"name":"Identify affected dependency closure","purpose":"Identify affected dependency closure within the current site scope.","inputs":["Candidate revision and changed leaf IDs"],"outputs":["Required validation targets"],"checks":["No unnecessary unrelated mutation"],"children":[
+      {"name":"Run scoped quality checks","purpose":"Run scoped quality checks within the current site scope.","inputs":["Required check contracts and isolated candidate"],"outputs":["Observed compile/quality checks"],"checks":["Respect device and cost budget"],"children":[
+        {"name":"Reconcile failing dependency","purpose":"Reconcile failing dependency within the current site scope.","inputs":["Failed check and exact graph path"],"outputs":["Scoped Dojo/Neo repair request"],"checks":["No gate bypass or broad rewrite"],"children":[
+          {"name":"Verify and roll up result","purpose":"Verify and roll up result within the current site scope.","inputs":["Repaired candidate and verification receipts"],"outputs":["Updated quality gate status"],"checks":["Required children must independently pass"],"children":[
+            {"name":"Record benchmark outcome","purpose":"Record benchmark outcome within the current site scope.","inputs":["Measured result and pinned benchmark rule"],"outputs":["Pass/fail evidence"],"checks":["No invented score"]},
+            {"name":"Expose exact failure link","purpose":"Expose exact failure link within the current site scope.","inputs":["Failure receipt and leaf path"],"outputs":["Actionable inspector target"],"checks":["No green parent while blocked"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10248","graph":
+  {"name":"Owner publication admission (Site blueprint)","purpose":"Owner publication admission within the current site scope.","inputs":["Exact draft candidate and explicit publish approval"],"outputs":["Scoped release plan"],"checks":["Draft stays private until gates pass"],"children":[
+    {"name":"Freeze version evidence","purpose":"Freeze version evidence within the current site scope.","inputs":["Source/graph/draft digests and candidate"],"outputs":["Immutable release manifest"],"checks":["Reject revision mismatch"],"children":[
+      {"name":"Compile and benchmark dependency gate","purpose":"Compile and benchmark dependency gate within the current site scope.","inputs":["Pinned manifest and required verification contracts"],"outputs":["Verified candidate or failure path"],"checks":["No bypass or fake pass"],"children":[
+        {"name":"Authorize destination and exact main","purpose":"Authorize destination and exact main within the current site scope.","inputs":["Owner repository/host grant and current head"],"outputs":["Scoped release authorization"],"checks":["No force push or unapproved target"],"children":[
+          {"name":"Execute and verify release","purpose":"Execute and verify release within the current site scope.","inputs":["Authorized exact candidate and actual deployment result"],"outputs":["Live verification receipt"],"checks":["No published status without evidence"],"children":[
+            {"name":"Check exact commit and CI","purpose":"Check exact commit and CI within the current site scope.","inputs":["Expected main and actual commit/check result"],"outputs":["Qualified main evidence"],"checks":["Mismatch blocks progress"]},
+            {"name":"Read approved live artifact","purpose":"Read approved live artifact within the current site scope.","inputs":["Expected manifest and authorized HTTPS route"],"outputs":["Live readback evidence"],"checks":["Verify exact artifact and route behavior"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10256","graph":
+  {"name":"Hosting and domain activation (Site blueprint)","purpose":"Hosting and domain activation within the current site scope.","inputs":["Owner-approved host/domain binding"],"outputs":["Scoped release destination"],"checks":["No domain purchase or DNS change implied"],"children":[
+    {"name":"Resolve target authority","purpose":"Resolve target authority within the current site scope.","inputs":["Owner grant and selected host identity"],"outputs":["Authorized hosting target"],"checks":["Reject wrong owner or provider"],"children":[
+      {"name":"Domain readiness observation","purpose":"Domain readiness observation within the current site scope.","inputs":["Approved domain and current records"],"outputs":["DNS/TLS readiness evidence"],"checks":["Read-only unless separate approval"],"children":[
+        {"name":"Bind candidate artifact","purpose":"Bind candidate artifact within the current site scope.","inputs":["Verified build and approved hosting target"],"outputs":["Release artifact manifest"],"checks":["No unapproved services or billing"],"children":[
+          {"name":"Observe published availability","purpose":"Observe published availability within the current site scope.","inputs":["Actual deployment receipt and expected routes"],"outputs":["HTTPS readiness result"],"checks":["Do not imply live from queued deployment"],"children":[
+            {"name":"Verify certificate and hostname","purpose":"Verify certificate and hostname within the current site scope.","inputs":["Approved public hostname and TLS evidence"],"outputs":["TLS validity result"],"checks":["Reject mismatch/expiry"]},
+            {"name":"Verify live route and asset digest","purpose":"Verify live route and asset digest within the current site scope.","inputs":["Expected artifact manifest and observed HTTPS bytes"],"outputs":["Readback receipt"],"checks":["No success on mismatched revision"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10246","graph":
+  {"name":"Rollback qualification (Site blueprint)","purpose":"Rollback qualification within the current site scope.","inputs":["Owner-approved previous verified release and current version"],"outputs":["Scoped rollback candidate"],"checks":["No history deletion"],"children":[
+    {"name":"Resolve prior verified release","purpose":"Resolve prior verified release within the current site scope.","inputs":["Release ledger and approved version ID"],"outputs":["Exact prior artifact/source manifest"],"checks":["Reject missing/unverified target"],"children":[
+      {"name":"Assess dependency compatibility","purpose":"Assess dependency compatibility within the current site scope.","inputs":["Prior artifact and current schema/data contracts"],"outputs":["Affected scope and migration blockers"],"checks":["No irreversible migration implicitly"],"children":[
+        {"name":"Create restore candidate","purpose":"Create restore candidate within the current site scope.","inputs":["Verified target tree and pinned current parent"],"outputs":["New safe restore revision"],"checks":["No force push or live action before approval"],"children":[
+          {"name":"Run required restore gates","purpose":"Run required restore gates within the current site scope.","inputs":["Restore candidate and required compile/quality checks"],"outputs":["Qualified restore artifact or blocker"],"checks":["All required evidence passes"],"children":[
+            {"name":"Verify restored artifact live","purpose":"Verify restored artifact live within the current site scope.","inputs":["Actual authorized deployment and expected digest"],"outputs":["Rollback readback receipt"],"checks":["No false restored status"]},
+            {"name":"Retain history and notes","purpose":"Retain history and notes within the current site scope.","inputs":["Previous and restored receipt links"],"outputs":["Auditable recovery record"],"checks":["Do not erase earlier release evidence"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10025","graph":
+  {"name":"Site-local login workflow (Site blueprint)","purpose":"Site-local login workflow within the current site scope.","inputs":["Current site identity and selected allowed login method"],"outputs":["Site-scoped authenticated session"],"checks":["No platform-owner account or token fallback"],"children":[
+    {"name":"Provider configuration resolution","purpose":"Provider configuration resolution within the current site scope.","inputs":["Owner-approved site authentication binding"],"outputs":["Site-specific login provider contract"],"checks":["Unconfigured provider shown explicitly, no silent provisioning"],"children":[
+      {"name":"Authenticate request","purpose":"Authenticate request within the current site scope.","inputs":["User-triggered provider login and callback state"],"outputs":["Verified user identity"],"checks":["Validate state, nonce and provider audience"],"children":[
+        {"name":"Apply site role policy","purpose":"Apply site role policy within the current site scope.","inputs":["Verified user and site membership/role"],"outputs":["Scoped session access decision"],"checks":["No role inherited from platform owner"],"children":[
+          {"name":"Session lifecycle verification","purpose":"Session lifecycle verification within the current site scope.","inputs":["Session issuer, expiration and current site grant"],"outputs":["Authenticated or denied route state"],"checks":["Revoke expired and wrong-site session"],"children":[
+            {"name":"Verify allowed sign-in fixture","purpose":"Verify allowed sign-in fixture within the current site scope.","inputs":["Site auth configuration and authorized isolated user"],"outputs":["Login behavior receipt"],"checks":["No production credential or new account creation"]},
+            {"name":"Verify denied login fixture","purpose":"Verify denied login fixture within the current site scope.","inputs":["Wrong-project or invalid session fixture"],"outputs":["Denied session evidence"],"checks":["No private site data exposed"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10035","graph":
+  {"name":"Permanent site owner dashboard (Site blueprint)","purpose":"Permanent site owner dashboard within the current site scope.","inputs":["Current site identity and authenticated owner session"],"outputs":["Site-local owner dashboard"],"checks":["No Super Admin Matrix exposure"],"children":[
+    {"name":"Dashboard route admission","purpose":"Dashboard route admission within the current site scope.","inputs":["Verified owner and own site role"],"outputs":["Authorized dashboard context"],"checks":["Deny foreign-site and ordinary visitor access"],"children":[
+      {"name":"Resolve base dashboard modules","purpose":"Resolve base dashboard modules within the current site scope.","inputs":["Qualified site contract references"],"outputs":["Account, settings, content, connection and health controls"],"checks":["Do not install store/blog/booking by default"],"children":[
+        {"name":"Bind site-specific operational data","purpose":"Bind site-specific operational data within the current site scope.","inputs":["Current site data adapter and approved role"],"outputs":["Scoped settings/health/release view"],"checks":["No platform owner or another site records"],"children":[
+          {"name":"Dashboard verification","purpose":"Dashboard verification within the current site scope.","inputs":["Actual site-local module bindings and route checks"],"outputs":["Owner dashboard evidence"],"checks":["Unconfigured tools remain visibly disconnected"],"children":[
+            {"name":"Verify essential controls present","purpose":"Verify essential controls present within the current site scope.","inputs":["Base module manifest and current owner role"],"outputs":["Required dashboard control list"],"checks":["One editor/dashboard per site"]},
+            {"name":"Verify visitor denied","purpose":"Verify visitor denied within the current site scope.","inputs":["Unauthenticated and wrong-site owner fixtures"],"outputs":["Denial evidence"],"checks":["No administration output"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10238","graph":
+  {"name":"Permanent GitHub repository connection tool (Site blueprint)","purpose":"Permanent GitHub repository connection tool within the current site scope.","inputs":["Site owner and explicit repository connection choice"],"outputs":["Site-local repository binding"],"checks":["No shared platform owner credentials"],"children":[
+    {"name":"Authenticate site owner repository grant","purpose":"Authenticate site owner repository grant within the current site scope.","inputs":["Site owner approved installation or repository-scoped authorization"],"outputs":["Verified owner-specific GitHub grant"],"checks":["Reject unrelated installation, repo or revoked grant"],"children":[
+      {"name":"Select exact site repository","purpose":"Select exact site repository within the current site scope.","inputs":["Approved repo list and site intent"],"outputs":["Pinned site repository identity"],"checks":["No other customer or platform repo"],"children":[
+        {"name":"Verify allowed repository operations","purpose":"Verify allowed repository operations within the current site scope.","inputs":["Site-local grant and required read/push actions"],"outputs":["Least-privilege repository scope"],"checks":["No broad personal token in graph or browser"],"children":[
+          {"name":"Bind repository to site release contract","purpose":"Bind repository to site release contract within the current site scope.","inputs":["Verified repo ID and current branch revision"],"outputs":["Disconnected/connected site tool state"],"checks":["No push or repo creation unless authorized"],"children":[
+            {"name":"Verify current source revision","purpose":"Verify current source revision within the current site scope.","inputs":["Site repository and expected source ref"],"outputs":["Pinned source evidence"],"checks":["No use of platform repository fallback"]},
+            {"name":"Record scoped connection receipt","purpose":"Record scoped connection receipt within the current site scope.","inputs":["Verified grant metadata and site ID"],"outputs":["Owner-local connection result"],"checks":["No credential value persisted in graph"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10167","graph":
+  {"name":"Permanent Firebase connection tool (Site blueprint)","purpose":"Permanent Firebase connection tool within the current site scope.","inputs":["Site owner and selected Firebase project"],"outputs":["Site-local Firebase binding"],"checks":["No platform-owned project fallback"],"children":[
+    {"name":"Authenticate site provider owner","purpose":"Authenticate site provider owner within the current site scope.","inputs":["Owner-approved Firebase project identity and grant"],"outputs":["Verified site-specific provider authorization"],"checks":["Reject unrelated or wrong-owner project"],"children":[
+      {"name":"Resolve enabled site services","purpose":"Resolve enabled site services within the current site scope.","inputs":["Approved project and requested auth/database/storage/hosting capabilities"],"outputs":["Per-service connection state"],"checks":["No paid billing or service activation without approval"],"children":[
+        {"name":"Bind site data and auth scopes","purpose":"Bind site data and auth scopes within the current site scope.","inputs":["Site ID, owner role and verified services"],"outputs":["Typed scoped adapter contract"],"checks":["No raw credential or other site access"],"children":[
+          {"name":"Site-local connection readiness","purpose":"Site-local connection readiness within the current site scope.","inputs":["Actual permitted provider checks and observed quota"],"outputs":["Connected/disconnected or blocked state"],"checks":["Unknown not healthy and no surprise writes"],"children":[
+            {"name":"Read permitted service metadata","purpose":"Read permitted service metadata within the current site scope.","inputs":["Approved site target and bounded read capability"],"outputs":["Timestamped readiness evidence"],"checks":["No live data mutations"]},
+            {"name":"Verify quota/backup decision","purpose":"Verify quota/backup decision within the current site scope.","inputs":["Site provider limit and approved local backup target"],"outputs":["Admit/throttle/overflow result"],"checks":["No auto billing"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10241","graph":
+  {"name":"Independent site compile workflow (Site blueprint)","purpose":"Independent site compile workflow within the current site scope.","inputs":["Exact site draft and approved local compile recipe"],"outputs":["Site-local compile receipt"],"checks":["Matrix supplies qualified rules only, not execution account"],"children":[
+    {"name":"Pin site revision and compiler contract","purpose":"Pin site revision and compiler contract within the current site scope.","inputs":["Site graph/source revisions and authorized recipe version"],"outputs":["Immutable compile input manifest"],"checks":["No platform source substitution"],"children":[
+      {"name":"Resolve required site dependency closure","purpose":"Resolve required site dependency closure within the current site scope.","inputs":["Candidate changed leaves and qualified shared references"],"outputs":["Site-local ordered gate plan"],"checks":["Shared version references resolved by Matrix authorization"],"children":[
+        {"name":"Execute site-local compile and checks","purpose":"Execute site-local compile and checks within the current site scope.","inputs":["Scoped Dojo/Neo task envelope and owner compute approval"],"outputs":["Actual compile/benchmark results"],"checks":["No central provider dependency"],"children":[
+          {"name":"Reconcile exact diagnostics and evidence","purpose":"Reconcile exact diagnostics and evidence within the current site scope.","inputs":["Compiler output and site graph leaf path"],"outputs":["Qualified or blocked candidate state"],"checks":["Repair only scoped failed leaf; rerun affected checks"],"children":[
+            {"name":"Verify compile receipt binding","purpose":"Verify compile receipt binding within the current site scope.","inputs":["Exact candidate digest and observed compiler result"],"outputs":["Independent gate receipt"],"checks":["No green if mismatch or missing benchmark"]},
+            {"name":"Prepare site release eligibility","purpose":"Prepare site release eligibility within the current site scope.","inputs":["Verified compile and benchmark receipt"],"outputs":["Publish-ready or blocked site draft"],"checks":["No main push before owner publish"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10252","graph":
+  {"name":"Permanent site hosting/domain tool (Site blueprint)","purpose":"Permanent site hosting/domain tool within the current site scope.","inputs":["Owner-approved host/domain target"],"outputs":["Site-local connection state"],"checks":["No implicit use of platform owner hosting"],"children":[
+    {"name":"Verify site host authorization","purpose":"Verify site host authorization within the current site scope.","inputs":["Selected account/project and site owner grant"],"outputs":["Scoped host binding"],"checks":["Wrong target or revoked grant denied"],"children":[
+      {"name":"Resolve site domain association","purpose":"Resolve site domain association within the current site scope.","inputs":["Owner-approved domain/zone and intended host"],"outputs":["Verified intended destination"],"checks":["No registration/DNS changes without separate approval"],"children":[
+        {"name":"Bind independent release target","purpose":"Bind independent release target within the current site scope.","inputs":["Site repository, compile artifact policy and host scope"],"outputs":["Pinned site release destination"],"checks":["No platform account fallback"],"children":[
+          {"name":"Verify target readiness","purpose":"Verify target readiness within the current site scope.","inputs":["Bounded DNS/TLS/HTTPS checks and approved host metadata"],"outputs":["Connected/disconnected or blocked state"],"checks":["No fake live result"],"children":[
+            {"name":"Observe site DNS and TLS","purpose":"Observe site DNS and TLS within the current site scope.","inputs":["Authorized host/domain and read-only observations"],"outputs":["Readiness receipt"],"checks":["No mutation from readiness step"]},
+            {"name":"Verify release destination identity","purpose":"Verify release destination identity within the current site scope.","inputs":["Approved repo/host/domain binding and site ID"],"outputs":["Scoped destination evidence"],"checks":["No central account dependency"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+},
+{"parent":"design-v2-10203","graph":
+  {"name":"Site Dojo operational authority (Site blueprint)","purpose":"Site Dojo operational authority within the current site scope.","inputs":["Current site role, approved provider connections and request"],"outputs":["Site-local operation envelope"],"checks":["Matrix provides qualification/rules only"],"children":[
+    {"name":"Resolve current site scope","purpose":"Resolve current site scope within the current site scope.","inputs":["Authenticated site Dojo and authorized project identity"],"outputs":["Exact local graph/operation scope"],"checks":["No platform owner account or unrelated site"],"children":[
+      {"name":"Reference qualified shared recipe","purpose":"Reference qualified shared recipe within the current site scope.","inputs":["Requested tool contract and version policy"],"outputs":["Matrix-authorized contract reference"],"checks":["Receive minimal recipe only; no protected source read"],"children":[
+        {"name":"Admit site-local execution","purpose":"Admit site-local execution within the current site scope.","inputs":["Recipe, provider grant and current site policy"],"outputs":["Scoped Neo or adapter operation"],"checks":["Owned provider and resource approvals required"],"children":[
+          {"name":"Observe result and roll up","purpose":"Observe result and roll up within the current site scope.","inputs":["Actual site-local operation receipt and revision"],"outputs":["Owner-visible result status"],"checks":["No success inferred; Matrix role is reference authorization"],"children":[
+            {"name":"Enforce site owner operation permission","purpose":"Enforce site owner operation permission within the current site scope.","inputs":["Site role and exact provider action"],"outputs":["Allow or deny evidence"],"checks":["No action through Nathan’s platform accounts"]},
+            {"name":"Retain site-local result receipt","purpose":"Retain site-local result receipt within the current site scope.","inputs":["Actual candidate/connection/publish result and site scope"],"outputs":["Auditable site operation note"],"checks":["Keep other sites and Matrix credentials isolated"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+}
+]}

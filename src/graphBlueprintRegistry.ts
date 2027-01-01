@@ -1,10 +1,14 @@
 import {GRAPH_BLUEPRINT_INDEX,type BlueprintDescriptor} from './graphs/graphBlueprintIndex'
 import {canonicalJson,sha256} from './releaseProtocol'
 import {parseMatrixGraphManifest,matrixScope,validateMatrixDraft,matrixDraftRows,resolveMatrixNode,type MatrixDraft,type MatrixGraphCommand} from './matrixGraphDraft'
-export type BlueprintRequest={kind:'blueprint-list'}|{kind:'blueprint-show';query:string}
+export type BlueprintRequest={kind:'blueprint-list';filter?:string;page?:number}|{kind:'blueprint-show';query:string}
 export const parseBlueprintRequest=(text:string):BlueprintRequest|null=>{
  const t=text.trim().replace(/^(?:hey )?dojo[,!: ]+/i,'')
- if(/^show graph blueprints$/i.test(t))return {kind:'blueprint-list'}
+ const list=/^show graph blueprints(?:\s+(.+))?$/i.exec(t)
+ if(list){let filter=list[1]?.trim(),page:number|undefined
+  if(filter){const pagination=/\s+page\s+([0-9]+)$/i.exec(filter);if(pagination){page=Number(pagination[1]);filter=filter.slice(0,pagination.index).trim()}if(!filter||filter.length>160||page!==undefined&&(!Number.isSafeInteger(page)||page<1||page>1000))return {kind:'blueprint-list'}}
+  return {kind:'blueprint-list',...(filter?{filter}:{}),...(page?{page}:{})}
+ }
  const m=/^show graph blueprint\s+(.+)$/i.exec(t);return m&&m[1].trim().length<=160?{kind:'blueprint-show',query:m[1].trim()}:null
 }
 const fold=(s:string)=>s.normalize('NFKC').trim().toLowerCase()

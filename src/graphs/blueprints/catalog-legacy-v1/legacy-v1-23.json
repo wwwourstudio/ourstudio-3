@@ -1,0 +1,311 @@
+{"graphs":[
+{"parent":"design-58","graph":
+  {"name":"Site scope application (Axiom workflow)","purpose":"Planned site scope application with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Bind site identity","purpose":"Bind site identity.","inputs":["Owner, project, graph version"],"outputs":["Bind site identity evidence"],"checks":["Reject cross-site target"]},
+    {"name":"Filter available dependencies","purpose":"Filter available dependencies.","inputs":["Allowed capabilities and runtime tools"],"outputs":["Filter available dependencies evidence"],"checks":["Reject unrelated scope"]},
+    {"name":"Validate data and artifact ownership","purpose":"Validate data and artifact ownership.","inputs":["References and access policy"],"outputs":["Validate data and artifact ownership evidence"],"checks":["No private data transfer"]},
+    {"name":"Create bounded instance contract","purpose":"Create bounded instance contract.","inputs":["Site-specific configuration and permissions"],"outputs":["Create bounded instance contract evidence"],"checks":["No implicit broader grant"]}
+  ]}
+},
+{"parent":"design-59","graph":
+  {"name":"Permitted result delivery (Axiom workflow)","purpose":"Planned permitted result delivery with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Validate output schema","purpose":"Validate output schema.","inputs":["Capability result and allowed fields"],"outputs":["Validate output schema evidence"],"checks":["Reject unexpected output"]},
+    {"name":"Check artifact ACL","purpose":"Check artifact ACL.","inputs":["Owner scope and caller"],"outputs":["Check artifact ACL evidence"],"checks":["No cross-owner leakage"]},
+    {"name":"Redact sensitive metadata","purpose":"Redact sensitive metadata.","inputs":["Output field policy"],"outputs":["Redact sensitive metadata evidence"],"checks":["No raw secrets"]},
+    {"name":"Return scoped result receipt","purpose":"Return scoped result receipt.","inputs":["Exact allowed output"],"outputs":["Return scoped result receipt evidence"],"checks":["No unsupported status"]}
+  ]}
+},
+{"parent":"design-60","graph":
+  {"name":"Capability receipt and revocation (Axiom workflow)","purpose":"Planned capability receipt and revocation with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Capture execution receipt","purpose":"Capture execution receipt.","inputs":["Request and output digest"],"outputs":["Capture execution receipt evidence"],"checks":["Exact capability and version"]},
+    {"name":"Check grant currency","purpose":"Check grant currency.","inputs":["Current authorization"],"outputs":["Check grant currency evidence"],"checks":["Reject stale response"]},
+    {"name":"Invalidate revoked handles","purpose":"Invalidate revoked handles.","inputs":["Revocation event and active leases"],"outputs":["Invalidate revoked handles evidence"],"checks":["Cancel pending work"]},
+    {"name":"Retain audit evidence","purpose":"Retain audit evidence.","inputs":["Receipt and terminal reason"],"outputs":["Retain audit evidence evidence"],"checks":["No retained plaintext secrets"]}
+  ]}
+},
+{"parent":"matrix-v4-9","graph":
+  {"name":"Atomic contract derivation (Axiom workflow)","purpose":"Decompose new domain requests using typed evidence, not generic placeholder cards.","children":[
+    {"name":"Extract domain entities","purpose":"Describe actors, state and domain invariants.","inputs":["Goal","Approved domain vocabulary"],"outputs":["Typed entity list"],"checks":["No unspecified real-world data"],"requires":["matrix-v4-4"]},
+    {"name":"Enumerate state transitions","purpose":"Map allowed entry, exit, success and failure transitions.","inputs":["Entity list","Objective"],"outputs":["Transition table"],"checks":["Each transition has precondition and postcondition"]},
+    {"name":"Separate adapter from core work","purpose":"Distinguish reusable primitive from host-specific integration.","inputs":["Transition table","Capability registry"],"outputs":["Reference decisions"],"checks":["Existing qualified primitive reused"],"requires":["matrix-v4-11"]},
+    {"name":"Prove atomic leaf boundary","purpose":"Require one responsibility with bounded inputs, measurable output and independently checkable invariant.","inputs":["Proposed leaf contract"],"outputs":["Atomic or decompose verdict"],"checks":["No generic run workflow placeholder"]},
+    {"name":"Detect unknown capability","purpose":"Flag any unresolved tool, evidence or required input rather than assuming it exists.","inputs":["Proposed plan","Available primitives"],"outputs":["Missing capability list"],"checks":["Unqualified nodes remain planned"]}
+  ]}
+},
+{"parent":"matrix-v4-31","graph":
+  {"name":"Capability installation contract (Axiom workflow)","purpose":"Bind new capability interfaces to concrete project targets safely.","children":[
+    {"name":"Declare installation surface","purpose":"Identify editor controls, runtime adapter and user-facing output.","inputs":["Typed capability schema","Project surface"],"outputs":["Installation manifest"],"checks":["Existing reusable interface selected"]},
+    {"name":"Derive dependency closure","purpose":"List exact required versions and optional extension points.","inputs":["Capability registry","Project manifest"],"outputs":["Pinned capability closure"],"checks":["No missing or unapproved reference"]},
+    {"name":"Validate data and permission compatibility","purpose":"Compare project schema and effective grants before installation.","inputs":["Installation manifest","Project authorization"],"outputs":["Compatibility report"],"checks":["No privilege expansion"],"requires":["matrix-v4-35"]},
+    {"name":"Exercise isolated integration","purpose":"Test actual installed capability on synthetic project data.","inputs":["Pinned installation manifest","Fixture"],"outputs":["Integration evidence"],"checks":["No production writes"]},
+    {"name":"Record removable extension","purpose":"Specify uninstall behavior, retained content, rollback artifact and version.","inputs":["Installed capability manifest"],"outputs":["Uninstall contract"],"checks":["No automatic deletion of user records"]}
+  ]}
+},
+{"parent":"matrix-v4-38","graph":
+  {"name":"Domain benchmark contract (Axiom workflow)","purpose":"Derive concrete pass/fail evidence rather than one global quality score.","children":[
+    {"name":"Pin benchmark fixture","purpose":"Select versioned representative inputs and baseline artifact.","inputs":["Domain","Approved examples"],"outputs":["Benchmark fixture digest"],"checks":["No protected content without permission"]},
+    {"name":"Declare observable metrics","purpose":"Set exact unit, tolerance, pass threshold and non-regression checks.","inputs":["Domain output contract","Baseline"],"outputs":["Metric specification"],"checks":["No fabricated score"]},
+    {"name":"Measure independently","purpose":"Compute actual metrics on candidate and baseline using same fixture.","inputs":["Fixture","Candidate digest"],"outputs":["Measurement receipt"],"checks":["No candidate-selected benchmark"]},
+    {"name":"Compare risk and coverage","purpose":"Identify unmet required metrics and explain limitations.","inputs":["Measurement receipt"],"outputs":["Qualification verdict"],"checks":["All required metrics pass"]}
+  ]}
+},
+{"parent":"matrix-v4-59","graph":
+  {"name":"Deadline and capacity control (Axiom workflow)","purpose":"Avoid unbounded parallel work on owner hardware.","children":[
+    {"name":"Estimate ready-set demand","purpose":"Calculate requested worker slots, memory and artifact bytes for current ready nodes.","inputs":["Ready leaves","Declared resource envelope"],"outputs":["Demand estimate"],"checks":["No remote compute assumption"],"requires":["matrix-v4-60"]},
+    {"name":"Admit compatible worker tranche","purpose":"Choose bounded count by dependency readiness and owner device resource budget.","inputs":["Demand estimate","Available capacity"],"outputs":["Admitted tranche manifest"],"checks":["No over-budget worker start"]},
+    {"name":"Pause on pressure","purpose":"Observe memory, CPU and owner cancellation signal.","inputs":["Admitted run","Resource measurements"],"outputs":["Pause or continue event"],"checks":["No uncontrolled retry"]},
+    {"name":"Reconcile expired work lease","purpose":"Identify absent completion receipt before any reattempt.","inputs":["Run lease","Actual receipt store"],"outputs":["Terminal or unresolved lease verdict"],"checks":["No duplicate execution by default"]}
+  ]}
+},
+{"parent":"matrix-v4-68","graph":
+  {"name":"Receipt consistency (Axiom workflow)","purpose":"Treat worker notes and artifact evidence as distinct inputs.","children":[
+    {"name":"Normalize worker result envelope","purpose":"Bind leaf, attempt, exact revision, status and output fingerprint.","inputs":["Worker result","Assignment"],"outputs":["Normalized result receipt"],"checks":["Identity and before/after pinned"]},
+    {"name":"Deduplicate repeated diagnostics","purpose":"Merge same underlying failure across multiple dependency ancestors.","inputs":["Child diagnostics"],"outputs":["Unique issue IDs"],"checks":["No inflated error counts"]},
+    {"name":"Project ancestor status","purpose":"Aggregate required verified, blocked and optional child results.","inputs":["Verified child receipts"],"outputs":["Ancestor status"],"checks":["Planned children cannot turn verified"],"requires":["matrix-v4-71"]},
+    {"name":"Produce plain-language result","purpose":"Explain what changed, what failed, and next work using real receipts.","inputs":["Ancestor status","Actionable evidence"],"outputs":["Summary plus expandable details"],"checks":["No unsupported success claim"]}
+  ]}
+},
+{"parent":"matrix-v4-84","graph":
+  {"name":"Evaluation adapters (Axiom workflow)","purpose":"Provide repeatable adapters for source, image, video, audio and simulation outputs.","children":[
+    {"name":"Select measurable quality adapter","purpose":"Resolve approved domain verifier for the artifact type.","inputs":["Artifact type","Qualified verifier registry"],"outputs":["Verifier ID and version"],"checks":["Unqualified adapter blocks"]},
+    {"name":"Run bounded independent check","purpose":"Execute verifier with immutable candidate and fixture IDs.","inputs":["Artifact digest","Verifier contract"],"outputs":["Raw metric and evidence"],"checks":["Verifier cannot mutate candidate"]},
+    {"name":"Reconcile failed metric","purpose":"Map actual failed metric to producing workflow leaf.","inputs":["Metric evidence","Dependency graph"],"outputs":["Exact failing leaf route"],"checks":["No unrelated branch changes"]},
+    {"name":"Gate artifact delivery","purpose":"Require all mandatory checks and preserve warning/exemption rationale.","inputs":["Required metrics","Evidence receipts"],"outputs":["Qualified or blocked verdict"],"checks":["No release bypass"]}
+  ]}
+},
+{"parent":"matrix-v4-126","graph":
+  {"name":"Route and view specification (Axiom workflow)","purpose":"Translate use cases into navigable application structure.","children":[
+    {"name":"Enumerate route identifiers","purpose":"Allocate canonical route IDs for public, authenticated and admin views.","inputs":["Use cases","Role model"],"outputs":["Route manifest"],"checks":["Unique routes; no unauthorized admin surface"]},
+    {"name":"Define navigation intents","purpose":"Specify direct link, back, deep link and fallback behavior.","inputs":["Route manifest"],"outputs":["Navigation table"],"checks":["Every target reachable within allowed role"]},
+    {"name":"Derive empty and error states","purpose":"Design each view for empty data, loading, missing permissions and retrieval failure.","inputs":["View contracts"],"outputs":["State coverage map"],"checks":["No fake content"]},
+    {"name":"Verify task paths","purpose":"Walk representative user flows and accessibility focus.","inputs":["Navigation table","Fixture users"],"outputs":["Journey checks"],"checks":["No dead ends"]}
+  ]}
+},
+{"parent":"matrix-v4-129","graph":
+  {"name":"State ownership and transition reducers (Axiom workflow)","purpose":"Define app state without duplicating source of truth.","children":[
+    {"name":"Classify state lifetime","purpose":"Separate ephemeral UI, persisted project and server-authoritative domain state.","inputs":["Feature state fields"],"outputs":["Ownership map"],"checks":["No duplicated source of truth"]},
+    {"name":"Define event reducer","purpose":"Map permitted actions to deterministic next state and side effects.","inputs":["State schema","Event schema"],"outputs":["Reducer contract"],"checks":["Invalid transitions rejected"]},
+    {"name":"Validate concurrent changes","purpose":"Choose revision check and conflict behavior for mutable records.","inputs":["Current revision","Pending update"],"outputs":["Conflict strategy"],"checks":["No silent overwrite"]},
+    {"name":"Test restore behavior","purpose":"Rehydrate persisted state against changed app/schema versions.","inputs":["Saved fixture","Migration map"],"outputs":["Restore evidence"],"checks":["Preserve valid user data"]}
+  ]}
+},
+{"parent":"matrix-v4-155","graph":
+  {"name":"Browser release qualification (Axiom workflow)","purpose":"Make web target reliable on supported browsers.","children":[
+    {"name":"Resolve browser capabilities","purpose":"Choose feature detection and fallback per browser contract.","inputs":["Web feature manifest","Browser matrix"],"outputs":["Capability map"],"checks":["Unsupported features remain honest"]},
+    {"name":"Enforce route refresh and direct navigation","purpose":"Exercise hard reload, back/forward and direct URL in real browser.","inputs":["Route manifest","Built artifact"],"outputs":["Route test receipts"],"checks":["No unexpected 404 or privilege bypass"],"requires":["matrix-v4-156"]},
+    {"name":"Verify responsive interaction","purpose":"Measure viewport layouts, touch targets and overflow at agreed widths.","inputs":["Actual rendered pages","Viewport presets"],"outputs":["Geometry evidence"],"checks":["All required controls reachable"],"requires":["matrix-v4-158"]},
+    {"name":"Measure performance baseline","purpose":"Collect initial load, interaction and retained memory on representative device.","inputs":["Built artifact","Fixture network/device"],"outputs":["Performance metrics"],"checks":["Threshold tied to prior baseline"]},
+    {"name":"Verify browser delivery","purpose":"Confirm exact artifact and route bytes after authorized target deployment.","inputs":["Approved release digest","Expected routes"],"outputs":["Delivery receipt"],"checks":["No deployment inferred from build"]}
+  ]}
+},
+{"parent":"matrix-v4-163","graph":
+  {"name":"iOS native packaging and interaction (Axiom workflow)","purpose":"Qualify an actual iOS application rather than repackaged web mock.","children":[
+    {"name":"Bind target and SDK","purpose":"Choose minimum device OS, app identity and pinned compiler toolchain.","inputs":["Project specification","Authorized Apple target"],"outputs":["Native target manifest"],"checks":["No account or certificate created implicitly"]},
+    {"name":"Map native navigation and lifecycle","purpose":"Define app routes, foreground/background transitions and state restore.","inputs":["Views","Lifecycle contract"],"outputs":["Native event map"],"checks":["Back and deep links correct"],"requires":["matrix-v4-166"]},
+    {"name":"Declare restricted device capabilities","purpose":"List only camera, location or other permissions actually needed.","inputs":["Feature contract"],"outputs":["Permission declaration"],"checks":["Deny path works; no ambient access"],"requires":["matrix-v4-167"]},
+    {"name":"Run simulator fixtures","purpose":"Exercise install, rotation, interruption, local storage and accessibility.","inputs":["Exact native build","Representative device fixtures"],"outputs":["Simulator evidence"],"checks":["No real user data"]},
+    {"name":"Verify signing and distribution readiness","purpose":"Check owner-controlled signing reference and package fingerprint.","inputs":["Built archive","Owner signing reference"],"outputs":["Distribution readiness receipt"],"checks":["No credential export or submission without approval"],"requires":["matrix-v4-169"]}
+  ]}
+},
+{"parent":"matrix-v4-171","graph":
+  {"name":"Android native build qualification (Axiom workflow)","purpose":"Use an actual Android target with bound manifests and device validation.","children":[
+    {"name":"Bind Gradle and SDK targets","purpose":"Pin toolchain, application ID and min/target SDK from requirements.","inputs":["Project spec","Android target"],"outputs":["Build manifest"],"checks":["No unapproved dependencies"]},
+    {"name":"Declare activity and navigation contracts","purpose":"Map back-stack, launch modes, deep links and state restoration.","inputs":["App screen graph"],"outputs":["Activity/navigation manifest"],"checks":["No unintended exported intent"]},
+    {"name":"Verify runtime permissions","purpose":"Test requested grant, denial and revocation flows.","inputs":["Feature permissions","Synthetic app state"],"outputs":["Permission test receipts"],"checks":["No collection while denied"]},
+    {"name":"Exercise device configurations","purpose":"Test density, rotation, process death, offline and accessibility.","inputs":["Built app","Emulator fixtures"],"outputs":["Device validation results"],"checks":["No silent state loss"]},
+    {"name":"Verify package artifact","purpose":"Bind app bundle digest and owner signing reference before distribution.","inputs":["Build output","Signing reference"],"outputs":["Package evidence"],"checks":["No upload or publication implied"]}
+  ]}
+},
+{"parent":"matrix-v4-179","graph":
+  {"name":"Television playback and focus (Axiom workflow)","purpose":"Qualify remote-controlled ten-foot interaction.","children":[
+    {"name":"Map focus graph","purpose":"Define directional navigation and initial/return-focused elements.","inputs":["TV screen layout","Remote actions"],"outputs":["Focus transition table"],"checks":["No inaccessible control"],"requires":["matrix-v4-181"]},
+    {"name":"Test playback transitions","purpose":"Exercise play/pause/seek, buffering, resume and error states.","inputs":["Authorized media fixture","Playback state model"],"outputs":["Playback event evidence"],"checks":["No unauthorized streaming"],"requires":["matrix-v4-182"]},
+    {"name":"Verify readable ten-foot surfaces","purpose":"Measure text, contrast, subtitles and overscan-safe boundaries.","inputs":["Rendered TV UI","Resolution fixture"],"outputs":["Layout evidence"],"checks":["No cropped essential controls"]},
+    {"name":"Validate remote device capabilities","purpose":"Test supported codecs and unsupported-input fallback.","inputs":["Target specification","Media manifest"],"outputs":["Compatibility report"],"checks":["No unsupported success claim"]}
+  ]}
+},
+{"parent":"matrix-v4-186","graph":
+  {"name":"Owner-local desktop integration (Axiom workflow)","purpose":"Make desktop file access, native windows and updates explicit.","children":[
+    {"name":"Declare local file access boundary","purpose":"Bind user-selected paths and allowlisted operations.","inputs":["Project storage requirements"],"outputs":["File access contract"],"checks":["No arbitrary filesystem access"]},
+    {"name":"Map keyboard and window lifecycle","purpose":"Specify close, minimize, keyboard shortcuts and restore behavior.","inputs":["Desktop view contracts"],"outputs":["Window/shortcut manifest"],"checks":["No lost unsaved edits"]},
+    {"name":"Test offline save and restart","purpose":"Simulate disconnected draft save and rehydrate exact bytes.","inputs":["Local storage fixture","App build"],"outputs":["Recovery receipt"],"checks":["No silent overwrite"]},
+    {"name":"Verify signed package and updater","purpose":"Check exact package identity, trusted manifest and rollback pointer.","inputs":["Built package","Signing reference"],"outputs":["Update readiness evidence"],"checks":["No update installed without permission"]}
+  ]}
+},
+{"parent":"matrix-v4-193","graph":
+  {"name":"Spatial and wearable validation (Axiom workflow)","purpose":"Support nonstandard devices with bounded rendering and consent.","children":[
+    {"name":"Map input modality","purpose":"Bind gesture, controller or gaze actions to accessible controls.","inputs":["Device contract","Interaction map"],"outputs":["Input adapter specification"],"checks":["Fallback control exists"]},
+    {"name":"Measure frame and latency budget","purpose":"Profile actual representative scene under target load.","inputs":["Built scene","Device fixture"],"outputs":["Frame/latency metrics"],"checks":["No unsupported smoothness claim"]},
+    {"name":"Verify comfort constraints","purpose":"Check movement speed, visual transitions and user-controlled stop.","inputs":["Scene motion plan","Comfort limits"],"outputs":["Comfort check receipt"],"checks":["No surprise locomotion"]},
+    {"name":"Validate sensing permission","purpose":"Check camera, motion and presence consent before use.","inputs":["Required capability list"],"outputs":["Permission and denial evidence"],"checks":["No ambient sensing"]}
+  ]}
+},
+{"parent":"matrix-v4-200","graph":
+  {"name":"Cross-target equivalence (Axiom workflow)","purpose":"Share domain logic while validating distinct platform adapters.","children":[
+    {"name":"Define common domain contract","purpose":"Pin shared state/event/input/output interfaces.","inputs":["Application architecture","Platform targets"],"outputs":["Shared core interface"],"checks":["No platform-specific API in domain core"]},
+    {"name":"Resolve adapter compatibility","purpose":"Map each platform feature to qualified native adapter or fallback.","inputs":["Common contract","Platform capabilities"],"outputs":["Per-platform binding table"],"checks":["Unsupported feature explicit"]},
+    {"name":"Run shared fixture corpus","purpose":"Run same business workflow against each target adapter.","inputs":["Target builds","Equal input fixtures"],"outputs":["Cross-target evidence"],"checks":["Equivalent required outcomes"]},
+    {"name":"Compare artifact matrix","purpose":"Bind each platform artifact digest to same application graph version.","inputs":["Target build receipts"],"outputs":["Versioned release matrix"],"checks":["No target omitted silently"]}
+  ]}
+},
+{"parent":"matrix-v4-215","graph":
+  {"name":"External instrument/data integration boundary (Axiom workflow)","purpose":"Allow domain-specific custom applications without bypassing safety or data ownership.","children":[
+    {"name":"Classify external operation","purpose":"Distinguish read-only telemetry, local simulation and actual device mutation.","inputs":["Owner request","Integration docs"],"outputs":["Operation risk category"],"checks":["Unsafe or unqualified device action blocked"]},
+    {"name":"Map authorized read-only data","purpose":"Normalize schemas, units, timestamps and missing readings.","inputs":["Approved telemetry contract"],"outputs":["Typed data adapter spec"],"checks":["No credentials exposed"]},
+    {"name":"Build non-actuating fixture","purpose":"Replay synthetic or owner-approved data without commanding equipment.","inputs":["Read-only schema","Fixture data"],"outputs":["Integration fixture"],"checks":["No live device writes"]},
+    {"name":"Verify operator UI and fallback","purpose":"Test stale data indicator, input limits and visible connection loss.","inputs":["Interface contract","Fixture"],"outputs":["UI validation receipt"],"checks":["No false live status"]}
+  ]}
+},
+{"parent":"matrix-v4-391","graph":
+  {"name":"Script scene contract (Axiom workflow)","purpose":"Turn narrative into actual time-bounded scene and dialogue records.","children":[
+    {"name":"Extract narrative beats","purpose":"Assign scene objective, character intent and transition for each beat.","inputs":["Approved story outline"],"outputs":["Ordered beat list"],"checks":["Every beat advances objective"]},
+    {"name":"Estimate scene duration","purpose":"Allocate dialogue and action time within requested total.","inputs":["Beat list","Duration budget"],"outputs":["Scene time estimates"],"checks":["No over-budget scene"]},
+    {"name":"Bind dialogue segments","purpose":"Track speaker, approved words, emotion and expected delivery timing.","inputs":["Script","Character roster"],"outputs":["Dialogue manifest"],"checks":["No invented approved speech"]},
+    {"name":"Validate continuity","purpose":"Check scene chronology and required setup/payoff before shot generation.","inputs":["Scene records"],"outputs":["Continuity findings"],"checks":["No unsatisfied narrative prerequisite"]}
+  ]}
+},
+{"parent":"matrix-v4-397","graph":
+  {"name":"Character continuity package (Axiom workflow)","purpose":"Store reusable authorized character identity and movement references.","children":[
+    {"name":"Bind approved character identity","purpose":"Assign stable character ID and authorized visual reference set.","inputs":["Character brief","Approved references"],"outputs":["Character asset record"],"checks":["No unapproved real person likeness"]},
+    {"name":"Record visual characteristics","purpose":"Describe consistent silhouette, wardrobe and palette.","inputs":["Approved reference assets"],"outputs":["Identity traits manifest"],"checks":["No contradictory trait"]},
+    {"name":"Prepare pose and expression sheet","purpose":"Specify reusable poses, facial expression ranges and direction.","inputs":["Character traits","Scene requirements"],"outputs":["Pose reference manifest"],"checks":["Identity unchanged"]},
+    {"name":"Verify cross-shot identity","purpose":"Compare outputs with approved character traits and continuity markers.","inputs":["Shot outputs","Character record"],"outputs":["Identity check receipts"],"checks":["Failed identity routes to shot leaf"]}
+  ]}
+},
+{"parent":"matrix-v4-404","graph":
+  {"name":"Shot synthesis pipeline (Axiom workflow)","purpose":"Generate individual original visual shots from scene, camera and asset contracts.","children":[
+    {"name":"Shot input and model admission","purpose":"Bind exact approved scene conditions and a qualified generation adapter.","children":[
+      {"name":"Construct shot conditioning","purpose":"Combine shot action, spatial composition, camera movement and style.","inputs":["Shot list","Character/environment manifests","Camera settings"],"outputs":["Typed shot conditioning"],"checks":["Required references available"],"requires":["matrix-v4-275"]},
+      {"name":"Pin generation capability","purpose":"Resolve model/renderer revision, supported control inputs and permitted local resources.","inputs":["Qualified model registry","Shot conditioning"],"outputs":["Adapter and revision pin"],"checks":["No unsupported control claims"]},
+      {"name":"Bind deterministic controls","purpose":"Record seed or declared nondeterminism, duration, aspect ratio and sampling parameters.","inputs":["Adapter contract","Shot budget"],"outputs":["Generation settings"],"checks":["Validated safe parameter ranges"]},
+      {"name":"Check content and reference rights","purpose":"Validate authorizations before model input.","inputs":["Reference manifest","Rights policy"],"outputs":["Eligible input manifest"],"checks":["No restricted source reconstruction"],"requires":["matrix-v4-401"]}
+    ]},
+    {"name":"Temporal synthesis","purpose":"Make coherent frame sequences instead of independent unrelated stills.","children":[
+      {"name":"Generate conditioning keyframes","purpose":"Resolve initial, turning point and final visual states.","inputs":["Shot conditioning","Generation settings"],"outputs":["Keyframe manifest"],"checks":["Same asset IDs across keyframes"]},
+      {"name":"Estimate motion continuity","purpose":"Bind object motion, camera trajectory and occlusion continuity across frames.","inputs":["Keyframes","Camera motion"],"outputs":["Temporal motion constraints"],"checks":["No impossible disconnected transform"],"requires":["matrix-v4-356"]},
+      {"name":"Render bounded frame sequence","purpose":"Dispatch exact per-shot generation job using approved adapter.","inputs":["Keyframes","Motion constraints","Adapter pin"],"outputs":["Generated frame artifact"],"checks":["Observed job receipt; no invented frames"]},
+      {"name":"Reconcile frame index and timing","purpose":"Normalize frame count, order, presentation timestamps and missing frames.","inputs":["Generated frame artifact","Expected frame rate"],"outputs":["Indexed shot sequence"],"checks":["No unexpected holes or timestamp reversal"]}
+    ]},
+    {"name":"Shot artifact validation","purpose":"Independently evaluate a generated sequence before accepting it.","children":[
+      {"name":"Assess temporal coherence","purpose":"Measure motion discontinuities, flicker and unstable features.","inputs":["Indexed sequence","Continuity constraints"],"outputs":["Shot quality evidence"],"checks":["Thresholds specified independently"]},
+      {"name":"Validate framing and composition","purpose":"Compare actual subject framing, crop and important object visibility.","inputs":["Indexed sequence","Shot plan"],"outputs":["Framing receipt"],"checks":["No silent target mismatch"]},
+      {"name":"Record accepted take or rejection","purpose":"Persist exact artifact digest, seed/settings, failed checks and next retry scope.","inputs":["Independent shot checks"],"outputs":["Qualified shot or blocked take"],"checks":["Rejected take not published"]}
+    ]}
+  ]}
+},
+{"parent":"matrix-v4-409","graph":
+  {"name":"Frame sampling and timing normalization (Axiom workflow)","purpose":"Use explicit sample mapping for generation and final timeline compatibility.","children":[
+    {"name":"Define canonical frame timebase","purpose":"Represent frame rate and timestamps as exact ratios.","inputs":["Project frame rate","Shot duration"],"outputs":["Timebase manifest"],"checks":["No float drift over sequence"]},
+    {"name":"Select sample positions","purpose":"Map continuous animation states to frame indices.","inputs":["Timebase","Animation curves"],"outputs":["Frame sampling table"],"checks":["Monotonic timestamps"]},
+    {"name":"Detect dropped or repeated frames","purpose":"Compare generated sequence indices with expected samples.","inputs":["Frame sampling table","Shot artifact"],"outputs":["Completeness findings"],"checks":["No hidden missing frames"]},
+    {"name":"Map shot to timeline rate","purpose":"Resample only when necessary using approved interpolation path.","inputs":["Source timebase","Target timebase"],"outputs":["Timeline-compatible sequence"],"checks":["Duration and continuity maintained"]}
+  ]}
+},
+{"parent":"matrix-v4-428","graph":
+  {"name":"Temporal defect measurements (Axiom workflow)","purpose":"Detect measurable motion problems between adjacent generated frames.","children":[
+    {"name":"Measure luminance discontinuity","purpose":"Compare adjacent frame brightness against scene lighting transition plan.","inputs":["Frame sequence","Lighting transitions"],"outputs":["Flicker metric"],"checks":["Separate intended cuts from defects"]},
+    {"name":"Compare tracked landmarks","purpose":"Track approved subject features between nearby frames.","inputs":["Frame sequence","Subject markers"],"outputs":["Landmark drift evidence"],"checks":["No unrelated identity extrapolation"]},
+    {"name":"Estimate motion outliers","purpose":"Identify jumps incompatible with declared action/camera constraints.","inputs":["Tracked landmarks","Motion constraints"],"outputs":["Outlier frame indices"],"checks":["Threshold recorded"]},
+    {"name":"Route defective interval","purpose":"Bind failing frame range to its generating shot and retained settings.","inputs":["Defect indices","Shot manifest"],"outputs":["Scoped retry ticket"],"checks":["No entire project regenerate"]}
+  ]}
+},
+{"parent":"matrix-v4-442","graph":
+  {"name":"Video encoding and mux (Axiom workflow)","purpose":"Produce a reproducible final container with valid tracks and timebases.","children":[
+    {"name":"Choose target encoding profile","purpose":"Select approved codec, pixel format, resolution and bitrate constraints.","inputs":["Delivery format","Target support"],"outputs":["Encoding settings"],"checks":["No unsupported target"]},
+    {"name":"Encode ordered video frames","purpose":"Encode exact rendered sequence and track presentation times.","inputs":["Verified frames","Encoding settings"],"outputs":["Encoded video stream"],"checks":["Frame count and duration accounted"]},
+    {"name":"Mux authorized audio and captions","purpose":"Combine approved tracks with exact timing and language metadata.","inputs":["Video stream","Approved audio","Captions"],"outputs":["Final media container"],"checks":["No unauthorized music or voice asset"],"requires":["matrix-v4-411"]},
+    {"name":"Decode final artifact independently","purpose":"Read media metadata and sample frames/audio to verify integrity.","inputs":["Final container"],"outputs":["Playback validation receipt"],"checks":["No corrupt or missing tracks"]}
+  ]}
+},
+{"parent":"matrix-v4-463","graph":
+  {"name":"Image generation artifact contract (Axiom workflow)","purpose":"Produce original candidate with explicitly bound visual conditions.","children":[
+    {"name":"Resolve prompt and composition controls","purpose":"Bind subject, visual hierarchy, camera/perspective and exclusions.","inputs":["Approved image brief"],"outputs":["Typed visual conditioning"],"checks":["No incompatible request"]},
+    {"name":"Bind image adapter revision","purpose":"Choose qualified image model/renderer and supported editing capabilities.","inputs":["Capability registry","Visual conditioning"],"outputs":["Generation adapter pin"],"checks":["No unsupported model claims"]},
+    {"name":"Declare sampling and size controls","purpose":"Record seed if available, requested dimensions and generation settings.","inputs":["Adapter contract","Image dimensions"],"outputs":["Sampling manifest"],"checks":["Aspect ratio and resource bounds"]},
+    {"name":"Generate and fingerprint candidate","purpose":"Run authorized original image generation and record exact artifact bytes.","inputs":["Conditioning","Sampling manifest"],"outputs":["Image artifact digest"],"checks":["Observed generation receipt; original creation only"]},
+    {"name":"Evaluate generated image before use","purpose":"Check requested subject, composition, artifact defects and rights.","inputs":["Image artifact","Brief"],"outputs":["Candidate verdict"],"checks":["No promotion before verification"],"requires":["matrix-v4-472"]}
+  ]}
+},
+{"parent":"matrix-v4-466","graph":
+  {"name":"Selective image editing mask (Axiom workflow)","purpose":"Define exact changed and preserved regions with evidence.","children":[
+    {"name":"Normalize mask coordinates","purpose":"Align alpha/selection mask to source image dimensions and orientation.","inputs":["Source image","Mask input"],"outputs":["Aligned mask"],"checks":["No dimension mismatch"]},
+    {"name":"Check edit boundary","purpose":"Validate edited region and feather radius against preservation requirements.","inputs":["Aligned mask","Edit intent"],"outputs":["Permitted edit region"],"checks":["No changes outside intended scope"]},
+    {"name":"Apply local image refinement","purpose":"Generate or retouch only authorized region with qualified adapter.","inputs":["Source image","Permitted region","Edit brief"],"outputs":["Edited candidate digest"],"checks":["No source overwritten"]},
+    {"name":"Compare preserved pixels","purpose":"Measure outside-mask change and seam quality.","inputs":["Original","Edited candidate","Aligned mask"],"outputs":["Edit fidelity evidence"],"checks":["Reject excessive untouched-area changes"]}
+  ]}
+},
+{"parent":"matrix-v4-469","graph":
+  {"name":"Image upscaling qualification (Axiom workflow)","purpose":"Increase resolution without inventing artifacts or losing user-approved appearance.","children":[
+    {"name":"Select resolution scale","purpose":"Choose bounded scale and output dimensions.","inputs":["Original dimensions","Delivery requirements"],"outputs":["Upscale configuration"],"checks":["No unreasonable memory budget"]},
+    {"name":"Apply qualified resampling","purpose":"Run approved interpolation or enhancement preserving composition.","inputs":["Original image","Upscale configuration"],"outputs":["Upscaled artifact"],"checks":["Aspect ratio and alpha retained"]},
+    {"name":"Inspect detail hallucination","purpose":"Compare edge geometry, faces and typography at corresponding locations.","inputs":["Original","Upscaled artifact"],"outputs":["Fidelity findings"],"checks":["No false identity or text"]},
+    {"name":"Validate output encoding","purpose":"Confirm dimensions, color profile and lossless/authorized compression.","inputs":["Upscaled artifact"],"outputs":["Export proof"],"checks":["Readable target format"]}
+  ]}
+},
+{"parent":"matrix-v4-485","graph":
+  {"name":"Speech generation and capture (Axiom workflow)","purpose":"Turn approved speech text into a reusable consent-bound audio asset.","children":[
+    {"name":"Normalize speech text","purpose":"Split text into utterances and preserve pronunciation/markup requirements.","inputs":["Approved script","Language settings"],"outputs":["Utterance manifest"],"checks":["No silent script changes"],"requires":["matrix-v4-482"]},
+    {"name":"Bind synthetic or consented voice","purpose":"Resolve authorized voice identifier and capability without gathering unapproved samples.","inputs":["Voice preference","Consent record"],"outputs":["Voice adapter pin"],"checks":["No unauthorized impersonation"],"requires":["matrix-v4-483"]},
+    {"name":"Generate or capture utterance audio","purpose":"Run qualified voice adapter or use approved recorded audio for the exact utterance.","inputs":["Utterance","Voice adapter pin"],"outputs":["Raw audio chunk"],"checks":["Actual receipt and source provenance"]},
+    {"name":"Normalize sample format","purpose":"Resample/channel-map approved chunks and preserve timestamps.","inputs":["Raw audio chunks","Target sample rate"],"outputs":["Normalized speech asset"],"checks":["No clipping or dropped utterances"]},
+    {"name":"Verify speech intelligibility","purpose":"Review word accuracy, pronunciation and timing against script.","inputs":["Normalized speech asset","Utterance manifest"],"outputs":["Speech quality receipt"],"checks":["No fabricated approval"]}
+  ]}
+},
+{"parent":"matrix-v4-484","graph":
+  {"name":"Voice prosody controls (Axiom workflow)","purpose":"Represent natural delivery choices with measurable text and timing boundaries.","children":[
+    {"name":"Mark phrase boundaries","purpose":"Map sentence punctuation and semantic pauses into timed utterances.","inputs":["Utterance text"],"outputs":["Phrase boundary list"],"checks":["No dropped words"]},
+    {"name":"Specify expressive parameters","purpose":"Set permitted speaking rate, emphasis and emotional description.","inputs":["Delivery intent","Voice capability"],"outputs":["Prosody settings"],"checks":["No unsupported voice control claims"]},
+    {"name":"Align spoken timing","purpose":"Measure actual phrase and syllable timing against target pacing.","inputs":["Generated speech","Prosody settings"],"outputs":["Alignment report"],"checks":["Unintended long gaps flagged"]},
+    {"name":"Approve final natural speech","purpose":"Listen or independently inspect naturalness and pronunciation evidence.","inputs":["Aligned speech","Approved script"],"outputs":["Delivery verdict"],"checks":["No unapproved real voice mimicry"]}
+  ]}
+},
+{"parent":"matrix-v4-492","graph":
+  {"name":"Sound effect processing (Axiom workflow)","purpose":"Design original or authorized effects with scoped DSP chains.","children":[
+    {"name":"Normalize audio input","purpose":"Convert approved sound into common sample rate/channel format.","inputs":["Source audio","Timeline rate"],"outputs":["Normalized audio"],"checks":["No unauthorized source"]},
+    {"name":"Apply parameterized effect chain","purpose":"Bind effect type, gain, filters and timing with reversible settings.","inputs":["Normalized input","Effect brief"],"outputs":["Processed sound artifact"],"checks":["No unbounded gain or clipping"]},
+    {"name":"Verify transient and noise behavior","purpose":"Measure unexpected clipping, clicks and excessive noise.","inputs":["Processed audio","Reference target"],"outputs":["DSP quality receipt"],"checks":["Defined thresholds"]},
+    {"name":"Retain dry/wet version","purpose":"Store original and processed fingerprint for rollback or adjustment.","inputs":["Input digest","Output digest"],"outputs":["Effect lineage"],"checks":["Original remains available"]}
+  ]}
+},
+{"parent":"matrix-v4-495","graph":
+  {"name":"Original music cue workflow (Axiom workflow)","purpose":"Specify original or user-authorized musical material without reproducing protected works.","children":[
+    {"name":"Bind creative cue brief","purpose":"Choose desired duration, mood, energy and broad instrumentation.","inputs":["Scene intent","Duration budget"],"outputs":["Music cue brief"],"checks":["No request to reproduce protected melody"]},
+    {"name":"Check material provenance","purpose":"Admit original composition or user-provided authorized material only.","inputs":["Cue brief","Authorized materials"],"outputs":["Permitted music material record"],"checks":["No external protected music fetch"]},
+    {"name":"Use qualified music creation adapter","purpose":"Produce original music under approved composition workflow.","inputs":["Permitted music record","Creative parameters"],"outputs":["Music cue artifact"],"checks":["Actual generation output; no recognizable protected reconstruction"]},
+    {"name":"Validate cue duration and transitions","purpose":"Compare cue timing, fades and intensity transitions to requested scene.","inputs":["Music cue artifact","Cue timing"],"outputs":["Cue placement report"],"checks":["No protected material discovered"]},
+    {"name":"Preserve output rights and source notes","purpose":"Store rights/provenance and artifact digest for reuse.","inputs":["Qualified cue","Material record"],"outputs":["Cue provenance receipt"],"checks":["No unapproved publication"]}
+  ]}
+},
+{"parent":"matrix-v4-508","graph":
+  {"name":"Audio loudness measurement (Axiom workflow)","purpose":"Measure actual final audio and enforce delivery target tolerance.","children":[
+    {"name":"Calculate integrated loudness","purpose":"Measure full program loudness with agreed meter profile.","inputs":["Mixed PCM audio","Meter profile"],"outputs":["Measured loudness"],"checks":["No estimated result presented as measurement"]},
+    {"name":"Detect true-peak overs","purpose":"Measure intersample peak and clipping risk.","inputs":["Mixed PCM audio"],"outputs":["Peak evidence"],"checks":["No clipping"]},
+    {"name":"Apply bounded normalization","purpose":"Set gain correction within approved target and headroom constraints.","inputs":["Loudness/peak measurements","Target profile"],"outputs":["Normalized mix candidate"],"checks":["No limiter masking failed mix"]},
+    {"name":"Re-measure final output","purpose":"Independently decode normalized output and verify loudness and peak.","inputs":["Normalized mix"],"outputs":["Final loudness receipt"],"checks":["Target tolerance satisfied"]}
+  ]}
+},
+{"parent":"matrix-v4-513","graph":
+  {"name":"Observation pipeline (Axiom workflow)","purpose":"Build a consent-bound world-state input stream from qualified modalities.","children":[
+    {"name":"Observation time and geometry","purpose":"Align observations before state estimation.","children":[
+      {"name":"Bind source timestamp","purpose":"Attach trusted acquisition time and source identity.","inputs":["Authorized observation","Clock reference"],"outputs":["Timestamped observation"],"checks":["No fabricated observation"],"requires":["matrix-v4-514"]},
+      {"name":"Normalize coordinate basis","purpose":"Convert scene coordinates using calibration/transform references.","inputs":["Observation geometry","Calibration"],"outputs":["Common-space observation"],"checks":["Transform invertible or limitation declared"],"requires":["matrix-v4-235"]},
+      {"name":"Check missing and stale data","purpose":"Identify absent, delayed or corrupted observations.","inputs":["Timestamped observations"],"outputs":["Validity mask"],"checks":["No substitution without provenance"]}
+    ]},
+    {"name":"Feature evidence and state estimation","purpose":"Estimate entities and uncertainty from permitted input.","children":[
+      {"name":"Extract bounded feature records","purpose":"Use qualified encoder to derive feature vectors with model pin.","inputs":["Valid observation","Encoder version"],"outputs":["Feature record digest"],"checks":["No unqualified embedding claim"]},
+      {"name":"Associate observations to entities","purpose":"Match observed features to existing entity IDs or explicitly create unknown track.","inputs":["Feature records","Prior state"],"outputs":["Association evidence"],"checks":["Ambiguous match remains uncertain"]},
+      {"name":"Estimate state with uncertainty","purpose":"Update entity state and record covariance/confidence using qualified method.","inputs":["Associated observations","Prior estimates"],"outputs":["State estimate with error bounds"],"checks":["Unobserved state not treated as measured"]},
+      {"name":"Validate observation consistency","purpose":"Compare reconstructed observations against source evidence.","inputs":["State estimate","Observed data"],"outputs":["Residual evidence"],"checks":["Unexpected residual retained"]}
+    ]}
+  ]}
+},
+{"parent":"matrix-v4-519","graph":
+  {"name":"Structured world state (Axiom workflow)","purpose":"Use explicit versioned representation and references to shared scene primitives.","children":[
+    {"name":"Define entity schema","purpose":"Assign stable entity IDs, types, attributes and lifecycle state.","inputs":["Domain representation","Entity observations"],"outputs":["Typed entity schema"],"checks":["No duplicate active identity"],"requires":["matrix-v4-520"]},
+    {"name":"Encode relational graph","purpose":"Represent permitted spatial, temporal and semantic relations with typed edges.","inputs":["Entities","Observed relationships"],"outputs":["Relationship graph"],"checks":["No dangling endpoint"]},
+    {"name":"Bind coordinate and time frames","purpose":"Record transform chain, clock/timebase and units per entity.","inputs":["Entity state","Coordinate graph"],"outputs":["State frame manifest"],"checks":["No unit/frame ambiguity"]},
+    {"name":"Separate latent and observed state","purpose":"Record estimated information separately from direct observations.","inputs":["State estimates","Observation sources"],"outputs":["Evidence-tagged state"],"checks":["No inferred fact mislabeled observed"]},
+    {"name":"Verify serialized representation","purpose":"Roundtrip typed snapshot and compare state fingerprint.","inputs":["World state graph"],"outputs":["Snapshot digest and schema receipt"],"checks":["No missing edges or data loss"]}
+  ]}
+}
+]}

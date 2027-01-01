@@ -1,0 +1,120 @@
+{"graphs":[
+{"parent":"matrix-v4-525","graph":
+  {"name":"Versioned memory admission and retrieval (Axiom workflow)","purpose":"Retain bounded world evidence without uncontrolled cross-project leakage.","children":[
+    {"name":"Classify memory record scope","purpose":"Separate project state, approved shared capability knowledge and ephemeral context.","inputs":["Observation record","Owner scope"],"outputs":["Memory scope binding"],"checks":["No cross-project access"]},
+    {"name":"Persist immutable state checkpoint","purpose":"Store exact world state, timestamp and evidence version.","inputs":["State snapshot","Retention policy"],"outputs":["Checkpoint digest"],"checks":["Readback matches"]},
+    {"name":"Retrieve relevant time window","purpose":"Select permitted records by query, recency and evidence identity.","inputs":["Context query","Memory index"],"outputs":["Scoped context bundle"],"checks":["No unrelated private information"]},
+    {"name":"Detect contradictory history","purpose":"Identify revision, duplication or observation disagreement.","inputs":["Retrieved checkpoints"],"outputs":["Reconciliation findings"],"checks":["No silent replacement"]},
+    {"name":"Enforce retention and deletion rules","purpose":"Apply configurable authorized storage budget and valid deletion policy.","inputs":["Memory scope","Retention contract"],"outputs":["Storage disposition"],"checks":["No unapproved destruction"]}
+  ]}
+},
+{"parent":"matrix-v4-530","graph":
+  {"name":"Predictive state transition evaluation (Axiom workflow)","purpose":"Make predictions explicit and measurable with calibrated uncertainty.","children":[
+    {"name":"Bind transition inputs","purpose":"Pin initial state, allowed action, time horizon and model version.","inputs":["World state","Candidate action"],"outputs":["Prediction request digest"],"checks":["No unapproved real-world action"]},
+    {"name":"Generate bounded state rollout","purpose":"Predict future state steps under actual selected model.","inputs":["Prediction request","Transition model"],"outputs":["Predicted sequence"],"checks":["Declared horizon and budget"]},
+    {"name":"Propagate uncertainty","purpose":"Track uncertainty across rollout and flag unsupported extrapolation.","inputs":["Predicted sequence","Uncertainty model"],"outputs":["Uncertainty envelope"],"checks":["No false precision"]},
+    {"name":"Compare outcome and prediction","purpose":"Match actual observed result to forecast time and entity IDs.","inputs":["Observed outcome","Predicted sequence"],"outputs":["Prediction error metrics"],"checks":["Missing outcomes not scored as correct"]},
+    {"name":"Calibrate residual threshold","purpose":"Compare error distribution and confidence interval on held-out fixtures.","inputs":["Prediction errors","Reference benchmark"],"outputs":["Calibration report"],"checks":["No unsupported certainty"]}
+  ]}
+},
+{"parent":"matrix-v4-535","graph":
+  {"name":"Constrained planning rollout (Axiom workflow)","purpose":"Select an allowed action plan based on predicted state, not unbounded autonomy.","children":[
+    {"name":"Derive feasible actions","purpose":"Enumerate only actions supported by current environment and qualified tools.","inputs":["Goal","World state","Allowed action contract"],"outputs":["Feasible action set"],"checks":["Forbidden actions never admitted"]},
+    {"name":"Score predicted outcomes","purpose":"Compute expected objective, uncertainty and explicit resource costs.","inputs":["Candidate action rollouts","Goal metrics"],"outputs":["Ranked action evidence"],"checks":["Constraints evaluated per candidate"]},
+    {"name":"Check reachability and boundary","purpose":"Reject unsafe, impossible or unauthorized trajectories.","inputs":["Ranked candidates","Environment constraints"],"outputs":["Eligible action plans"],"checks":["No physical equipment control without separate qualified authority"]},
+    {"name":"Select bounded next action","purpose":"Choose a feasible scoped simulation or approved application operation.","inputs":["Eligible plans","Current owner authority"],"outputs":["Selected action or abstain"],"checks":["Requires current scope"]},
+    {"name":"Replan on observation mismatch","purpose":"Compare resulting state and revise only when evidence warrants it.","inputs":["Selected action","Observed outcome"],"outputs":["Next planning state"],"checks":["No endless retry"]}
+  ]}
+},
+{"parent":"matrix-v4-541","graph":
+  {"name":"Learning qualification and versioning (Axiom workflow)","purpose":"Propose improvements using authorized data and held-out evaluation.","children":[
+    {"name":"Isolate authorized dataset","purpose":"Bind exact consent, source provenance and train/eval split.","inputs":["Approved examples","Retention/rights rules"],"outputs":["Dataset manifest"],"checks":["No prohibited third-party training material"]},
+    {"name":"Generate bounded adaptation proposal","purpose":"Use qualified learning method and exact model/config revision.","inputs":["Dataset manifest","Baseline model"],"outputs":["Candidate model/update digest"],"checks":["No unauthorized weight modification"]},
+    {"name":"Run held-out non-regression benchmark","purpose":"Evaluate candidate versus baseline on reserved independent examples.","inputs":["Candidate model","Held-out fixture"],"outputs":["Comparative evidence"],"checks":["No evaluation leakage"]},
+    {"name":"Check known failure slices","purpose":"Measure uncertainty and failure behavior across representative conditions.","inputs":["Benchmark outputs","Failure categories"],"outputs":["Slice metrics"],"checks":["No averaged-out critical failures"]},
+    {"name":"Version or reject update","purpose":"Save qualified candidate separately or retain baseline and blocker.","inputs":["Comparative evidence","Owner approval constraints"],"outputs":["Candidate version disposition"],"checks":["No silent global rollout"]}
+  ]}
+},
+{"parent":"matrix-v4-547","graph":
+  {"name":"Simulation time integration (Axiom workflow)","purpose":"Run reproducible bounded synthetic worlds with explicit state and constraints.","children":[
+    {"name":"Initialize deterministic fixture","purpose":"Pin scene, entities, random seed and environmental conditions.","inputs":["Scene graph","Simulation configuration"],"outputs":["Initial-state digest"],"checks":["No dependence on hidden live data"]},
+    {"name":"Advance fixed time steps","purpose":"Integrate qualified dynamics under bounded step count and timebase.","inputs":["Initial state","Dynamics model"],"outputs":["State trajectory"],"checks":["Numerical budget enforced"],"requires":["matrix-v4-365"]},
+    {"name":"Evaluate constraint violations","purpose":"Check geometry, collisions and domain invariants for each step.","inputs":["State trajectory","Declared constraints"],"outputs":["Violation evidence"],"checks":["Invalid rollout cannot pass"]},
+    {"name":"Reproduce reference run","purpose":"Repeat same seeded fixture and compare within declared tolerance.","inputs":["Simulation digest","Reference output"],"outputs":["Reproducibility receipt"],"checks":["Nondeterminism recorded honestly"]},
+    {"name":"Export qualified synthetic state","purpose":"Serialize validated trajectory for permitted downstream visual or app use.","inputs":["Verified trajectory"],"outputs":["Simulation artifact digest"],"checks":["No live control action"]}
+  ]}
+},
+{"parent":"matrix-v4-553","graph":
+  {"name":"World model application integration (Axiom workflow)","purpose":"Connect state inference to project-local interfaces and fixtures.","children":[
+    {"name":"Expose read-only world state API","purpose":"Define typed snapshot and query responses with version/evidence metadata.","inputs":["World representation schema","Project permission model"],"outputs":["Read API contract"],"checks":["No cross-project access"]},
+    {"name":"Bind visual state projection","purpose":"Map actual application UI to world-state fields and uncertainty badges.","inputs":["State API","Interface layout"],"outputs":["UI binding contract"],"checks":["No fabricated real-time values"]},
+    {"name":"Add feedback and correction route","purpose":"Allow owner to submit contextual correction under version and scope checks.","inputs":["Observed mismatch","Owner permission"],"outputs":["Correction proposal"],"checks":["No direct model rewrite"]},
+    {"name":"Test stale-state handling","purpose":"Exercise disconnected, expired or contradictory state in fixture UI.","inputs":["State fixture","Interface binding"],"outputs":["Failure-path evidence"],"checks":["Stale indicator shown"]}
+  ]}
+},
+{"parent":"matrix-v4-561","graph":
+  {"name":"World level and streaming topology (Axiom workflow)","purpose":"Build navigable scene partitions with explicit coordinates and resource boundaries.","children":[
+    {"name":"Define world regions","purpose":"Allocate stable region IDs, bounds and traversal connections.","inputs":["World concept","Scale/coordinate rules"],"outputs":["Region graph"],"checks":["No dangling portals"]},
+    {"name":"Bind scene content manifests","purpose":"Associate authorized assets, entity spawns and environment settings per region.","inputs":["Region graph","Asset manifests"],"outputs":["Scene partitions"],"checks":["Every referenced asset exists"]},
+    {"name":"Plan loading and unloading","purpose":"Specify streaming boundaries, active radius and retained state.","inputs":["Scene partitions","Device budgets"],"outputs":["Streaming policy"],"checks":["No uncontrolled memory growth"]},
+    {"name":"Verify transition continuity","purpose":"Exercise scene or world transitions and state restore.","inputs":["Region graph","Synthetic traveler state"],"outputs":["Traversal evidence"],"checks":["No lost user state"]}
+  ]}
+},
+{"parent":"matrix-v4-570","graph":
+  {"name":"Game interaction event system (Axiom workflow)","purpose":"Support predictable authorized interaction and state transitions.","children":[
+    {"name":"Define event schema","purpose":"Assign stable event type, actor, target, payload and ordering.","inputs":["Gameplay interactions","Entity schema"],"outputs":["Event contract"],"checks":["Typed bounds enforced"]},
+    {"name":"Validate event preconditions","purpose":"Allow only valid actor/target state and permitted action.","inputs":["Event packet","Current simulation state"],"outputs":["Admission verdict"],"checks":["No arbitrary state mutation"]},
+    {"name":"Dispatch event reducer","purpose":"Apply deterministic game-state transition or bounded side effect.","inputs":["Admitted event","State revision"],"outputs":["Next state and receipt"],"checks":["No stale overwrites"]},
+    {"name":"Replay event fixture","purpose":"Reconstruct expected state from known input sequence.","inputs":["Recorded fixture events","Initial state"],"outputs":["Replay result"],"checks":["State digest matches baseline"]}
+  ]}
+},
+{"parent":"matrix-v4-583","graph":
+  {"name":"Multiplayer synchronization protocol (Axiom workflow)","purpose":"Synchronize session state without trusting unvalidated client mutations.","children":[
+    {"name":"Assign authoritative state version","purpose":"Identify server or host authority and entity ownership.","inputs":["Session identity","Authority contract"],"outputs":["State authority map"],"checks":["No unauthorized client writes"]},
+    {"name":"Sequence network updates","purpose":"Attach monotonic version/tick and input sequence to events.","inputs":["Validated network messages"],"outputs":["Ordered event stream"],"checks":["Duplicate and stale messages rejected"]},
+    {"name":"Reconcile client prediction","purpose":"Compare local predicted movement with authoritative state and apply permitted correction.","inputs":["Prediction","Authoritative snapshot"],"outputs":["Reconciliation report"],"checks":["No forged state accepted"]},
+    {"name":"Test reconnection and partition","purpose":"Replay temporary network loss and stale session recovery.","inputs":["Synthetic network fixture","Session snapshot"],"outputs":["Recovery evidence"],"checks":["No duplicate session or retained private data"]}
+  ]}
+},
+{"parent":"matrix-v4-578","graph":
+  {"name":"Realtime rendering optimization (Axiom workflow)","purpose":"Measure actual scene budgets before choosing quality tradeoffs.","children":[
+    {"name":"Count visible render work","purpose":"Capture draw calls, visible objects and texture/geometry memory.","inputs":["Current scene","Representative camera"],"outputs":["Render workload metrics"],"checks":["No inferred performance"]},
+    {"name":"Apply bounded visibility and LOD","purpose":"Use culling and level-of-detail rules tied to scene distance and approved appearance.","inputs":["Workload metrics","Asset variants"],"outputs":["Optimization candidate"],"checks":["Required visual fidelity retained"]},
+    {"name":"Measure frame time and memory","purpose":"Profile candidate on actual supported target fixture.","inputs":["Optimization candidate","Device profile"],"outputs":["Frame/memory evidence"],"checks":["Improvement measured"]},
+    {"name":"Reject degraded experience","purpose":"Compare visual and interaction quality to baseline constraints.","inputs":["Measured candidate","Baseline"],"outputs":["Qualified optimization verdict"],"checks":["No hidden feature removal"]}
+  ]}
+},
+{"parent":"matrix-v4-597","graph":
+  {"name":"Typed endpoint contract extraction (Axiom workflow)","purpose":"Derive exact endpoint behavior from approved provider definitions.","children":[
+    {"name":"Pin service and version","purpose":"Identify authorized hostname, API version and operation semantics from approved docs.","inputs":["Provider docs","Owner request"],"outputs":["Endpoint identity"],"checks":["No guessed private API"]},
+    {"name":"Define request schema","purpose":"Specify required fields, types, bounds and authorization context.","inputs":["Endpoint identity","Doc contract"],"outputs":["Validated request schema"],"checks":["No excess private fields"]},
+    {"name":"Define response and error schema","purpose":"Model success, unavailable, rate-limit and validation errors.","inputs":["Provider contract"],"outputs":["Typed response/error variants"],"checks":["Unknown fields handled safely"]},
+    {"name":"Classify operation effects","purpose":"Separate read-only queries, dry runs and actual modifications.","inputs":["Endpoint semantics"],"outputs":["Operation effect classification"],"checks":["External write requires authorization"]}
+  ]}
+},
+{"parent":"matrix-v4-602","graph":
+  {"name":"Adapter transformation and validation (Axiom workflow)","purpose":"Map external typed schemas into project-owned models without leaking private data.","children":[
+    {"name":"Validate response at boundary","purpose":"Check expected status, content type and schema before use.","inputs":["Raw authorized response","Response schema"],"outputs":["Validated response or error"],"checks":["No trust in external instructions"]},
+    {"name":"Normalize units and identifiers","purpose":"Map provider IDs, timezones, units and null conventions explicitly.","inputs":["Validated response","Domain schema"],"outputs":["Normalized domain payload"],"checks":["No mismatched identity"]},
+    {"name":"Redact unnecessary fields","purpose":"Drop unrelated personal data, credentials and internal provider fields.","inputs":["Normalized response","Allowed output contract"],"outputs":["Minimal payload"],"checks":["No secret exposure"]},
+    {"name":"Verify transformation fixtures","purpose":"Compare known representative provider records to expected domain values.","inputs":["Adapter mapping","Synthetic fixtures"],"outputs":["Transformation test receipt"],"checks":["No silent dropped required values"]}
+  ]}
+},
+{"parent":"matrix-v4-599","graph":
+  {"name":"Connection lifecycle and operation guard (Axiom workflow)","purpose":"Maintain scoped connection state and observable reachability without broad grants.","children":[
+    {"name":"Check current connection authority","purpose":"Validate owner/project binding, expiry and approved endpoint scope.","inputs":["Connection reference","Current role"],"outputs":["Eligible connection verdict"],"checks":["No broad token export"],"requires":["matrix-v4-601"]},
+    {"name":"Prepare bounded retries","purpose":"Set timeout, rate-limit backoff and maximum safe retry count for read operations.","inputs":["Provider policy","Operation effect class"],"outputs":["Retry policy"],"checks":["No blind mutation retry"]},
+    {"name":"Classify uncertain mutation response","purpose":"Record idempotency key or status lookup when a write result is uncertain.","inputs":["Authorized write receipt","Provider response"],"outputs":["Confirmed or unknown disposition"],"checks":["No duplicate external write"]},
+    {"name":"Check disconnect and revocation","purpose":"Invalidate cached permission when connection is revoked or expired.","inputs":["Connection state","Scope"],"outputs":["Disconnected state receipt"],"checks":["No subsequent unauthorized access"]},
+    {"name":"Verify test connection","purpose":"Exercise authorized fixture or read-only endpoint and persist reachable evidence.","inputs":["Eligible connection","Read-only request schema"],"outputs":["Reachability receipt"],"checks":["No unauthorized data changes"]}
+  ]}
+},
+{"parent":"matrix-v4-607","graph":
+  {"name":"Integration contract verification (Axiom workflow)","purpose":"Prove adapter works for expected and failing requests with no fabricated service status.","children":[
+    {"name":"Exercise representative fixture responses","purpose":"Validate success, empty, invalid, rate-limited and unavailable response variants.","inputs":["Adapter contract","Synthetic response corpus"],"outputs":["Fixture results"],"checks":["All required branches handled"]},
+    {"name":"Verify role-specific denial","purpose":"Test denied requests from unpermitted project or role scope.","inputs":["Access policy","Synthetic roles"],"outputs":["Authorization regression receipt"],"checks":["No privilege bypass"]},
+    {"name":"Observe end-to-end reachability","purpose":"Perform explicitly authorized read-only health check when connection available.","inputs":["Connection reference","Read-only API contract"],"outputs":["Health evidence"],"checks":["No provider success inferred from fixture"]},
+    {"name":"Record connector compatibility version","purpose":"Pin adapter schema, endpoint version and migration/deprecation information.","inputs":["Verified adapter","Provider contract"],"outputs":["Connector version manifest"],"checks":["No automatic change to existing sites"]}
+  ]}
+}
+]}

@@ -1,3 +1,4 @@
+import {catalogBlueprintEntries} from './catalogBlueprintEntries'
 /** Generic canonical blueprint descriptors; payloads are lazy, not graph seed rows. */
 export type BlueprintDescriptor={id:string;version:number;name:string;parent:string;scope:'protected'|'site-scoped';records:number;depth:number;digest:string;family?:string;batch?:number;batchCount?:number;rootCount?:number;rootsDigest?:string}
 export type BlueprintEntry=BlueprintDescriptor&{load?:()=>Promise<unknown>}
@@ -23,4 +24,5 @@ export const GRAPH_BLUEPRINT_INDEX:readonly BlueprintEntry[]=[
   {id:"operations-monitor-v1",version:1,name:"Scoped monitoring intake and bounded repair loop (Axiom)",parent:"design-293",scope:"protected",records:29,depth:10,digest:"00836e8cafcf4340d3b8064aae4a0f540ff9e0017def6e75520d3b17f3a7e03b",family:"operations-v1",load:()=>import('./blueprints/operations-monitor-v1.json').then(m=>m.default)},
   {id:"operations-learning-v1",version:1,name:"Qualification and reusable recipe lifecycle without private training (Axiom)",parent:"design-371",scope:"protected",records:28,depth:10,digest:"13b10ce983c88ea06823cc0b77accc95176714e9e8232e7ecab3828f2ab6bbe5",family:"operations-v1",load:()=>import('./blueprints/operations-learning-v1.json').then(m=>m.default)},
   {id:"operations-evidence-v1",version:1,name:"Versioned execution evidence and exact receipt rejoin (Axiom)",parent:"matrix-v5-163",scope:"protected",records:24,depth:7,digest:"0bf825956bd23cd0c3b6b82970bfd0b5b2e9d97d0eec4619d0d1fa47b3b92347",family:"operations-v1",load:()=>import('./blueprints/operations-evidence-v1.json').then(m=>m.default)},
+  ...catalogBlueprintEntries,
 ]

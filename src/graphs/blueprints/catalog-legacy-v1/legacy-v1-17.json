@@ -1,0 +1,302 @@
+{"graphs":[
+{"parent":"design-66","graph":
+  {"name":"Device preview selection (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Device choice"],"outputs":["Updated canvas bounds"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve viewport preset","purpose":"Resolve viewport preset","inputs":["Device choice"],"outputs":["Width, height and pixel ratio"],"checks":["Supported device preset"]},
+    {"name":"Apply viewport resize","purpose":"Apply viewport resize","inputs":["Preset and preview frame"],"outputs":["Updated canvas bounds"],"checks":["Layout fits existing wrapper"]}
+  ]}
+},
+{"parent":"design-67","graph":
+  {"name":"Undo redo control (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["History position and revision"],"outputs":["Restored draft"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve command eligibility","purpose":"Resolve command eligibility","inputs":["History position and revision"],"outputs":["Enabled undo/redo states"],"checks":["No action while conflicting work runs"]},
+    {"name":"Dispatch accepted history command","purpose":"Dispatch accepted history command","inputs":["Authorized edit revision"],"outputs":["Restored draft"],"checks":["Preserve selection and update preview"]}
+  ]}
+},
+{"parent":"design-68","graph":
+  {"name":"Revision history display (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Owner and project ID"],"outputs":["Diff or receipt details"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Load revision list","purpose":"Load revision list","inputs":["Owner and project ID"],"outputs":["Bounded historical rows"],"checks":["No cross-site records"]},
+    {"name":"Inspect selected revision","purpose":"Inspect selected revision","inputs":["Exact ledger reference"],"outputs":["Diff or receipt details"],"checks":["Historical record not latest alias"]}
+  ]}
+},
+{"parent":"design-69","graph":
+  {"name":"Fullscreen lifecycle (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["User gesture and workspace frame"],"outputs":["Normal workspace state"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Request fullscreen","purpose":"Request fullscreen","inputs":["User gesture and workspace frame"],"outputs":["Entered fullscreen state"],"checks":["Browser supports request"]},
+    {"name":"Restore focus and geometry","purpose":"Restore focus and geometry","inputs":["Exit event and previous frame"],"outputs":["Normal workspace state"],"checks":["No overflow after exit"]}
+  ]}
+},
+{"parent":"design-70","graph":
+  {"name":"Publish control interaction (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Candidate and required gates"],"outputs":["Step panel"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve publish eligibility","purpose":"Resolve publish eligibility","inputs":["Candidate and required gates"],"outputs":["Readiness state"],"checks":["Publish disabled when not eligible"]},
+    {"name":"Open publish workflow drawer","purpose":"Open publish workflow drawer","inputs":["Owner gesture and exact candidate"],"outputs":["Step panel"],"checks":["No publication merely by opening"]}
+  ]}
+},
+{"parent":"design-73","graph":
+  {"name":"Attachment lifecycle (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["File type, size and owner intent"],"outputs":["Preview chips and updated draft"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Validate selected file","purpose":"Validate selected file","inputs":["File type, size and owner intent"],"outputs":["Accepted attachment metadata"],"checks":["Reject disallowed/unreadable files"]},
+    {"name":"Render and remove preview","purpose":"Render and remove preview","inputs":["Attachment IDs and draft"],"outputs":["Preview chips and updated draft"],"checks":["Revoke object URLs; no duplicate uploads"]}
+  ]}
+},
+{"parent":"design-74","graph":
+  {"name":"Suggested prompt selection (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Context and selected workflow"],"outputs":["Updated composer input"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Derive available prompts","purpose":"Derive available prompts","inputs":["Context and selected workflow"],"outputs":["Relevant prompt options"],"checks":["No fabricated capability"]},
+    {"name":"Apply selected suggestion","purpose":"Apply selected suggestion","inputs":["Prompt text and current draft"],"outputs":["Updated composer input"],"checks":["Do not submit automatically"]}
+  ]}
+},
+{"parent":"design-75","graph":
+  {"name":"Prompt enhancement action (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Current draft and local capability"],"outputs":["Editable enhanced draft"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Check actionable input","purpose":"Check actionable input","inputs":["Current draft and local capability"],"outputs":["Enhancement eligibility"],"checks":["No operation for empty draft"]},
+    {"name":"Apply returned proposal","purpose":"Apply returned proposal","inputs":["Bound request ID and original text"],"outputs":["Editable enhanced draft"],"checks":["No send or overwrite on stale response"]}
+  ]}
+},
+{"parent":"design-76","graph":
+  {"name":"Chat submit behavior (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Draft text and approved attachments"],"outputs":["Submission or error receipt"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Validate message","purpose":"Validate message","inputs":["Draft text and approved attachments"],"outputs":["Scoped request envelope"],"checks":["Reject empty or duplicate request"]},
+    {"name":"Send one active request","purpose":"Send one active request","inputs":["Envelope and concurrency state"],"outputs":["Submission or error receipt"],"checks":["Preserve draft on failure"]}
+  ]}
+},
+{"parent":"design-77","graph":
+  {"name":"Streaming chat lifecycle (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Request ID and ordered chunks"],"outputs":["Final response state"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Admit stream chunks","purpose":"Admit stream chunks","inputs":["Request ID and ordered chunks"],"outputs":["Assembled response"],"checks":["Reject out-of-order or foreign stream"]},
+    {"name":"Finalize displayed message","purpose":"Finalize displayed message","inputs":["Completion/failure event and buffered text"],"outputs":["Final response state"],"checks":["No fake completion after disconnect"]}
+  ]}
+},
+{"parent":"design-78","graph":
+  {"name":"Chat scroll behavior (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Scroll offset and viewport"],"outputs":["Latest visible message or jump affordance"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Determine reader intent","purpose":"Determine reader intent","inputs":["Scroll offset and viewport"],"outputs":["Auto-follow eligibility"],"checks":["Preserve manually scrolled position"]},
+    {"name":"Scroll or show jump control","purpose":"Scroll or show jump control","inputs":["New response and follow state"],"outputs":["Latest visible message or jump affordance"],"checks":["No forced movement during reading"]}
+  ]}
+},
+{"parent":"design-79","graph":
+  {"name":"Execution details disclosure (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Authorized execution record"],"outputs":["Technical notes and exact evidence"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Map actual receipt notes","purpose":"Map actual receipt notes","inputs":["Authorized execution record"],"outputs":["Compact natural summary"],"checks":["No raw source by default"]},
+    {"name":"Expand details on demand","purpose":"Expand details on demand","inputs":["User toggle and receipt ID"],"outputs":["Technical notes and exact evidence"],"checks":["No invented record for transcript-only message"]}
+  ]}
+},
+{"parent":"design-80","graph":
+  {"name":"Task card pagination (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Actual status and task IDs"],"outputs":["Incremented compact single card"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Prioritize current tasks","purpose":"Prioritize current tasks","inputs":["Actual status and task IDs"],"outputs":["Unique ordered rows"],"checks":["Failed/active priority over archived"]},
+    {"name":"Reveal next five","purpose":"Reveal next five","inputs":["Visible row count and available tasks"],"outputs":["Incremented compact single card"],"checks":["No duplicates or full unbounded expansion"]}
+  ]}
+},
+{"parent":"design-81","graph":
+  {"name":"Leaf link routing (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Task/receipt leaf ID and current graph"],"outputs":["Leaf details inside graph wrapper"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve reference","purpose":"Resolve reference","inputs":["Task/receipt leaf ID and current graph"],"outputs":["Exact target path"],"checks":["Reject stale or duplicate ambiguous lookup"]},
+    {"name":"Open branch inspector","purpose":"Open branch inspector","inputs":["Resolved identity and active route"],"outputs":["Leaf details inside graph wrapper"],"checks":["No intermediate manual hunt"]}
+  ]}
+},
+{"parent":"design-82","graph":
+  {"name":"Chat state presentation (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Session and actual active operation"],"outputs":["Retry or next-step affordance"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Classify request state","purpose":"Classify request state","inputs":["Session and actual active operation"],"outputs":["Empty/loading/error state"],"checks":["No loader when idle"]},
+    {"name":"Recover from failure","purpose":"Recover from failure","inputs":["Failure and restorable draft"],"outputs":["Retry or next-step affordance"],"checks":["No silent message loss"]}
+  ]}
+},
+{"parent":"design-84","graph":
+  {"name":"Live preview document lifecycle (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Exact candidate revision and renderer"],"outputs":["Render receipt"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Build candidate document","purpose":"Build candidate document","inputs":["Exact candidate revision and renderer"],"outputs":["Preview artifact"],"checks":["Match candidate not published revision"]},
+    {"name":"Verify preview render","purpose":"Verify preview render","inputs":["Loaded DOM and observed errors"],"outputs":["Render receipt"],"checks":["No false success when frame fails"]}
+  ]}
+},
+{"parent":"design-85","graph":
+  {"name":"Sandbox event bridge (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Origin, protocol and request nonce"],"outputs":["Selection or preview update"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Validate incoming message","purpose":"Validate incoming message","inputs":["Origin, protocol and request nonce"],"outputs":["Accepted event or rejection"],"checks":["Reject unexpected origins and stale nonce"]},
+    {"name":"Route allowed event","purpose":"Route allowed event","inputs":["Typed payload and scoped handler"],"outputs":["Selection or preview update"],"checks":["No privileged generic command execution"]}
+  ]}
+},
+{"parent":"design-86","graph":
+  {"name":"Viewport bounds (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Preset and container"],"outputs":["Updated responsive scale"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve device dimensions","purpose":"Resolve device dimensions","inputs":["Preset and container"],"outputs":["Preview geometry"],"checks":["Valid nonnegative viewport"]},
+    {"name":"Handle orientation changes","purpose":"Handle orientation changes","inputs":["Width and height change"],"outputs":["Updated responsive scale"],"checks":["No clipping or layout overflow"]}
+  ]}
+},
+{"parent":"design-87","graph":
+  {"name":"Selection overlay geometry (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Stable identity and preview transform"],"outputs":["Refreshed overlay"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve selected element bounds","purpose":"Resolve selected element bounds","inputs":["Stable identity and preview transform"],"outputs":["Selection rectangle"],"checks":["Correct scroll/scale coordinate space"]},
+    {"name":"Update on geometry changes","purpose":"Update on geometry changes","inputs":["Resize and selection events"],"outputs":["Refreshed overlay"],"checks":["No stale overlay after element removed"]}
+  ]}
+},
+{"parent":"design-88","graph":
+  {"name":"Context menu lifecycle (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Pointer location and component identity"],"outputs":["Scoped inspector/command"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve selected target","purpose":"Resolve selected target","inputs":["Pointer location and component identity"],"outputs":["Contextual action list"],"checks":["Scope matches selected leaf"]},
+    {"name":"Apply selected action","purpose":"Apply selected action","inputs":["User menu intent and current revision"],"outputs":["Scoped inspector/command"],"checks":["Dismiss on Escape and restore focus"]}
+  ]}
+},
+{"parent":"design-89","graph":
+  {"name":"Selection prompt context (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Exact selected ID and allowed source metadata"],"outputs":["Visible context chip"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Build leaf context","purpose":"Build leaf context","inputs":["Exact selected ID and allowed source metadata"],"outputs":["Scoped chat reference"],"checks":["No unrelated source or secret content"]},
+    {"name":"Attach context to draft","purpose":"Attach context to draft","inputs":["Existing prompt and context ID"],"outputs":["Visible context chip"],"checks":["Remove chip without changing selection"]}
+  ]}
+},
+{"parent":"design-90","graph":
+  {"name":"Property panel binding (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Definition schema and exact instance"],"outputs":["Updated candidate"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve valid fields","purpose":"Resolve valid fields","inputs":["Definition schema and exact instance"],"outputs":["Editable property model"],"checks":["Protected fields read-only"]},
+    {"name":"Apply validated patch","purpose":"Apply validated patch","inputs":["Typed value and draft revision"],"outputs":["Updated candidate"],"checks":["Reject stale base and invalid values"]}
+  ]}
+},
+{"parent":"design-91","graph":
+  {"name":"Transform interaction (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Pointer movement and start bounds"],"outputs":["Undoable transaction"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Calculate drag/resize delta","purpose":"Calculate drag/resize delta","inputs":["Pointer movement and start bounds"],"outputs":["Candidate geometry"],"checks":["Minimum size and parent bounds enforced"]},
+    {"name":"Commit final geometry","purpose":"Commit final geometry","inputs":["Accepted candidate and exact instance"],"outputs":["Undoable transaction"],"checks":["No writes while merely hovering"]}
+  ]}
+},
+{"parent":"design-92","graph":
+  {"name":"Responsive rule evaluation (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Viewport and declared breakpoints"],"outputs":["Responsive candidate report"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve breakpoint","purpose":"Resolve breakpoint","inputs":["Viewport and declared breakpoints"],"outputs":["Active rule set"],"checks":["Deterministic boundary behavior"]},
+    {"name":"Apply rules and verify layout","purpose":"Apply rules and verify layout","inputs":["Active rules and preview"],"outputs":["Responsive candidate report"],"checks":["No horizontal overflow or clipped controls"]}
+  ]}
+},
+{"parent":"design-93","graph":
+  {"name":"Preview error recovery (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Preview revision and failure event"],"outputs":["Recovered preview or explicit blocker"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Capture runtime error","purpose":"Capture runtime error","inputs":["Preview revision and failure event"],"outputs":["Actionable diagnostic"],"checks":["Do not expose sensitive stack detail by default"]},
+    {"name":"Restore last valid preview","purpose":"Restore last valid preview","inputs":["Verified last-good artifact"],"outputs":["Recovered preview or explicit blocker"],"checks":["No rewrite or publish automatically"]}
+  ]}
+},
+{"parent":"design-95","graph":
+  {"name":"Root card projection (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Graph snapshot and selected scope"],"outputs":["Allowed root interactions"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve active root","purpose":"Resolve active root","inputs":["Graph snapshot and selected scope"],"outputs":["Root node card"],"checks":["Stable identity and accurate aggregate counts"]},
+    {"name":"Render root actions","purpose":"Render root actions","inputs":["Actual status and child links"],"outputs":["Allowed root interactions"],"checks":["No fake green for planned components"]}
+  ]}
+},
+{"parent":"design-96","graph":
+  {"name":"Submap drilldown (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Node ID and containment/edges"],"outputs":["Previous branch view"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve selected branch","purpose":"Resolve selected branch","inputs":["Node ID and containment/edges"],"outputs":["Next focused graph"],"checks":["Correct parent and child relationship"]},
+    {"name":"Restore parent branch","purpose":"Restore parent branch","inputs":["Breadcrumb and prior scroll"],"outputs":["Previous branch view"],"checks":["No jump back to site"]}
+  ]}
+},
+{"parent":"design-97","graph":
+  {"name":"Reusable graph card (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Exact original graph label"],"outputs":["Reusable card state"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve compact label","purpose":"Resolve compact label","inputs":["Exact original graph label"],"outputs":["Bounded title and excerpt"],"checks":["Full text remains available"]},
+    {"name":"Render status and actions","purpose":"Render status and actions","inputs":["Node kind and evidence"],"outputs":["Reusable card state"],"checks":["No nested conflicting buttons"]}
+  ]}
+},
+{"parent":"design-98","graph":
+  {"name":"Node identity projection (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Versioned graph records"],"outputs":["Stable selection"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Index graph IDs","purpose":"Index graph IDs","inputs":["Versioned graph records"],"outputs":["Unique lookup map"],"checks":["Reject duplicate and missing nodes"]},
+    {"name":"Preserve identity across edits","purpose":"Preserve identity across edits","inputs":["Node ID and changed display name"],"outputs":["Stable selection"],"checks":["Search and links retain original identity"]}
+  ]}
+},
+{"parent":"design-99","graph":
+  {"name":"Inspector lifecycle (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Graph revision and leaf ID"],"outputs":["Restored graph canvas"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Bind exact selected node","purpose":"Bind exact selected node","inputs":["Graph revision and leaf ID"],"outputs":["Component properties"],"checks":["No unrelated source"]},
+    {"name":"Return to branch","purpose":"Return to branch","inputs":["Prior focus and scroll"],"outputs":["Restored graph canvas"],"checks":["Reuse existing wrapper"]}
+  ]}
+},
+{"parent":"design-100","graph":
+  {"name":"Task list projection (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Current graph and task records"],"outputs":["Direct inspector"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve scoped tasks","purpose":"Resolve scoped tasks","inputs":["Current graph and task records"],"outputs":["Prioritized compact list"],"checks":["No duplicate archived task"]},
+    {"name":"Open task leaf","purpose":"Open task leaf","inputs":["Task ID and target node"],"outputs":["Direct inspector"],"checks":["Correct status and breadcrumb"]}
+  ]}
+},
+{"parent":"design-101","graph":
+  {"name":"Worker progress projection (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Lease and execution event"],"outputs":["Progress rollup"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve active worker evidence","purpose":"Resolve active worker evidence","inputs":["Lease and execution event"],"outputs":["Named worker status"],"checks":["No working without observed lease"]},
+    {"name":"Update receipt progress","purpose":"Update receipt progress","inputs":["Verified child receipt"],"outputs":["Progress rollup"],"checks":["Stale receipts cannot mark success"]}
+  ]}
+},
+{"parent":"design-102","graph":
+  {"name":"Receipt detail rendering (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Run, worker and revision IDs"],"outputs":["Accessible detail panel"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Select exact execution receipt","purpose":"Select exact execution receipt","inputs":["Run, worker and revision IDs"],"outputs":["Evidence details"],"checks":["Exact scoped record only"]},
+    {"name":"Expose expandable artifact links","purpose":"Expose expandable artifact links","inputs":["Authenticated artifact metadata"],"outputs":["Accessible detail panel"],"checks":["No raw secret or full code by default"]}
+  ]}
+},
+{"parent":"design-103","graph":
+  {"name":"Breadcrumb navigation (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Selected ID and containment map"],"outputs":["Focused graph"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve ancestor chain","purpose":"Resolve ancestor chain","inputs":["Selected ID and containment map"],"outputs":["Ordered path"],"checks":["No invalid or cyclic ancestors"]},
+    {"name":"Navigate selected ancestor","purpose":"Navigate selected ancestor","inputs":["Clicked ancestor ID and mode"],"outputs":["Focused graph"],"checks":["Restore consistent scroll and selection"]}
+  ]}
+},
+{"parent":"design-104","graph":
+  {"name":"Compile repair control lifecycle (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Exact graph revision and eligible closure"],"outputs":["Candidate repair result"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Run scoped compile","purpose":"Run scoped compile","inputs":["Exact graph revision and eligible closure"],"outputs":["Actual diagnostic receipt"],"checks":["No publish from compile alone"]},
+    {"name":"Run scoped fix","purpose":"Run scoped fix","inputs":["Failure leaf and approved repair scope"],"outputs":["Candidate repair result"],"checks":["Reverify affected closure before success"]}
+  ]}
+},
+{"parent":"design-106","graph":
+  {"name":"Error count rollup (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Current revision diagnostic keys"],"outputs":["Direct leaf links"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Deduplicate failed receipts","purpose":"Deduplicate failed receipts","inputs":["Current revision diagnostic keys"],"outputs":["Unique error count"],"checks":["No repeated descendant count"]},
+    {"name":"Expose failed path","purpose":"Expose failed path","inputs":["Failed leaf IDs and ancestor map"],"outputs":["Direct leaf links"],"checks":["Only actual errors shown red"]}
+  ]}
+},
+{"parent":"design-107","graph":
+  {"name":"Warning count rollup (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Current diagnostic records"],"outputs":["Direct inspect target"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Classify unresolved warnings","purpose":"Classify unresolved warnings","inputs":["Current diagnostic records"],"outputs":["Unique warning count"],"checks":["No planned status misclassified"]},
+    {"name":"Expose warning path","purpose":"Expose warning path","inputs":["Warning leaf and ancestry"],"outputs":["Direct inspect target"],"checks":["Warnings use status icon only"]}
+  ]}
+},
+{"parent":"design-108","graph":
+  {"name":"Info count rollup (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Current revision records"],"outputs":["Source/receipt reference"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Classify informational events","purpose":"Classify informational events","inputs":["Current revision records"],"outputs":["Info count"],"checks":["No severity escalation"]},
+    {"name":"Display info details","purpose":"Display info details","inputs":["Info event identity"],"outputs":["Source/receipt reference"],"checks":["Read-only evidence"]}
+  ]}
+},
+{"parent":"design-109","graph":
+  {"name":"Diagnostics drawer state (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Current visibility and keyboard input"],"outputs":["Shared preview geometry"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Toggle shared drawer","purpose":"Toggle shared drawer","inputs":["Current visibility and keyboard input"],"outputs":["Open or closed drawer"],"checks":["One drawer only"]},
+    {"name":"Restore editor layout","purpose":"Restore editor layout","inputs":["Drawer dimensions and viewport"],"outputs":["Shared preview geometry"],"checks":["No duplicate wrapper"]}
+  ]}
+},
+{"parent":"design-110","graph":
+  {"name":"Map footer behavior (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Current graph identity or outside map"],"outputs":["Graph or site view"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve active graph label","purpose":"Resolve active graph label","inputs":["Current graph identity or outside map"],"outputs":["Abbreviated focused label or Map icon"],"checks":["Full label accessible; no redundant icon in graph"]},
+    {"name":"Route toggle","purpose":"Route toggle","inputs":["Map mode and prior editor state"],"outputs":["Graph or site view"],"checks":["No unrelated layout reset"]}
+  ]}
+},
+{"parent":"design-111","graph":
+  {"name":"Chat progress link (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Task ID and visible chat message"],"outputs":["Focused progress card"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Bind execution record","purpose":"Bind execution record","inputs":["Task ID and visible chat message"],"outputs":["Exact progress reference"],"checks":["No transcript-based inferred execution"]},
+    {"name":"Reveal corresponding message","purpose":"Reveal corresponding message","inputs":["Stable message identity and chat viewport"],"outputs":["Focused progress card"],"checks":["Preserve user navigation"]}
+  ]}
+},
+{"parent":"design-112","graph":
+  {"name":"Failure jump lifecycle (Axiom workflow)","purpose":"Decompose the existing interface card into a planned workflow.","inputs":["Graph node and diagnostic revision"],"outputs":["Focused inspector and status highlight"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve exact diagnostic target","purpose":"Resolve exact diagnostic target","inputs":["Graph node and diagnostic revision"],"outputs":["Target path"],"checks":["Reject stale unresolved IDs"]},
+    {"name":"Open target in view","purpose":"Open target in view","inputs":["Resolved branch and leaf"],"outputs":["Focused inspector and status highlight"],"checks":["Animation waits until target visible"]}
+  ]}
+},
+{"parent":"design-128","graph":
+  {"name":"Provider binding lifecycle (Axiom workflow)","purpose":"Decompose the existing account or policy record into planned checked operations.","inputs":["Owner identity and OAuth state"],"outputs":["Owner-scoped association"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Verify provider callback","purpose":"Verify provider callback","inputs":["Owner identity and OAuth state"],"outputs":["Verified provider identity"],"checks":["State, nonce, and owner checks"]},
+    {"name":"Persist linked provider","purpose":"Persist linked provider","inputs":["Verified account and explicit consent"],"outputs":["Owner-scoped association"],"checks":["No raw token or cross-owner binding"]}
+  ]}
+},
+{"parent":"design-129","graph":
+  {"name":"Device verification lifecycle (Axiom workflow)","purpose":"Decompose the existing account or policy record into planned checked operations.","inputs":["Owner session and device ID"],"outputs":["Verified user-presence receipt"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Create scoped challenge","purpose":"Create scoped challenge","inputs":["Owner session and device ID"],"outputs":["Expiring challenge"],"checks":["Unique, bound to session"]},
+    {"name":"Verify device proof","purpose":"Verify device proof","inputs":["Challenge and WebAuthn assertion"],"outputs":["Verified user-presence receipt"],"checks":["Do not store raw biometric information"]}
+  ]}
+},
+{"parent":"design-130","graph":
+  {"name":"Session restoration lifecycle (Axiom workflow)","purpose":"Decompose the existing account or policy record into planned checked operations.","inputs":["Provider auth state and owner"],"outputs":["Scoped restored view"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Read existing session","purpose":"Read existing session","inputs":["Provider auth state and owner"],"outputs":["Authenticated session candidate"],"checks":["Check expiry and revocation"]},
+    {"name":"Restore permitted context","purpose":"Restore permitted context","inputs":["Current roles and project membership"],"outputs":["Scoped restored view"],"checks":["No stale privilege"]}
+  ]}
+},
+{"parent":"design-131","graph":
+  {"name":"Role selection lifecycle (Axiom workflow)","purpose":"Decompose the existing account or policy record into planned checked operations.","inputs":["Verified identity and role grants"],"outputs":["Updated visible tools"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve roles","purpose":"Resolve roles","inputs":["Verified identity and role grants"],"outputs":["Permitted modes"],"checks":["Never trust client-provided role alone"]},
+    {"name":"Apply selected role","purpose":"Apply selected role","inputs":["Permitted mode and editor route"],"outputs":["Updated visible tools"],"checks":["Server authorization remains enforced"]}
+  ]}
+},
+{"parent":"design-132","graph":
+  {"name":"Recovery workflow (Axiom workflow)","purpose":"Decompose the existing account or policy record into planned checked operations.","inputs":["Owner-approved recovery factor and account"],"outputs":["Recovered session or blocker"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Verify recovery proof","purpose":"Verify recovery proof","inputs":["Owner-approved recovery factor and account"],"outputs":["Validated recovery intent"],"checks":["Reject mismatched owner and replay"]},
+    {"name":"Restore access","purpose":"Restore access","inputs":["Verified proof and account recovery policy"],"outputs":["Recovered session or blocker"],"checks":["Revoke vulnerable prior sessions"]}
+  ]}
+},
+{"parent":"design-134","graph":
+  {"name":"Logout lifecycle (Axiom workflow)","purpose":"Decompose the existing account or policy record into planned checked operations.","inputs":["Active owner session and provider grant"],"outputs":["Revoked local authority"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Terminate local session","purpose":"Terminate local session","inputs":["Active owner session and provider grant"],"outputs":["Signed-out local state"],"checks":["Clear auth state and current sensitive views"]},
+    {"name":"Invalidate scoped work","purpose":"Invalidate scoped work","inputs":["Active sessions and unstarted leases"],"outputs":["Revoked local authority"],"checks":["Preserve data and receipts"]}
+  ]}
+},
+{"parent":"design-136","graph":
+  {"name":"Protected system project (Axiom workflow)","purpose":"Decompose the existing account or policy record into planned checked operations.","inputs":["Pinned OurStudio project ID and owner"],"outputs":["Allowed non-destructive operation or denial"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Resolve canonical system identity","purpose":"Resolve canonical system identity","inputs":["Pinned OurStudio project ID and owner"],"outputs":["Protected record"],"checks":["No treating a user clone as system project"]},
+    {"name":"Enforce protection","purpose":"Enforce protection","inputs":["Requested project mutation"],"outputs":["Allowed non-destructive operation or denial"],"checks":["Delete denied regardless of UI"]}
+  ]}
+},
+{"parent":"design-137","graph":
+  {"name":"Project registry record (Axiom workflow)","purpose":"Decompose the existing account or policy record into planned checked operations.","inputs":["Owner UID and current manifest"],"outputs":["New registry receipt"],"checks":["Required children return independent evidence before parent validation"],"children":[
+    {"name":"Read owner registry","purpose":"Read owner registry","inputs":["Owner UID and current manifest"],"outputs":["Authorized project list"],"checks":["No cross-tenant records"]},
+    {"name":"Reconcile project revision","purpose":"Reconcile project revision","inputs":["Expected registry revision and scoped mutation"],"outputs":["New registry receipt"],"checks":["Reject conflicting revision"]}
+  ]}
+}
+]}

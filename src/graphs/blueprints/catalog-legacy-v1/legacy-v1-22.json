@@ -1,0 +1,322 @@
+{"graphs":[
+{"parent":"design-14","graph":
+  {"name":"Intent and clarification routing (Axiom workflow)","purpose":"Planned intent and clarification routing with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Extract specific requested outcome","purpose":"Extract specific requested outcome.","inputs":["User prompt"],"outputs":["Extract specific requested outcome evidence"],"checks":["Distinguish question from editing action"]},
+    {"name":"Identify material ambiguous requirements","purpose":"Identify material ambiguous requirements.","inputs":["Candidate goals and constraints"],"outputs":["Identify material ambiguous requirements evidence"],"checks":["Avoid silent assumptions"]},
+    {"name":"Select clarifying prompt","purpose":"Select clarifying prompt.","inputs":["Missing fact or choice"],"outputs":["Select clarifying prompt evidence"],"checks":["Ask only decision-changing information"]},
+    {"name":"Confirm resolved intent","purpose":"Confirm resolved intent.","inputs":["Owner response and scope"],"outputs":["Confirm resolved intent evidence"],"checks":["No unintended work item"]}
+  ]}
+},
+{"parent":"design-15","graph":
+  {"name":"Request context assembly (Axiom workflow)","purpose":"Planned request context assembly with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Locate exact project","purpose":"Locate exact project.","inputs":["Active project and owner"],"outputs":["Locate exact project evidence"],"checks":["No cross-site context"]},
+    {"name":"Resolve relevant revision","purpose":"Resolve relevant revision.","inputs":["Current graph and source revision"],"outputs":["Resolve relevant revision evidence"],"checks":["Pin immutable identity"]},
+    {"name":"Retrieve related task evidence","purpose":"Retrieve related task evidence.","inputs":["Related task and receipt references"],"outputs":["Retrieve related task evidence evidence"],"checks":["No unrelated private contents"]},
+    {"name":"Bind permitted edit boundary","purpose":"Bind permitted edit boundary.","inputs":["Requested outcome and limits"],"outputs":["Bind permitted edit boundary evidence"],"checks":["No arbitrary expansion"]}
+  ]}
+},
+{"parent":"design-16","graph":
+  {"name":"Dependency discovery workflow (Axiom workflow)","purpose":"Planned dependency discovery workflow with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Locate entry capability","purpose":"Locate entry capability.","inputs":["Requested outcome and registry"],"outputs":["Locate entry capability evidence"],"checks":["Reuse versioned definitions"]},
+    {"name":"Traverse prerequisite edges","purpose":"Traverse prerequisite edges.","inputs":["Exact graph snapshot"],"outputs":["Traverse prerequisite edges evidence"],"checks":["Detect cycles and absent IDs"]},
+    {"name":"Find missing prerequisite contracts","purpose":"Find missing prerequisite contracts.","inputs":["Required input/output mismatches"],"outputs":["Find missing prerequisite contracts evidence"],"checks":["Mark unresolved rather than inventing implementation"]},
+    {"name":"Emit dependency closure","purpose":"Emit dependency closure.","inputs":["Verified topology"],"outputs":["Emit dependency closure evidence"],"checks":["Retain evidence and uncovered nodes"]}
+  ]}
+},
+{"parent":"design-17","graph":
+  {"name":"Recursive decomposition (Axiom workflow)","purpose":"Planned recursive decomposition with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Determine domain-specific subworkflows","purpose":"Determine domain-specific subworkflows.","inputs":["Goal and existing capability registry"],"outputs":["Determine domain-specific subworkflows evidence"],"checks":["Avoid generic placeholder branches"]},
+    {"name":"Split non-atomic responsibilities","purpose":"Split non-atomic responsibilities.","inputs":["Actual inputs, outputs and prerequisites"],"outputs":["Split non-atomic responsibilities evidence"],"checks":["Each child has one responsibility"]},
+    {"name":"Resolve shared primitives","purpose":"Resolve shared primitives.","inputs":["Qualified capability references"],"outputs":["Resolve shared primitives evidence"],"checks":["Avoid duplicated definitions"]},
+    {"name":"Validate terminal leaf contract","purpose":"Validate terminal leaf contract.","inputs":["Leaf task, tools, checks"],"outputs":["Validate terminal leaf contract evidence"],"checks":["Stop only at executable or planned clearly defined leaf"]}
+  ]}
+},
+{"parent":"design-18","graph":
+  {"name":"Capability selection (Axiom workflow)","purpose":"Planned capability selection with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Match requested function","purpose":"Match requested function.","inputs":["Goal and typed capability schema"],"outputs":["Match requested function evidence"],"checks":["Compare compatible versions"]},
+    {"name":"Verify scope restrictions","purpose":"Verify scope restrictions.","inputs":["Owner context and license policy"],"outputs":["Verify scope restrictions evidence"],"checks":["Reject unavailable or unauthorized capability"]},
+    {"name":"Compare qualified alternatives","purpose":"Compare qualified alternatives.","inputs":["Performance and benchmark evidence"],"outputs":["Compare qualified alternatives evidence"],"checks":["Do not guess unmeasured capability"]},
+    {"name":"Pin selected definition","purpose":"Pin selected definition.","inputs":["Capability version and digest"],"outputs":["Pin selected definition evidence"],"checks":["No dynamic version substitution"]}
+  ]}
+},
+{"parent":"design-19","graph":
+  {"name":"Neo assignment dispatch (Axiom workflow)","purpose":"Planned neo assignment dispatch with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Determine ready leaf set","purpose":"Determine ready leaf set.","inputs":["Verified prerequisite receipts"],"outputs":["Determine ready leaf set evidence"],"checks":["Do not admit blocked nodes"]},
+    {"name":"Reserve worker resources","purpose":"Reserve worker resources.","inputs":["Leaf budget and device limits"],"outputs":["Reserve worker resources evidence"],"checks":["No over-allocation"]},
+    {"name":"Build scoped assignment envelope","purpose":"Build scoped assignment envelope.","inputs":["Leaf ID, revision, permitted operations"],"outputs":["Build scoped assignment envelope evidence"],"checks":["No arbitrary tools"]},
+    {"name":"Dispatch and observe worker start","purpose":"Dispatch and observe worker start.","inputs":["Assignment receipt"],"outputs":["Dispatch and observe worker start evidence"],"checks":["Running only after actual worker event"]}
+  ]}
+},
+{"parent":"design-20","graph":
+  {"name":"Worker receipt admission (Axiom workflow)","purpose":"Planned worker receipt admission with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Validate assignment identity","purpose":"Validate assignment identity.","inputs":["Worker ID, plan hash, leaf ID"],"outputs":["Validate assignment identity evidence"],"checks":["Reject unrelated results"]},
+    {"name":"Validate artifact before and after","purpose":"Validate artifact before and after.","inputs":["Expected output, byte digest"],"outputs":["Validate artifact before and after evidence"],"checks":["Verify exact changes independently"]},
+    {"name":"Check required rule assertions","purpose":"Check required rule assertions.","inputs":["Verification contract and observations"],"outputs":["Check required rule assertions evidence"],"checks":["No self-attested pass"]},
+    {"name":"Record verified or blocked status","purpose":"Record verified or blocked status.","inputs":["Receipt and failure reason"],"outputs":["Record verified or blocked status evidence"],"checks":["No fake success"]}
+  ]}
+},
+{"parent":"design-21","graph":
+  {"name":"Parent evidence rollup (Axiom workflow)","purpose":"Planned parent evidence rollup with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Collect required child receipts","purpose":"Collect required child receipts.","inputs":["Child IDs and expected prerequisites"],"outputs":["Collect required child receipts evidence"],"checks":["Distinguish planned, failed, skipped"]},
+    {"name":"Deduplicate shared descendant notes","purpose":"Deduplicate shared descendant notes.","inputs":["Source event IDs and paths"],"outputs":["Deduplicate shared descendant notes evidence"],"checks":["Do not double count"]},
+    {"name":"Evaluate parent checks","purpose":"Evaluate parent checks.","inputs":["Required evidence and branch contract"],"outputs":["Evaluate parent checks evidence"],"checks":["Never roll up false green"]},
+    {"name":"Propagate affected parent state","purpose":"Propagate affected parent state.","inputs":["Actual parent summary"],"outputs":["Propagate affected parent state evidence"],"checks":["Unrelated branches unchanged"]}
+  ]}
+},
+{"parent":"design-22","graph":
+  {"name":"Dojo response presentation (Axiom workflow)","purpose":"Planned dojo response presentation with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Summarize actual outcome","purpose":"Summarize actual outcome.","inputs":["Verified receipt and user goal"],"outputs":["Summarize actual outcome evidence"],"checks":["Human-readable result"]},
+    {"name":"Expose next action","purpose":"Expose next action.","inputs":["Remaining blocker and suggested steps"],"outputs":["Expose next action evidence"],"checks":["No invented completion"]},
+    {"name":"Attach expandable execution details","purpose":"Attach expandable execution details.","inputs":["Plan, worker notes and logs"],"outputs":["Attach expandable execution details evidence"],"checks":["Default collapsed; no secrets"]},
+    {"name":"Persist conversation event","purpose":"Persist conversation event.","inputs":["Owner scope and message identity"],"outputs":["Persist conversation event evidence"],"checks":["Readback exact status"]}
+  ]}
+},
+{"parent":"design-24","graph":
+  {"name":"Leaf execution admission (Axiom workflow)","purpose":"Planned leaf execution admission with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Verify assigned identity","purpose":"Verify assigned identity.","inputs":["Leaf ID and plan hash"],"outputs":["Verify assigned identity evidence"],"checks":["Reject unassigned work"]},
+    {"name":"Check prerequisites and version","purpose":"Check prerequisites and version.","inputs":["Required child receipts"],"outputs":["Check prerequisites and version evidence"],"checks":["No stale input"]},
+    {"name":"Confirm permitted capabilities","purpose":"Confirm permitted capabilities.","inputs":["Tool grant and scope"],"outputs":["Confirm permitted capabilities evidence"],"checks":["Reject out-of-scope tool"]},
+    {"name":"Issue worker lease","purpose":"Issue worker lease.","inputs":["Verified scope and budget"],"outputs":["Issue worker lease evidence"],"checks":["Expire on cancellation"]}
+  ]}
+},
+{"parent":"design-25","graph":
+  {"name":"Deterministic operation execution (Axiom workflow)","purpose":"Planned deterministic operation execution with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Load exact input artifact","purpose":"Load exact input artifact.","inputs":["Input before hash and version"],"outputs":["Load exact input artifact evidence"],"checks":["Reject mismatched bytes"]},
+    {"name":"Apply known recipe","purpose":"Apply known recipe.","inputs":["Typed parameters and qualified implementation"],"outputs":["Apply known recipe evidence"],"checks":["No arbitrary external tools"]},
+    {"name":"Enforce mutation boundary","purpose":"Enforce mutation boundary.","inputs":["Allowed leaf range and output schema"],"outputs":["Enforce mutation boundary evidence"],"checks":["Unrelated bytes unchanged"]},
+    {"name":"Return operation result","purpose":"Return operation result.","inputs":["Artifact digest and execution notes"],"outputs":["Return operation result evidence"],"checks":["No claim beyond observed output"]}
+  ]}
+},
+{"parent":"design-26","graph":
+  {"name":"Scoped code synthesis (Axiom workflow)","purpose":"Planned scoped code synthesis with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Resolve typed specification","purpose":"Resolve typed specification.","inputs":["Authorized component, source range and expected API"],"outputs":["Resolve typed specification evidence"],"checks":["No arbitrary code claims"]},
+    {"name":"Select qualified primitive","purpose":"Select qualified primitive.","inputs":["Registry and target language"],"outputs":["Select qualified primitive evidence"],"checks":["Use compatible version"]},
+    {"name":"Construct exact candidate edit","purpose":"Construct exact candidate edit.","inputs":["Pinned before bytes and output contract"],"outputs":["Construct exact candidate edit evidence"],"checks":["Preserve neighboring source"]},
+    {"name":"Independently verify candidate","purpose":"Independently verify candidate.","inputs":["Actual parser and compiler receipt"],"outputs":["Independently verify candidate evidence"],"checks":["Unsupported synthesis remains blocked"]}
+  ]}
+},
+{"parent":"design-27","graph":
+  {"name":"UI parameter mutation (Axiom workflow)","purpose":"Planned ui parameter mutation with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Resolve selected render instance","purpose":"Resolve selected render instance.","inputs":["Stable element and page identity"],"outputs":["Resolve selected render instance evidence"],"checks":["No wrong component"]},
+    {"name":"Validate allowed parameter","purpose":"Validate allowed parameter.","inputs":["Schema, constraints and current value"],"outputs":["Validate allowed parameter evidence"],"checks":["Reject out-of-range overrides"]},
+    {"name":"Apply candidate property edit","purpose":"Apply candidate property edit.","inputs":["Exact old and new values"],"outputs":["Apply candidate property edit evidence"],"checks":["Preserve unrelated props"]},
+    {"name":"Measure rendered result","purpose":"Measure rendered result.","inputs":["Before and after geometry"],"outputs":["Measure rendered result evidence"],"checks":["Verify interaction and responsive behavior"]}
+  ]}
+},
+{"parent":"design-28","graph":
+  {"name":"Leaf compile and repair (Axiom workflow)","purpose":"Planned leaf compile and repair with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Pin failing candidate","purpose":"Pin failing candidate.","inputs":["Compiler error and exact source digest"],"outputs":["Pin failing candidate evidence"],"checks":["No substitution with main"]},
+    {"name":"Classify qualified repair","purpose":"Classify qualified repair.","inputs":["Diagnostic code and recipe registry"],"outputs":["Classify qualified repair evidence"],"checks":["No arbitrary guessed mutation"]},
+    {"name":"Recompile candidate","purpose":"Recompile candidate.","inputs":["Exact aggregate bytes and locked toolchain"],"outputs":["Recompile candidate evidence"],"checks":["Require actual receipt"]},
+    {"name":"Return failure or pass evidence","purpose":"Return failure or pass evidence.","inputs":["Diagnostic comparison"],"outputs":["Return failure or pass evidence evidence"],"checks":["No publish from noEmit alone"]}
+  ]}
+},
+{"parent":"design-29","graph":
+  {"name":"Owner hardware execution (Axiom workflow)","purpose":"Planned owner hardware execution with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Probe available local capability","purpose":"Probe available local capability.","inputs":["CPU/GPU API and device consent"],"outputs":["Probe available local capability evidence"],"checks":["No assumed backend"]},
+    {"name":"Choose qualified execution path","purpose":"Choose qualified execution path.","inputs":["Recipe requirements and measured resources"],"outputs":["Choose qualified execution path evidence"],"checks":["Use CPU fallback where supported"]},
+    {"name":"Bound memory and dispatch","purpose":"Bound memory and dispatch.","inputs":["Resource budget and work tiles"],"outputs":["Bound memory and dispatch evidence"],"checks":["No overheating or background compute without consent"]},
+    {"name":"Verify output parity","purpose":"Verify output parity.","inputs":["Expected calculation and independent verifier"],"outputs":["Verify output parity evidence"],"checks":["No benchmark claim without evidence"]}
+  ]}
+},
+{"parent":"design-30","graph":
+  {"name":"Worker lease lifecycle (Axiom workflow)","purpose":"Planned worker lease lifecycle with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Create unique assignment lease","purpose":"Create unique assignment lease.","inputs":["Request ID leaf and revision"],"outputs":["Create unique assignment lease evidence"],"checks":["No duplicate active lease"]},
+    {"name":"Record heartbeat","purpose":"Record heartbeat.","inputs":["Worker and monotonic timestamp"],"outputs":["Record heartbeat evidence"],"checks":["No simulated activity"]},
+    {"name":"Detect expiry","purpose":"Detect expiry.","inputs":["Lease duration and status"],"outputs":["Detect expiry evidence"],"checks":["Cancel stale result"]},
+    {"name":"Close lease","purpose":"Close lease.","inputs":["Terminal receipt or cancellation"],"outputs":["Close lease evidence"],"checks":["No orphan worker"]}
+  ]}
+},
+{"parent":"design-31","graph":
+  {"name":"Isolation and limits (Axiom workflow)","purpose":"Planned isolation and limits with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Separate worker workspace","purpose":"Separate worker workspace.","inputs":["Owner scope and temporary artifact path"],"outputs":["Separate worker workspace evidence"],"checks":["No cross-owner files"]},
+    {"name":"Limit allowed operations","purpose":"Limit allowed operations.","inputs":["Tool permissions and task schema"],"outputs":["Limit allowed operations evidence"],"checks":["No arbitrary system access"]},
+    {"name":"Enforce resource budget","purpose":"Enforce resource budget.","inputs":["Time, memory and concurrency cap"],"outputs":["Enforce resource budget evidence"],"checks":["Stop over budget"]},
+    {"name":"Clean isolated artifacts","purpose":"Clean isolated artifacts.","inputs":["Terminal status and retention policy"],"outputs":["Clean isolated artifacts evidence"],"checks":["Retain only authorized evidence"]}
+  ]}
+},
+{"parent":"design-32","graph":
+  {"name":"Receipt construction (Axiom workflow)","purpose":"Planned receipt construction with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Capture input identity","purpose":"Capture input identity.","inputs":["Before hash and exact assigned node"],"outputs":["Capture input identity evidence"],"checks":["Bind immutable context"]},
+    {"name":"Capture output identity","purpose":"Capture output identity.","inputs":["After hash and returned artifact"],"outputs":["Capture output identity evidence"],"checks":["No unsupported integrity claims"]},
+    {"name":"Attach observed events","purpose":"Attach observed events.","inputs":["Start, result, verifier timestamps"],"outputs":["Attach observed events evidence"],"checks":["Maintain order"]},
+    {"name":"Validate and persist receipt","purpose":"Validate and persist receipt.","inputs":["Receipt schema and owner scope"],"outputs":["Validate and persist receipt evidence"],"checks":["Readback digest matches"]}
+  ]}
+},
+{"parent":"design-33","graph":
+  {"name":"Cancellation and retry (Axiom workflow)","purpose":"Planned cancellation and retry with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Observe cancellation signal","purpose":"Observe cancellation signal.","inputs":["Owner, project, lease and stop request"],"outputs":["Observe cancellation signal evidence"],"checks":["No late writes"]},
+    {"name":"Classify retry eligibility","purpose":"Classify retry eligibility.","inputs":["Fault evidence and budget"],"outputs":["Classify retry eligibility evidence"],"checks":["Do not retry ambiguous error"]},
+    {"name":"Resume from verified checkpoint","purpose":"Resume from verified checkpoint.","inputs":["Original scope and receipt"],"outputs":["Resume from verified checkpoint evidence"],"checks":["Revalidate current revision"]},
+    {"name":"Terminate exhausted work","purpose":"Terminate exhausted work.","inputs":["Attempt history and blocker"],"outputs":["Terminate exhausted work evidence"],"checks":["No infinite replay"]}
+  ]}
+},
+{"parent":"design-35","graph":
+  {"name":"Prediction evidence capture (Axiom workflow)","purpose":"Planned prediction evidence capture with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Pin evaluation scenario","purpose":"Pin evaluation scenario.","inputs":["Scenario ID, inputs and dataset version"],"outputs":["Pin evaluation scenario evidence"],"checks":["Do not include unseen target"]},
+    {"name":"Record predicted state","purpose":"Record predicted state.","inputs":["Model version and latent/output representation"],"outputs":["Record predicted state evidence"],"checks":["Deterministic receipt where qualified"]},
+    {"name":"Record confidence and limitations","purpose":"Record confidence and limitations.","inputs":["Output metadata"],"outputs":["Record confidence and limitations evidence"],"checks":["No uncalibrated certainty"]},
+    {"name":"Persist signed prediction record","purpose":"Persist signed prediction record.","inputs":["Scope-bound digest"],"outputs":["Persist signed prediction record evidence"],"checks":["Readback exact identity"]}
+  ]}
+},
+{"parent":"design-36","graph":
+  {"name":"Outcome measurement (Axiom workflow)","purpose":"Planned outcome measurement with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Collect actual outcome","purpose":"Collect actual outcome.","inputs":["Observed artifact or measured response"],"outputs":["Collect actual outcome evidence"],"checks":["Separate actual from prediction"]},
+    {"name":"Normalize observation","purpose":"Normalize observation.","inputs":["Declared encoding and schema"],"outputs":["Normalize observation evidence"],"checks":["No lossy hidden conversion"]},
+    {"name":"Align prediction and outcome","purpose":"Align prediction and outcome.","inputs":["Scenario and timestamps"],"outputs":["Align prediction and outcome evidence"],"checks":["Reject mismatched samples"]},
+    {"name":"Persist outcome evidence","purpose":"Persist outcome evidence.","inputs":["Observation digest"],"outputs":["Persist outcome evidence evidence"],"checks":["No fabricated labels"]}
+  ]}
+},
+{"parent":"design-37","graph":
+  {"name":"Residual evaluation (Axiom workflow)","purpose":"Planned residual evaluation with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Select metric","purpose":"Select metric.","inputs":["Declared error function and units"],"outputs":["Select metric evidence"],"checks":["No posthoc metric switching"]},
+    {"name":"Compute prediction difference","purpose":"Compute prediction difference.","inputs":["Predicted and observed values"],"outputs":["Compute prediction difference evidence"],"checks":["Validate numerical bounds"]},
+    {"name":"Aggregate residual statistics","purpose":"Aggregate residual statistics.","inputs":["Independent held-out samples"],"outputs":["Aggregate residual statistics evidence"],"checks":["No duplicate sample inflation"]},
+    {"name":"Flag failure domain","purpose":"Flag failure domain.","inputs":["Residual distribution and threshold"],"outputs":["Flag failure domain evidence"],"checks":["Evidence before improvement proposal"]}
+  ]}
+},
+{"parent":"design-38","graph":
+  {"name":"Unexpected evidence retention (Axiom workflow)","purpose":"Planned unexpected evidence retention with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Identify outlier or mismatch","purpose":"Identify outlier or mismatch.","inputs":["Residual and baseline"],"outputs":["Identify outlier or mismatch evidence"],"checks":["Record actual anomaly"]},
+    {"name":"Sanitize retained content","purpose":"Sanitize retained content.","inputs":["Owner retention and data permission"],"outputs":["Sanitize retained content evidence"],"checks":["Remove secrets and private source"]},
+    {"name":"Deduplicate evidence","purpose":"Deduplicate evidence.","inputs":["Sample ID and digest"],"outputs":["Deduplicate evidence evidence"],"checks":["No repeated weight"]},
+    {"name":"Index for future review","purpose":"Index for future review.","inputs":["Evidence descriptor and scope"],"outputs":["Index for future review evidence"],"checks":["No unapproved training ingestion"]}
+  ]}
+},
+{"parent":"design-39","graph":
+  {"name":"Reusable approach extraction (Axiom workflow)","purpose":"Planned reusable approach extraction with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Isolate reusable mechanism","purpose":"Isolate reusable mechanism.","inputs":["Observed successful task and artifact"],"outputs":["Isolate reusable mechanism evidence"],"checks":["Do not copy protected content"]},
+    {"name":"Capture preconditions","purpose":"Capture preconditions.","inputs":["Typed inputs, environment and grants"],"outputs":["Capture preconditions evidence"],"checks":["No hidden external dependency"]},
+    {"name":"Define candidate recipe","purpose":"Define candidate recipe.","inputs":["Operation steps and outputs"],"outputs":["Define candidate recipe evidence"],"checks":["One bounded responsibility"]},
+    {"name":"Record verification requirements","purpose":"Record verification requirements.","inputs":["Positive and adversarial fixtures"],"outputs":["Record verification requirements evidence"],"checks":["No qualification before tests"]}
+  ]}
+},
+{"parent":"design-40","graph":
+  {"name":"Improvement proposal (Axiom workflow)","purpose":"Planned improvement proposal with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Define observed limitation","purpose":"Define observed limitation.","inputs":["Residual or verifier failure"],"outputs":["Define observed limitation evidence"],"checks":["No fabricated gap"]},
+    {"name":"Generate bounded hypothesis","purpose":"Generate bounded hypothesis.","inputs":["Current recipe and evidence"],"outputs":["Generate bounded hypothesis evidence"],"checks":["Do not weaken protections"]},
+    {"name":"Plan comparison","purpose":"Plan comparison.","inputs":["Baseline, candidate and metric"],"outputs":["Plan comparison evidence"],"checks":["No changing holdout after result"]},
+    {"name":"Create versioned proposal","purpose":"Create versioned proposal.","inputs":["Candidate digest and rationale"],"outputs":["Create versioned proposal evidence"],"checks":["No automatic promotion"]}
+  ]}
+},
+{"parent":"design-41","graph":
+  {"name":"Held-out evaluation (Axiom workflow)","purpose":"Planned held-out evaluation with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Freeze evaluation partition","purpose":"Freeze evaluation partition.","inputs":["Dataset IDs and versions"],"outputs":["Freeze evaluation partition evidence"],"checks":["No leakage from training"]},
+    {"name":"Run baseline","purpose":"Run baseline.","inputs":["Pinned prior capability"],"outputs":["Run baseline evidence"],"checks":["Same metrics"]},
+    {"name":"Run candidate","purpose":"Run candidate.","inputs":["Exact candidate version"],"outputs":["Run candidate evidence"],"checks":["Independent reproducibility"]},
+    {"name":"Compare performance","purpose":"Compare performance.","inputs":["Measured results and confidence"],"outputs":["Compare performance evidence"],"checks":["No qualification on regression"]}
+  ]}
+},
+{"parent":"design-42","graph":
+  {"name":"Independent verification (Axiom workflow)","purpose":"Planned independent verification with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Select independent verifier","purpose":"Select independent verifier.","inputs":["Contract and test artifacts"],"outputs":["Select independent verifier evidence"],"checks":["Separate from candidate producer"]},
+    {"name":"Reconstruct expected outcome","purpose":"Reconstruct expected outcome.","inputs":["Original inputs and output checks"],"outputs":["Reconstruct expected outcome evidence"],"checks":["No trusting self-report"]},
+    {"name":"Compare exact evidence","purpose":"Compare exact evidence.","inputs":["Output and verifier result"],"outputs":["Compare exact evidence evidence"],"checks":["Reject mismatched or incomplete receipts"]},
+    {"name":"Return verdict","purpose":"Return verdict.","inputs":["Verification digest and limitations"],"outputs":["Return verdict evidence"],"checks":["No false green"]}
+  ]}
+},
+{"parent":"design-43","graph":
+  {"name":"Version and qualification (Axiom workflow)","purpose":"Planned version and qualification with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Pin candidate version","purpose":"Pin candidate version.","inputs":["Immutable recipe source"],"outputs":["Pin candidate version evidence"],"checks":["No mutable reference"]},
+    {"name":"Evaluate required evidence","purpose":"Evaluate required evidence.","inputs":["Independent metrics and checks"],"outputs":["Evaluate required evidence evidence"],"checks":["All required pass"]},
+    {"name":"Record compatibility and provenance","purpose":"Record compatibility and provenance.","inputs":["License, schema and dependency versions"],"outputs":["Record compatibility and provenance evidence"],"checks":["No unapproved source"]},
+    {"name":"Publish approved registry entry","purpose":"Publish approved registry entry.","inputs":["Authorized qualification decision"],"outputs":["Publish approved registry entry evidence"],"checks":["No deployment or permission mutation"]}
+  ]}
+},
+{"parent":"design-44","graph":
+  {"name":"Bounded improvement iteration (Axiom workflow)","purpose":"Planned bounded improvement iteration with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Compare remaining error","purpose":"Compare remaining error.","inputs":["Target and measured residual"],"outputs":["Compare remaining error evidence"],"checks":["Stop if goal met or no progress"]},
+    {"name":"Check iteration budget","purpose":"Check iteration budget.","inputs":["Attempts, time and resources"],"outputs":["Check iteration budget evidence"],"checks":["No infinite learning loop"]},
+    {"name":"Select next scoped experiment","purpose":"Select next scoped experiment.","inputs":["Evidence-backed hypothesis"],"outputs":["Select next scoped experiment evidence"],"checks":["No unapproved data"]},
+    {"name":"Close or escalate","purpose":"Close or escalate.","inputs":["Terminal result and next step"],"outputs":["Close or escalate evidence"],"checks":["Retain unresolved evidence"]}
+  ]}
+},
+{"parent":"design-46","graph":
+  {"name":"Stable definition identity (Axiom workflow)","purpose":"Planned stable definition identity with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Allocate canonical capability ID","purpose":"Allocate canonical capability ID.","inputs":["Namespace and name"],"outputs":["Allocate canonical capability ID evidence"],"checks":["No duplicate identity"]},
+    {"name":"Bind content digest","purpose":"Bind content digest.","inputs":["Definition bytes and version"],"outputs":["Bind content digest evidence"],"checks":["Immutability"]},
+    {"name":"Resolve instance references","purpose":"Resolve instance references.","inputs":["Definition ID and compatible revision"],"outputs":["Resolve instance references evidence"],"checks":["Reject unknown ID"]},
+    {"name":"Record migration link","purpose":"Record migration link.","inputs":["Old and new definitions"],"outputs":["Record migration link evidence"],"checks":["No silent replacement"]}
+  ]}
+},
+{"parent":"design-47","graph":
+  {"name":"Typed parameter specification (Axiom workflow)","purpose":"Planned typed parameter specification with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Declare parameter types","purpose":"Declare parameter types.","inputs":["Capability input schema"],"outputs":["Declare parameter types evidence"],"checks":["No implicit unsafe type"]},
+    {"name":"Set defaults and units","purpose":"Set defaults and units.","inputs":["Validated values and constraints"],"outputs":["Set defaults and units evidence"],"checks":["Range checks"]},
+    {"name":"Validate instance overrides","purpose":"Validate instance overrides.","inputs":["User-provided values"],"outputs":["Validate instance overrides evidence"],"checks":["Preserve scope and type"]},
+    {"name":"Serialize canonical parameters","purpose":"Serialize canonical parameters.","inputs":["Normalized schema and values"],"outputs":["Serialize canonical parameters evidence"],"checks":["Deterministic identity"]}
+  ]}
+},
+{"parent":"design-48","graph":
+  {"name":"Capability input and output contracts (Axiom workflow)","purpose":"Planned capability input and output contracts with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Define required inputs","purpose":"Define required inputs.","inputs":["Typed names and constraints"],"outputs":["Define required inputs evidence"],"checks":["Reject missing values"]},
+    {"name":"Define permitted outputs","purpose":"Define permitted outputs.","inputs":["Expected artifact or value schema"],"outputs":["Define permitted outputs evidence"],"checks":["No unauthorized fields"]},
+    {"name":"Validate data compatibility","purpose":"Validate data compatibility.","inputs":["Linked child output and parent input"],"outputs":["Validate data compatibility evidence"],"checks":["No schema mismatch"]},
+    {"name":"Bind runtime checks","purpose":"Bind runtime checks.","inputs":["Exact output shape and verification"],"outputs":["Bind runtime checks evidence"],"checks":["Reject unverified result"]}
+  ]}
+},
+{"parent":"design-49","graph":
+  {"name":"Dependency edge lifecycle (Axiom workflow)","purpose":"Planned dependency edge lifecycle with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Resolve prerequisite definition","purpose":"Resolve prerequisite definition.","inputs":["Exact registry IDs"],"outputs":["Resolve prerequisite definition evidence"],"checks":["No unknown edge"]},
+    {"name":"Validate dependency direction","purpose":"Validate dependency direction.","inputs":["Input/output contract and ownership"],"outputs":["Validate dependency direction evidence"],"checks":["No direct cross-scope edge"]},
+    {"name":"Detect cycles","purpose":"Detect cycles.","inputs":["Versioned adjacency"],"outputs":["Detect cycles evidence"],"checks":["No circular runtime dependency"]},
+    {"name":"Store immutable edge set","purpose":"Store immutable edge set.","inputs":["Version digest and refs"],"outputs":["Store immutable edge set evidence"],"checks":["No silent edge deletion"]}
+  ]}
+},
+{"parent":"design-50","graph":
+  {"name":"Source version pin (Axiom workflow)","purpose":"Planned source version pin with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Resolve owner repository identity","purpose":"Resolve owner repository identity.","inputs":["Repository and exact commit"],"outputs":["Resolve owner repository identity evidence"],"checks":["No unapproved source"]},
+    {"name":"Pin file and region identity","purpose":"Pin file and region identity.","inputs":["Git blob, range and hash"],"outputs":["Pin file and region identity evidence"],"checks":["Exact bytes"]},
+    {"name":"Check license and provenance","purpose":"Check license and provenance.","inputs":["Resource origin and allowed use"],"outputs":["Check license and provenance evidence"],"checks":["No unlicensed import"]},
+    {"name":"Return scoped source reference","purpose":"Return scoped source reference.","inputs":["Immutable digest and permissions"],"outputs":["Return scoped source reference evidence"],"checks":["No secret leakage"]}
+  ]}
+},
+{"parent":"design-51","graph":
+  {"name":"Component verifier contract (Axiom workflow)","purpose":"Planned component verifier contract with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Declare verification invariants","purpose":"Declare verification invariants.","inputs":["Component contract and failure criteria"],"outputs":["Declare verification invariants evidence"],"checks":["Measurable checks"]},
+    {"name":"Run independent verifier","purpose":"Run independent verifier.","inputs":["Actual input and output"],"outputs":["Run independent verifier evidence"],"checks":["Reject self-attested result"]},
+    {"name":"Bind verifier version","purpose":"Bind verifier version.","inputs":["Tool version and output receipt"],"outputs":["Bind verifier version evidence"],"checks":["Reproducible"]},
+    {"name":"Persist gate status","purpose":"Persist gate status.","inputs":["Evidence digest and limitations"],"outputs":["Persist gate status evidence"],"checks":["No fake green"]}
+  ]}
+},
+{"parent":"design-52","graph":
+  {"name":"Compatibility evolution (Axiom workflow)","purpose":"Planned compatibility evolution with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Compare schema versions","purpose":"Compare schema versions.","inputs":["Old and new contracts"],"outputs":["Compare schema versions evidence"],"checks":["Detect breaking inputs"]},
+    {"name":"Analyze dependent instances","purpose":"Analyze dependent instances.","inputs":["Reference graph"],"outputs":["Analyze dependent instances evidence"],"checks":["List scoped impacted consumers"]},
+    {"name":"Generate migration proposal","purpose":"Generate migration proposal.","inputs":["Exact mapping and fallback"],"outputs":["Generate migration proposal evidence"],"checks":["No silent owner changes"]},
+    {"name":"Verify compatibility","purpose":"Verify compatibility.","inputs":["Migrated fixture or old version"],"outputs":["Verify compatibility evidence"],"checks":["Keep rollback path"]}
+  ]}
+},
+{"parent":"design-53","graph":
+  {"name":"Versioned recipe registry (Axiom workflow)","purpose":"Planned versioned recipe registry with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Capture deterministic recipe","purpose":"Capture deterministic recipe.","inputs":["Typed operation and provenance"],"outputs":["Capture deterministic recipe evidence"],"checks":["Known input scope"]},
+    {"name":"Record qualification checks","purpose":"Record qualification checks.","inputs":["Positive and negative fixtures"],"outputs":["Record qualification checks evidence"],"checks":["Independent verifier pass"]},
+    {"name":"Store candidate version","purpose":"Store candidate version.","inputs":["Exact code digest and dependencies"],"outputs":["Store candidate version evidence"],"checks":["No overwrite existing version"]},
+    {"name":"Resolve active recipe","purpose":"Resolve active recipe.","inputs":["Approved version and revocation state"],"outputs":["Resolve active recipe evidence"],"checks":["Reject revoked"]}
+  ]}
+},
+{"parent":"design-54","graph":
+  {"name":"Qualified tree shaking (Axiom workflow)","purpose":"Planned qualified tree shaking with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Discover required closure","purpose":"Discover required closure.","inputs":["Entry roots and dependency graph"],"outputs":["Discover required closure evidence"],"checks":["Preserve explicitly referenced nodes"]},
+    {"name":"Analyze optional paths","purpose":"Analyze optional paths.","inputs":["Flags and required site features"],"outputs":["Analyze optional paths evidence"],"checks":["No dropping optional-in-use"]},
+    {"name":"Construct minimal artifact set","purpose":"Construct minimal artifact set.","inputs":["Qualified definitions and dependencies"],"outputs":["Construct minimal artifact set evidence"],"checks":["No unresolved required leaf"]},
+    {"name":"Verify behavior parity","purpose":"Verify behavior parity.","inputs":["Full and minimized build tests"],"outputs":["Verify behavior parity evidence"],"checks":["No false optimization"]}
+  ]}
+},
+{"parent":"design-56","graph":
+  {"name":"Authorized capability request (Axiom workflow)","purpose":"Planned authorized capability request with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Verify Matrix request identity","purpose":"Verify Matrix request identity.","inputs":["Owner and site-scoped action receipt"],"outputs":["Verify Matrix request identity evidence"],"checks":["Reject missing grant"]},
+    {"name":"Validate capability contract","purpose":"Validate capability contract.","inputs":["Selected capability version and operation"],"outputs":["Validate capability contract evidence"],"checks":["Reject unknown schema"]},
+    {"name":"Normalize permitted request fields","purpose":"Normalize permitted request fields.","inputs":["Typed parameters and scope"],"outputs":["Normalize permitted request fields evidence"],"checks":["No hidden scope escalation"]},
+    {"name":"Issue immutable request envelope","purpose":"Issue immutable request envelope.","inputs":["Authorized operation and revision"],"outputs":["Issue immutable request envelope evidence"],"checks":["No credentials in envelope"]}
+  ]}
+},
+{"parent":"design-57","graph":
+  {"name":"Capability revision resolution (Axiom workflow)","purpose":"Planned capability revision resolution with scoped inputs, determinate outcomes and verification.","children":[
+    {"name":"Locate exact capability ID","purpose":"Locate exact capability ID.","inputs":["Registry reference"],"outputs":["Locate exact capability ID evidence"],"checks":["No alias guessing"]},
+    {"name":"Resolve pinned qualified version","purpose":"Resolve pinned qualified version.","inputs":["Version and status"],"outputs":["Resolve pinned qualified version evidence"],"checks":["No unqualified fallback"]},
+    {"name":"Verify compatibility","purpose":"Verify compatibility.","inputs":["Requested inputs and version contract"],"outputs":["Verify compatibility evidence"],"checks":["Fail closed on mismatch"]},
+    {"name":"Return immutable definition handle","purpose":"Return immutable definition handle.","inputs":["Digest and reference"],"outputs":["Return immutable definition handle evidence"],"checks":["No source permission bypass"]}
+  ]}
+}
+]}

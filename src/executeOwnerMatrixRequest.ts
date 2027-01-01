@@ -12,7 +12,7 @@ export async function executeOwnerMatrixRequest(request:MatrixGraphRequest,ctx:{
   session.current=null
   const blueprints=await import('./blueprintGraphReview')
   if(!current()||signal.aborted)throw Error('Owner graph request is no longer current.')
-  if(request.kind==='blueprint-list')return {message:blueprints.listProtectedGraphBlueprints()}
+  if(request.kind==='blueprint-list')return {message:blueprints.listProtectedGraphBlueprints(request.filter,request.page)}
   const result=await blueprints.proposeBlueprintGraph(owner,draft,request.query,()=>current()&&!signal.aborted)
   if(!current()||signal.aborted)throw Error('Owner graph request is no longer current.')
   session.current=result.review??null;return {message:result.message,review:result.review?.card}
