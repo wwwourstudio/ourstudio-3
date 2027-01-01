@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process'
 import {lstatSync,openSync,closeSync,writeFileSync,readFileSync,realpathSync,fsyncSync,constants} from 'node:fs'
 import {join,sep} from 'node:path'
 import {readDojoSourceReceipt,type DojoSourceReceipt} from '../dojoSourceContract.ts'
-import {SYSTEM_PROJECT_ID,SYSTEM_PROJECT_REPO,MAX_SYSTEM_SOURCE_BYTES,allowedSystemSource,applyScopedSourceChange,gitHash,type SourceChange,type SystemProject,type SourceFile,type SourceProposal} from '../protectedSystemProject.ts'
+import {MAX_SYSTEM_SOURCE_FILES,SYSTEM_PROJECT_ID,SYSTEM_PROJECT_REPO,MAX_SYSTEM_SOURCE_BYTES,allowedSystemSource,applyScopedSourceChange,gitHash,type SourceChange,type SystemProject,type SourceFile,type SourceProposal} from '../protectedSystemProject.ts'
 export type StagedSourceRecord={receipt:SourceProposal;change:SourceChange;candidate:string;neoReceipt?:DojoSourceReceipt}
 export type ProtectedSourcePort={project():SystemProject;file(revision:string,path:string):SourceFile|null;stage(uid:string,change:SourceChange,neoReceipt?:DojoSourceReceipt):SourceProposal|null;readStaged?(uid:string,id:string):StagedSourceRecord|null}
 export type AsyncProtectedSourcePort={project():Promise<SystemProject>;file(revision:string,path:string):Promise<SourceFile|null>;stage(uid:string,change:SourceChange,neoReceipt?:DojoSourceReceipt):Promise<SourceProposal|null>}
@@ -25,7 +25,9 @@ export function createProtectedGitSource(config:{checkout:string;revision:string
   if(command(['rev-parse','--show-toplevel'])!==root||!canonicalRemotes.has(command(['remote','get-url','origin']))||command(['rev-parse','HEAD^{commit}'])!==config.revision)throw Error('Canonical source pin changed.')
   const tree=command(['rev-parse',config.revision+'^{tree}']);if(!gitHash(tree))throw Error('Invalid source tree.')
   const files=git(['ls-tree','-r','-z',config.revision]).toString('utf8').split('\0').filter(Boolean).flatMap(line=>{const m=/^100(?:644|755) blob ([0-9a-f]{40})\t(.+)$/.exec(line);return m&&allowedSystemSource(m[2])?[{path:m[2],blob:m[1]}]:[]})
-  if(!files.length||files.length>1000||new Set(files.map(f=>f.path)).size!==files.length)throw Error('Invalid source inventory.')
+  if(!files.length)throw Error('Pinned source inventory is empty.')
+  if(files.length>MAX_SYSTEM_SOURCE_FILES)throw Error('Pinned source inventory exceeds the '+MAX_SYSTEM_SOURCE_FILES+'-file capacity.')
+  if(new Set(files.map(f=>f.path)).size!==files.length)throw Error('Pinned source inventory contains duplicate paths.')
   return {schema:'ourstudio.protected-source-project.v1',id:SYSTEM_PROJECT_ID,name:'OurStudio',repository:SYSTEM_PROJECT_REPO,revision:config.revision,tree,protected:true,files,mode:config.mode} as const satisfies SystemProject
  }
  const file=(revision:string,path:string):SourceFile|null=>{

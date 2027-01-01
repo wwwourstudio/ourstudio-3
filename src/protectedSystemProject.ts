@@ -2,6 +2,8 @@
 export const SYSTEM_PROJECT_ID='system:ourstudio' as const
 export const SYSTEM_PROJECT_REPO='wwwourstudio/ourstudio-3' as const
 export const MAX_SYSTEM_SOURCE_BYTES=512_000
+/** Shared bounded source inventory capacity; never a write grant. */
+export const MAX_SYSTEM_SOURCE_FILES=1500
 export type SystemFile={path:string;blob:string}
 export type SystemProject={schema:'ourstudio.protected-source-project.v1';id:typeof SYSTEM_PROJECT_ID;name:'OurStudio';repository:typeof SYSTEM_PROJECT_REPO;revision:string;tree:string;protected:true;files:SystemFile[];mode:'fixture'|'runtime'}
 export type SourceFile={schema:'ourstudio.protected-source-file.v1';revision:string;tree:string;path:string;blob:string;text:string}
@@ -15,7 +17,7 @@ function keys(x:unknown,expected:string[]){return x!==null&&typeof x==='object'&
 export function readSystemProject(raw:unknown):SystemProject|null{
  if(!keys(raw,['schema','id','name','repository','revision','tree','protected','files','mode']))return null
  const x=raw as SystemProject
- if(x.schema!=='ourstudio.protected-source-project.v1'||x.id!==SYSTEM_PROJECT_ID||x.name!=='OurStudio'||x.repository!==SYSTEM_PROJECT_REPO||x.protected!==true||!gitHash(x.revision)||!gitHash(x.tree)||!['fixture','runtime'].includes(x.mode)||!Array.isArray(x.files)||x.files.length>1000||x.files.some(f=>!keys(f,['path','blob'])||!allowedSystemSource(f.path)||!gitHash(f.blob))||new Set(x.files.map(f=>f.path)).size!==x.files.length)return null
+ if(x.schema!=='ourstudio.protected-source-project.v1'||x.id!==SYSTEM_PROJECT_ID||x.name!=='OurStudio'||x.repository!==SYSTEM_PROJECT_REPO||x.protected!==true||!gitHash(x.revision)||!gitHash(x.tree)||!['fixture','runtime'].includes(x.mode)||!Array.isArray(x.files)||x.files.length>MAX_SYSTEM_SOURCE_FILES||x.files.some(f=>!keys(f,['path','blob'])||!allowedSystemSource(f.path)||!gitHash(f.blob))||new Set(x.files.map(f=>f.path)).size!==x.files.length)return null
  return x
 }
 export function readSystemFile(raw:unknown,project:SystemProject,file:SystemFile):SourceFile|null{

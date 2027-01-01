@@ -2,7 +2,7 @@ import {build,type BuildFailure,type Message} from 'esbuild'
 import {mkdtempSync,mkdirSync,writeFileSync,rmSync,realpathSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
-import {allowedSystemSource,applyScopedSourceChange,type SourceFile,type SourceChange,type SystemProject} from '../protectedSystemProject.ts'
+import {MAX_SYSTEM_SOURCE_FILES,allowedSystemSource,applyScopedSourceChange,type SourceFile,type SourceChange,type SystemProject} from '../protectedSystemProject.ts'
 import {validImportRepairRequest,type ImportRepairRequest,type ImportRepairResult} from '../dojoImportRepairContract.ts'
 import type {AnyProtectedSourcePort} from './protectedGitSource.ts'
 import {planDojoSourceLeaf} from './dojoSourceRunner.ts'
@@ -57,7 +57,10 @@ export async function planUnresolvedImport(port:AnyProtectedSourcePort,owner:str
  if(!validImportRepairRequest(request)||busy.has(port))return fail('Select one verified TypeScript source file and ask Dojo to fix its unresolved import.')
  busy.add(port);let temp:string|undefined
  try{
-  const project=await port.project();if(project.revision!==request.revision||project.tree!==request.tree||project.files.length>1000||!project.files.every(f=>allowedSystemSource(f.path)))return fail('Pinned source snapshot changed; refresh the source.')
+  const project=await port.project();if(project.revision!==request.revision||project.tree!==request.tree||!project.files.every(f=>allowedSystemSource(f.path)))return fail('Pinned source snapshot changed; refresh the source.')
+  if(!project.files.length)return fail('Pinned source inventory is empty.')
+  if(project.files.length>MAX_SYSTEM_SOURCE_FILES)return fail('Pinned source inventory exceeds the '+MAX_SYSTEM_SOURCE_FILES+'-file capacity.')
+  if(new Set(project.files.map(f=>f.path)).size!==project.files.length)return fail('Pinned source inventory contains duplicate paths.')
   const source=await port.file(project.revision,request.path);if(!source||!tsFile(source.path)||source.tree!==project.tree||!project.files.some(f=>f.path===source.path&&f.blob===source.blob))return fail('Selected tracked TypeScript source is unavailable.')
   temp=realpathSync(mkdtempSync(path.join(tmpdir(),'ourstudio-import-repair-')))
   for(const f of project.files){const p=path.join(temp,f.path);mkdirSync(path.dirname(p),{recursive:true});writeFileSync(p,'',{flag:'wx',mode:0o600})}

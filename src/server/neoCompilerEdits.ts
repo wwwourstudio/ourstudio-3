@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {resolve,relative,sep} from 'node:path'
-import {allowedSystemSource,gitHash,MAX_SYSTEM_SOURCE_BYTES} from '../protectedSystemProject.ts'
+import {MAX_SYSTEM_SOURCE_FILES,allowedSystemSource,gitHash,MAX_SYSTEM_SOURCE_BYTES} from '../protectedSystemProject.ts'
 
 /** Compiler-generated edits, represented as inert text until an independently
  * qualified exact candidate. This is not a learned source model or write grant. */
@@ -35,7 +35,7 @@ function sourcePath(root:string,uri:unknown):string|null{
  }catch{return null}
 }
 function admittedSnapshot(s:CompilerSnapshot){
- return gitHash(s.revision)&&gitHash(s.tree)&&s.files.length>0&&s.files.length<=1000&&new Set(s.files.map(f=>f.path)).size===s.files.length&&s.files.every(f=>allowedSystemSource(f.path)&&gitHash(f.blob)&&limit(f.text,MAX_SYSTEM_SOURCE_BYTES)&&blob(f.text)===f.blob)
+ return gitHash(s.revision)&&gitHash(s.tree)&&s.files.length>0&&s.files.length<=MAX_SYSTEM_SOURCE_FILES&&new Set(s.files.map(f=>f.path)).size===s.files.length&&s.files.every(f=>allowedSystemSource(f.path)&&gitHash(f.blob)&&limit(f.text,MAX_SYSTEM_SOURCE_BYTES)&&blob(f.text)===f.blob)
 }
 /** Rebind all compiler WorkspaceEdit spans to exact tracked blobs. Refuse
  * commands, resources, cross-root paths, overlapping/same-point edits and

@@ -1,4 +1,4 @@
-import {gitHash} from './protectedSystemProject.ts'
+import {gitHash,MAX_SYSTEM_SOURCE_FILES} from './protectedSystemProject.ts'
 import type {DepNode} from './dependencyMap'
 /** Immutable authored source modules are project leaves, not separately wired
  * endpoints. Module references describe dependencies, never grant execution. */
@@ -10,7 +10,7 @@ export type SourceModuleLeaf={path:string;blob:string;imports:string[];externalI
 // The next transport revision can page this inventory rather than truncate it.
 export const MAX_SOURCE_GRAPH_REGIONS=200_000
 /** Shared bounded public module inventory; read capacity is not write authority. */
-export const MAX_SOURCE_GRAPH_FILES=1500
+export const MAX_SOURCE_GRAPH_FILES=MAX_SYSTEM_SOURCE_FILES
 export type SourceModuleGraph={schema:'ourstudio.source-module-graph.v1';revision:string;tree:string;files:SourceModuleLeaf[];edgeCount:number;functionCount:number;regionCount?:number;complete:boolean;manifestFileCount?:number;inventory?:{path:string;blob:string;classification:'metadata-only'}[]}
 /** Public tracked source inventory only. This read policy does not expand
  * the independent allowedSystemSource write scope or grant any credentials. */

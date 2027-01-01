@@ -56,3 +56,20 @@ async function run(input:{graph:SourceModuleGraph;intent:SourceLeafOperationInte
 }
 async function recover(digest:string){const a=await openOwnerDojoTranscript(owner,valid);try{return await a.loadCandidateByDigest(digest)}finally{a.close()}}
 Object.assign(window,{runSourceLeafOperation:run,recoverSourceLeafOperation:recover})
+async function runGraphHandoff(input:{graph:SourceModuleGraph;source:string;blob:string;path:string;receipt:import('../src/dojoSourceLeafPlan').LeafCompileReceipt}){
+ const {graph,source,blob,path,receipt}=input,archive=await openOwnerDojoTranscript(owner,valid)
+ const {reviewGraphSourceHandoff,confirmGraphSourceHandoff}=await import('../src/graphBoundSourceHandoff')
+ try{
+  const record=await archive.loadCandidateByDigest(receipt.candidateDigest);if(!record)throw Error('Missing graph-bound candidate')
+  await archive.saveCandidate({...record,receipt})
+  const sourcePorts={snapshot:async()=>({revision:graph.revision,tree:graph.tree,files:[{path,blob}]} as Awaited<ReturnType<typeof readBrowserSourceSnapshot>>),file:async()=>({schema:'ourstudio.protected-source-file.v1' as const,revision:graph.revision,tree:graph.tree,path,blob,text:source})}
+  const ctx={owner,site:original,graph,readDraft:async()=>EMPTY_MATRIX_DRAFT,archive,current:valid,signal,admit:admitGraphExecutionClosure,sourcePorts}
+  const review=await reviewGraphSourceHandoff(receipt.candidateDigest,ctx)
+  const dispatch=(r:typeof review)=>(window as unknown as {fixtureDispatch:(r:typeof review)=>Promise<import('../src/server/githubOwnerCi').OwnerCiRun|null>}).fixtureDispatch(r)
+  const forged=await deny(()=>confirmGraphSourceHandoff({...review,afterFileDigest:'a'.repeat(64)},ctx,dispatch))
+  const stale=await deny(()=>confirmGraphSourceHandoff(review,{...ctx,readDraft:async()=>({...EMPTY_MATRIX_DRAFT,revision:1})},dispatch))
+  const run=await confirmGraphSourceHandoff(review,ctx,dispatch)
+  return {review,run,forged,stale}
+ }finally{archive.close()}
+}
+Object.assign(window,{runGraphHandoff})
