@@ -5,6 +5,10 @@ import type {DepNode} from './dependencyMap'
 export type SourceFunctionLeaf={id:string;name:string;kind:string;start:number;end:number;sha256:string;parent:string|null;dependencies:string[]}
 export type SourceCodeRegion={start:number;end:number;kind:string;sha256:string}
 export type SourceModuleLeaf={path:string;blob:string;imports:string[];externalImports?:string[];unresolved:string[];functions:SourceFunctionLeaf[];sourceLength?:number;regions?:SourceCodeRegion[];syntax:'parsed'|'non-typescript'|'unavailable'}
+// Atomic, contiguous source regions grow as code is modularized; retain a
+// bounded full-inventory envelope while preserving every exact byte/range check.
+// The next transport revision can page this inventory rather than truncate it.
+export const MAX_SOURCE_GRAPH_REGIONS=200_000
 export type SourceModuleGraph={schema:'ourstudio.source-module-graph.v1';revision:string;tree:string;files:SourceModuleLeaf[];edgeCount:number;functionCount:number;regionCount?:number;complete:boolean;manifestFileCount?:number;inventory?:{path:string;blob:string;classification:'metadata-only'}[]}
 /** Public tracked source inventory only. This read policy does not expand
  * the independent allowedSystemSource write scope or grant any credentials. */
@@ -19,7 +23,7 @@ export function validSourceModuleGraph(g:unknown):g is SourceModuleGraph{
  // A region inventory is an exact, contiguous partition of the decoded source.
  // Older receipts remain readable but do not qualify complete region coverage.
  if(v.regionCount!==undefined){
-  if(!Number.isSafeInteger(v.regionCount)||v.regionCount<0||v.regionCount>150000)return false
+  if(!Number.isSafeInteger(v.regionCount)||v.regionCount<0||v.regionCount>MAX_SOURCE_GRAPH_REGIONS)return false
   let total=0
   for(const f of v.files){
    if(!Number.isSafeInteger(f.sourceLength)||f.sourceLength!<0||f.sourceLength!>16_000_000||!Array.isArray(f.regions)||f.regions.length>20000)return false
