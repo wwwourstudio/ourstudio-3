@@ -1,0 +1,33 @@
+import {openDB} from 'idb'
+import {digestSource,gitSourceBlob} from './browserSystemSource'
+import {newModuleIdentity,validNewModuleCandidate,validNewModuleReceipt,type NewModuleCompileReceipt} from './sourceModuleCreation'
+import type {ModuleCreationArtifact} from './runDojoModuleCreation'
+const enc=new TextEncoder(),sha=(s:string)=>digestSource('SHA-256',enc.encode(s))
+export type ArchivedModuleCreation=ModuleCreationArtifact&{receipt?:NewModuleCompileReceipt}
+export async function openOwnerModuleCreationArchive(owner:string,current:()=>boolean){
+ const check=()=>{if(!current())throw Error('Owner changed.')};check()
+ const scope=await sha(JSON.stringify(['system:ourstudio','module-creation',owner]))
+ const db=await openDB('ourstudio-module-creation-v1',1,{upgrade(d){d.createObjectStore('keys');d.createObjectStore('artifacts')}})
+ try{
+ const fresh=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']),tx=db.transaction('keys','readwrite'),old=await tx.store.get(scope);check();if(!old)await tx.store.add(fresh,scope);await tx.done
+ const key:CryptoKey=old??fresh
+ async function verify(v:ArchivedModuleCreation,digest:string){
+  const structurallyValid=Boolean(v&&validNewModuleCandidate(v.candidate)&&v.candidate.ownerScope===await sha(owner)&&v.candidateDigest===digest&&await sha(newModuleIdentity(v.candidate))===digest&&typeof v.before==='string'&&await sha(v.before)===v.candidate.importer.beforeSha256&&await sha(v.candidate.creation.content)===v.candidate.creation.sha256&&await gitSourceBlob(v.candidate.creation.content)===v.candidate.creation.blob&&Array.isArray(v.workers)&&v.workers.length===2&&new Set(v.workers.map(w=>w.id)).size===2&&v.workers.every(w=>/^[a-f0-9-]{36}$/.test(w.id)&&/^[a-f0-9]{64}$/.test(w.digest))&&(!v.receipt||validNewModuleReceipt(v.receipt,v.candidate,digest)))
+  if(!structurallyValid)return false
+  const c=v.candidate,[creation,importer]=v.workers
+  return creation.digest===await sha(JSON.stringify([creation.id,'create:'+c.creation.path,await sha(''),c.creation.sha256]))&&importer.digest===await sha(JSON.stringify([importer.id,c.importer.id,c.importer.beforeSha256,await sha(c.importer.replacement)]))
+ }
+ const address=(digest:string)=>scope+':'+digest
+ async function read(digest:string):Promise<ArchivedModuleCreation|null>{
+  check();if(!/^[a-f0-9]{64}$/.test(digest))return null
+  const id=address(digest),row=await db.get('artifacts',id);check();if(!row)return null
+  const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:row.iv,additionalData:enc.encode(id)},key,row.body);check()
+  const v=JSON.parse(new TextDecoder().decode(clear));return await verify(v,digest)?v:null
+ }
+ async function save(v:ArchivedModuleCreation){check();const digest=v.candidateDigest;if(!await verify(v,digest))throw Error('Invalid module artifact.')
+ const existing=await read(digest);if(existing?.receipt&&!v.receipt)throw Error('An existing compiler receipt will not be overwritten.')
+ const id=address(digest),iv=crypto.getRandomValues(new Uint8Array(12)),body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(id)},key,enc.encode(JSON.stringify(v)));check();await db.put('artifacts',{iv,body},id);check();const verified=await read(digest);if(!verified||verified.receipt?.outputDigest!==v.receipt?.outputDigest)throw Error('Module checkpoint readback failed.')
+ }
+ return {read,save,close:()=>db.close()}
+ }catch(e){db.close();throw e}
+}

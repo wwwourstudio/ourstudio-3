@@ -1,3 +1,5 @@
+import {validNewModuleCandidate,validNewModuleReceipt,newModuleIdentity,type NewModuleCandidate} from './sourceModuleCreation'
+import {digestSource} from './browserSystemSource'
 import {validLeafCandidate,validLeafCompileReceipt,leafCandidateIdentity,type LeafCandidate} from './dojoSourceLeafPlan'
 import {validSourceLocatorResult,validUnscopedSourceLabelRequest,sourceLocatorIdentity,type UnscopedSourceLabelRequest,type SourceLocatorResult} from './dojoSourceLabelRequest'
 import {gitHash} from './protectedSystemProject'
@@ -43,5 +45,15 @@ export async function qualifyOwnerSourceLeaves(user:User,candidate:LeafCandidate
  const response=await request(user,'/qualify-leaves',{method:'POST',body:JSON.stringify(candidate)},signal);if(!response.ok)throw Error(candidate.schema==='ourstudio.source-leaf-candidate.v2'&&response.status===400?'Multi-batch local compiler support is unavailable or the complete candidate was rejected. No partial compilation or source change.':'Local exact leaf qualification unavailable; no source changed.')
  const r=await response.json(),id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(leafCandidateIdentity(candidate)))),n=>n.toString(16).padStart(2,'0')).join('')
  if(!validLeafCompileReceipt(r)||r.revision!==candidate.revision||r.tree!==candidate.tree||r.candidateDigest!==id)throw Error('Compiler receipt not bound to this exact candidate.')
+ return r
+}
+
+export async function qualifyOwnerModuleCreation(user:User,candidate:NewModuleCandidate,reviewDigest:string,signal:AbortSignal){
+ const sha=(s:string)=>digestSource('SHA-256',new TextEncoder().encode(s))
+ if(!validNewModuleCandidate(candidate)||candidate.ownerScope!==await sha(user.uid)||reviewDigest!==await sha(newModuleIdentity(candidate)))throw Error('Exact reviewed module candidate required.')
+ const response=await request(user,'/qualify-module',{method:'POST',body:JSON.stringify({candidate,reviewDigest,explicit:true})},signal)
+ if(!response.ok)throw Error('Owner-local module compiler unavailable or rejected this exact candidate. No source changed.')
+ const r=await response.json()
+ if(!validNewModuleReceipt(r,candidate,reviewDigest))throw Error('Module compiler receipt not bound to the reviewed candidate.')
  return r
 }

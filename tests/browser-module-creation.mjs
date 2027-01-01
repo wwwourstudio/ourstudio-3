@@ -1,0 +1,6 @@
+import assert from 'node:assert/strict'
+import {createServer} from 'vite'
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright')
+const vite=await createServer({server:{host:'127.0.0.1',port:0,hmr:false}});await vite.listen()
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'})
+try{const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));const base='http://127.0.0.1:'+vite.httpServer.address().port;await page.route('**/*',r=>r.request().url().startsWith(base)?r.continue():r.abort());await page.goto(base+'/tests/module-creation-fixture.html');await page.getByRole('button',{name:'Prepare module fixture'}).click();await page.getByText(/PASS two actual workers/).waitFor();await page.reload();await page.getByRole('button',{name:'Read encrypted draft'}).click();await page.getByText('PASS exact draft recovered after reload').waitFor();assert.deepEqual(errors,[]);console.log('PASS actual browser Neo workers, exact independent content verification, owner-local encrypted checkpoint and reload, no external calls') }finally{await browser.close();await vite.close()}
