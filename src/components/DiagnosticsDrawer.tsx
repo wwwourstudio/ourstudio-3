@@ -27,6 +27,7 @@ export type DiagnosticsDrawerProps = {
   onOpenDependencyMap?:()=>void
   onOpenTodo?:()=>void
   dependencyView?:'dependencies'|'todo'
+  focusedGraphName?:string
   matrixWorkspace?:boolean
   currentVersionNumber: number
   versionLabel?:string
@@ -55,7 +56,7 @@ export function DiagnosticsDrawer({
   canAskOwnerInput,
   onAskOwnerInput,
   onShowMap,
-  onOpenDependencyMap,onOpenTodo,dependencyView,matrixWorkspace=false,
+  onOpenDependencyMap,onOpenTodo,dependencyView,focusedGraphName,matrixWorkspace=false,
   currentVersionNumber,
   versionLabel,
   responsiveStatus,
@@ -238,7 +239,7 @@ export function DiagnosticsDrawer({
             {responsiveStatus !== 'verified' && <span className="sr-only xl:not-sr-only">{responsiveStatus === 'failed' ? 'Responsive layout failed' : 'Responsive layout pending'}</span>}
           </button>}
         </div>
-        {matrixWorkspace&&onOpenDependencyMap?<button type="button" title="Dependency map" aria-label="Dependency map" aria-pressed={Boolean(dependencyView)} onClick={onOpenDependencyMap} className="group ml-auto inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-transparent px-2.5 text-xs font-medium text-muted"><span className="inline-flex transition-colors group-hover:text-white group-focus-visible:text-white"><Icon name="map" size={15}/></span><span>Map</span></button>:<span className="min-w-0 truncate text-right tabular-nums" aria-label={versionLabel??`Version ${currentVersionNumber} · Local session`}>
+        {matrixWorkspace&&dependencyView&&focusedGraphName?<span className="ml-auto min-w-0 truncate px-2.5 text-right text-xs font-medium text-muted" aria-label="Current dependency graph" title={focusedGraphName}>{focusedGraphName}</span>:matrixWorkspace&&onOpenDependencyMap?<button type="button" title="Dependency map" aria-label="Dependency map" aria-pressed={Boolean(dependencyView)} onClick={onOpenDependencyMap} className="group ml-auto inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-transparent px-2.5 text-xs font-medium text-muted"><span className="inline-flex transition-colors group-hover:text-white group-focus-visible:text-white"><Icon name="map" size={15}/></span><span>Map</span></button>:<span className="min-w-0 truncate text-right tabular-nums" aria-label={versionLabel??`Version ${currentVersionNumber} · Local session`}>
           <span className="sm:hidden" aria-hidden="true">{versionLabel??("V"+currentVersionNumber)}</span><span className="hidden sm:inline" aria-hidden="true">{versionLabel??("Version "+currentVersionNumber+" · Local session")}</span>
         </span>}
       </footer>

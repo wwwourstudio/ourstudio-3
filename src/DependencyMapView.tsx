@@ -139,7 +139,7 @@ export function DependencyMapView({
   onLog,
   projectGraph,
   projectGraphCommand,
-  projectLeafValue,onGraphAuthoring,
+  projectLeafValue,onGraphAuthoring,onFocusedGraphChange,
   onEditGraphLeaf,
 }: {
   site: Site
@@ -147,6 +147,7 @@ export function DependencyMapView({
   projectGraphCommand?:(mode:'audit'|'repair',nodeId:string)=>void
   projectLeafValue?:(node:DepNode)=>GraphLeafValue|null
   onGraphAuthoring?: (prompt:string)=>void
+  onFocusedGraphChange?: (label:string|null)=>void
   onEditGraphLeaf?:(plan:import('./dojoGraphEdit').GraphEditPlan,expectedBefore:string)=>Promise<boolean>
   active?: boolean
   accountContext?: AccountDepContext
@@ -346,6 +347,8 @@ export function DependencyMapView({
   });return action?.kind==='responsive'&&onRepairResponsive?{...action,label:'Check & fix layout',detail:'Test the exact measured geometry; apply only a candidate passing every required rendered check.'}:action}
   const selectedAction=actionFor(selectedNode)
   const todoRoot=todoRootId?(projectGraph?tree.root:tree.nodeMap[todoRootId]??tree.root):null
+  const focusedGraphName=projectGraph?(todoRoot?.label??focusNode.label):null
+  useEffect(()=>{onFocusedGraphChange?.(focusedGraphName);return()=>onFocusedGraphChange?.(null)},[focusedGraphName,onFocusedGraphChange])
   const branchTodoCount=todo.open.filter(row=>getNodeAncestors(tree.parentMap,row.nodeId).includes((todoRoot??selectedNode).id)).length
   const requirements = (selectedNode.requirementIds ?? []).map(id => tree.nodeMap[id]).filter(Boolean)
   function shortAction(action:LeafAction){return action.kind==='restore'?'Restore':action.kind==='local'?'Fix':action.kind==='brand'?'Brand Kit':action.kind==='review'?'Ask Dojo':action.label}
@@ -521,11 +524,11 @@ export function DependencyMapView({
               <span>{projectGraph&&inspectorOpen&&!todoRootId?'Back to graph':'Back to site'}</span>
             </button>
           )}
-          <GitBranch className="size-4 shrink-0 text-white" />
+          {!projectGraph&&<><GitBranch className="size-4 shrink-0 text-white" />
           <span className="text-xs font-semibold text-white">Dependency Map</span>
           {tree.errorCount>0&&<span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-white/75"><span className="size-1.5 rounded-full bg-red-400"/>{tree.errorCount} {tree.errorCount===1?'error':'errors'}</span>}
           {tree.warningCount>0&&<span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-white/75"><span className="size-1.5 rounded-full bg-amber-400"/>{tree.warningCount} {tree.warningCount===1?'warning':'warnings'}</span>}
-          {tree.errorCount===0&&tree.warningCount===0&&<span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-white/80"><span className="size-1.5 rounded-full bg-white/65"/>{projectGraph?"No observed diagnostics":"Static checks clear"}</span>}
+          {tree.errorCount===0&&tree.warningCount===0&&<span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-white/80"><span className="size-1.5 rounded-full bg-white/65"/>{projectGraph?"No observed diagnostics":"Static checks clear"}</span>}</>}
         </div>
 
         <div className={'flex flex-wrap items-center gap-1.5'+(projectGraph?' ml-auto justify-end':'')}>
