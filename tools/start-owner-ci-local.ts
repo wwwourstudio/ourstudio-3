@@ -1,3 +1,4 @@
+import {createOwnerRevocationPort} from '../src/server/ownerRevocationPort.ts'
 import {createLocalOwnerModuleCreationPort} from '../src/server/localOwnerModuleCreationPort.ts'
 import {createLocalSourceStyleSynthesizer} from '../src/server/localSourceStyleSynthesis.ts'
 import {createLocalBrowserReviewedMixedCompiler} from '../src/server/localMixedSourceAssembly.ts'
@@ -20,7 +21,8 @@ const qualifyMixed=process.env.OURSTUDIO_ENABLE_MIXED_SOURCE_COMPILE==='1'?creat
 const sourceInventory=process.env.OURSTUDIO_ENABLE_PAGED_SOURCE_INVENTORY==='1'?(await import('../src/server/ownerLocalSourceInventoryPort.ts')).createOwnerLocalSourceInventoryPort(localRoot,dependencies,()=>ownerCi.sourceManifest?.()??Promise.resolve(null)):undefined
 const synthesizeStyle=process.env.OURSTUDIO_ENABLE_SOURCE_STYLE_SYNTHESIS==='1'?createLocalSourceStyleSynthesizer(localRoot,dependencies,()=>ownerCi.sourceManifest?.()??Promise.resolve(null),c.ownerUid):undefined
 const qualifyModule=process.env.OURSTUDIO_ENABLE_MODULE_CREATION_COMPILE==='1'?createLocalOwnerModuleCreationPort(c.ownerUid,dependencies,()=>ownerCi.sourceManifest?.()??Promise.resolve(null)):undefined
-const app=localOwnerCiApp(authority,OWNER_CI_LOCAL_PORT,async current=>independentlyReadRecentCandidates(await local.recentCandidatePointers(c.ownerUid),(base,id)=>ownerCi.status(base,id),current),diagnostics,locate,createLocalSourceLeafQualifier(dependencies,()=>ownerCi.sourceManifest?.()??Promise.resolve(null)),qualifyModule,compiledHomePreview,qualifyMixed,sourceInventory,synthesizeStyle),server=app.listen(OWNER_CI_LOCAL_PORT,'127.0.0.1',()=>console.log('OurStudio source CI listening on loopback only. Owner Firebase sign-in required; no pairing code.'))
+const revocation=process.env.OURSTUDIO_ENABLE_OWNER_REVOCATION_CHECK==='1'?createOwnerRevocationPort({ownerUid:c.ownerUid,projectId:c.firebaseProjectId,verifyIdToken:(token,checkRevoked)=>auth.verifyIdToken(token,checkRevoked)}):undefined
+const app=localOwnerCiApp(authority,OWNER_CI_LOCAL_PORT,async current=>independentlyReadRecentCandidates(await local.recentCandidatePointers(c.ownerUid),(base,id)=>ownerCi.status(base,id),current),diagnostics,locate,createLocalSourceLeafQualifier(dependencies,()=>ownerCi.sourceManifest?.()??Promise.resolve(null)),qualifyModule,compiledHomePreview,qualifyMixed,sourceInventory,synthesizeStyle,revocation),server=app.listen(OWNER_CI_LOCAL_PORT,'127.0.0.1',()=>console.log('OurStudio source CI listening on loopback only. Owner Firebase sign-in required; no pairing code.'))
 server.headersTimeout=10000;server.requestTimeout=45000;server.keepAliveTimeout=4000;server.maxHeadersCount=32
 server.on('error',()=>{sourceInventory?.close();local.close();process.exitCode=1})
 for(const event of ['SIGINT','SIGTERM'] as const)process.once(event,()=>server.close(()=>{sourceInventory?.close();local.close();process.exit(0)}))

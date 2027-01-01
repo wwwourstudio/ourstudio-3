@@ -3,6 +3,7 @@ import type {Site} from './builderData'
 import type {SourceModuleGraph} from './sourceModuleGraph'
 import {checkOwnerAdminGraphAccess} from './firebaseOwnerAdminGraph'
 import {reviewGraphSourceHandoff,confirmGraphSourceHandoff,type GraphSourceHandoffReview} from './graphBoundSourceHandoff'
+import {canonicalJson} from './releaseProtocol'
 import type {OwnerCiRun} from './server/githubOwnerCi'
 type Scope={user:User;site:Site;graph:SourceModuleGraph;matrixRevision:number}
 async function useScope<T>(scope:Scope,current:()=>boolean,signal:AbortSignal,operation:(ctx:Parameters<typeof reviewGraphSourceHandoff>[1])=>Promise<T>){
@@ -22,6 +23,19 @@ export async function checkOwnerGraphHandoff(scope:Scope,review:GraphSourceHando
  if(!current()||signal.aborted)throw Error('Protected owner changed.')
  if(run?.state==='candidate-branch-verified')await (await import('./ownerSourceCandidateReceiptStore')).retainOwnerSourceCandidateReceipt(scope.user.uid,run,current)
  return run
+}
+
+/** Read-only recovery of one exact reviewed branch; no dispatch path.
+ * Recheck the encrypted candidate, current source and Matrix before and after
+ * the existing durable reservation lookup. */
+export async function recoverOwnerGraphHandoff(scope:Scope,review:GraphSourceHandoffReview,current:()=>boolean,signal:AbortSignal){
+ const verify=async()=>{const fresh=await reviewOwnerGraphHandoff(scope,review.candidateDigest,current,signal);if(canonicalJson(fresh)!==canonicalJson(review)||!current()||signal.aborted)throw Error('Exact graph handoff review changed. No branch requested.')}
+ await verify();const port=await import('./ownerSourceCiClient'),pending=await port.pendingOwnerCiRun(review.request,review.sourceRevision)
+ if(!pending||pending.requestId!==review.requestId)throw Error('Reviewed request changed.')
+ const found=await port.readOwnerCiReservation(scope.user,pending,signal);await verify()
+ if(found.kind==='existing'&&found.run.state==='candidate-branch-verified')await (await import('./ownerSourceCandidateReceiptStore')).retainOwnerSourceCandidateReceipt(scope.user.uid,found.run,current)
+ if(!current()||signal.aborted)throw Error('Protected owner changed.')
+ return found
 }
 
 /** Read-only release review. Existing branch status independently rechecks the

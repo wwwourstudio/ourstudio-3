@@ -1,3 +1,4 @@
+import {OWNER_REVOCATION_DESCRIPTOR,OWNER_REVOCATION_TARGET,OWNER_REVOCATION_INPUT} from './ownerRevocationContract'
 import {CANDIDATE_REPAIR_DESCRIPTOR} from './candidateRepairOperationDescriptor'
 import {SOURCE_ASSEMBLY_DESCRIPTOR,SOURCE_ASSEMBLY_TARGET,SOURCE_ASSEMBLY_INPUT,validSourceAssemblyIntent,type SourceAssemblyIntent} from './sourceAssemblyOperationDescriptor'
 import {DIAGNOSTIC_REPAIR_DESCRIPTOR} from './diagnosticRepairOperationDescriptor'
@@ -11,7 +12,7 @@ export const GRAPH_OPERATION_CATALOG=[{
  output:'owner-local verified new-module candidate; compilation and publication not granted',
  inputSchema:'ourstudio.component-model-goal.v1',outputSchema:'ourstudio.source-module-creation.v1',verifierId:'axiom.exact-component-model-verifier.v1',
  state:'candidate-only',load:()=>import('./runNeoComponentModel'),validate:validComponentModelIntent
-},SOURCE_LEAF_OPERATION_DESCRIPTOR,DIAGNOSTIC_REPAIR_DESCRIPTOR,SOURCE_ASSEMBLY_DESCRIPTOR,CANDIDATE_REPAIR_DESCRIPTOR] as const
+},SOURCE_LEAF_OPERATION_DESCRIPTOR,DIAGNOSTIC_REPAIR_DESCRIPTOR,SOURCE_ASSEMBLY_DESCRIPTOR,CANDIDATE_REPAIR_DESCRIPTOR,OWNER_REVOCATION_DESCRIPTOR] as const
 export type GraphOperationDescriptor=typeof GRAPH_OPERATION_CATALOG[number]
 export type ComponentGraphOperationDescriptor=Extract<GraphOperationDescriptor,{lane:'component-model'}>
 export type GraphOperationRequest={kind:'graph-operation-list'}|{kind:'graph-operation-check';target:string}|{kind:'graph-operation-help';request:string;leaf?:'design-26'|typeof SOURCE_LEAF_OPERATION_TARGET|typeof SOURCE_ASSEMBLY_TARGET}|{kind:'graph-operation-run';leaf:string;input:unknown}|{kind:'graph-operation-review-assembly';input:SourceAssemblyIntent}|{kind:'graph-operation-confirm-assembly';input:SourceAssemblyIntent;reviewDigest:string}|{kind:'graph-operation-repair-source';digest:string}|{kind:'graph-operation-compile-source';digest:string}|{kind:'graph-operation-invalid'}
@@ -19,6 +20,7 @@ export const graphOperationFor=(leaf:string)=>GRAPH_OPERATION_CATALOG.find(o=>o.
 const sourceHelp=(s:string)=>/\b(?:edit|change|replace|update|modify|rewrite)\b/i.test(s)&&/\b(?:source (?:leaf|range|function|region)|source code (?:leaf|range|function|region)|typescript (?:leaf|range|function|region))\b/i.test(s)&&!/^edit source leaves?\s*[:\n]/i.test(s)
 export function parseGraphOperationRequest(text:string):GraphOperationRequest|null{
  const s=text.trim().replace(/^dojo[,!:]\s*/i,'')
+ if(/^(?:check|verify|fix) (?:design-635(?: \[unbound-leaf\])?|(?:current owner )?revocation)[.!]?$/i.test(s))return {kind:'graph-operation-run',leaf:OWNER_REVOCATION_TARGET,input:{schema:OWNER_REVOCATION_INPUT}}
  if(/^show graph operations$/i.test(s))return {kind:'graph-operation-list'}
  const assembly=s.match(/^(review|confirm) source assembly:\s*([\s\S]+)$/i);if(assembly){try{if(new TextEncoder().encode(assembly[2]).length>20000)throw Error();const raw=JSON.parse(assembly[2]),review=assembly[1].toLowerCase()==='review',children=review?raw:raw?.children,input={schema:SOURCE_ASSEMBLY_INPUT,children:Array.isArray(children)?children.map(digest=>({kind:'source-leaf',digest})):[]};if(!validSourceAssemblyIntent(input)||!review&&(!raw||Object.keys(raw).sort().join(',')!=='children,reviewDigest'||typeof raw.reviewDigest!=='string'||!/^([a-f0-9]{64})$/.test(raw.reviewDigest)))throw Error();return review?{kind:'graph-operation-review-assembly',input}:{kind:'graph-operation-confirm-assembly',input,reviewDigest:raw.reviewDigest}}catch{return {kind:'graph-operation-invalid'}}}
  if(/^(?:review|confirm) source assembly\b/i.test(s))return {kind:'graph-operation-invalid'}
@@ -38,6 +40,7 @@ export function parseGraphOperationRequest(text:string):GraphOperationRequest|nu
 }
 export function requireGraphOperationInput(leaf:string,input:unknown):{descriptor:ComponentGraphOperationDescriptor;intent:ComponentModelIntent}{
  const descriptor=graphOperationFor(leaf);if(!descriptor)throw Error('This exact graph leaf has no qualified operation binding. It remains planned or unavailable; no worker was assigned.')
+ if(descriptor.lane==='owner-revocation')throw Error('This read-only owner observation cannot assign a source or module worker.')
  if(descriptor.lane!=='component-model')throw Error('This exact graph operation uses the separate source replacement lane. No module worker was assigned.')
  if(!validComponentModelIntent(input))throw Error('The typed input does not satisfy the exact operation contract. No worker was assigned.')
  return {descriptor,intent:{goal:structuredClone(input.goal),importerId:input.importerId}}

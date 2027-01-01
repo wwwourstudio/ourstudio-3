@@ -1,3 +1,4 @@
+import {validOwnerRevocationRequest,readOwnerRevocationReceipt,type OwnerRevocationRequest} from './ownerRevocationContract'
 import {validMixedSourceCompileReceipt,type MixedSourceAssembly} from './mixedSourceAssembly'
 import {validCompiledHomeRequest,readCompiledHomePreview,type CompiledHomePreviewRequest} from './compiledHomePreviewContract'
 import {validNewModuleCandidate,validNewModuleReceipt,newModuleIdentity,type NewModuleCandidate} from './sourceModuleCreation'
@@ -75,3 +76,25 @@ export async function openOwnerSourceInventory(user:User,signal:AbortSignal,curr
 }
 
 export async function synthesizeOwnerSourceStyle(user:User,query:import('./sourceStyleSynthesis').SourceStyleQuery,signal:AbortSignal){const {validSourceStyleQuery,validSourceStyleReceipt}=await import('./sourceStyleSynthesis');if(!validSourceStyleQuery(query))throw Error('Exact typed font-size request required.');const response=await request(user,'/synthesize-style',{method:'POST',body:JSON.stringify(query)},signal);if(!response.ok)throw Error('Owner-local source style synthesis unavailable or unsupported. No worker assigned.');const receipt=await response.json();if(!validSourceStyleReceipt(receipt,query))throw Error('Invalid exact source synthesis receipt.');return receipt}
+
+/** Current protected owner read-only provider observation, not an authorization grant. */
+export async function observeOwnerRevocation(user:User,input:OwnerRevocationRequest,signal:AbortSignal){
+ if(!validOwnerRevocationRequest(input))throw Error('Exact owner revocation challenge required.')
+ const response=await request(user,'/revocation',{method:'POST',body:JSON.stringify(input)},signal)
+ if(!response.ok){let state:unknown;try{state=(await response.json())?.status}catch{/* invalid or unavailable */}throw Error(response.status===403&&state==='revoked'?'Current owner session is revoked. Sign in again before continuing.':response.status===403&&state==='denied'?'Current owner authorization was denied.':'Current owner revocation could not be verified. No receipt or authorization granted.')}
+ const receipt=await readOwnerRevocationReceipt(user.uid,input,await response.json());if(!receipt)throw Error('Exact current revocation receipt unavailable.');return receipt
+}
+
+/** A legacy/generic 404 is not proof of absence. Only the exact owner journal
+ * result can enable an explicitly reviewed new branch dispatch. */
+export type OwnerCiReservationRead={kind:'absent'}|{kind:'existing';run:OwnerCiRun}|{kind:'unavailable'}
+export async function readOwnerCiReservation(user:User,run:OwnerCiRun,signal:AbortSignal):Promise<OwnerCiReservationRead>{
+ if(!readRun(run,run.base))return {kind:'unavailable'};const bound=requestFromRun(run)
+ if(!bound||await exactRequestId(bound)!==run.requestId)return {kind:'unavailable'}
+ try{const response=await request(user,'/run?base='+encodeURIComponent(run.base)+'&requestId='+encodeURIComponent(run.requestId),{method:'GET'},signal)
+ if(response.status===404){const x=await response.json();return x&&Object.keys(x).sort().join(',')==='base,requestId,reservation,schema'&&x.schema==='ourstudio.owner-ci-run-absence.v1'&&x.base===run.base&&x.requestId===run.requestId&&x.reservation==='absent'?{kind:'absent'}:{kind:'unavailable'}}
+ if(!response.ok)return {kind:'unavailable'}
+ const result=readRun(await response.json(),run.base,run.requestId),current=result&&requestFromRun(result)
+ return result&&current&&ownerCiRequestIdentity(current)===ownerCiRequestIdentity(bound)?{kind:'existing',run:result}:{kind:'unavailable'}
+ }catch{return {kind:'unavailable'}}
+}

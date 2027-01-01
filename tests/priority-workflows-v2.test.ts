@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {MATRIX_SEED} from '../src/matrixGraphSeed'
 import {PRIORITY_WORKFLOW_ROOTS,priorityWorkflowRows} from '../src/graphs/priority-workflows-v2'
+import {mainPromotionRecoveryContracts} from '../src/graphs/main-promotion-recovery-v1'
 import {canonicalMatrixContract} from '../src/graphs/canonicalContracts'
 import {EMPTY_MATRIX_DRAFT,validateMatrixDraft} from '../src/matrixGraphDraft'
 import {admitGraphExecutionClosure} from '../src/graphExecutionAdmission'
@@ -11,8 +12,10 @@ test('priority Axiom workflows are actual additive nested protected graph record
   const all=new Map(MATRIX_SEED.map(row=>[row[0],row]))
   assert.equal(all.size,MATRIX_SEED.length)
   const root=all.get('matrix-v5-10000')!
-  const ids=new Set(priorityWorkflowRows.map(r=>r[0]))
-  assert.equal(ids.size,priorityWorkflowRows.length)
+  // The release-recovery priority root is deliberately extended by a separate canonical module.
+  const priorityIds=[...priorityWorkflowRows,...mainPromotionRecoveryContracts].map(r=>r[0])
+  const ids=new Set(priorityIds)
+  assert.equal(ids.size,priorityIds.length)
   const visited=new Set<string>()
   for(const id of PRIORITY_WORKFLOW_ROOTS){
     assert(root[3].includes(id),'root must be visible under existing Axiom planner')
@@ -35,5 +38,5 @@ test('priority Axiom workflows are actual additive nested protected graph record
     assert.equal(admission.admitted,false,'planned workflow cannot impersonate a qualified executable operation')
     assert(admission.issues.some(issue=>issue.reason==='unbound-leaf'))
   }
-  assert.equal(visited.size,priorityWorkflowRows.length,'every graph record is reachable exactly once')
+  assert.equal(visited.size,priorityIds.length,'every original and recovery graph record is reachable exactly once')
 })
