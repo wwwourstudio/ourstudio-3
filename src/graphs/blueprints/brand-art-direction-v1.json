@@ -1,0 +1,75 @@
+{"graphs":[{"parent":"matrix-v4-233","graph":
+  {"name":"Brand and Art Direction Qualification (Axiom)","purpose":"Reusable planned capability definition; not a runtime or qualified claim.","inputs":["Approved site brief","Versioned capability requirements"],"outputs":["Typed workflow contracts","Independent evidence requirements"],"checks":["Only real evidence can qualify any execution"],"children":[
+    {"name":"Art direction","purpose":"Define the art direction responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped art direction work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+      {"name":"audience alignment","purpose":"Define the audience alignment responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped audience alignment work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+        {"name":"brief refinement","purpose":"Define the brief refinement responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped brief refinement work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+          {"name":"design intent","purpose":"Define the design intent responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped design intent work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+            {"name":"acceptance criteria","purpose":"Define the acceptance criteria responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped acceptance criteria work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+              {"name":"Creative intent translation","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Approved business brief, user needs, site DNA"],"outputs":["Original art direction criteria"],"checks":["Every criterion maps to explicit business or user need"],"requires":["design-563"]},
+              {"name":"Design distinctiveness gate","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Art direction and generic design benchmark"],"outputs":["Original direction or revise decision"],"checks":["No unapproved borrowed brand identity or copied composition"],"requires":["Creative intent translation"]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"name":"Brand system","purpose":"Define the brand system responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped brand system work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+      {"name":"logo lifecycle","purpose":"Define the logo lifecycle responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped logo lifecycle work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+        {"name":"logo variants","purpose":"Define the logo variants responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped logo variants work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+          {"name":"output production","purpose":"Define the output production responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped output production work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+            {"name":"asset contracts","purpose":"Define the asset contracts responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped asset contracts work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+              {"name":"Original logo concept specification","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Brand name, positioning, visual constraints"],"outputs":["Logo form, geometry and negative-space brief"],"checks":["No protected mark reproduction; owner approval before adoption"],"requires":["design-563"]},
+              {"name":"Responsive logo variant qualification","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Approved logo geometry, minimum display sizes"],"outputs":["Full, compact, monochrome and favicon variants"],"checks":["Legible in specified small sizes and light/dark contexts"],"requires":["Original logo concept specification"]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"name":"design tokens","purpose":"Define the design tokens responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped design tokens work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+        {"name":"palette construction","purpose":"Define the palette construction responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped palette construction work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+          {"name":"semantic assignment","purpose":"Define the semantic assignment responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped semantic assignment work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+            {"name":"contrast validation","purpose":"Define the contrast validation responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped contrast validation work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+              {"name":"Palette semantic mapping","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Approved palette and component roles"],"outputs":["Foreground/background/action/error tokens"],"checks":["Each role resolves to explicit token; contrast tested at actual pairings"],"requires":["design-563"]},
+              {"name":"Brand token export consistency","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Approved token version and style usage"],"outputs":["Brand standards palette artifact"],"checks":["Export values match active version byte-for-byte"],"requires":["Palette semantic mapping"]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"name":"Typography","purpose":"Define the typography responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped typography work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+      {"name":"font selection","purpose":"Define the font selection responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped font selection work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+        {"name":"language support","purpose":"Define the language support responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped language support work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+          {"name":"licensing","purpose":"Define the licensing responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped licensing work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+            {"name":"asset fallback","purpose":"Define the asset fallback responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped asset fallback work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+              {"name":"Font entitlement and coverage","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Font family files, license, required writing systems"],"outputs":["Licensed font and glyph coverage report"],"checks":["Required codepoints covered; distribution and embedding permitted"],"requires":["design-563"]},
+              {"name":"Typography fallback quality","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Font metrics and fallback family list"],"outputs":["Fallback and loading policy"],"checks":["No layout-shift budget breach; text remains visible on failed load"],"requires":["Font entitlement and coverage"]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"name":"Visual assets","purpose":"Define the visual assets responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped visual assets work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+      {"name":"media lifecycle","purpose":"Define the media lifecycle responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped media lifecycle work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+        {"name":"source qualification","purpose":"Define the source qualification responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped source qualification work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+          {"name":"derivative preparation","purpose":"Define the derivative preparation responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped derivative preparation work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+            {"name":"presentation contract","purpose":"Define the presentation contract responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped presentation contract work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+              {"name":"Original media brief creation","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Brand direction, audience, page role"],"outputs":["Composition and subject brief"],"checks":["No unapproved copied imagery or irrelevant subject"],"requires":["design-563"]},
+              {"name":"Responsive media output selection","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Rights-qualified source, target slots and device widths"],"outputs":["Sized, compressed, aspect-ratio variants"],"checks":["Correct dimensions, quality budget, alt text and source attribution"],"requires":["Original media brief creation"]},
+              {"name":"Media replacement consistency","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Selected asset ID, original variants and site DNA"],"outputs":["New version mapped to intended slots"],"checks":["Other assets remain intact; old asset available for rollback"],"requires":["Responsive media output selection"]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"name":"Creative review","purpose":"Define the creative review responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped creative review work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+      {"name":"composition quality","purpose":"Define the composition quality responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped composition quality work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+        {"name":"visual checkpoint","purpose":"Define the visual checkpoint responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped visual checkpoint work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+          {"name":"design contrast","purpose":"Define the design contrast responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped design contrast work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+            {"name":"independent evaluation","purpose":"Define the independent evaluation responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped independent evaluation work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+              {"name":"Creative hierarchy review","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Rendered viewport and page purpose"],"outputs":["Visual hierarchy evidence and repair list"],"checks":["Primary task has evident focus; no hidden required controls"],"requires":["design-563"]},
+              {"name":"Visual identity regression comparison","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Approved design baseline and candidate render"],"outputs":["Intentional changes and accidental drift list"],"checks":["Only approved brand changes differ; every regression adjudicated"],"requires":["Creative hierarchy review"]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+}]}

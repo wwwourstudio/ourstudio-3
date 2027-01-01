@@ -6,7 +6,7 @@ const owner='owner-fixture',prepare=(s:string)=>{const r=parseNaturalGraphReques
 test('natural retrieval uses real graph identity and only one explicit reviewed reference',async()=>{
  const draft=structuredClone(EMPTY_MATRIX_DRAFT)
  const plan=await proposeNaturalGraph(owner,draft,prepare('Plan a workflow called Owner intake review under Planning intelligence using Context intake; input: owner request; output: reviewed scope; check: no cross-scope references'))
- assert(plan.review);assert.equal(plan.review.card.digest,plan.review.digest);assert.equal(plan.review.card.parent.id,'matrix-v5-189');assert.equal(plan.review.card.reuse?.id,'matrix-v5-190');assert(!('owner' in plan.review.card));assert.equal(plan.review.command.parent,'matrix-v5-189');assert.deepEqual(plan.review.command.spec.requires,['matrix-v5-190'])
+ assert(plan.review);assert.equal(plan.review.command.kind,'create');assert(plan.review.command.kind==='create');assert.equal(plan.review.card.digest,plan.review.digest);assert.equal(plan.review.card.parent.id,'matrix-v5-189');assert.equal(plan.review.card.reuse?.id,'matrix-v5-190');assert(!('owner' in plan.review.card));assert.equal(plan.review.command.parent,'matrix-v5-189');assert.deepEqual(plan.review.command.spec.requires,['matrix-v5-190'])
  assert.deepEqual(plan.review.command.spec.inputs,['owner request']);assert.equal(draft.revision,0);assert.equal(draft.records.length,0)
  const cmd=await admittedNaturalReview(plan.review,owner,draft,plan.review.digest)
  const saved=applyMatrixCommand(draft,cmd);assert.equal(saved.created,1);assert.deepEqual(saved.draft.records[0].requires,['matrix-v5-190'])
@@ -20,7 +20,7 @@ test('unknown capability remains blocked until owner-defined atomic contract; no
  const vague=await proposeNaturalGraph(owner,draft,prepare('Plan a graph for Quantum widget simulation under Planning intelligence'))
  assert(!vague.review);assert.match(vague.message,/input, expected output and one check/)
  const exact=await proposeNaturalGraph(owner,draft,prepare('Plan a graph called Quantum widget simulation under Planning intelligence; input: state vector; output: predicted state; check: known fixture parity'))
- assert(exact.review);assert.deepEqual(exact.review.command.spec.requires,[]);assert.match(exact.review.command.spec.purpose??'',/implementation and verification are not yet available/)
+ assert(exact.review);assert(exact.review.command.kind==='create');assert.deepEqual(exact.review.command.spec.requires,[]);assert.match(exact.review.command.spec.purpose??'',/implementation and verification are not yet available/)
  const scoped=await proposeNaturalGraph(owner,draft,prepare('Plan a workflow called Forbidden cross scope under design-v2-10266 using Context intake'))
  assert(!scoped.review);assert.match(scoped.message,/same authorized scope/)
  const ambiguous=applyMatrixCommand(draft,parseMatrixGraphCommand('Add branch Context intake under matrix-v5-197')!).draft

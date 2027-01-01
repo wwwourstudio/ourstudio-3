@@ -8,6 +8,15 @@ export async function executeOwnerMatrixRequest(request:MatrixGraphRequest,ctx:{
  if(!current()||signal.aborted)throw Error('Owner graph request is no longer current.')
  const draft=await store.read();if(!current()||signal.aborted)throw Error('Owner graph request is no longer current.')
  if(request.kind==='natural-cancel'){const prior=session.current;if(!prior||prior.owner!==owner||prior.digest!==request.digest)return {message:'This review is already closed or unavailable. No graph changed.'};session.current=null;return {message:'Graph plan review cancelled. No graph or source changed.'}}
+ if(request.kind==='blueprint-list'||request.kind==='blueprint-show'){
+  session.current=null
+  const blueprints=await import('./blueprintGraphReview')
+  if(!current()||signal.aborted)throw Error('Owner graph request is no longer current.')
+  if(request.kind==='blueprint-list')return {message:blueprints.listProtectedGraphBlueprints()}
+  const result=await blueprints.proposeBlueprintGraph(owner,draft,request.query,()=>current()&&!signal.aborted)
+  if(!current()||signal.aborted)throw Error('Owner graph request is no longer current.')
+  session.current=result.review??null;return {message:result.message,review:result.review?.card}
+ }
  if(request.kind==='natural-help'){
   session.current=null
   return {message:'Tell me the graph goal and exact parent, for example: Plan a workflow called My compiler checks under Planning intelligence using Compiler verification. For a new capability include input, output and check clauses separated by semicolons. I will prepare a review before saving.'}

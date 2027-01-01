@@ -1,3 +1,4 @@
+import type {BlueprintRequest} from './graphBlueprintRegistry'
 /** Axiom-only deterministic scoped retrieval and proposal, not learned reasoning. */
 import {applyMatrixCommand,matrixDraftRows,validateMatrixDraft,type MatrixDraft,type MatrixGraphCommand} from './matrixGraphDraft'
 import {canonicalMatrixContract} from './graphs/autonomous-planner-v1'
@@ -7,9 +8,9 @@ import {GENERAL_CAPABILITIES,compileGeneralDojo} from './generalDojoGraph'
 import {CAPABILITY_RECIPES} from './capabilityRegistry'
 export type NaturalGraphIntent={goal:string;parent:string;reuse?:string;inputs:string[];outputs:string[];checks:string[]}
 export type NaturalGraphRequest={kind:'natural-plan';intent:NaturalGraphIntent}|{kind:'natural-approve';digest:string}|{kind:'natural-cancel';digest:string}|{kind:'natural-help'}|{kind:'natural-site-suggestion';feature:string;site:string}
-export type MatrixGraphRequest=MatrixGraphCommand|NaturalGraphRequest
-export type NaturalGraphReviewCard={digest:string;revision:number;goal:string;parent:{id:string;path:string};reuse:{id:string;path:string}|null;inputs:string[];outputs:string[];checks:string[];refineText:string}
-export type NaturalGraphReview={owner:string;revision:number;draftDigest:string;digest:string;command:Extract<MatrixGraphCommand,{kind:'create'}>;message:string;card:NaturalGraphReviewCard}
+export type MatrixGraphRequest=MatrixGraphCommand|NaturalGraphRequest|BlueprintRequest
+export type NaturalGraphReviewCard={digest:string;revision:number;goal:string;parent:{id:string;path:string};reuse:{id:string;path:string}|null;inputs:string[];outputs:string[];checks:string[];refineText:string;blueprint?:{id:string;version:number;records:number;depth:number;digest:string;branches:string[]}}
+export type NaturalGraphReview={owner:string;revision:number;draftDigest:string;digest:string;command:Extract<MatrixGraphCommand,{kind:'create'|'create-many'}>;message:string;card:NaturalGraphReviewCard}
 export type MatrixGraphResponse={id:string;created:number;revision:number;workerId:string;receiptDigest:string;rootIds?:string[]}|{message:string;review?:NaturalGraphReviewCard}
 const clean=(s:string)=>s.trim().replace(/^["“]|["”]$/g,'').trim()
 const fold=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/\s*(?:\/|→|>)\s*/g,' / ').replace(/\s+/g,' ').trim()

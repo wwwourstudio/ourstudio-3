@@ -1,0 +1,23 @@
+{
+  "parent": "matrix-v4-1",
+  "graph": {
+    "name": "Canonical project audit and bounded repair capability (Axiom)",
+    "purpose": "Reusable protected Axiom audit capability proposal. It orchestrates existing canonical checks and bounded repair contracts across every authorized project layer, preserves evidence and explicit gaps, and cannot grant source-write, provider, or release authority. Planned records are not runtime qualification.",
+    "inputs": [
+      "Authorized project/repository audit scope, versioned graph/source snapshot, existing canonical audit and repair capability contracts"
+    ],
+    "outputs": [
+      "Versioned audit finding ledger",
+      "Actual verified evidence and unresolved coverage report",
+      "Authorized bounded repair results if any",
+      "Encrypted notes and stop/escalation receipt"
+    ],
+    "checks": [
+      "Exact owner/site/source/graph revision bound",
+      "Audit default read-only; separate approval for source repair or release",
+      "Each actual observation records evidence, identity, scope and limitations",
+      "Use existing canonical references; no duplicate implementation or dependency cycle",
+      "Stop on blocked permission, repeated failure or resource cap; never claim unobserved completion"
+    ]
+  }
+}

@@ -1,0 +1,84 @@
+{"graphs":[{"parent":"matrix-v4-233","graph":
+  {"name":"Advanced Motion and Graphics Qualification (Axiom)","purpose":"Reusable planned capability definition; not a runtime or qualified claim.","inputs":["Approved site brief","Versioned capability requirements"],"outputs":["Typed workflow contracts","Independent evidence requirements"],"checks":["Only real evidence can qualify any execution"],"children":[
+    {"name":"Motion design","purpose":"Define the motion design responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped motion design work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+      {"name":"interaction intent","purpose":"Define the interaction intent responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped interaction intent work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+        {"name":"behavior selection","purpose":"Define the behavior selection responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped behavior selection work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+          {"name":"input modality","purpose":"Define the input modality responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped input modality work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+            {"name":"motion contract","purpose":"Define the motion contract responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped motion contract work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+              {"name":"Motion trigger inventory","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Page states, scroll regions, pointer and keyboard inputs"],"outputs":["Declarative trigger/state map"],"checks":["All triggers scoped and reachable without pointer; no scroll trapping"],"requires":["matrix-v4-266"]},
+              {"name":"Motion fallback agreement","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Trigger map and reduced-motion settings"],"outputs":["Equivalent non-motion interaction"],"checks":["Functional outcome preserved without effects"],"requires":["Motion trigger inventory"]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"name":"Scroll effects","purpose":"Define the scroll effects responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped scroll effects work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+      {"name":"scroll architecture","purpose":"Define the scroll architecture responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped scroll architecture work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+        {"name":"progress synchronization","purpose":"Define the progress synchronization responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped progress synchronization work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+          {"name":"timeline evaluation","purpose":"Define the timeline evaluation responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped timeline evaluation work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+            {"name":"boundary conditions","purpose":"Define the boundary conditions responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped boundary conditions work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+              {"name":"Scroll progress normalization","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Scroll container dimensions, offset and direction"],"outputs":["Clamped normalized progress"],"checks":["Start/end exact; handles zero-length and resize without NaN"],"requires":["matrix-v4-266"]},
+              {"name":"Scroll restoration validation","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Navigation, history state and scroll positions"],"outputs":["Restored scroll state receipt"],"checks":["Back/forward and deep-link scroll recover expected positions"],"requires":["Scroll progress normalization"]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"name":"Shader effects","purpose":"Define the shader effects responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped shader effects work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+      {"name":"GPU capability","purpose":"Define the gpu capability responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped gpu capability work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+        {"name":"API admission","purpose":"Define the api admission responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped api admission work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+          {"name":"backend selection","purpose":"Define the backend selection responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped backend selection work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+            {"name":"adapter qualification","purpose":"Define the adapter qualification responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped adapter qualification work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+              {"name":"feature limits","purpose":"Define the feature limits responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped feature limits work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+                {"name":"resource proof","purpose":"Define the resource proof responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped resource proof work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+                  {"name":"GPU adapter capability probe","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Authorized device session and requested graphical features"],"outputs":["Supported backend limits and feature set"],"checks":["No GPU activity before consent; unavailable features return explicit fallback"],"requires":["matrix-v4-266"]},
+                  {"name":"Shader target language binding","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Backend feature set and shader interface contract"],"outputs":["WGSL or GLSL typed resource binding map"],"checks":["Every buffer, texture and uniform binding matches backend and limits"],"requires":["GPU adapter capability probe"]},
+                  {"name":"Shader compile rejection fixture","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Candidate shader and verified backend"],"outputs":["Native compiler result and diagnostic ranges"],"checks":["Malformed shader fails; valid shader result must originate from actual backend"],"requires":["Shader target language binding"]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"name":"render pipeline","purpose":"Define the render pipeline responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped render pipeline work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+        {"name":"scheduling","purpose":"Define the scheduling responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped scheduling work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+          {"name":"frame budget","purpose":"Define the frame budget responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped frame budget work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+            {"name":"resource cleanup","purpose":"Define the resource cleanup responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped resource cleanup work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+              {"name":"context-loss recovery","purpose":"Define the context-loss recovery responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped context-loss recovery work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+                {"name":"shared scene fallback","purpose":"Define the shared scene fallback responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped shared scene fallback work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+                  {"name":"Graphics resource lifetime tracking","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Pipeline resources and scene ownership"],"outputs":["Allocation/deallocation ledger"],"checks":["Every destroyed scene releases all owned textures and buffers"],"requires":["matrix-v4-266"]},
+                  {"name":"GPU context loss recovery","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Synthetic loss event and current scene state"],"outputs":["Safe fallback or rebuilt scene receipt"],"checks":["No infinite reboot; page remains usable even if recovery fails"],"requires":["Graphics resource lifetime tracking"]},
+                  {"name":"Frame budget qualification","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Representative device, timeline and scene workload"],"outputs":["Measured frame-time percentile distribution"],"checks":["Configured frame threshold met under repeated runs; evidence contains hardware class"],"requires":["GPU context loss recovery"]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"name":"Interactive rendering","purpose":"Define the interactive rendering responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped interactive rendering work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+      {"name":"animation transitions","purpose":"Define the animation transitions responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped animation transitions work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+        {"name":"state consistency","purpose":"Define the state consistency responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped state consistency work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+          {"name":"lifecycle","purpose":"Define the lifecycle responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped lifecycle work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+            {"name":"cancellation","purpose":"Define the cancellation responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped cancellation work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+              {"name":"Animation interruption semantics","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Current state, interrupted timeline, next input"],"outputs":["Deterministic final state"],"checks":["Rapid toggles never leave hidden or stuck controls"],"requires":["matrix-v4-266"]},
+              {"name":"Animation lifecycle resource release","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Unmount events and active animation handles"],"outputs":["Released handle receipt"],"checks":["No running observers, frame callbacks or timers after unmount"],"requires":["Animation interruption semantics"]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"name":"Visual graphics","purpose":"Define the visual graphics responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped visual graphics work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+      {"name":"degradation","purpose":"Define the degradation responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped degradation work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+        {"name":"constrained devices","purpose":"Define the constrained devices responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped constrained devices work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+          {"name":"progressive enhancement","purpose":"Define the progressive enhancement responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped progressive enhancement work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+            {"name":"privacy","purpose":"Define the privacy responsibilities and admission boundaries.","inputs":["Upstream scoped requirement","Qualified prerequisite records"],"outputs":["Scoped privacy work order"],"checks":["All child work must satisfy its declared evidence contract"],"children":[
+              {"name":"Motion quality tier selection","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Measured platform features and reduced-motion preference"],"outputs":["Qualified render tier and fallback"],"checks":["Preference overrides performance; no mandatory GPU or forced animation"],"requires":["matrix-v4-266"]},
+              {"name":"Graphics fallback equivalent proof","purpose":"Execute the named atomic operation when assigned by Dojo; currently planned.","inputs":["Disabled graphics backend and expected interaction paths"],"outputs":["Functional nonshader render evidence"],"checks":["Required content and controls accessible when all visual extras disabled"],"requires":["Motion quality tier selection"]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]}
+}]}
