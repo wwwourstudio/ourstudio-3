@@ -16,3 +16,8 @@ export function StudioLoader({ brief = false }: { brief?: boolean }) {
     </div>
   )
 }
+
+
+export function LocalInventoryUnavailable(){
+ return <main className="grid min-h-dvh place-items-center bg-shell px-4 text-sm text-ink"><div role="alert" className="space-y-3 text-center"><p>Your local website inventory could not be loaded. Existing drafts have not been changed.</p><button type="button" onClick={()=>window.location.reload()} className="rounded-lg border px-3 py-2">Reload to retry</button></div></main>
+}

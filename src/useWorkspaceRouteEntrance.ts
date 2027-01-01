@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect,useLayoutEffect, useRef, useState } from 'react'
+import {loadProjectsState,freshProjectsState,type ProjectRecord} from './projectStorage'
+import {isSystemGraphLocation,readWorkspaceLocation,workspaceHref,workspaceRouteProject} from './workspaceRoute'
 import type { RouteEntrance } from './components/PortalTransition'
 
 /** Owner-keyed workspace route lifecycle; never remounts the workspace on editor actions. */
@@ -69,4 +71,22 @@ export function useWorkspaceRouteEntrance(workspaceView:'home'|'builder',activeP
     ;(account??root).focus({preventScroll:true})
   },[routeScene])
   return {workspaceViewRef,workspaceProjectRef,routeTargetRef,routeLoading,routePreviewReady,setRoutePreviewReady,routeParticleKey,routeScene,showRouteLoader,transitionWorkspace,finishRouteLoader}
+}
+
+/** Startup admission waits for a known guest inventory. Owner hydration and
+ * protected system routes retain their separate authorization lifecycle. */
+export function useWorkspaceInitialRoute(guest:boolean){
+ const [initialStore]=useState(()=>guest?loadProjectsState():freshProjectsState())
+ const unavailable=guest&&'inventoryUnavailable' in initialStore
+ const [projects,setProjects]=useState<ProjectRecord[]>(initialStore.projects)
+ const [initialRouteProject]=useState(()=>{
+  const location=readWorkspaceLocation(window.location)
+  return guest&&!unavailable&&location.view==='builder'?workspaceRouteProject(initialStore.projects,location.projectId,initialStore.activeId):undefined
+ })
+ const [workspaceView,setWorkspaceView]=useState<'home'|'builder'>(initialRouteProject?'builder':'home')
+ const [activeProjectId,setActiveProjectId]=useState(initialRouteProject?.id??initialStore.activeId)
+ useEffect(()=>{
+  if(guest&&!unavailable&&!isSystemGraphLocation(window.location)&&readWorkspaceLocation(window.location).view==='builder'&&!initialRouteProject)window.history.replaceState(null,'',workspaceHref())
+ },[])
+ return {initialStore,projects,setProjects,workspaceView,setWorkspaceView,activeProjectId,setActiveProjectId,guestInventoryUnavailable:unavailable}
 }

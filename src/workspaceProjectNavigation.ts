@@ -59,8 +59,9 @@ export function workspaceProjectNavigation({transitionWorkspace,setWorkspaceView
 
   function switchProject(projectId: string, navigate = true) {
     const target = projects.find(p => p.id === projectId)
-    if (!target) {
+    if (!target || isEmptyPlanningProject(target)) {
       setProjectsOpen(false)
+      if(navigate)navigateWorkspace(undefined,true)
       return
     }
     if (navigate) navigateWorkspace(target.id)

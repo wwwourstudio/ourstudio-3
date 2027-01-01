@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {MATRIX_SEED} from '../src/matrixGraphSeed'
+import {extensionRows,extensionParentAppend} from '../src/graphs/canonical-extensions'
 import {AUTONOMOUS_PLANNER_ROOT,autonomousPlannerRows,canonicalMatrixContract} from '../src/graphs/autonomous-planner-v1'
 import {EMPTY_MATRIX_DRAFT,applyMatrixCommand,matrixScope,parseMatrixGraphCommand,validateMatrixDraft,resolveMatrixNode} from '../src/matrixGraphDraft'
 import {buildMatrixGraph,matrixPlanLabel} from '../src/matrixGraph'
@@ -10,10 +11,10 @@ const digest=(x:unknown)=>createHash('sha256').update(JSON.stringify(x)).digest(
 const attachment={rendered:[],modules:null,agents:[],tasks:null,conversation:null,candidates:[]}
 const find=(node:DepNode,id:string):DepNode|undefined=>node.id===id?node:node.children.map(c=>find(c,id)).find(Boolean)
 test('old ordered seed is exact; only one existing parent edge and 105 new stable planned records',()=>{
- assert.equal(MATRIX_SEED.length,2673)
- const old=MATRIX_SEED.slice(0,2568).map(row=>row[0]==='matrix-v5-189'?[...row.slice(0,3),row[3].filter(id=>id!==AUTONOMOUS_PLANNER_ROOT),...row.slice(4)]:row)
+ assert.equal(MATRIX_SEED.length,2673+extensionRows.length)
+ const old=MATRIX_SEED.slice(0,2568).map(row=>{const additions=[...(extensionParentAppend[row[0]]??[]),...(row[0]==='matrix-v5-189'?[AUTONOMOUS_PLANNER_ROOT]:[])];return additions.length?[...row.slice(0,3),row[3].filter(id=>!additions.includes(id)),...row.slice(4)]:row})
  assert.equal(digest(old),'2bf82832a86bdad12a09e991aa978012a2949ab300d8b958ef110cc68addee84')
- assert.deepEqual(MATRIX_SEED.slice(2568),autonomousPlannerRows)
+ assert.deepEqual(MATRIX_SEED.slice(2568,2673),autonomousPlannerRows)
  const parent=MATRIX_SEED.find(r=>r[0]==='matrix-v5-189')!
  assert.equal(parent[3].at(-1),AUTONOMOUS_PLANNER_ROOT)
  const tree=buildMatrixGraph(attachment),root=find(tree,AUTONOMOUS_PLANNER_ROOT)!

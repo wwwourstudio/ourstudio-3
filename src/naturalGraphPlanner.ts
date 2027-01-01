@@ -1,7 +1,7 @@
 import type {BlueprintRequest} from './graphBlueprintRegistry'
 /** Axiom-only deterministic scoped retrieval and proposal, not learned reasoning. */
 import {applyMatrixCommand,matrixDraftRows,validateMatrixDraft,type MatrixDraft,type MatrixGraphCommand} from './matrixGraphDraft'
-import {canonicalMatrixContract} from './graphs/autonomous-planner-v1'
+import {canonicalMatrixContract} from './graphs/canonicalContracts'
 import {sha256} from './releaseProtocol'
 import {generalNewSiteScope} from './generalDojoIntent'
 import {GENERAL_CAPABILITIES,compileGeneralDojo} from './generalDojoGraph'

@@ -1,4 +1,4 @@
-import {canonicalMatrixContract} from './graphs/autonomous-planner-v1'
+import {canonicalMatrixContract} from './graphs/canonicalContracts'
 import {MATRIX_SEED,type MatrixSeedRow} from './matrixGraphSeed'
 export type MatrixDraftRecord={id:string;parent:string;label:string;purpose:string;inputs:string[];outputs:string[];checks:string[];requires:string[]}
 export type MatrixDraftOverride={id:string;label:string;purpose:string;inputs:string[];outputs:string[];checks:string[]}

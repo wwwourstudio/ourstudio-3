@@ -50,19 +50,22 @@ export function createDefaultProject(name = 'Northline', seedSite: Site = origin
   }
 }
 
-export function loadProjectsState(): { projects: ProjectRecord[]; activeId: string } {
+export function loadProjectsState(): { projects: ProjectRecord[]; activeId: string; inventoryUnavailable?: true } {
   try {
     const raw = window.localStorage.getItem(GUEST_STORAGE_KEY)
     const savedActive = window.localStorage.getItem(GUEST_ACTIVE_KEY)
-    if (raw) {
+    if (raw !== null) {
       const parsed = JSON.parse(raw) as ProjectRecord[]
-      if (Array.isArray(parsed) && parsed.length > 0 && parsed[0]?.versions?.length > 0) {
+      if (Array.isArray(parsed) && parsed.length === 0) return freshProjectsState()
+      if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(p=>typeof p?.id==='string'&&typeof p.name==='string'&&Array.isArray(p.versions)&&p.versions.length>0&&Array.isArray(p.messages))) {
         const validActive = parsed.some(p => p.id === savedActive) ? savedActive! : parsed[0].id
         return { projects: parsed, activeId: validActive }
       }
+      return {...freshProjectsState(),inventoryUnavailable:true}
     }
   } catch {
-    // Corrupted or blocked storage — fall back to a fresh default project
+    // A read failure is not evidence that the inventory is empty.
+    return {...freshProjectsState(),inventoryUnavailable:true}
   }
   return freshProjectsState()
 }

@@ -1,3 +1,4 @@
+import {requireExistingHistoryDatabase} from './readOnlyHistoryDatabase'
 import {validOwnerSourcePublishRequest,type OwnerSourcePublishRequest} from './ownerSourcePublish'
 import {openDB} from 'idb'
 import {canonicalJson,sha256} from './releaseProtocol'
@@ -39,21 +40,23 @@ async function validReceipt(raw:unknown,scope:string,id:string):Promise<boolean>
  const {receiptDigest,...body}=raw;return await bodyDigest(body as CandidateBody)===receiptDigest
 }
 const immutable=(r:OwnerSourceCandidateReceipt)=>{const {observedAt,receiptDigest,...rest}=r;return canonicalJson(rest)}
-async function storage(scope:string,current:()=>boolean){
- check(current);const db=await openDB('ourstudio-owner-source-candidate-v1',1,{upgrade(d){d.createObjectStore('keys');d.createObjectStore('receipts')}})
+async function storage(scope:string,current:()=>boolean,readOnly=false){
+ check(current);if(readOnly)await requireExistingHistoryDatabase('ourstudio-owner-source-candidate-v1');const db=await openDB('ourstudio-owner-source-candidate-v1',1,{upgrade(d,_old,_new,tx){if(readOnly){void tx.done.catch(()=>{});tx.abort();return}d.createObjectStore('keys');d.createObjectStore('receipts')}})
  try{
-  const fresh=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);check(current)
-  const tx=db.transaction('keys','readwrite');const old=await tx.store.get(scope);if(!old)await tx.store.add(fresh,scope);await tx.done;const key:CryptoKey=old??fresh
+  let key:CryptoKey|undefined
+  if(readOnly)key=await db.get('keys',scope)
+  else {const fresh=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);check(current);const tx=db.transaction('keys','readwrite');const old=await tx.store.get(scope);if(!old)await tx.store.add(fresh,scope);await tx.done;key=old??fresh}
+  check(current);if(!key)throw Error('Saved source candidate history is unavailable.');const archiveKey=key
   const address=(id:string)=>[scope,id],aad=(id:string)=>enc.encode(JSON.stringify(['ourstudio.local-source-candidate.v1',scope,id]))
   async function read(id:string):Promise<OwnerSourceCandidateReceipt|null>{
    check(current);const row:Envelope|undefined=await db.get('receipts',address(id));if(!row)return null
-   let raw:unknown;try{const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:row.iv,additionalData:aad(id)},key,row.body);raw=JSON.parse(new TextDecoder().decode(data))}catch{return null}
+   let raw:unknown;try{const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:row.iv,additionalData:aad(id)},archiveKey,row.body);raw=JSON.parse(new TextDecoder().decode(data))}catch{return null}
    check(current);return await validReceipt(raw,scope,id)?raw as OwnerSourceCandidateReceipt:null
   }
   async function write(r:OwnerSourceCandidateReceipt){
-   check(current);if(!await validReceipt(r,scope,r.requestId))throw Error('Candidate receipt refused.')
+   check(current);if(readOnly)throw Error('Read-only history.');if(!await validReceipt(r,scope,r.requestId))throw Error('Candidate receipt refused.')
    const existing=await read(r.requestId);if(existing){if(immutable(existing)!==immutable(r))throw Error('Candidate receipt conflict.');return existing}
-   const iv=crypto.getRandomValues(new Uint8Array(12)),body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(r.requestId)},key,enc.encode(canonicalJson(r)))
+   const iv=crypto.getRandomValues(new Uint8Array(12)),body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(r.requestId)},archiveKey,enc.encode(canonicalJson(r)))
    check(current);try{const t=db.transaction('receipts','readwrite',{durability:'strict'});await t.store.add({iv,body},address(r.requestId));await t.done}catch(e){if((e as Error).name!=='ConstraintError')throw e}
    const saved=await read(r.requestId);if(!saved||immutable(saved)!==immutable(r))throw Error('Encrypted candidate receipt failed readback.');return saved
   }
@@ -62,7 +65,8 @@ async function storage(scope:string,current:()=>boolean){
    for(const row of keys){check(current);if(Array.isArray(row)&&row[0]===scope&&hex(row[1])){const r=await read(row[1]);if(r)out.push(r)}}
    check(current);return out.sort((a,b)=>b.observedAt.localeCompare(a.observedAt)||a.requestId.localeCompare(b.requestId))
   }
-  return {read,write,list,close:()=>db.close()}
+  async function history(){const records=await list();check(current);const total=(await db.getAllKeys('receipts',IDBKeyRange.bound([scope,''],[scope,'\uffff']))).length;check(current);return {records:records.slice(0,40),total,unreadable:Math.max(0,total-records.length)}}
+  return {read,write,list,history,close:()=>db.close()}
  }catch(e){db.close();throw e}
 }
 /** Call only from a currently authenticated, correlated verified terminal run readback. */
@@ -73,4 +77,9 @@ export async function retainOwnerSourceCandidateReceipt(uid:string,run:OwnerCiRu
 export async function readOwnerSourceCandidateHistory(uid:string,current:()=>boolean){
  check(current);if(!uid||uid.length>128)throw Error('Owner scope required.')
  const s=await storage(await sourceCandidateScopeDigest(uid),current);try{return await s.list()}finally{s.close()}
+}
+
+/** Existing encrypted receipts only: do not initialize storage while reading History. */
+export async function readExistingOwnerSourceCandidateHistory(uid:string,current:()=>boolean){
+ check(current);if(!uid||uid.length>128)throw Error('Owner scope required.');const store=await storage(await sourceCandidateScopeDigest(uid),current,true);try{return await store.history()}finally{store.close()}
 }

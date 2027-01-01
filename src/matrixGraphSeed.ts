@@ -24,11 +24,12 @@ import {graphPresentationRows} from './graphs/graph-presentation'
 import {siteFeaturePlatformReleaseRows} from './graphs/site-feature-platform-and-release'
 
 import {autonomousPlannerRows} from './graphs/autonomous-planner-v1'
+import {extensionRows,extensionParentAppend} from './graphs/canonical-extensions'
 
 export type {MatrixSeedRow} from './graphs/matrix-seed-types'
 
 /** Ordered canonical composition; the module boundaries do not change graph identity. */
-export const MATRIX_SEED: readonly MatrixSeedRow[] = [
+const seedRows: readonly MatrixSeedRow[] = [
   ...axiomFoundationRows,
   ...capabilityAuthoringRows,
   ...applicationBuilderRows,
@@ -52,4 +53,9 @@ export const MATRIX_SEED: readonly MatrixSeedRow[] = [
   ...graphPresentationRows,
   ...siteFeaturePlatformReleaseRows,
   ...autonomousPlannerRows,
+  ...extensionRows,
 ]
+export const MATRIX_SEED: readonly MatrixSeedRow[] = seedRows.map((row:MatrixSeedRow):MatrixSeedRow=>{
+  const extra=extensionParentAppend[row[0]]
+  return extra?[row[0],row[1],row[2],[...row[3],...extra],row[4],row[5]]:row
+})

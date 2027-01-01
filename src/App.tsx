@@ -55,8 +55,9 @@ import {ProjectGraphMapSurface,ProjectGraphChatTurns} from './project-graph/Proj
 import {parseProjectGraphRequest} from './project-graph/plan'
 import {sourceProjectEditPrompt} from './sourceProjectGraph'
 import {useSystemGraphPresentation} from './useSystemGraphPresentation'
-import {useWorkspaceRouteEntrance} from './useWorkspaceRouteEntrance'
+import {useWorkspaceRouteEntrance,useWorkspaceInitialRoute} from './useWorkspaceRouteEntrance'
 import {WorkspaceHistoryDrawer} from './components/WorkspaceHistoryDrawer'
+import {useScopedHistory} from './useScopedHistory'
 import {WorkspaceSystemDiagnostics} from './components/WorkspaceSystemDiagnostics'
 import {WorkspaceSystemChat} from './components/WorkspaceSystemChat'
 import {WorkspaceNotice} from './components/WorkspaceNotice'
@@ -66,7 +67,7 @@ import {asksEngineeringNotes,dojoEngineeringNotesReply} from './dojoEngineeringN
 import {planComponentCodeRequest,validComponentPlacement,type ComponentPlacement} from './dojoComponentGraph'
 const SourceProjectCanvas=lazy(()=>import('./components/SourceProjectCanvas').then(m=>({default:m.SourceProjectCanvas})))
 import {Assistant,OurStudioSparkle,projectAssistantPresentation,activeProjectAssistantPresentation} from './components/StudioAssistant'
-import {StudioComposerFrame,StudioComposerTextarea} from './components/StudioComposer'
+import {StudioComposerFrame,StudioComposerTextarea,builderComposerPlaceholder} from './components/StudioComposer'
 import {builderNextActions,isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
 import {availableFeaturePrompts,inspectDojoQuality,isFeaturesRequest,isFixSelected,isQualityRequest,qualityReply,selectedRepairIds,siteRepairChatIntent} from './dojoQuality'
 import {rankDojoSuggestions,type SuggestionRequest} from './neoComposerRank'
@@ -137,12 +138,10 @@ import {previewCopyEdit} from './previewCopy'
 import {mapLeafAction} from './mapLeafAction'
 import { DependencyMapView } from './DependencyMapView'
 import { EditInspector, type SavedElementStyle } from './EditInspector'
-import {materializeLegacyHeroRoles} from './previewHeroRoles'
 import { openOwnerDrafts, recoverDrafts, draftContent } from './ownerDrafts'
 import { saveOwnerPrimary,type OwnerSaveOutcome } from './ownerPrimarySave'
 import { auth, firebaseTarget, signOutUser } from './firebase'
 import { clearOtherVerificationRequest } from './emailVerificationFlow'
-import { compressImageDataUrl, formatBytes } from './imageCompression'
 import {
   getFollowUpsForLogoChoice,
   getFollowUpsForLogoTest,
@@ -156,13 +155,15 @@ import { SiteBrandingCard, type BrandingTabId } from './SiteBrandingCard'
 import { attachModuleToSite, cascadeDeleteModule, classifyChatIntent, countModuleDependencies, type ModuleType } from './modules'
 import { currentDeviceDraft, prepareGuestRecovery, recoveryDisposition, assertGuestRecoveryCapacity, bindGuestHandoff, readGuestHandoff, handoffSource, finishGuestHandoff, type GuestHandoff } from './guestDraftRecovery'
 import {projectDisplayName,projectNameAfterBuild,isPlaceholderProjectName} from './projectDisplayName'
-import { createBlankProject, isEmptyPlanningProject, loadProjectsState, saveProjectsState, freshProjectsState, exportProjectBackup, importProjectBackup, type ProjectRecord } from './projectStorage'
+import { createBlankProject, isEmptyPlanningProject, loadProjectsState, saveProjectsState, exportProjectBackup, importProjectBackup, type ProjectRecord } from './projectStorage'
 import { PlanReviewCard } from './PlanReviewCard'
 import { CapabilityInstallCard } from './components/CapabilityInstallCard'
 import { buildCapabilityPreview, removeCapabilityPreview, detectInstallRequest, capabilityReleaseBlockers, type CapabilityBindings, type InstallAnswers } from './capabilityInstallFlow'
 import {type ContextMenuMediaTab,type ContextMenuTab} from './PreviewContextMenu'
 import {WorkspaceSelectionMenu} from './components/WorkspaceSelectionMenu'
 import {workspaceContentActions} from './workspaceContentActions'
+import {workspaceElementSelectionActions} from './workspaceElementSelectionActions'
+import {workspaceElementMutationActions} from './workspaceElementMutationActions'
 import {useWorkspacePreviewEvents} from './useWorkspacePreviewEvents'
 import {getSelectedMoveMeta} from './editorSelectionOperations'
 import { canHideElement, hiddenOnPage, setElementHidden, safeDeleteTarget, deleteOwnedElement } from './elementVisibility'
@@ -176,15 +177,12 @@ import { ImplementationPlanCard } from './components/ImplementationPlanCard'
 import { artifactFromAdvisoryResponse } from './implementationPlanArtifact'
 import { DependencyGraphTimeline } from './components/DependencyGraphTimeline'
 import { graphTimelinePending, graphTimelineBlocked, timelineFromPlanResponse, readSavedTimeline, type GraphTimelineSnapshot } from './dependencyTimeline'
-import { StudioLoader } from './components/StudioLoader'
+import { StudioLoader,LocalInventoryUnavailable } from './components/StudioLoader'
 import { PortalTransition } from './components/PortalTransition'
 import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE,isDojoUnavailableMessage } from './dojoCapabilities'
-import { readWorkspaceLocation, workspaceHref, isSystemGraphLocation, SYSTEM_PREVIEW_HREF, SYSTEM_TODO_HREF, systemWorkspaceReturnState, systemWorkspaceReturnProject } from './workspaceRoute'
+import { readWorkspaceLocation, workspaceRouteProject, hydratedWorkspaceRoute, workspaceHref, isSystemGraphLocation, SYSTEM_PREVIEW_HREF, SYSTEM_TODO_HREF, systemWorkspaceReturnState, systemWorkspaceReturnProject } from './workspaceRoute'
 import {
   assets,
-  defaultFaq,
-  defaultPricing,
-  defaultTestimonials,
   diffSiteChangedTargets,
   documentFor,
   getActivePage,
@@ -192,9 +190,7 @@ import {
   getParentElementId,
   normalizeSite,
   original,
-  reorderArray,
   sectionLabels,
-  type ElementAnimation,
   type ElementStyle,
   type HeroBlockId,
   type LogEntry,
@@ -234,16 +230,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const [recoveryBusy,setRecoveryBusy]=useState(false)
   const [recoveryMessage,setRecoveryMessage]=useState('')
   const recoveryLock=useRef(false)
-  const [initialStore] = useState(() => guest ? loadProjectsState() : freshProjectsState())
-  const [projects, setProjects] = useState<ProjectRecord[]>(initialStore.projects)
-  const [initialLocation] = useState(() => readWorkspaceLocation(window.location))
-  const [workspaceView, setWorkspaceView] = useState<'home' | 'builder'>(() =>
-    initialLocation.view === 'builder' && (!initialLocation.projectId || initialStore.projects.some(p => p.id === initialLocation.projectId))
-      ? 'builder' : 'home',
-  )
-  const [activeProjectId, setActiveProjectId] = useState<string>(() =>
-    initialStore.projects.some(p => p.id === initialLocation.projectId) ? initialLocation.projectId! : initialStore.activeId,
-  )
+  const {initialStore,projects,setProjects,workspaceView,setWorkspaceView,activeProjectId,setActiveProjectId,guestInventoryUnavailable}=useWorkspaceInitialRoute(guest)
   const {workspaceViewRef,workspaceProjectRef,routeTargetRef,routeLoading,routePreviewReady,setRoutePreviewReady,routeParticleKey,routeScene,showRouteLoader,transitionWorkspace,finishRouteLoader}=useWorkspaceRouteEntrance(workspaceView,activeProjectId)
   const launchLockRef = useRef(false)
   const homeHandoffRef=useRef<{kind:'new'|'selected';projectId:string;owner:string|null;text:string;revisionKey:string}|null>(null)
@@ -298,7 +285,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const [notice, setNotice] = useState('')
   const [backupError,setBackupError] = useState('')
   const [exporting, setExporting] = useState(false)
-  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyOpen,setHistoryOpen]=useScopedHistory(isSystemGraphLocation(window.location)?'system:'+(authUser?.uid??'pending'):'site:'+activeProjectId)
   const [accountOpen, setAccountOpen] = useState(false)
   const [privateAdminOwner,setPrivateAdminOwner]=useState<string|null>(null)
   const systemUser=authUser&&privateAdminOwner===authUser.uid?authUser:null
@@ -571,35 +558,8 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     )
   }, [selectedItems])
 
-  function setSelectedSingle(next: SelectedElement | null) {
-    const items = next ? [next] : []
-    setSelectedItems(items)
-    iframeRef.current?.contentWindow?.postMessage({ type: 'os-set-selected', ids: items.map(item => item.id) }, '*')
-  }
-
-  function patchSelectedItem(id: string, updater: (item: SelectedElement) => SelectedElement) {
-    setSelectedItems(prev => prev.map(item => (item.id === id ? updater(item) : item)))
-  }
-
-  function removeSelectedItem(id: string) {
-    setSelectedItems(prev => {
-      const next = prev.filter(item => item.id !== id)
-      iframeRef.current?.contentWindow?.postMessage({ type: 'os-set-selected', ids: next.map(item => item.id) }, '*')
-      return next
-    })
-  }
-
-  function focusSelectedItem(id: string) {
-    setSelectedItems(prev => {
-      const match = prev.find(item => item.id === id)
-      if (!match) return prev
-      const next = [...prev.filter(item => item.id !== id), match]
-      return next
-    })
-  }
-
   function persistGuestProjects(next: ProjectRecord[], id: string) {
-    if (!guest || auth.currentUser) return
+    if (!guest || auth.currentUser || guestInventoryUnavailable) return
     if (!saveProjectsState(next, id)) setNotice('Local storage is full. Export a private project backup before closing.')
   }
   function persistGuestStyles(styles: SavedElementStyle[]) {
@@ -643,14 +603,14 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
         const target = firebaseTarget
         const scope = [target.config.projectId,target.config.firestoreDatabaseId,
           target.mode==='staging'?target.draftStorage:'legacy',authUser.uid]
-        let local:Awaited<ReturnType<NonNullable<typeof drafts.current>['load']>> = []
+        let local:Awaited<ReturnType<NonNullable<typeof drafts.current>['load']>> = [],localReadable=true
         try {
           const store = await openOwnerDrafts(scope,sameOwner)
           if (!sameOwner()) { store.close(); return }
           drafts.current = store
           local = await store.load(true)
         } catch {
-          drafts.current?.close()
+          localReadable=false;drafts.current?.close()
           drafts.current = null
           if (sameOwner()) setNotice(localFailure)
         }
@@ -677,8 +637,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
           if (!d.pending) confirmed.current.set(d.project.id,draftContent(d.project))
         }
         const restored = recovered.projects.length ? recovered.projects : initialStore.projects
-        const route = readWorkspaceLocation(window.location)
-        const preferred=isSystemGraphLocation(window.location)?systemWorkspaceReturnProject(window.history.state,authUser.uid):route.projectId;const chosen=restored.find(p=>p.id===preferred)??restored[0]
+        const {chosen,redirect,profileProjectId}=hydratedWorkspaceRoute(restored,initialStore.activeId,authUser.uid,window.location,window.history.state,localReadable,remote!==null)
         setProjects(restored)
         setActiveProjectId(chosen.id)
         setVersions(chosen.versions)
@@ -686,11 +645,11 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
         setMessages(chosen.messages)
         setPrompt(chosen.messages.length === 0 ? chosen.initialPrompt ?? '' : '')
         setMobilePanel(mobilePlanningPanel(chosen.versions[chosen.current]?.site,chosen.messages,chosen.id,chosen.current))
-        if (route.view === 'builder'&&!isSystemGraphLocation(window.location)) navigateWorkspace(chosen.id, true)
+        if(redirect!==undefined)navigateWorkspace(redirect??undefined,true)
         setRevision(r => r + 1)
         cloudHydratedRef.current = true
         if (!remote) return
-        await syncUserProfile(authUser, chosen.id)
+        await syncUserProfile(authUser,profileProjectId)
         if(sameOwner())settleCloudPhase('profile')
       } catch(error) {
         if (!sameOwner()) return
@@ -912,13 +871,14 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
         setWorkspaceView('home')
         return
       }
-      const targetId = location.projectId ?? activeProjectId
-      if (!projects.some(p => p.id === targetId)) {
+      if((authUser&&!cloudHydratedRef.current)||(guestInventoryUnavailable))return
+      const target=workspaceRouteProject(projects,location.projectId,activeProjectId)
+      if (!target) {
         navigateWorkspace(undefined, true)
         return
       }
-      if(!transitionWorkspace('builder',targetId)&&leavingAdmin)showRouteLoader({portal:false,waitForPreview:true})
-      switchProject(targetId, false)
+      if(!transitionWorkspace('builder',target.id)&&leavingAdmin)showRouteLoader({portal:false,waitForPreview:true})
+      switchProject(target.id, false)
       setWorkspaceView('builder')
     }
     window.addEventListener('popstate', onPopState)
@@ -1166,6 +1126,8 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   }
 
   const [editDirty, setEditDirty] = useState(false)
+  const {setSelectedSingle,patchSelectedItem,removeSelectedItem,focusSelectedItem,clearSelection,toggleAboutSection,selectParentElement,moveSelectedElement,toggleEditMode}=workspaceElementSelectionActions({site,siteRef,selected,selectedRef,selectedItemsRef,selectionGraph,activePage,iframeRef,setSelectedItems,editMode,editDirty,current,liveManualPreviewSite,setEditMode,setEditDirty,setWavePulse,setNotice,commitSite,addLog})
+  const {updateElementStyle,updateElementText,updateElementLink,applyMediaFile,previewElementStyle,previewElementAnimation,replayElementAnimation,previewElementText,applyMediaUrl,resetElementOverrides}=workspaceElementMutationActions({siteRef,selectedItemsRef,activeProjectIdRef,editModeRef,hoverPreviewSite,iframeRef,setEditDirty,setNotice,commitSite,addLog,patchSelectedItem})
 
   function commitSite(nextSite: Site, label: string, source = 'Editor', logMessage?: string, depNodeId?: string, capabilityBindings?: CapabilityBindings, keepLivePreview=false) {
     const previousBindings = versionsRef.current[currentRef.current]?.capabilityBindings
@@ -1446,294 +1408,6 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     revealMapQuestion(currentMessages.length)
   }
 
-  function updateElementStyle(id: string, patch: Partial<ElementStyle>, label: string) {
-    const currentSite = siteRef.current
-    const heroRole=currentSite.sourceKind==='axiom.local-preview.v2'&&['section-hero','hero-kicker','hero-subtitle','hero-title'].includes(id)
-    const styles=heroRole?materializeLegacyHeroRoles(currentSite):currentSite.styles
-    const nextStyle: ElementStyle = { ...(styles[id] ?? {}), ...patch, ...(heroRole&&patch.color!==undefined?{colorSource:'owner' as const}:{}) }
-    const geometryOnly=Object.keys(patch).length>0&&Object.keys(patch).every(key=>['width','height','transform'].includes(key))
-    const keepLive=geometryOnly&&editModeRef.current&&!hoverPreviewSite&&Boolean(iframeRef.current?.contentWindow)
-    if(keepLive)previewElementStyle(id,patch)
-    commitSite(
-      { ...currentSite, styles: { ...styles, [id]: nextStyle } },
-      `Styled ${label}`,
-      'Style',
-      `Updated style on ${label}.`, undefined, undefined, keepLive,
-    )
-    if (selectedItemsRef.current.some(item => item.id === id)) {
-      patchSelectedItem(id, prev => ({
-        ...prev,
-        color: patch.color ?? prev.color,
-        backgroundColor: patch.backgroundColor ?? prev.backgroundColor,
-      }))
-    }
-  }
-
-  function updateElementText(id: string, text: string) {
-    const currentSite = siteRef.current
-    const nextOverrides = { ...currentSite.textOverrides }
-    let nextTitle = currentSite.title
-    let nextSubtitle = currentSite.subtitle
-    if (id === 'hero-title') {
-      nextTitle = text
-      delete nextOverrides[id]
-    } else if (id === 'hero-subtitle') {
-      nextSubtitle = text
-      delete nextOverrides[id]
-    } else {
-      nextOverrides[id] = text
-    }
-    const label = getElementLabel(id)
-    const nextSite={ ...currentSite, title: nextTitle, subtitle: nextSubtitle, textOverrides: nextOverrides }
-    if(JSON.stringify(nextSite)===JSON.stringify(currentSite))return
-    // The text preview already updates the exact live node. Keep its document
-    // intact through intermediate commits; full renderer still runs on exit,
-    // structural edits, project changes and other normal render boundaries.
-    const keepLive=editModeRef.current&&!hoverPreviewSite&&Boolean(iframeRef.current?.contentWindow)&&text.trim().length>0&&!['brand','footer-brand'].includes(id)
-    if(keepLive)previewElementText(id,text)
-    commitSite(
-      nextSite,
-      `Edited ${label}`,
-      'Editor',
-      `Updated text for ${label}.`, undefined, undefined, keepLive,
-    )
-    if (selectedItemsRef.current.some(item => item.id === id)) {
-      patchSelectedItem(id, prev => ({ ...prev, text }))
-    }
-    if(currentSite.sourceKind===GRAPH_RECIPE_VERSION&&(id==='about-body'||id==='footer-tagline')&&!text.trim()){
-      const next=buildDependencyMap(siteRef.current),node=Object.values(next.nodeMap).find(n=>n.elementId===id&&n.issues.some(i=>i.code==='EMPTY_COPY'))
-      if(node)addLog('error','Dojo dependency','Required owner-backed text is missing. Restore its approved value or provide a new answer.',node.id)
-    }
-  }
-
-  function updateElementLink(id: string, linkValue: string | undefined) {
-    const currentSite = normalizeSite(siteRef.current)
-    const nextLinks = { ...(currentSite.linkOverrides ?? {}) }
-    const trimmed = (linkValue ?? '').trim()
-    if (trimmed) {
-      nextLinks[id] = trimmed
-    } else {
-      delete nextLinks[id]
-    }
-    const label = getElementLabel(id)
-    commitSite(
-      { ...currentSite, linkOverrides: nextLinks },
-      trimmed ? `Linked ${label}` : `Reset ${label} link`,
-      'Editor',
-      trimmed ? `Set link destination on ${label} to ${trimmed}.` : `Reset link destination on ${label}.`,
-    )
-  }
-
-  function applyMediaFile(id: string, file: File) {
-    const scopedProject = activeProjectIdRef.current
-    const scopedOwner = auth.currentUser?.uid ?? null
-    const isVideo = file.type.startsWith('video/')
-    const isImage = file.type.startsWith('image/')
-    if (!isVideo && !isImage) {
-      setNotice('Choose an image or video file.')
-      addLog('warning', 'Media', `Unsupported file type: ${file.type || file.name}.`)
-      return
-    }
-    const label = getElementLabel(id)
-    const applySrc = (src: string) => {
-      if (activeProjectIdRef.current !== scopedProject || (auth.currentUser?.uid ?? null) !== scopedOwner) return
-      const currentSite = siteRef.current
-      commitSite(
-        {
-          ...currentSite,
-          mediaOverrides: {
-            ...currentSite.mediaOverrides,
-            [id]: { src, kind: isVideo ? 'video' : 'image' },
-          },
-        },
-        `Updated ${label}`,
-        'Media',
-        `Replaced ${label} with ${file.name}.`,
-      )
-      if (selectedItemsRef.current.some(item => item.id === id)) {
-        patchSelectedItem(id, prev => ({ ...prev, src, mediaKind: isVideo ? 'video' : 'image' }))
-      }
-    }
-    if (isVideo) {
-      applySrc(URL.createObjectURL(file))
-    } else {
-      const reader = new FileReader()
-      reader.onload = () => {
-        const rawUrl = String(reader.result || '')
-        if (!rawUrl) return
-        void (async () => {
-          const result = await compressImageDataUrl(rawUrl, {
-            maxDimension: 1440,
-            targetBytes: 240_000,
-          })
-          applySrc(result.dataUrl)
-          if (result.changed) {
-            const saved = result.originalBytes - result.compressedBytes
-            const msg = `Compressed ${file.name} (${formatBytes(result.originalBytes)} → ${formatBytes(result.compressedBytes)}, saved ${formatBytes(saved)}).`
-            setNotice(msg)
-            addLog('info', 'Media', msg)
-          }
-        })()
-      }
-      reader.onerror = () => addLog('error', 'Media', `Could not read ${file.name}.`)
-      reader.readAsDataURL(file)
-    }
-  }
-
-  function clearSelection() {
-    setSelectedSingle(null)
-  }
-
-  function previewElementStyle(id: string, patch: Partial<ElementStyle>) {
-    iframeRef.current?.contentWindow?.postMessage({ type: 'os-preview-style', id, patch }, '*')
-    if (editModeRef.current) setEditDirty(true)
-  }
-
-  function previewElementAnimation(id: string, anim: ElementAnimation) {
-    iframeRef.current?.contentWindow?.postMessage({ type: 'os-preview-anim', id, anim }, '*')
-    if (editModeRef.current) setEditDirty(true)
-  }
-
-  function replayElementAnimation(id: string) {
-    iframeRef.current?.contentWindow?.postMessage({ type: 'os-replay-anim', id }, '*')
-  }
-
-  function previewElementText(id: string, text: string) {
-    iframeRef.current?.contentWindow?.postMessage({ type: 'os-preview-text', id, text }, '*')
-    if (editModeRef.current) setEditDirty(true)
-  }
-
-  function applyMediaUrl(id: string, rawUrl: string) {
-    const trimmed = rawUrl.trim()
-    if (!trimmed) return
-    const isVideo = /\.(mp4|webm|ogg)(\?|$)/i.test(trimmed)
-    const label = getElementLabel(id)
-    const currentSite = siteRef.current
-    commitSite(
-      {
-        ...currentSite,
-        mediaOverrides: {
-          ...currentSite.mediaOverrides,
-          [id]: { src: trimmed, kind: isVideo ? 'video' : 'image' },
-        },
-      },
-      `Updated ${label}`,
-      'Media',
-      `Set ${label} media URL.`,
-    )
-    if (selectedItemsRef.current.some(item => item.id === id)) {
-      patchSelectedItem(id, prev => ({ ...prev, src: trimmed, mediaKind: isVideo ? 'video' : 'image' }))
-    }
-  }
-
-  function resetElementOverrides(id: string) {
-    const currentSite = siteRef.current
-    const nextStyles = { ...currentSite.styles }
-    const nextText = { ...currentSite.textOverrides }
-    const nextMedia = { ...currentSite.mediaOverrides }
-    const nextLinks = { ...(currentSite.linkOverrides ?? {}) }
-    delete nextStyles[id]
-    delete nextText[id]
-    delete nextMedia[id]
-    delete nextLinks[id]
-    const label = getElementLabel(id)
-    commitSite(
-      { ...currentSite, styles: nextStyles, textOverrides: nextText, mediaOverrides: nextMedia, linkOverrides: nextLinks },
-      `Reset ${label}`,
-      'Style',
-      `Cleared custom overrides for ${label}.`,
-    )
-  }
-
-  function toggleAboutSection() {
-    const currentSite = siteRef.current
-    const show = !currentSite.about
-    const nextSections: SectionId[] = show
-      ? (currentSite.sections.includes('about') ? currentSite.sections : [...currentSite.sections, 'about'])
-      : currentSite.sections.filter(id => id !== 'about')
-    commitSite(
-      { ...currentSite, about: show, sections: nextSections },
-      show ? 'Added Our story section' : 'Removed Our story section',
-      'Layout',
-    )
-    if (!show) {
-      const remaining = selectedItemsRef.current.filter(item => !item.id.includes('about'))
-      setSelectedItems(remaining)
-      iframeRef.current?.contentWindow?.postMessage({ type: 'os-set-selected', ids: remaining.map(item => item.id) }, '*')
-    }
-  }
-
-  function selectParentElement() {
-    if (!selectedRef.current) return
-    const parentId = getParentElementId(selectedRef.current.id)
-    if (!parentId) return
-    const isContainer =
-      parentId === 'body' ||
-      parentId === 'main' ||
-      parentId === 'header' ||
-      parentId === 'header-nav' ||
-      parentId === 'hero-copy' ||
-      parentId === 'journeys-head' ||
-      parentId === 'footer' ||
-      parentId === 'journeys-grid' ||
-      parentId.startsWith('section-') ||
-      /^card-[a-z0-9-]+$/.test(parentId)
-    const parentTag =
-      parentId === 'header-nav'
-        ? 'nav'
-        : parentId === 'hero-copy' || parentId === 'journeys-head' || parentId === 'journeys-grid'
-          ? 'div'
-          : parentId.startsWith('section-')
-            ? 'section'
-            : parentId.startsWith('card-')
-              ? 'details'
-              : parentId
-    const actualParent=graphSelectionShape(selectionGraph,parentId,activePage.id)
-    const parentEl: SelectedElement = {
-      id: parentId,
-      tag: actualParent?.tag??parentTag,
-      label: getElementLabel(parentId),
-      kind:actualParent?.kind??(isContainer?'container':'text'),
-      mediaKind:actualParent?.mediaKind,
-      text: '',
-      color: siteRef.current.styles[parentId]?.color || '',
-      backgroundColor: siteRef.current.styles[parentId]?.backgroundColor || '',
-    }
-    setSelectedSingle(parentEl)
-  }
-
-  function moveSelectedElement(delta: -1 | 1) {
-    const meta = getSelectedMoveMeta(site,selected)
-    if (!meta.kind || meta.index === -1) return
-    const toIndex = meta.index + delta
-    const currentSite = normalizeSite(siteRef.current)
-    if (meta.kind === 'section') {
-      const page = getActivePage(currentSite)
-      const active = page.sections
-      const next = reorderArray(active, meta.index, toIndex, delta > 0 ? 'after' : 'before')
-      const nextPages = (currentSite.pages ?? []).map(p => (p.id === page.id ? { ...p, sections: next } : p))
-      commitSite({ ...currentSite, pages: nextPages, sections: next }, `Moved section ${delta < 0 ? 'up' : 'down'}`, 'Layout')
-    } else if (meta.kind === 'card') {
-      const next = reorderArray(currentSite.journeys, meta.index, toIndex, delta > 0 ? 'after' : 'before')
-      commitSite({ ...currentSite, journeys: next }, `Moved card ${delta < 0 ? 'earlier' : 'later'}`, 'Layout')
-    } else if (meta.kind === 'plan') {
-      const plans = currentSite.pricing ?? defaultPricing
-      const next = reorderArray(plans, meta.index, toIndex, delta > 0 ? 'after' : 'before')
-      commitSite({ ...currentSite, pricing: next }, `Moved pricing tier ${delta < 0 ? 'earlier' : 'later'}`, 'Layout')
-    } else if (meta.kind === 'testimonial') {
-      const quotes = currentSite.testimonials ?? defaultTestimonials
-      const next = reorderArray(quotes, meta.index, toIndex, delta > 0 ? 'after' : 'before')
-      commitSite({ ...currentSite, testimonials: next }, `Moved testimonial ${delta < 0 ? 'earlier' : 'later'}`, 'Layout')
-    } else if (meta.kind === 'faq-item') {
-      const faqs = currentSite.faq ?? defaultFaq
-      const next = reorderArray(faqs, meta.index, toIndex, delta > 0 ? 'after' : 'before')
-      commitSite({ ...currentSite, faq: next }, `Moved FAQ item ${delta < 0 ? 'up' : 'down'}`, 'Layout')
-    } else if (meta.kind === 'hero-row') {
-      const next = reorderArray(currentSite.heroOrder, meta.index, toIndex, delta > 0 ? 'after' : 'before')
-      commitSite({ ...currentSite, heroOrder: next }, `Moved hero row ${delta < 0 ? 'up' : 'down'}`, 'Layout')
-    }
-  }
-
   useWorkspacePreviewEvents({iframeRef,input,siteRef,editModeRef,lastScrollYRef,expanded,setExpanded,setContextMenu,setSelectedItems,setHoverPreviewSite,setMobilePanel,setEditMode,setEditDirty,updateElementText,updateElementStyle,switchSitePage,commitSite})
 
   useEffect(() => {
@@ -1914,28 +1588,6 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     return html
   },[hasDraft,previewSite,imageUrls,motionActive,localMotionPreview?.capabilities,editMode,hoverPreviewSite,activeProjectId,revision,rawSite])
 
-
-  function toggleEditMode() {
-    if (siteRef.current.buildPhase === 'awaiting-clarification') return
-    if (editMode) {
-      liveManualPreviewSite.current=null
-      setEditMode(false)
-      setSelectedItems([])
-      if (editDirty) {
-        const versionNumber = current + 1
-        const message = `Saved changes (V${versionNumber}).`
-        setEditDirty(false)
-        setWavePulse(p => p + 1)
-        setNotice(message)
-        addLog('info', 'Editor', message)
-      }
-      return
-    }
-    setEditDirty(false)
-    setEditMode(true)
-    setNotice('Edit mode on — click to select, Shift+click to add multiple, or drag to reorder.')
-    addLog('info', 'Editor', 'Enabled canvas edit mode (drag, select & Shift+click).')
-  }
 
   function mediaActions(){return workspaceMediaActions({setLogoStudioOpen,setSelectedItems,setWavePulse,setMessages,setMobilePanel,setNotice,addLog,siteRef,commitSite,triggerAbSpotlight,messages,current,imageUrls,authUser,selectedItemsRef,brandKitReviewSerial,activeRunMetaRef,localBuildLock,mediaTurnRef,setMediaTurn,activeProjectIdRef,currentRef})}
   function handleGenerateLogoPair(request:LogoPairRequest){return mediaActions().handleGenerateLogoPair(request)}
@@ -3979,6 +3631,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     ? Boolean(site.styles[selected.id] || site.textOverrides[selected.id] || site.mediaOverrides[selected.id])
     : false
 
+  if(guestInventoryUnavailable)return <LocalInventoryUnavailable/>
   if(authUser&&!verifiedAccountReady)return <main className="grid min-h-dvh place-items-center bg-shell px-4 text-sm text-ink"><div className="max-w-sm space-y-3 text-center"><h1 className="text-xl font-semibold">Verify your email</h1><p className="text-muted">Your account is signed in. Verify your email before using your private cloud workspace. Guest drafts remain on this device.</p><button type="button" onClick={()=>openAuthModal('verify')} className="rounded-lg bg-white px-4 py-2 font-medium text-black">Verify email</button><button type="button" onClick={()=>void signOutUser()} className="block w-full rounded-lg px-3 py-2 text-muted hover:text-white">Sign out to use local drafts</button></div><AuthModal open={authModalOpen} initialView="verify" authUser={authUser} cloudStatus="idle" onClose={()=>setAuthModalOpen(false)} onVerificationConfirmed={()=>{setVerifiedAccountReady(true);setAuthModalOpen(false);setAuthTick(t=>t+1)}} onProfileUpdated={()=>setAuthTick(t=>t+1)}/></main>
   if (authUser && !cloudHydratedRef.current && privateAdminOwner!==authUser.uid) {
     if (cloudStatus !== 'error') return <StudioLoader />
@@ -4050,7 +3703,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
       onDeleteProject={privateAdminActive?scopeNoop:deleteProject}
       onCreateProject={privateAdminActive?scopeNoop:()=>finishHomePlanning(false)}
       onHome={privateAdminActive?()=>systemScope.navigate('preview'):()=>navigateWorkspace()}
-      onOpenHistory={privateAdminActive?()=>systemScope.navigate('dependencies'):()=>setHistoryOpen(true)}
+      onOpenHistory={()=>setHistoryOpen(true)}
       onExportPrivateBackup={privateAdminActive?scopeNoop:downloadPrivateBackup}
       onImportPrivateBackup={!privateAdminActive&&authUser ? file=>void importPrivateBackup(file) : undefined}
       authUser={authUser}
@@ -4681,17 +4334,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
                       ? `Describe a change to ${selected.label}`
                       : 'Describe a website change'
                 }
-                placeholder={builderShowTyping||builderComposerFocused||builderComposerLocked?'':
-                  selectedItems.length > 1
-                    ? `Change ${selectedItems.length} selected items…`
-                    : selected
-                      ? selected.kind === 'media'
-                        ? `Replace or restyle ${selected.label}…`
-                        : selected.kind === 'container'
-                          ? `Restyle ${selected.label} colors, spacing, or layout…`
-                          : `Change only ${selected.label} text, color, or spacing…`
-                      : 'What would you like to change?'
-                }
+                placeholder={builderComposerPlaceholder({count:selectedItems.length,selected,focused:builderComposerFocused,locked:builderComposerLocked,typing:builderShowTyping})}
                 value={prompt}
                 disabled={builderComposerLocked}
                 maxLength={1000}
@@ -4767,8 +4410,8 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
           canRedo={!privateAdminActive&&current<versions.length-1}
           onUndo={privateAdminActive?scopeNoop:undoVersion}
           onRedo={privateAdminActive?scopeNoop:redoVersion}
-          historyOpen={privateAdminActive?systemScope.view==='dependencies'||systemScope.view==='todo':historyOpen}
-          onToggleHistory={privateAdminActive?()=>systemScope.navigate(systemScope.view==='dependencies'||systemScope.view==='todo'?'preview':'dependencies'):()=>setHistoryOpen(open=>!open)}
+          historyOpen={historyOpen}
+          onToggleHistory={()=>setHistoryOpen(open=>!open)}
           expanded={expanded}
           onToggleExpanded={() => setExpanded(!expanded)}
           hiddenElements={privateAdminActive?[]:hiddenOnPage(site,activePage.id).map(id=>({id,label:getElementLabel(id)}))}
@@ -4900,16 +4543,11 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
         />}
       </>} />
 
-    {!privateAdminActive&&<>
-    <WorkspaceHistoryDrawer historyOpen={historyOpen} versions={versions} current={current} onClose={()=>setHistoryOpen(false)} onRollback={rollbackToVersion} onPublish={(version,index)=>{
-      if (version.site.buildPhase === 'awaiting-clarification') return
-      const capabilityBlockers=capabilityReleaseBlockers(version.capabilityBindings,version.site)
-      if(capabilityBlockers.length){setNotice(capabilityBlockers[0]);return}
-      setPublishConnectionsOpen(false)
-      setPublishTarget({site:version.site,versionIndex:index})
-      setPublishModalOpen(true)
-    }}/>
-    </>}
+    {systemUser&&systemScope.ready?<WorkspaceHistoryDrawer mode="protected" historyOpen={historyOpen} user={systemUser} diagnostics={systemScope.sourceDiagnostics} onClose={()=>setHistoryOpen(false)}/>:!isSystemGraphLocation(window.location)&&<WorkspaceHistoryDrawer mode="site" historyOpen={historyOpen} versions={versions} current={current} onClose={()=>setHistoryOpen(false)} onRollback={rollbackToVersion} onPublish={(version,index)=>{
+      if(version.site.buildPhase==='awaiting-clarification'||isSystemGraphLocation(window.location))return
+      const blockers=capabilityReleaseBlockers(version.capabilityBindings,version.site);if(blockers.length){setNotice(blockers[0]);return}
+      setPublishConnectionsOpen(false);setPublishTarget({site:version.site,versionIndex:index});setPublishModalOpen(true)
+    }}/>}
     {privateAdminActive&&systemUser&&systemScope.ready&&systemScope.publishRequested&&<Suspense fallback={null}><OwnerScopePublish key={systemUser.uid} user={systemUser} graph={sourceTree.root} job={systemScope.sourceJob} priorDiagnostics={systemScope.sourceDiagnostics} onDiagnostics={systemScope.setSourceDiagnostics} onClose={systemScope.closePublish} onPrepareCandidate={()=>systemScope.navigate('source')} onInspect={id=>{if(sourceTree.nodeMap[id]){systemScope.selectElement(id);systemScope.navigate('dependencies');setSourceMapFocusKey(n=>n+1);setMobilePanel('preview')}else setNotice('This compiler diagnostic has no exact mapped component yet. Audit source first.')}}/></Suspense>}
     {!privateAdminActive&&<>
     <PublishModal
