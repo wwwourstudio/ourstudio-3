@@ -1,6 +1,7 @@
 import {useMemo,useState,type ReactNode} from 'react'
 import {Assistant} from '../components/StudioAssistant'
 import {MatrixNavigation,MatrixComponentDetails} from '../components/MatrixNavigation'
+import {SITE_BLUEPRINT_CARDS} from './blueprint'
 import {projectGraphProjection} from './projection'
 import type {ProjectGraphWorkspace} from './useProjectGraphWorkspace'
 
@@ -21,15 +22,17 @@ function PlannedProjectGraph({workspace,onPlan}:{workspace:ProjectGraphWorkspace
  const [selected,setSelected]=useState<string|null>(null)
  const node=selected&&tree?.nodeMap[selected]?tree.nodeMap[selected]:tree?.root
  const jump=(id:string)=>{if(tree?.nodeMap[id])setSelected(id)}
+ const baseline=!!tree&&SITE_BLUEPRINT_CARDS.every(label=>tree.root.children.some(card=>card.label===label))
  return <section className="min-h-0 min-w-0 flex-1 overflow-auto rounded-xl border border-line bg-shell p-3 sm:p-5" data-project-graph-view="true" aria-label="Planned project workflows">
   <div className="mx-auto mb-4 max-w-4xl space-y-2">
    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold text-white">{workspace.projectName} · Planned workflows</h2><button type="button" disabled={!workspace.allowed||workspace.busy} onClick={()=>void workspace.open()} className="rounded border border-line px-2 py-1 text-xs disabled:opacity-40">Read saved graph</button></div>
    <p role="status" className="text-xs text-muted">{workspace.status}</p>
    {snapshot&&<p className="text-xs text-muted">Revision {snapshot.draft.revision} · {snapshot.draft.records.length} planned records. Not executable website code. Existing rendered dependencies remain separate.</p>}
+   {snapshot&&snapshot.draft.revision>0&&!baseline&&<p className="text-xs text-muted">Existing planned graph preserved. Nine-card migration is not automatic.</p>}
    {snapshot?.receipt?.kind==='neo-graph-edit'&&<details className="text-xs text-muted"><summary>Last verified graph-record receipt</summary><p className="break-all">Neo {snapshot.receipt.workerId} · {snapshot.receipt.receiptDigest}</p></details>}
-   {node&&<button type="button" onClick={()=>onPlan(node.id)} className="rounded-lg border border-line px-3 py-2 text-xs text-white">Plan a workflow under {node.label} in Dojo</button>}
+   {node&&(!baseline||node.id!==tree?.root.id)&&<button type="button" onClick={()=>onPlan(node.id)} className="rounded-lg border border-line px-3 py-2 text-xs text-white">Plan a workflow under {node.label} in Dojo</button>}
   </div>
-  {tree&&node&&<><MatrixNavigation directoryName="project" root={tree.root} selectedId={node.id} onOpen={jump} onDetails={jump}/><div className="mt-4"><MatrixComponentDetails key={node.id} node={node} lookup={tree.nodeMap} onOpen={jump} onDetails={jump}/></div></>}
+  {tree&&node&&<>{baseline&&<div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label="Site blueprint cards">{tree.root.children.filter(card=>SITE_BLUEPRINT_CARDS.some(label=>label===card.label)).map(card=><button key={card.id} type="button" aria-pressed={node.id===card.id} onClick={()=>jump(card.id)} className="rounded-lg border border-line p-2 text-left text-xs text-white hover:bg-white/5">{card.label}</button>)}</div>}<MatrixNavigation directoryName="project" root={tree.root} selectedId={node.id} onOpen={jump} onDetails={jump}/><div className="mt-4"><MatrixComponentDetails key={node.id} node={node} lookup={tree.nodeMap} onOpen={jump} onDetails={jump}/></div></>}
  </section>
 }
 /** The normal rendered dependency map remains mounted, and its diagnostics

@@ -1,7 +1,7 @@
 import {applyProjectGraphCommand,validateProjectGraphDraft,type ProjectGraphDraft} from './draft'
 import type {ProjectGraphIdentity} from './identity'
-import type {MatrixGraphCommand} from '../matrixGraphDraft'
-type Input={identity:ProjectGraphIdentity;draft:ProjectGraphDraft;command:MatrixGraphCommand;ids:string[]}
+import type {ProjectGraphCommand} from './blueprint-types'
+type Input={identity:ProjectGraphIdentity;draft:ProjectGraphDraft;command:ProjectGraphCommand;ids:string[]}
 self.onmessage=(event:MessageEvent<Input>)=>{try{
  const {identity,draft,command,ids}=event.data
  if(!validateProjectGraphDraft(draft,identity)||!Array.isArray(ids)||ids.length!==200||new Set(ids).size!==200)throw Error('Invalid assigned project graph draft.')

@@ -1,4 +1,8 @@
 import {useEffect,useRef,useState} from 'react'
+import type {ProjectRecord} from '../projectStorage'
+import {projectDisplayName} from '../projectDisplayName'
+import type {Site} from '../builderData'
+import {initializeProjectBaseline} from './initialize'
 import type {User} from 'firebase/auth'
 import type {openVerifiedCloudProjectGraph} from './cloud-owner'
 import {admitProjectGraphReview,parseProjectGraphRequest,proposeProjectGraphPlan,type ProjectGraphReview} from './plan'
@@ -6,7 +10,7 @@ type Store=Awaited<ReturnType<typeof openVerifiedCloudProjectGraph>>
 type OpenStore=typeof openVerifiedCloudProjectGraph
 type Snapshot=Awaited<ReturnType<Store['read']>>
 type Turn={id:string;prompt?:string;reply:string;speaker:'Dojo'|'Neo'}
-type Scope={user:User|null;projectId:string;projectName:string;allowed:boolean;currentProjectId:()=>string|null}
+type Scope={user:User|null;projectId:string;projectName:string;allowed:boolean;currentProjectId:()=>string|null;blueprintSite?:Site}
 const unavailable='Planned workflows require this exact verified existing cloud-owned project. Guest, unsynced local and review-server projects are not connected to this graph store. Your existing site map is unchanged.'
 const openCloud:OpenStore=async(...args)=>(await import('./cloud-owner')).openVerifiedCloudProjectGraph(...args)
 export function useProjectGraphWorkspace(scope:Scope,openStore:OpenStore=openCloud){
@@ -28,7 +32,11 @@ export function useProjectGraphWorkspace(scope:Scope,openStore:OpenStore=openClo
   const promise=(async()=>{
    const store=await openStore(user!,projectId,()=>permitted(k)?projectId:null)
    if(!permitted(k)){store.close();throw Error('Active project changed. Reopen its graph.')}
-   try{const value=await store.read();if(!permitted(k))throw Error('Active project changed. Reopen its graph.');live.current={key:k,store};setSnapshot({key:k,value});setStatus({key:k,message:'Encrypted owner-local planned workflow graph · revision '+value.draft.revision});return store}catch(error){store.close();throw error}
+   try{let value=await store.read();if(!permitted(k))throw Error('Active project changed. Reopen its graph.')
+   const initialized=await initializeProjectBaseline(store,value,scopeRef.current.scope.blueprintSite,()=>permitted(k),id=>{setStatus({key:k,message:'Neo is creating the nine scoped planned site cards.'});append(k,'Observed site blueprint Neo worker start · '+id,'Neo')})
+   value=initialized.value
+   if(initialized.initialized)append(k,'Initialized nine site cards with '+value.draft.records.length+' planned records. Encrypted revision '+value.draft.revision+' read back. No executable source, site or provider changed.')
+   live.current={key:k,store};setSnapshot({key:k,value});setStatus({key:k,message:'Encrypted owner-local planned workflow graph · revision '+value.draft.revision});return store}catch(error){store.close();throw error}
   })()
   opening.current={key:k,promise}
   try{return await promise}finally{if(opening.current?.promise===promise)opening.current=null}
@@ -66,5 +74,11 @@ export function useProjectGraphWorkspace(scope:Scope,openStore:OpenStore=openClo
   finally{document.removeEventListener('visibilitychange',hidden);if(request.current?.controller===controller){request.current=null;setBusy(old=>old===key?null:old)}}
  }
  return {key,projectName:scope.projectName,allowed:permitted(key),snapshot:snapshot?.key===key?snapshot.value:null,status:status?.key===key?status.message:unavailable,turns:turns.key===key?turns.items:[],busy:busy===key,open,handlePrompt}
+}
+/** Use only the selected owner project descriptor, never the fallback project's site. */
+export function useOwnedProjectGraphWorkspace(user:User|null,project:ProjectRecord,projectId:string,allowed:boolean,currentProjectId:()=>string|null){
+ const cloudHydratedRef=useRef(false)
+ const projectGraphWorkspace=useProjectGraphWorkspace({user,projectId,projectName:projectDisplayName(project),allowed:allowed&&cloudHydratedRef.current&&project.id===projectId,currentProjectId,blueprintSite:project.id===projectId?project.versions[project.current]?.site:undefined})
+ return {cloudHydratedRef,projectGraphWorkspace}
 }
 export type ProjectGraphWorkspace=ReturnType<typeof useProjectGraphWorkspace>

@@ -1,3 +1,4 @@
+import {SITE_BLUEPRINT_CARDS} from './blueprint'
 import {parseNaturalGraphRequest,type NaturalGraphIntent} from '../naturalGraphPlanner'
 import {GENERAL_CAPABILITIES} from '../generalDojoGraph'
 import {generalNewSiteScope} from '../generalDojoIntent'
@@ -23,6 +24,7 @@ export async function proposeProjectGraphPlan(draft:ProjectGraphDraft,projectNam
  if(!validateProjectGraphDraft(draft,scope)||!safe(projectName,100)||!intent||!safe(intent.goal,160)||!safe(intent.parent,400)||intent.reuse!==undefined&&!safe(intent.reuse,400)||![intent.inputs,intent.outputs,intent.checks].every(a=>Array.isArray(a)&&a.length<=8&&a.every(v=>safe(v,160))&&new Set(a).size===a.length))throw Error('Exact project graph or request invalid.')
  const parent=fold(intent.parent)===fold(projectName)?scope.rootId:resolveProjectGraphNode(draft,scope,intent.parent)
  if(!parent)return {message:'I cannot identify that parent in '+projectName+'. Use Project graph, the exact local node ID, or its unique name. No graph changed.'}
+ if(parent===scope.rootId&&SITE_BLUEPRINT_CARDS.every(label=>draft.records.some(r=>r.parent===scope.rootId&&r.label===label)))return {message:'Choose one of the nine permanent site cards as the parent. Open its current branch or use its exact local ID. No graph changed.'}
  if(draft.records.some(r=>r.parent===parent&&fold(r.label)===fold(intent.goal)))return {message:'That branch already exists in '+projectName+'. Open its current planned record instead.'}
  const reference=intent.reuse?resolveProjectGraphNode(draft,scope,intent.reuse):null
  if(intent.reuse&&!reference)return {message:'Reusable dependencies must be exact nodes in '+projectName+'. No protected or other-site reference is admitted.'}

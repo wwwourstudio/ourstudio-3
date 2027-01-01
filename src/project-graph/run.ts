@@ -1,8 +1,8 @@
 import {applyProjectGraphCommand,validateProjectGraphDraft,projectGraphNodeId,type ProjectGraphDraft} from './draft'
 import {assertProjectGraphAccess,type ProjectGraphAccess} from './identity'
-import type {MatrixGraphCommand} from '../matrixGraphDraft'
+import type {ProjectGraphCommand} from './blueprint-types'
 import {sha256} from '../releaseProtocol'
-export async function runNeoProjectGraphDraft(access:ProjectGraphAccess,draft:ProjectGraphDraft,command:MatrixGraphCommand,signal:AbortSignal,onStart?:(id:string)=>void){
+export async function runNeoProjectGraphDraft(access:ProjectGraphAccess,draft:ProjectGraphDraft,command:ProjectGraphCommand,signal:AbortSignal,onStart?:(id:string)=>void){
  assertProjectGraphAccess(access)
  const {identity}=access;if(signal.aborted||!validateProjectGraphDraft(draft,identity))throw Error('Project graph worker request denied.')
  const pinned=structuredClone(draft),request=structuredClone(command),ids=Array.from({length:200},()=>projectGraphNodeId(identity)),workerId='neo-'+crypto.randomUUID();let i=0

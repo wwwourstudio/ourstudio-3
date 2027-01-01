@@ -1,7 +1,14 @@
+import type {PointerEvent} from 'react'
 import {ArrowLeft,ChevronRight,GitBranch,Play,ShieldAlert,Wrench} from 'lucide-react'
 import type {DependencyMapViewProps} from './types'
 import type {MapController} from './controller'
 
+/** A pointer toggle preserves an active shared search input; keyboard users
+ * can still tab to, operate, and retain focus on the display mode buttons. */
+function preserveSearchFocus(event:PointerEvent<HTMLButtonElement>){
+ const active=document.activeElement
+ if(active instanceof HTMLInputElement&&active.type==='search'&&active.closest('[data-matrix-graph-search]'))event.preventDefault()
+}
 export function MapToolbar({props,controller}:{props:DependencyMapViewProps;controller:MapController}){
  const {onBackToSite,projectGraph,neoDagRun}=props
  const {inspectorOpen,todoRootId,setTodoRootId,focusNode,setFocusId,tree,closeInspector,trace,runCompileTrace,selectedNode,setInspectorOpen,mapTodoToggle,setInspectorMode,branchTodoCount,mapDetailsToggle,inspectorMode,inspectorReturnFocus,injectDemoCheckError}=controller
@@ -44,8 +51,8 @@ export function MapToolbar({props,controller}:{props:DependencyMapViewProps;cont
           </button></>}
           {projectGraph&&<>
             <div role="group" aria-label="Graph display mode" className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-line bg-shell p-0.5">
-              <button type="button" aria-pressed={!todoRootId} onClick={()=>{setTodoRootId(null);setInspectorOpen(false)}} className={'inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-md px-2 text-[11px] font-medium '+(!todoRootId?'bg-white/10 text-white':'text-muted hover:text-white')}>Graph View</button>
-              <button ref={mapTodoToggle} type="button" aria-controls={todoRootId?'dependency-map-todo-main':undefined} aria-expanded={Boolean(todoRootId)} aria-pressed={Boolean(todoRootId)} onClick={()=>{if(!todoRootId){setTodoRootId('site-root');setInspectorMode('properties');setInspectorOpen(false)}}} className={'inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-md px-2 text-[11px] font-medium '+(todoRootId?'bg-white/10 text-white':'text-muted hover:text-white')}>Graph Navigation</button>
+              <button type="button" aria-pressed={!todoRootId} onPointerDown={preserveSearchFocus} onClick={()=>{setTodoRootId(null);setInspectorOpen(false)}} className={'inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-md px-2 text-[11px] font-medium '+(!todoRootId?'bg-white/10 text-white':'text-muted hover:text-white')}>Graph View</button>
+              <button ref={mapTodoToggle} type="button" onPointerDown={preserveSearchFocus} aria-controls={todoRootId?'dependency-map-todo-main':undefined} aria-expanded={Boolean(todoRootId)} aria-pressed={Boolean(todoRootId)} onClick={()=>{if(!todoRootId){setTodoRootId('site-root');setInspectorMode('properties');setInspectorOpen(false)}}} className={'inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-md px-2 text-[11px] font-medium '+(todoRootId?'bg-white/10 text-white':'text-muted hover:text-white')}>Graph Navigation</button>
             </div>
             <button type="button" disabled={trace.running||Boolean(neoDagRun?.running)} onClick={()=>runCompileTrace(false)} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-line px-3 text-[11px] font-semibold text-white hover:bg-white/10 disabled:opacity-50"><Play className="size-3"/>{trace.running||neoDagRun?.running?'Checking…':'Compile'}</button>
           </>}

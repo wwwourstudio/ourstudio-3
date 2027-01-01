@@ -1,4 +1,6 @@
 import {parseMatrixGraphCommand,type MatrixGraphCommand,type MatrixDraftRecord} from '../matrixGraphDraft'
+import {SITE_BLUEPRINT_CARDS,siteBlueprintSpecs} from './blueprint'
+import type {ProjectGraphCommand} from './blueprint-types'
 import {sameProjectGraphIdentity,validProjectGraphIdentity,type ProjectGraphIdentity} from './identity'
 
 export type ProjectGraphDraft={schema:'ourstudio.project-graph-draft.v1';identity:ProjectGraphIdentity;revision:number;records:MatrixDraftRecord[]}
@@ -56,14 +58,27 @@ function checkedCommand(raw:MatrixGraphCommand):MatrixGraphCommand{
  if(!parsed||parsed.kind==='invalid'||parsed.kind!==raw.kind)throw Error('Project graph command rejected.')
  return parsed
 }
-export function applyProjectGraphCommand(draft:ProjectGraphDraft,identity:ProjectGraphIdentity,raw:MatrixGraphCommand,makeId=()=>projectGraphNodeId(identity)){
+export function applyProjectGraphCommand(draft:ProjectGraphDraft,identity:ProjectGraphIdentity,raw:ProjectGraphCommand,makeId=()=>projectGraphNodeId(identity)):{draft:ProjectGraphDraft;id:string;created:number;rootIds?:string[]}{
  if(!validateProjectGraphDraft(draft,identity))throw Error('Project graph identity or current draft invalid.')
+ if(raw.kind==='initialize-baseline'){
+  if(draft.revision!==0||draft.records.length)throw Error('Site baseline already exists or an existing graph must be preserved.')
+  const cards=siteBlueprintSpecs(raw,identity.rootId)
+  // Validate through the existing exact parser. A temporary envelope permits
+  // one atomic tree command; only the nine canonical card siblings are retained.
+  const proposal=applyProjectGraphCommand(draft,identity,{kind:'create',parent:identity.rootId,spec:{name:'Site blueprint batch envelope',children:cards}},makeId)
+  const envelope=proposal.id,records=proposal.draft.records.filter(r=>r.id!==envelope).map(r=>r.parent===envelope?{...r,parent:identity.rootId}:r)
+  // Feature references are resolved under the envelope first and retain the same IDs.
+  const next:ProjectGraphDraft={...proposal.draft,records},rootIds=records.filter(r=>r.parent===identity.rootId).map(r=>r.id)
+  if(rootIds.length!==9||!validateProjectGraphDraft(next,identity))throw Error('Site baseline rejected. No graph changed.')
+  return {draft:next,id:rootIds[0],created:records.length,rootIds}
+ }
+ const permanent=SITE_BLUEPRINT_CARDS.every(label=>draft.records.some(r=>r.parent===identity.rootId&&r.label===label))
  const command=checkedCommand(raw),next:ProjectGraphDraft={...draft,identity:{...identity},revision:draft.revision+1,records:structuredClone(draft.records)}
  let id='',created=0;const roots:string[]=[],r=resolver(draft)
  if(command.kind==='create'||command.kind==='create-many'){
   const groups=command.kind==='create'?[{parent:command.parent,spec:command.spec}]:command.graphs
   const parents=groups.map(g=>r.resolve(g.parent))
-  if(parents.some(p=>!p)||new Set(parents).size!==parents.length)throw Error('Choose exact distinct parents in this active project only.')
+  if(parents.some(p=>!p||permanent&&p===identity.rootId)||new Set(parents).size!==parents.length)throw Error('Choose exact distinct parents in this active project only.')
   function add(parent:string,s:Spec):string{
    const id=makeId(),requires=(s.requires??[]).map(q=>{const k=r.resolve(q);if(!k)throw Error('Dependency reference is outside this project or ambiguous.');return k})
    const record={id,parent,label:s.name,purpose:s.purpose??'',inputs:s.inputs??[],outputs:s.outputs??[],checks:s.checks??[],requires}
@@ -73,6 +88,7 @@ export function applyProjectGraphCommand(draft:ProjectGraphDraft,identity:Projec
  }else if(command.kind==='edit'){
   const target=r.resolve(command.target),record=next.records.find(n=>n.id===target)
   if(!record)throw Error('Only existing project nodes are editable; the site root cannot change.')
+  if(permanent&&record.parent===identity.rootId&&command.patch.label!==undefined&&command.patch.label!==record.label)throw Error('Permanent site card labels cannot change.')
   Object.assign(record,command.patch);id=record.id
  }
  if(!validateProjectGraphDraft(next,identity))throw Error('Project graph rejected: scope, duplicate names, missing references, cycles or capacity. No graph changed.')

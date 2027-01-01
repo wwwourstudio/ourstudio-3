@@ -1,4 +1,4 @@
-import {useMemo,useState,type ReactNode} from 'react'
+import {useMemo,useState} from 'react'
 import {Circle,Search} from 'lucide-react'
 import {StatusIcon,graphLabelTitle,GraphLabelDetails} from './DependencyGraphCanvas'
 import type {DepNode} from '../dependencyMap'
@@ -15,14 +15,28 @@ function Row({node,depth,onOpen,onDetails}:{node:DepNode;depth:number;onOpen:Ope
  <Pill node={node} onClick={()=>onDetails(node.errorCount?failing(node):node.id)}/><button type="button" onClick={()=>onDetails(node.id)} className="shrink-0 rounded-md border border-white/10 px-2.5 py-1.5 text-[11px] text-muted hover:bg-white/5 hover:text-white">Details</button>
  </div>{expanded&&node.children.length>0&&<ul className="mt-1.5 list-none space-y-1.5 border-l border-white/10 pl-2 sm:pl-4">{node.children.slice(0,limit).map(c=><Row key={c.id} node={c} depth={depth+1} onOpen={onOpen} onDetails={onDetails}/>)}{node.children.length>limit&&<li><button type="button" onClick={()=>setLimit(v=>v+100)} className="rounded-lg border border-line px-3 py-2 text-xs">Show {Math.min(100,node.children.length-limit)} more</button></li>}</ul>}</li>
 }
-// Both the Matrix overview and directory search the same live dependency root.
-export function MatrixGraphSearch({root,onOpen,onDetails,directoryHeading,children}:{root:DepNode;onOpen:Open;onDetails:Open;directoryHeading?:ReactNode;children?:ReactNode}){
- const [query,setQuery]=useState('');const hits=useMemo(()=>{if(!query.trim())return [];const q=query.trim().toLowerCase(),found:{node:DepNode;path:string}[]=[];const walk=(n:DepNode,p:string)=>{if(found.length>=200)return;const title=graphLabelTitle(n.label),path=p?p+' / '+title:title;if(n.label.toLowerCase().includes(q)||n.id.toLowerCase().includes(q))found.push({node:n,path});for(const c of n.children)walk(c,path)};walk(root,'');return found},[root,query])
+// One search card serves both display modes. The supplied root is always the
+// caller's authorized dependency tree, never a global/catalog lookup.
+export function MatrixGraphSearch({root,onOpen,onDetails,directoryName='Matrix'}:{root:DepNode;onOpen:Open;onDetails:Open;directoryName?:'Matrix'|'project'}){
+ const [query,setQuery]=useState('')
+ const hits=useMemo(()=>{if(!query.trim())return [];const q=query.trim().toLowerCase(),found:{node:DepNode;path:string}[]=[];const walk=(n:DepNode,p:string)=>{if(found.length>=200)return;const title=graphLabelTitle(n.label),path=p?p+' / '+title:title;if(n.label.toLowerCase().includes(q)||n.id.toLowerCase().includes(q))found.push({node:n,path});for(const c of n.children)walk(c,path)};walk(root,'');return found},[root,query])
  const open=(id:string)=>{setQuery('');onOpen(id)},details=(id:string)=>{setQuery('');onDetails(id)}
- return <div className="min-w-0" data-matrix-graph-search="true"><header className={directoryHeading?'mb-4 rounded-xl border border-white/10 bg-panel p-4':'mb-3'}>{directoryHeading}<div className={'relative '+(directoryHeading?'mt-3':'')}><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"/><input type="search" aria-label={directoryHeading?'Search graph navigation':'Search graphs'} placeholder="Search graphs…" value={query} onChange={e=>setQuery(e.target.value)} className="w-full rounded-lg border border-line bg-shell py-2 pl-9 pr-3 text-sm text-white"/></div></header>{query.trim()?<ul aria-label="Graph search results" className={'space-y-2 '+(!directoryHeading?'mb-4 max-h-52 overflow-y-auto overscroll-contain':'')}>{hits.map(({node,path})=><li key={node.id} className="flex items-center gap-2 rounded-lg border border-line bg-panel p-2"><div className="min-w-0 flex-1"><button className="w-full min-w-0 break-words text-left" type="button" onClick={()=>open(node.id)}><span className="block text-sm font-medium">{graphLabelTitle(node.label)}</span><span className="block break-words text-[10px] text-muted">{path}</span></button><GraphLabelDetails label={node.label}/></div><Pill node={node} onClick={()=>details(node.errorCount?failing(node):node.id)}/></li>)}{!hits.length&&<li className="text-muted text-xs">No matching dependency.</li>}</ul>:children}</div>
+ return <div className="mx-auto w-full max-w-4xl min-w-0" data-matrix-graph-search="true">
+  <header className="mb-3 rounded-xl border border-white/10 bg-panel p-4">
+   <h2 className="text-xl font-semibold text-white">Graph Search</h2>
+   <p className="mt-1 text-xs text-muted">Search the {directoryName} directory, open any graph, or select a status pill to find the exact component. Planned cards are not verified.</p>
+   <div className="relative mt-3"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"/>
+    <input type="search" aria-label="Search graphs" placeholder="Search graphs…" value={query} onChange={e=>setQuery(e.target.value)} className="w-full rounded-lg border border-line bg-shell py-2 pl-9 pr-3 text-sm text-white"/>
+   </div>
+  </header>
+  {query.trim()&&<ul aria-label="Graph search results" className="mb-3 max-h-[min(24dvh,13rem)] space-y-2 overflow-y-auto overscroll-contain">{hits.map(({node,path})=><li key={node.id} className="flex min-w-0 items-center gap-2 rounded-lg border border-line bg-panel p-2"><div className="min-w-0 flex-1"><button className="w-full min-w-0 break-words text-left" type="button" onClick={()=>open(node.id)}><span className="block text-sm font-medium">{graphLabelTitle(node.label)}</span><span className="block break-words text-[10px] text-muted">{path}</span></button><GraphLabelDetails label={node.label}/></div><Pill node={node} onClick={()=>details(node.errorCount?failing(node):node.id)}/></li>)}{!hits.length&&<li className="text-muted text-xs">No matching dependency.</li>}</ul>}
+ </div>
+}
+export function MatrixDirectory({root,selectedId,onOpen,onDetails}:{root:DepNode;selectedId:string;onOpen:Open;onDetails:Open}){
+ return <section aria-label="Graph Navigation" className="mx-auto w-full max-w-4xl min-w-0"><ul className="list-none space-y-2"><Row key={root.id} node={root} depth={0} onOpen={onOpen} onDetails={onDetails}/></ul><p className="sr-only">Selected component {selectedId}</p></section>
 }
 export function MatrixNavigation({root,selectedId,onOpen,onDetails,directoryName='Matrix'}:{root:DepNode;selectedId:string;onOpen:Open;onDetails:Open;directoryName?:'Matrix'|'project'}){
- return <section aria-label="Graph Navigation" className="mx-auto w-full max-w-4xl min-w-0"><MatrixGraphSearch root={root} onOpen={onOpen} onDetails={onDetails} directoryHeading={<><h2 className="text-xl font-semibold text-white">Graph Navigation</h2><p className="mt-1 text-xs text-muted">Expand the {directoryName} directory, open any graph, or select a status pill to find the exact component. Planned cards are not verified.</p></>}><ul className="list-none space-y-2"><Row key={root.id} node={root} depth={0} onOpen={onOpen} onDetails={onDetails}/></ul></MatrixGraphSearch><p className="sr-only">Selected component {selectedId}</p></section>
+ return <div className="min-w-0"><MatrixGraphSearch root={root} onOpen={onOpen} onDetails={onDetails} directoryName={directoryName}/><MatrixDirectory root={root} selectedId={selectedId} onOpen={onOpen} onDetails={onDetails}/></div>
 }
 export function MatrixComponentDetails({node,lookup,onOpen,onDetails,onSource,onGraphAuthoring}:{node:DepNode;lookup:Record<string,DepNode>;onOpen:Open;onDetails:Open;onSource?:()=>void;onGraphAuthoring?:(prompt:string)=>void}){
  const [limit,setLimit]=useState(100)

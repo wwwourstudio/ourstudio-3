@@ -3,7 +3,7 @@ import {sha256} from '../releaseProtocol'
 import {emptyProjectGraph,validateProjectGraphDraft,type ProjectGraphDraft} from './draft'
 import {assertProjectGraphAccess,type ProjectGraphAccess} from './identity'
 import {runNeoProjectGraphDraft} from './run'
-import type {MatrixGraphCommand} from '../matrixGraphDraft'
+import type {ProjectGraphCommand} from './blueprint-types'
 const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true})
 type MutationReceipt={kind:'neo-graph-edit';workerId:string;receiptDigest:string}|{kind:'restore-exact-revision';sourceRevision:number;sourceDigest:string}
 type Snapshot={draft:ProjectGraphDraft;receipt:MutationReceipt|null}
@@ -69,7 +69,7 @@ export async function openProjectGraphStore(access:ProjectGraphAccess){
    identity,
    read,
    readRevision,
-   async apply(expectedRevision:number,command:MatrixGraphCommand,signal:AbortSignal,onStart?:(id:string)=>void){
+   async apply(expectedRevision:number,command:ProjectGraphCommand,signal:AbortSignal,onStart?:(id:string)=>void){
     check();await access.revalidate();const prior=await read()
     if(prior.draft.revision!==expectedRevision||signal.aborted)throw Error('Stale or cancelled project graph request.')
     const result=await runNeoProjectGraphDraft(access,prior.draft,command,signal,onStart);check()

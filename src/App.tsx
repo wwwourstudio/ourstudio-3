@@ -15,7 +15,6 @@ import {runGithubAudit} from './neoGithubAuditClient'
 import {GithubAuditCard} from './GithubAuditCard'
 import {runDojoResearch} from './neoResearchClient'
 import {appendGoalLedger} from './localGoalLedger'
-import {LiveDojoPass} from './components/LiveDojoPass'
 import {parseGoalPass,verifyGoalUndo,type GoalPass,type GoalPassReceipt} from './localGoalPass'
 import {runLocalGoalPass} from './localGoalPassClient'
 import {responsiveGeometryCandidates,verifyGeometryRepair} from './responsiveGeometryRepair'
@@ -51,7 +50,7 @@ import {WorkspaceEditor} from './components/WorkspaceEditor'
 import {ProjectPreviewCanvas} from './components/ProjectPreviewCanvas'
 import {ProjectChatTranscript,ProjectChatControls} from './components/ProjectChatSurface'
 import {useAccountDepContext} from './useAccountDepContext'
-import {useProjectGraphWorkspace} from './project-graph/useProjectGraphWorkspace'
+import {useOwnedProjectGraphWorkspace} from './project-graph/useProjectGraphWorkspace'
 import {ProjectGraphMapSurface,ProjectGraphChatTurns} from './project-graph/ProjectGraphSurface'
 import {parseProjectGraphRequest} from './project-graph/plan'
 import {sourceProjectEditPrompt} from './sourceProjectGraph'
@@ -405,8 +404,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     setAuthModalOpen(true)
   }
   useEffect(()=>{if(OWNER_LOCAL_ONLY||!isSystemGraphLocation(window.location))return;if(!authUser){setAuthModalView('signin');setAuthModalOpen(true);return}if(verifiedAccountReady&&verifiedPlatformAdmin&&privateAdminOwner!==authUser.uid){setAuthModalOpen(false);openPrivateAdmin()}},[authUser?.uid,verifiedAccountReady,verifiedPlatformAdmin,privateAdminOwner,systemRouteEpoch,openPrivateAdmin])
-  const cloudHydratedRef = useRef(false)
-  const projectGraphWorkspace=useProjectGraphWorkspace({user:authUser,projectId:activeProjectId,projectName:projectDisplayName(activeProject),allowed:Boolean(authUser&&verifiedAccountReady&&cloudHydratedRef.current&&privateAdminOwner!==authUser.uid&&workspaceView==='builder'),currentProjectId:()=>activeProjectIdRef.current})
+  const {cloudHydratedRef,projectGraphWorkspace}=useOwnedProjectGraphWorkspace(authUser,activeProject,activeProjectId,!!(authUser&&verifiedAccountReady&&privateAdminOwner!==authUser.uid&&workspaceView==='builder'),()=>activeProjectIdRef.current)
   const cloudSaveTimerRef = useRef<number | null>(null)
   const runTimersRef = useRef<number[]>([])
   const runIntervalRef = useRef<number | null>(null)
@@ -4077,7 +4075,6 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
       }}
     />} chat={systemUser?<WorkspaceSystemChat systemUser={systemUser} systemScope={systemScope} sourceProjectSite={sourceProjectSite} getToken={privateAdminToken} setMobilePanel={setMobilePanel} onClose={()=>closePrivateAdmin()}/>:<>
         <ProjectChatTranscript scrollRef={chat}>
-            {hasDraft&&!logoStudioOpen&&<LiveDojoPass busy={localBuildBusy||Boolean(activeRun)} disabled={!goalPassOwnerReady(auth.currentUser?.uid??null)} onRun={text=>{if(prompt.trim()||repairDraftRef.current||localMessagesRef.current.some(m=>m.repairQuestion&&!m.clarifySubmitted&&m.clarifyingQuestions?.length&&resolveRepairQuestion(siteRef.current,activeProjectIdRef.current,currentRef.current,m.repairQuestion))){setNotice('Finish or cancel the current chat input first. Your unsent prompt is preserved.');return false}const plan=parseGoalPass(text,siteRef.current);if(!plan){setNotice('This goal is outside the qualified local graph recipes. No changes made.');return false}void executeGoalPass(text,plan);return true}}/>}
             {messages.length === 0 && !activeRun && (
               <Assistant showLabel>
                 <p className="leading-relaxed text-muted">{hasDraft ? 'Your saved website draft is ready to preview. Use Edit to select or rearrange its elements.' : activeProject.initialPrompt ? 'Planning has not finished. Your original prompt is saved below; send it when you are ready to resume.' : 'Describe what you would like to build. We will clarify the missing details before building.'}</p>

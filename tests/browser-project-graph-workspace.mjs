@@ -19,10 +19,16 @@ try{
  assert.equal(await chat.getByText(/Observed graph-record worker start/).count(),0)
  await send('Approve graph plan '+a);await revision(1)
  await panel.getByRole('button',{name:'Booking',exact:false}).first().waitFor()
+ const search=panel.getByRole('searchbox',{name:'Search graphs'}),hits=panel.getByRole('list',{name:'Graph search results'})
+ await search.fill('Booking');await hits.getByRole('button',{name:/Booking/}).first().waitFor()
+ await search.fill('Super Admin');await hits.getByText('No matching dependency.').waitFor();await search.fill('Matrix');await hits.getByText('No matching dependency.').waitFor()
+
  assert.equal(await chat.getByText(/Observed graph-record worker start/).count(),1)
  assert.match(await chat.innerText(),/No executable source, site or provider changed/)
  await select.selectOption('proj-workspace-b');await tab.click();await revision(0)
  assert.match(await panel.innerText(),/Beta Studio/);assert.equal(await panel.getByRole('button',{name:/^Booking\b/}).count(),0)
+ assert.equal(await search.inputValue(),'');await search.fill('Booking');await hits.getByText('No matching dependency.').waitFor();await search.fill('')
+
  await send('Approve graph plan '+a);await chat.getByText(/unavailable or stale for this project/).waitFor()
  await tab.click(); // explicit reopen/reset if same tab
  const b=await review('Plan a workflow for Contact form under Project graph; input owner-approved fields; output inquiry record; check approved field list')
