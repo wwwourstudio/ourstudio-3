@@ -1,0 +1,22 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,mkdirSync,writeFileSync,rmSync,realpathSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {createHash} from 'node:crypto'
+import {buildExactSourceModuleGraph} from '../src/server/sourceModuleGraphReader'
+import {createLocalSourceInventoryPager} from '../src/server/localSourceInventoryPager'
+import {inventoryDigest,verifySourceInventoryIndex,verifySourceInventoryPage,sourceInventoryPageForStart} from '../src/sourceInventoryPageContract'
+import {reconstructExactSourceInventory,createExactSourceInventoryPager} from '../src/sourceInventoryPageBuilder'
+import {openBrowserSourceInventoryPager} from '../src/browserSourceInventoryPager'
+import {verifySourceInventoryPageBytes} from '../src/sourceInventoryPageBytes'
+const blob=(s:string)=>createHash('sha1').update('blob '+Buffer.byteLength(s)+'\0'+s).digest('hex'),revision='a'.repeat(40),tree='b'.repeat(40)
+test('actual native source inventory index preserves every region, function, import and tracked metadata hash; lazy exact pages independently verify and are bounded',async t=>{
+ const dir=realpathSync(mkdtempSync(join(tmpdir(),'inventory-page-test-')));t.after(()=>rmSync(dir,{recursive:true,force:true}));mkdirSync(join(dir,'src'));const source=Array.from({length:180},(_,i)=>`export function fn${i}(){if(${i}>0){return ${i}}return 0}\n`).join('')+'// Unicode 😀\n',contents={'src/A.ts':source,'src/B.ts':'import {fn0} from "./A"; export const value=fn0();','README.md':'metadata only'};for(const [path,text] of Object.entries(contents))writeFileSync(join(dir,path),text);const manifest={revision,tree,files:Object.entries(contents).map(([path,text])=>({path,sha:blob(text),mode:'100644' as const}))},signal=new AbortController().signal,graph=buildExactSourceModuleGraph(dir,manifest,signal);assert(graph&&graph.regionCount!>400)
+ const server=await createLocalSourceInventoryPager(dir,manifest,signal);assert(server);const {index,pin}=server;assert.equal(index.sourceGraphDigest,await inventoryDigest(graph));assert.equal(index.regionCount,graph.regionCount);assert.equal(index.functionCount,graph.functionCount);assert.equal(index.manifestFileCount,3);assert(!('regions' in index.files[0]));assert(JSON.stringify(index).length<JSON.stringify(graph).length)
+ const requests=index.files.flatMap(f=>f.pages.map(a=>({...pin,path:f.path,ordinal:a.ordinal}))),all=[];for(const r of requests)all.push(await server.loadPage(r));assert.deepEqual(await reconstructExactSourceInventory(index,pin,all),graph);assert.equal(await reconstructExactSourceInventory(index,pin,all.slice(1)),null);assert.equal(await reconstructExactSourceInventory(index,pin,[all[0],...all.slice(0,-1)]),null)
+ const changed=structuredClone(index);changed.files[0].pages[0].end++;assert.equal(await verifySourceInventoryIndex(changed,pin),null);const forged=structuredClone(all[0]);forged.records[0].sha256='e'.repeat(64);assert.equal(await verifySourceInventoryPage(index,requests[0],forged),null);await assert.rejects(server.loadPage({...requests[0],tree:'f'.repeat(40)}));await assert.rejects(server.loadPage({...requests[0],path:'../secret'}))
+ const file={schema:'ourstudio.protected-source-file.v1' as const,path:'src/A.ts',revision,tree,blob:blob(source),text:source};assert(await verifySourceInventoryPageBytes(index,requests[0],all[0],file));assert(!await verifySourceInventoryPageBytes(index,requests[0],all[0],{...file,text:source+'x'}));const a=index.files.find(f=>f.path==='src/A.ts')!;assert.equal(sourceInventoryPageForStart(index,a.path,a.pages[1].start)?.ordinal,1)
+ let reads=0;const browser=await openBrowserSourceInventoryPager(index,pin,async(r,s)=>{reads++;return server.loadPage(r,s)},{maxResidentPages:2,current:()=>true});const first=await browser.page(a.path,0);first.records[0].sha256='f'.repeat(64);assert.deepEqual(await browser.page(a.path,0),all[0]);assert.equal(reads,1);await browser.page(a.path,1);await browser.page(a.path,2);assert.equal(browser.stats().residentPages,2);assert(browser.stats().residentRegions<=200);assert(!browser.stats().fullyHydrated);await browser.page(a.path,0);assert.equal(reads,4);assert.deepEqual(await browser.region(a.path,a.pages[1].start),all[1].records[0]);browser.close();await assert.rejects(browser.page(a.path,1));server.close();await assert.rejects(server.loadPage(requests[0]))
+ const legacy={...graph};delete legacy.regionCount;await assert.rejects(createExactSourceInventoryPager(legacy))
+})

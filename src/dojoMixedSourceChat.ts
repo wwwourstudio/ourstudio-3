@@ -1,3 +1,5 @@
+import type {MixedSourceHistory} from './ownerMixedSourceArchive'
+import {confirmMixedSourceWithArchive,readCurrentMixedSourceHistory} from './confirmMixedSourceArchive'
 import type {User} from 'firebase/auth'
 import type {Site} from './builderData'
 import type {SourceModuleGraph} from './sourceModuleGraph'
@@ -35,9 +37,15 @@ export async function prepareMixedSource(s:Scope,sourceDigest:string,moduleDiges
  if(!source||!module||source.candidateRepairLink)throw Error('Select one current original source replacement and one synthesized module.')
  return reviewMixedSourceAssembly({schema:'ourstudio.mixed-source-assembly-input.v1',source,module},{owner:s.user.uid,site:s.site,graph:s.graph,readDraft:a.store.read,current,signal:s.signal,sourcePorts:ports})
 })}
+/** Restore current, confirmed evidence only. No compilation, reservation,
+ * new worker, release or raw transcript duplication occurs on reload. */
+export async function recoverLatestMixedSource(s:Scope):Promise<{review:MixedSourceAssembly;history:MixedSourceHistory}|null>{
+ const current=()=>s.current()&&!s.signal.aborted&&auth.currentUser===s.user&&s.user.emailVerified
+ if(!current()||!await checkOwnerAdminGraphAccess(s.user)||!current())return null
+ return readCurrentMixedSourceHistory(s.user.uid,current,{sourceRevision:s.graph.revision,sourceTree:s.graph.tree,matrixRevision:s.revision},(a,b)=>prepareMixedSource(s,a,b))
+}
 export async function compileReviewedMixedSource(s:Scope,sourceDigest:string,moduleDigest:string,review:MixedSourceAssembly){
  const exact=await prepareMixedSource(s,sourceDigest,moduleDigest);if(exact.digest!==review.digest||!s.current()||s.signal.aborted)throw Error('Review changed. Prepare again.')
- const result=await import('./ownerSourceCiClient').then(m=>m.qualifyOwnerMixedSource(s.user,exact,s.signal))
- const after=await prepareMixedSource(s,sourceDigest,moduleDigest);if(after.digest!==exact.digest||!s.current()||s.signal.aborted)throw Error('Current private Matrix or child evidence changed. Compiler result not adopted.')
- return result
+ const current=()=>s.current()&&!s.signal.aborted&&auth.currentUser===s.user&&s.user.emailVerified
+ return confirmMixedSourceWithArchive(s.user.uid,exact,current,()=>import('./ownerSourceCiClient').then(m=>m.qualifyOwnerMixedSource(s.user,exact,s.signal)),()=>prepareMixedSource(s,sourceDigest,moduleDigest))
 }

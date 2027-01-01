@@ -40,7 +40,7 @@ export async function reviewMixedSourceAssembly(raw:MixedSourceAssemblyInput,ctx
  return {...body,digest:await sha256(canonicalJson(body))}
 }
 export async function verifyMixedSourceAssembly(raw:MixedSourceAssembly,ctx:MixedSourceScope){try{return canonicalJson(raw)===canonicalJson(await reviewMixedSourceAssembly(raw.input,ctx))}catch{return false}}
-export function validMixedSourceCompileReceipt(raw:unknown,assembly:MixedSourceAssembly):raw is MixedSourceCompileReceipt{
+export function validMixedSourceCompileReceipt(raw:unknown,assembly:Pick<MixedSourceAssembly,'digest'|'sourceRevision'|'sourceTree'>):raw is MixedSourceCompileReceipt{
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).sort().join(',')!=='assemblyDigest,diagnostics,manifestDigest,outputDigest,publishAuthorized,schema,sourceChanged,sourceRevision,sourceTree,status,total')return false
  const r=raw as MixedSourceCompileReceipt
  return r.schema==='ourstudio.mixed-source-assembly-compile.v1'&&r.assemblyDigest===assembly.digest&&r.sourceRevision===assembly.sourceRevision&&r.sourceTree===assembly.sourceTree&&hex(r.manifestDigest)&&r.sourceChanged===false&&r.publishAuthorized===false&&validLeafCompileReceipt({schema:'ourstudio.source-leaf-compile.v1',revision:r.sourceRevision,tree:r.sourceTree,candidateDigest:r.assemblyDigest,status:r.status,total:r.total,diagnostics:r.diagnostics,outputDigest:r.outputDigest,sourceChanged:false})
