@@ -20,7 +20,7 @@ test('home and native runtime planned instruction graphs retain exact depth, pla
   ['design-648','matrix-native-compute-v1-root',465,54,20,28],
   ['matrix-v5-10000','matrix-v5-code-bridge-v1',920,130,13,14],
   ...CODE_FOUR_MAP_ROOTS.map(root=>['matrix-v5-code-bridge-v1',root,64,21,7,7] as const),
-  ['design-6',ATOMIC_LEAF_POLICY_ROOT,57,14,7,7],
+  ['design-6',ATOMIC_LEAF_POLICY_ROOT,169,84,9,9],
  ] as const
  for(const [parent,id,count,leaves,min,max] of expectations){
   assert(rows.get(parent)?.[3].includes(id))

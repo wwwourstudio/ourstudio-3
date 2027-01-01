@@ -23,12 +23,12 @@ export function useWorkspaceSystemPresentation(systemUser:User|null,systemScope:
   return {value:initial,label:kind==='className'?'CSS classes':'Text',actionLabel:'Prepare change with Dojo',onCommit:value=>{const prompt=systemScope.matrixRuntime?.sourceProjectEditPrompt(element,value,kind);if(!prompt)return false;systemScope.askDojo(prompt);setMobilePanel('chat');return true}}
  }
  function openSystemLogComponent(entry:LogEntry){
-  const id=entry.depNodeId;if(!id||!sourceTree.nodeMap[id]){setNotice('This diagnostic has no exact mapped component yet. Audit the source graph first.');return}
+  const id=entry.depNodeId;if(!id||!sourceTree.nodeMap[id]){const runtime=systemScope.matrixRuntime,path=id&&runtime?.pathFromModuleId(id);if(path&&systemScope.sourceDiagnostics?.moduleGraph?.files.some(f=>f.path===path)){systemScope.inspectSourceFile(path);setSourceDrawerOpen(false);setMobilePanel('preview');return}setNotice('This diagnostic has no exact mapped component yet. Audit the source graph first.');return}
   systemScope.selectElement(id);systemScope.navigate('dependencies');setSourceMapFocusKey(v=>v+1);setSourceDrawerOpen(false);setMobilePanel('preview')
  }
  function inspectCompilerDiagnostic(id:string){
   if(sourceTree.nodeMap[id]){systemScope.selectElement(id);systemScope.navigate('dependencies');setSourceMapFocusKey(n=>n+1);setMobilePanel('preview')}
-  else setNotice('This compiler diagnostic has no exact mapped component yet. Audit source first.')
+  else {const runtime=systemScope.matrixRuntime,path=runtime?.pathFromModuleId(id);if(path&&systemScope.sourceDiagnostics?.moduleGraph?.files.some(f=>f.path===path)){systemScope.inspectSourceFile(path);setMobilePanel('preview')}else setNotice('This compiler diagnostic has no exact mapped component yet. Audit source first.')}
  }
  function inspectGraphElement(id:string){
   if(id.startsWith('generated-code:')){systemScope.inspectGenerated(id.slice(15));setMobilePanel('preview');return}
