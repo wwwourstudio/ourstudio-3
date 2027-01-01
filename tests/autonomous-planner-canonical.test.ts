@@ -14,7 +14,7 @@ test('old ordered seed is exact; only one existing parent edge and 105 new stabl
  assert.equal(MATRIX_SEED.length,2673+extensionRows.length)
  const old=MATRIX_SEED.slice(0,2568).map(row=>{const additions=[...(extensionParentAppend[row[0]]??[]),...(row[0]==='matrix-v5-189'?[AUTONOMOUS_PLANNER_ROOT]:[])];return additions.length?[...row.slice(0,3),row[3].filter(id=>!additions.includes(id)),...row.slice(4)]:row})
  assert.equal(digest(old),'2bf82832a86bdad12a09e991aa978012a2949ab300d8b958ef110cc68addee84')
- assert.deepEqual(MATRIX_SEED.slice(2568,2673),autonomousPlannerRows)
+ assert.deepEqual(MATRIX_SEED.slice(2568,2673).map(row=>row[0]===AUTONOMOUS_PLANNER_ROOT?[...row.slice(0,3),row[3].filter(id=>!(extensionParentAppend[row[0]]??[]).includes(id)),...row.slice(4)]:row),autonomousPlannerRows)
  const parent=MATRIX_SEED.find(r=>r[0]==='matrix-v5-189')!
  assert.equal(parent[3].at(-1),AUTONOMOUS_PLANNER_ROOT)
  const tree=buildMatrixGraph(attachment),root=find(tree,AUTONOMOUS_PLANNER_ROOT)!
@@ -25,7 +25,7 @@ test('old ordered seed is exact; only one existing parent edge and 105 new stabl
   if(!n.children.length){terminals++;assert.equal(d,7)}
   for(const dep of n.requirementIds??[])assert.equal(matrixScope(dep,EMPTY_MATRIX_DRAFT),'protected')
   const c=n.matrixContract!
-  return [n.id===AUTONOMOUS_PLANNER_ROOT?n.label.replace(/ \(Axiom\)$/,''):n.label,c.purpose,c.inputs,c.outputs,c.checks,n.requirementIds??[],n.children.map(child=>walk(child,d+1))]
+  return [n.id===AUTONOMOUS_PLANNER_ROOT?n.label.replace(/ \(Axiom\)$/,''):n.label,c.purpose,c.inputs,c.outputs,c.checks,n.requirementIds??[],n.children.filter(child=>!(extensionParentAppend[n.id]??[]).includes(child.id)).map(child=>walk(child,d+1))]
  }
  assert.equal(digest(walk(root,1)),'df657572a631e1a2d831648f3876a93ce60ceb4fa7f865e5da93dcff655d6ea2')
  assert.equal(count,105);assert.equal(terminals,39);assert(validateMatrixDraft(EMPTY_MATRIX_DRAFT))

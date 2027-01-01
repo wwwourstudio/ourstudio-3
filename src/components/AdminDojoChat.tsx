@@ -3,7 +3,7 @@ import {useNaturalGraphReview} from './useNaturalGraphReview'
 import {AdminDojoRowEvidence} from './AdminDojoRowEvidence'
 import {matrixRequestOpening,sendOwnerMatrixRequest,parseOwnerMatrixRequest,type OwnerMatrixGraphCallback} from '../naturalGraphPlannerChat'
 import {CompactAdminTask,DojoMessageOutcome,ChatDisclosure,TechnicalQuestion,plainDojoReply,type Row} from './AdminDojoPresentation'
-import {parseNewModuleCommand} from '../sourceModuleCreation'
+import {parseModuleOrGraphOperationCommand} from '../sourceModuleCreation'
 import {parseMatrixGraphManifest,validMatrixGraphManifestFile,isMatrixGraphManifestFile,wantsMatrixGraphManifestImport,MATRIX_GRAPH_MANIFEST_ACCEPT,type MatrixGraphCommand} from '../matrixGraphDraft'
 import {dojoConversationGraph} from '../dojoConversationGraph'
 import {WORKFLOW_LIBRARY,parseWorkflowChatCommand,workflowTaskLabel} from '../workflowLibrary'
@@ -135,11 +135,11 @@ export function AdminDojoChat({getToken,onClose,embedded=false,ownerGraphUser,ma
  async function send(text:string,manifestCommand?:Extract<MatrixGraphCommand,{kind:'create-many'}>){
   if(!ready||busy||failed||!text.trim()||manifestCommand&&(!ownerGraphUser||auth.currentUser!==ownerGraphUser||!ownerGraphUser.emailVerified))return
   const displayQuestion=text.trim(),dotMarked=/^\[Dot\]\s+/i.test(displayQuestion);text=dotMarked?displayQuestion.replace(/^\[Dot\]\s+/i,''):displayQuestion;if(!text)return;setPendingQuestion(displayQuestion)
-  const moduleCommand=ownerGraphUser?parseNewModuleCommand(text):null
+  const moduleCommand=ownerGraphUser?parseModuleOrGraphOperationCommand(text):null
   if(moduleCommand){setInput('');const user=ownerGraphUser!,c=new AbortController();controller.current=c;setBusy(true);const current=()=>mounted.current&&!c.signal.aborted&&auth.currentUser===user&&user.emailVerified
    const report=(reply:string,speaker?:string)=>{if(current())setRows(old=>[...old,{question:'',reply,speaker,nodes:[]}])}
-   setRows(old=>[...old,{question:displayQuestion,reply:'I am preparing your exact module request. This is candidate-only work.',nodes:[]}])
-   try{if(!memoryReady||!sourceSite)throw Error('Protected source and encrypted owner archive must be ready.');await import('../dojoModuleCreationChat').then(m=>m.executeModuleCreationChat(moduleCommand,user,moduleGraph??null,current,c.signal,report))}catch(e){report(e instanceof Error?e.message:'Module candidate unavailable.')}finally{if(mounted.current&&controller.current===c)setBusy(false)}return
+   setRows(old=>[...old,{question:displayQuestion,reply:'Checking the requested operation. Any code changes stay candidate-only.',nodes:[]}])
+   try{await import('../dojoModuleCreationChat').then(m=>m.executeModuleCreationChat(moduleCommand,user,moduleGraph??null,current,c.signal,report,Boolean(memoryReady&&sourceSite)))}catch(e){report(e instanceof Error?e.message:'Module candidate unavailable.')}finally{if(mounted.current&&controller.current===c)setBusy(false)}return
   }
   const selectedEdit=ownerGraphUser?text.match(/^(?:change|replace|update) (?:this|the selected|selected) (text|label|className|CSS classes) to "([^"\r\n]+)"[.!?]?$/i):null
   if(selectedEdit){const element=selectedSourceElement,request=element&&sourceProjectSelectionRequest(element,selectedEdit[2]),wantsClass=/class/i.test(selectedEdit[1]);if(!request||wantsClass!==(request.kind==='className')){setInput('');setRows(old=>[...old,{question:displayQuestion,reply:'This selected element does not have a qualified exact static '+(wantsClass?'class':'text')+' binding. Open Edit to see available controls. Nothing changed.',nodes:[]}]);return}text='Change the '+(request.kind??'label')+' "'+request.before+'" to "'+request.after+'" in '+request.path}

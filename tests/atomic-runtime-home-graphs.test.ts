@@ -14,6 +14,7 @@ test('home and native runtime planned instruction graphs retain exact depth, pla
  const expectations=[
   ['design-3','matrix-v5-home-v1',377,184,7,8],
   ['design-648','matrix-native-compute-v1-root',465,54,20,28],
+  ['matrix-v5-10000','matrix-v5-code-bridge-v1',270,130,8,9],
  ] as const
  for(const [parent,id,count,leaves,min,max] of expectations){
   assert(rows.get(parent)?.[3].includes(id))

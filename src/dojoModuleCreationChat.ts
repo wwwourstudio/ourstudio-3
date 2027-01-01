@@ -1,11 +1,13 @@
 import type {User} from 'firebase/auth'
 import type {SourceModuleGraph} from './sourceModuleGraph'
-import {parseNewModuleCommand} from './sourceModuleCreation'
+import {parseModuleOrGraphOperationCommand} from './sourceModuleCreation'
 import {runNeoComponentModel} from './runNeoComponentModel'
 import {runDojoModuleCreation} from './runDojoModuleCreation'
 import {openOwnerModuleCreationArchive} from './ownerModuleCreationArchive'
 import {qualifyOwnerModuleCreation} from './ownerSourceCiClient'
-export async function executeModuleCreationChat(command:NonNullable<ReturnType<typeof parseNewModuleCommand>>,user:User,graph:SourceModuleGraph|null,current:()=>boolean,signal:AbortSignal,report:(message:string,speaker?:string)=>void){
+export async function executeModuleCreationChat(command:NonNullable<ReturnType<typeof parseModuleOrGraphOperationCommand>>,user:User,graph:SourceModuleGraph|null,current:()=>boolean,signal:AbortSignal,report:(message:string,speaker?:string)=>void,candidateReady=true){
+ if(command.kind==='graph-operation-list'||command.kind==='graph-operation-help'||command.kind==='graph-operation-invalid'||command.kind==='graph-operation-run'){if(command.kind==='graph-operation-run'&&!candidateReady)throw Error('Protected source and encrypted owner archive must be ready.');return import('./dojoGraphOperationChat').then(m=>m.executeGraphOperationChat(command,user,graph,current,signal,report))}
+ if(!candidateReady)throw Error('Protected source and encrypted owner archive must be ready.')
  if(command.kind==='invalid'){report('Use Synthesize component module: with a typed component-model goal and first importer range, Create source module: {"path":"src/components/NewModule.ts","content":"exact TypeScript","importer":{"id":"source-region:...","code":"exact replacement"}} or Compile source module: followed by its reviewed digest.');return}
  if(!current()||signal.aborted)throw Error('Owner session unavailable.')
  const archive=await openOwnerModuleCreationArchive(user.uid,current)

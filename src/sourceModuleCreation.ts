@@ -47,3 +47,6 @@ export function validNewModuleReceipt(x:unknown,c:NewModuleCandidate,digest:stri
  const r=x as NewModuleCompileReceipt
  return r.schema==='ourstudio.source-module-creation-compile.v1'&&r.revision===c.revision&&r.tree===c.tree&&r.candidateDigest===digest&&hex(r.manifestDigest)&&r.createdPath===c.creation.path&&r.createdBlob===c.creation.blob&&r.importerPath===c.importer.path&&gitHash(r.importerBlob)&&hex(r.outputDigest)&&r.sourceChanged===false&&r.publishAuthorized===false&&Number.isSafeInteger(r.total)&&r.total>=0&&r.total<=10000&&r.status===(r.total===0?'clean':'diagnostics')&&Array.isArray(r.diagnostics)&&r.diagnostics.length===Math.min(12,r.total)&&r.diagnostics.every(d=>d&&typeof d.path==='string'&&Number.isSafeInteger(d.line)&&Number.isSafeInteger(d.column)&&Number.isSafeInteger(d.code)&&['relative-import','review'].includes(d.repair))
 }
+
+import {parseGraphOperationRequest} from './graphOperationCatalog'
+export const parseModuleOrGraphOperationCommand=(text:string)=>parseGraphOperationRequest(text)??parseNewModuleCommand(text)
