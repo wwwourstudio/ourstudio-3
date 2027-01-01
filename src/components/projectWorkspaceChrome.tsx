@@ -1,3 +1,4 @@
+import {selectWorkspaceProps as selectProps} from './selectWorkspaceProps'
 import type {ComponentProps} from 'react'
 import type {User} from 'firebase/auth'
 import {WorkspaceSystemDrawers} from './WorkspaceSystemDrawers'
@@ -12,9 +13,6 @@ import {WorkspaceOrdinaryNotifications} from './WorkspaceOrdinaryNotifications'
 
 export type WorkspaceChromeScope=ComponentProps<typeof WorkspaceBuilderHeader>&ComponentProps<typeof WorkspaceSitePublishReview>&ComponentProps<typeof WorkspaceSiteAccountDialog>&ComponentProps<typeof WorkspaceSelectionActionsMenu>&ComponentProps<typeof WorkspaceOrdinaryNotifications>&{systemUser:User|null;systemPresentation:ComponentProps<typeof WorkspaceSystemDrawers>['presentation'];historyOpen:boolean}
 
-function selectProps<T,K extends keyof T>(scope:T,...keys:K[]):Pick<T,K>{
- return Object.fromEntries(keys.map(key=>[key,scope[key]])) as Pick<T,K>
-}
 export function projectWorkspaceChrome(scope:WorkspaceChromeScope){
  const {privateAdminActive,systemUser,systemScope,systemPresentation,historyOpen,setHistoryOpen,versions,current,rollbackToVersion,setNotice,setPublishConnectionsOpen,setPublishTarget,setPublishModalOpen}=scope
  const header=<WorkspaceBuilderHeader {...selectProps(scope,'projectsRef','accountRef','privateAdminActive','activeProject','activeProjectId','verifiedPlatformAdmin','authUser','projects','verifiedAccountReady','cloudHydratedRef','current','projectsOpen','setProjectsOpen','renamingActiveProject','setRenamingActiveProject','editingProjectName','setEditingProjectName','renameActiveProject','systemScope','openPrivateAdmin','adminRouteAttempt','setPrivateAdminOwner','switchProject','setMapInitialTodo','setIsolatedDepNodeId','setMapFocusKey','setMobilePanel','setDrawerOpen','setDrawerView','navigateWorkspace','showRouteLoader','deleteProject','finishHomePlanning','setHistoryOpen','downloadPrivateBackup','importPrivateBackup','accountOpen','setAccountOpen','cloudStatus','publishProgress','publishCompletion','openCurrentReleaseReview','setNotice','setPublishProgress','setPublishCompletion','setPublishTarget','siteRef','currentRef','setPublishConnectionsOpen','setPublishModalOpen','privateAdminToken','closePrivateAdmin','openAuthModal','openSiteTodo','setTourOpen')}/>
