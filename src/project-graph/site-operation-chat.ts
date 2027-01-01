@@ -14,6 +14,6 @@ export async function handleProjectSiteOperation(request:Extract<SiteOperationRe
  const saved=await store.runSiteOperation(request.input,selected,current,signal,id=>{if(current())report('Dispatched exact rendered site leaf to Neo · '+id,'Neo')})
  if(current()&&saved.receipt?.kind==='neo-site-color-candidate'){
   onSaved(saved)
-  report('Neo verified the exact site color candidate for '+saved.receipt.request.leafId+' ('+saved.receipt.edit.value+'). Candidate receipt '+saved.receipt.receiptDigest+' saved and read back. No website, executable source or provider changed.')
+  report('Neo verified the exact site color candidate for '+saved.receipt.request.leafId+' ('+saved.receipt.edit.value+'). Candidate receipt '+saved.receipt.receiptDigest+' saved and read back. No website, executable source or provider changed. To apply this exact candidate to the draft, send Adopt site candidate '+saved.receipt.receiptDigest+'. This does not publish.')
  }
 }

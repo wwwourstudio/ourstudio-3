@@ -4,6 +4,8 @@ import {projectDisplayName} from '../projectDisplayName'
 import type {Site} from '../builderData'
 import {initializeProjectBaseline} from './initialize'
 import {type SavedSiteDescriptor} from './site-operation-contract'
+import {adoptReviewedSiteCandidate} from './site-adoption'
+import type {SiteAdoptionPort} from './site-adoption-contract'
 import {handleProjectSiteOperation} from './site-operation-chat'
 import {admitSiteOperationReview,proposeSiteOperationReview,type SiteOperationReview} from './site-operation-review'
 import type {User} from 'firebase/auth'
@@ -13,7 +15,7 @@ type Store=Awaited<ReturnType<typeof openVerifiedCloudProjectGraph>>
 type OpenStore=typeof openVerifiedCloudProjectGraph
 type Snapshot=Awaited<ReturnType<Store['read']>>
 type Turn={id:string;prompt?:string;reply:string;speaker:'Dojo'|'Neo'}
-type Scope={user:User|null;projectId:string;projectName:string;allowed:boolean;currentProjectId:()=>string|null;blueprintSite?:Site;savedSite?:SavedSiteDescriptor}
+type Scope={user:User|null;projectId:string;projectName:string;allowed:boolean;currentProjectId:()=>string|null;blueprintSite?:Site;savedSite?:SavedSiteDescriptor;adoptionPort?:SiteAdoptionPort;versions?:readonly import('../builderData').Version[]}
 const unavailable='Planned workflows require this exact verified existing cloud-owned project. Guest, unsynced local and review-server projects are not connected to this graph store. Your existing site map is unchanged.'
 const openCloud:OpenStore=async(...args)=>(await import('./cloud-owner')).openVerifiedCloudProjectGraph(...args)
 export function useProjectGraphWorkspace(scope:Scope,openStore:OpenStore=openCloud){
@@ -54,13 +56,22 @@ export function useProjectGraphWorkspace(scope:Scope,openStore:OpenStore=openClo
   const parsed=parseProjectGraphRequest(text);if(!parsed)return false
   if(!permitted(key)){append(key,unavailable,'Dojo',text);return true}
   if(request.current?.key===key){append(key,'Wait for the current project graph request.','Dojo',text);return true}
-  const controller=new AbortController();request.current={key,controller,...(parsed.kind==='site-operation-run'||parsed.kind==='site-operation-approve'?{siteVersion:scopeRef.current.scope.savedSite?.version}:{})};setBusy(key)
+  const controller=new AbortController();request.current={key,controller,...(parsed.kind==='site-operation-run'||parsed.kind==='site-operation-approve'||parsed.kind==='site-operation-adopt'?{siteVersion:scopeRef.current.scope.savedSite?.version}:{})};setBusy(key)
   const current=()=>permitted(key)&&!controller.signal.aborted
   append(key,parsed.kind==='natural-approve'||parsed.kind==='site-operation-approve'?'Checking the exact reviewed project graph operation.':'Reviewing authorized local graph requirements. No graph changed.','Dojo',text)
   const hidden=()=>{if(document.visibilityState!=='visible')controller.abort()};document.addEventListener('visibilitychange',hidden)
   try{
    const store=await ensureStore(key);if(!current())return true
    const value=await store.read();if(!current())return true;setSnapshot({key,value})
+   if(parsed.kind==='site-operation-adopt'){
+    review.current=null;siteReview.current=null
+    const {savedSite:selected,adoptionPort,user}=scopeRef.current.scope
+    if(!selected||!adoptionPort||!user)throw Error('Exact current editor adoption is unavailable. No draft changed.')
+    const output=await adoptReviewedSiteCandidate(store,parsed.digest,user.uid,selected,adoptionPort,current,controller.signal,saved=>{setSnapshot({key,value:saved});setStatus({key,message:'Encrypted adoption authorization · revision '+saved.draft.revision})})
+    if(still(key))append(key,'Adopted exact verified color in local draft V'+(output.result.index+1)+' · authorization '+output.receipt.receiptDigest+'. Actual editor version read back. No publication; ordinary private sync remains separate.')
+    if(live.current?.key===key){live.current.store.close();live.current=null}
+    return true
+   }
    if(parsed.kind==='site-operation-plan'||parsed.kind==='site-operation-approve'){
     review.current=null
     const pending=siteReview.current?.key===key?siteReview.current.review:null;siteReview.current=null
@@ -97,12 +108,12 @@ export function useProjectGraphWorkspace(scope:Scope,openStore:OpenStore=openClo
   }catch(error){if(still(key)){const message=error instanceof Error?error.message:'Project graph request unavailable.';append(key,message);setStatus({key,message});if(live.current?.key===key){live.current.store.close();live.current=null}}return true}
   finally{document.removeEventListener('visibilitychange',hidden);if(request.current?.controller===controller){request.current=null;setBusy(old=>old===key?null:old)}}
  }
- return {key,projectName:scope.projectName,allowed:permitted(key),snapshot:snapshot?.key===key?snapshot.value:null,status:status?.key===key?status.message:unavailable,turns:turns.key===key?turns.items:[],busy:busy===key,open,handlePrompt}
+ return {key,projectName:scope.projectName,versions:scope.versions??[],currentVersion:scope.savedSite?.index,allowed:permitted(key),snapshot:snapshot?.key===key?snapshot.value:null,status:status?.key===key?status.message:unavailable,turns:turns.key===key?turns.items:[],busy:busy===key,open,handlePrompt}
 }
 /** Use only the selected owner project descriptor, never the fallback project's site. */
-export function useOwnedProjectGraphWorkspace(user:User|null,project:ProjectRecord,projectId:string,allowed:boolean,currentProjectId:()=>string|null){
+export function useOwnedProjectGraphWorkspace(user:User|null,project:ProjectRecord,projectId:string,allowed:boolean,currentProjectId:()=>string|null,adoptionPort?:SiteAdoptionPort){
  const cloudHydratedRef=useRef(false)
- const projectGraphWorkspace=useProjectGraphWorkspace({user,projectId,projectName:projectDisplayName(project),allowed:allowed&&cloudHydratedRef.current&&project.id===projectId,currentProjectId,blueprintSite:project.id===projectId?project.versions[project.current]?.site:undefined,savedSite:project.id===projectId&&project.versions[project.current]?{index:project.current,version:project.versions[project.current]}:undefined})
+ const projectGraphWorkspace=useProjectGraphWorkspace({user,projectId,projectName:projectDisplayName(project),allowed:allowed&&cloudHydratedRef.current&&project.id===projectId,currentProjectId,adoptionPort,versions:project.id===projectId?project.versions:[],blueprintSite:project.id===projectId?project.versions[project.current]?.site:undefined,savedSite:project.id===projectId&&project.versions[project.current]?{index:project.current,version:project.versions[project.current]}:undefined})
  return {cloudHydratedRef,projectGraphWorkspace}
 }
 export type ProjectGraphWorkspace=ReturnType<typeof useProjectGraphWorkspace>

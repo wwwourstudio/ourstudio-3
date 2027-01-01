@@ -1,3 +1,4 @@
+import {DIAGNOSTIC_REPAIR_TARGET} from './diagnosticRepairOperationDescriptor'
 import type {Site} from './builderData'
 import type {SourceLeafEvent} from './runDojoSourceLeafPlan'
 import type {StoredLeafCandidate} from './ownerDojoTranscript'
@@ -16,6 +17,8 @@ export async function executeGraphOperationChat(command:GraphOperationRequest,us
  if(command.kind==='graph-operation-list'){report(graphOperationListMessage());return}
  if(command.kind==='graph-operation-help'){report(graphOperationHelpMessage(command.request,command.leaf));return}
  if(command.kind==='graph-operation-check'){const store=await openMatrixDraftStore(user.uid,current,true);try{const draft=await store.read(),m=await import('./graphExecutionAdmission');if(!current()||signal.aborted)throw Error('Owner scope changed.');const admission=m.admitGraphExecutionClosure(draft,command.target,new Map());report('Executable graph qualification requires exact typed input and verified receipts. '+(admission.admitted?'No worker or compiler was requested.':'Blocked: '+m.graphExecutionBlockers(admission))+'. Structural graph records remain available. No source or release changed.');return}finally{store.close()}}
+ if(command.kind==='graph-operation-compile-source'){if(!options.sourceSite||!graph)throw Error('Audit source code first to load the exact protected source graph.');const m=await import('./dojoGraphBoundSourceCompileChat'),saved=await m.executeGraphBoundSourceCompileChat(command.digest,user,options.sourceSite,graph,current,signal,options.onLeafCandidate);report(saved.receipt?.status==='clean'?'Exact graph-bound source candidate passed confined whole-project TypeScript noEmit. Main and public release are unchanged.':'Exact candidate compiler diagnostics remain; release blocked. Main unchanged.');return}
+ if(command.leaf===DIAGNOSTIC_REPAIR_TARGET){if(!options.sourceSite)throw Error('Protected source context unavailable.');const m=await import('./dojoDiagnosticRepairChat'),saved=await m.executeDiagnosticRepairChat(command,user,options.sourceSite,current,signal,options);report(m.diagnosticRepairChatMessage(saved));return}
  if(!graph)throw Error('Audit source code first to load the exact protected importer graph.')
  if(command.leaf===SOURCE_LEAF_OPERATION_TARGET){
   if(!options.sourceSite)throw Error('Protected source context unavailable. Audit source code first.')
@@ -27,7 +30,7 @@ export async function executeGraphOperationChat(command:GraphOperationRequest,us
    const saved=await m.runGraphBoundSourceLeafOperation(command,{owner:user.uid,site:options.sourceSite,graph,readDraft:store.read,archive:opened,current,signal,expectedMatrixRevision:options.expectedMatrixRevision,admit:guard.admitGraphExecutionClosure,onEvent:event=>{if(current())options.onLeafEvent?.(event)}})
    if(!saved.binding||!current()||signal.aborted)throw Error('Exact source replacement receipt unavailable.')
    options.onLeafCandidate?.(saved)
-   report('Neo verified one exact source replacement and saved it in the encrypted owner archive. Leaf '+saved.binding.leaf+'; candidate '+saved.binding.candidateDigest+'; receipt '+saved.binding.receiptDigest+'. Verified candidate receipt rollup across '+saved.binding.rollups.length+' ancestor steps; no branch compiled. Compilation and publication remain pending. No source changed.')
+   report('Neo verified one exact source replacement and saved it in the encrypted owner archive. Leaf '+saved.binding.leaf+'; candidate '+saved.binding.candidateDigest+'; receipt '+saved.binding.receiptDigest+'. Verified candidate receipt rollup across '+saved.binding.rollups.length+' ancestor steps; no branch compiled. Compilation and publication remain pending. No source changed. Review then send Compile source candidate: '+saved.binding.candidateDigest)
    return
   }finally{archive?.close();store.close()}
  }

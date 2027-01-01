@@ -1,3 +1,4 @@
+import {DIAGNOSTIC_REPAIR_DESCRIPTOR} from './diagnosticRepairOperationDescriptor'
 import {SOURCE_LEAF_OPERATION_DESCRIPTOR,SOURCE_LEAF_OPERATION_TARGET,validSourceLeafOperationIntent} from './sourceLeafOperationDescriptor'
 import {validComponentModelIntent,type ComponentModelIntent} from './componentModelSynthesis'
 
@@ -8,15 +9,17 @@ export const GRAPH_OPERATION_CATALOG=[{
  output:'owner-local verified new-module candidate; compilation and publication not granted',
  inputSchema:'ourstudio.component-model-goal.v1',outputSchema:'ourstudio.source-module-creation.v1',verifierId:'axiom.exact-component-model-verifier.v1',
  state:'candidate-only',load:()=>import('./runNeoComponentModel'),validate:validComponentModelIntent
-},SOURCE_LEAF_OPERATION_DESCRIPTOR] as const
+},SOURCE_LEAF_OPERATION_DESCRIPTOR,DIAGNOSTIC_REPAIR_DESCRIPTOR] as const
 export type GraphOperationDescriptor=typeof GRAPH_OPERATION_CATALOG[number]
 export type ComponentGraphOperationDescriptor=Extract<GraphOperationDescriptor,{lane:'component-model'}>
-export type GraphOperationRequest={kind:'graph-operation-list'}|{kind:'graph-operation-check';target:string}|{kind:'graph-operation-help';request:string;leaf?:'design-26'|typeof SOURCE_LEAF_OPERATION_TARGET}|{kind:'graph-operation-run';leaf:string;input:unknown}|{kind:'graph-operation-invalid'}
+export type GraphOperationRequest={kind:'graph-operation-list'}|{kind:'graph-operation-check';target:string}|{kind:'graph-operation-help';request:string;leaf?:'design-26'|typeof SOURCE_LEAF_OPERATION_TARGET}|{kind:'graph-operation-run';leaf:string;input:unknown}|{kind:'graph-operation-compile-source';digest:string}|{kind:'graph-operation-invalid'}
 export const graphOperationFor=(leaf:string)=>GRAPH_OPERATION_CATALOG.find(o=>o.leaf===leaf)
 const sourceHelp=(s:string)=>/\b(?:edit|change|replace|update|modify|rewrite)\b/i.test(s)&&/\b(?:source (?:leaf|range|function|region)|source code (?:leaf|range|function|region)|typescript (?:leaf|range|function|region))\b/i.test(s)&&!/^edit source leaves?\s*[:\n]/i.test(s)
 export function parseGraphOperationRequest(text:string):GraphOperationRequest|null{
  const s=text.trim().replace(/^dojo[,!:]\s*/i,'')
  if(/^show graph operations$/i.test(s))return {kind:'graph-operation-list'}
+ const compileSource=s.match(/^compile source candidate:\s*([a-f0-9]{64})$/i);if(compileSource)return {kind:'graph-operation-compile-source',digest:compileSource[1].toLowerCase()}
+ if(/^compile source candidate\b/i.test(s))return {kind:'graph-operation-invalid'}
  const check=s.match(/^(?:check|compile) executable graph:?\s+([A-Za-z0-9_:-]{1,128})$/i);if(check)return {kind:'graph-operation-check',target:check[1]}
  const leafConfirmation=s.match(/^(?:i\s+)?confirm(?: and run)? (?:this|the) source leaf replacement:\s*([\s\S]+)$/i)
  if(leafConfirmation){try{if(new TextEncoder().encode(leafConfirmation[1]).length>20000)throw Error();const input:unknown=JSON.parse(leafConfirmation[1]);return validSourceLeafOperationIntent(input)?{kind:'graph-operation-run',leaf:SOURCE_LEAF_OPERATION_TARGET,input}:{kind:'graph-operation-invalid'}}catch{return {kind:'graph-operation-invalid'}}}

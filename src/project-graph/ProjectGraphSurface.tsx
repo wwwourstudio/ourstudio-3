@@ -1,8 +1,10 @@
-import {useMemo,useState,type ReactNode} from 'react'
+import {useEffect,useMemo,useState,type ReactNode} from 'react'
 import {Assistant} from '../components/StudioAssistant'
 import {MatrixNavigation,MatrixComponentDetails} from '../components/MatrixNavigation'
 import {SITE_BLUEPRINT_CARDS} from './blueprint'
 import {projectGraphProjection} from './projection'
+import {readAdoptionDraftEvidence} from './site-adoption'
+import type {SiteAdoptionReceipt} from './site-adoption-contract'
 import type {ProjectGraphWorkspace} from './useProjectGraphWorkspace'
 
 /** Local graph review and worker events are not appended to cloud project
@@ -15,6 +17,12 @@ export function ProjectGraphChatTurns({workspace}:{workspace:ProjectGraphWorkspa
   {workspace.turns.map(turn=><div key={turn.id} className="space-y-2">{turn.prompt&&<p className="ml-7 rounded-xl rounded-tr-sm border border-line bg-raised p-3.5 break-words">{turn.prompt}</p>}<Assistant showLabel speaker={turn.speaker} presentation={{operation:'graph',state:'recorded'}}><p className="whitespace-pre-wrap break-words leading-relaxed text-muted">{turn.reply}</p></Assistant></div>)}
   {workspace.busy&&<Assistant showLabel working presentation={{operation:'graph',state:'active',phase:'Project graph request'}}><p className="text-muted">Waiting for exact scoped graph evidence.</p></Assistant>}
  </section>
+}
+function AdoptionEvidence({receipt,workspace}:{receipt:SiteAdoptionReceipt;workspace:ProjectGraphWorkspace}){
+ const [proof,setProof]=useState<{digest:string;versions:ProjectGraphWorkspace['versions'];ok:boolean}|null>(null)
+ useEffect(()=>{let active=true;const versions=workspace.versions;void readAdoptionDraftEvidence(receipt,versions).then(ok=>{if(active)setProof({digest:receipt.receiptDigest,versions,ok})}).catch(()=>{if(active)setProof({digest:receipt.receiptDigest,versions,ok:false})});return ()=>{active=false}},[receipt,workspace.versions])
+ const checked=proof?.digest===receipt.receiptDigest&&proof.versions===workspace.versions
+ return <details className="text-xs text-muted"><summary>Latest site candidate adoption authorization · consumed</summary><p>Draft version V{receipt.targetVersion+1} · {receipt.candidate.edit.value}</p><p className="break-all">Authorization {receipt.receiptDigest}</p><p>{!checked?'Checking exact editor history…':proof.ok?(workspace.currentVersion===receipt.targetVersion?'Exact adopted draft is current.':'Exact adopted draft is retained in history; a different version is active.'):'Authorization retained; matching adopted draft not found in current editor history.'} Not published.</p></details>
 }
 function PlannedProjectGraph({workspace,onPlan}:{workspace:ProjectGraphWorkspace;onPlan:(parent:string)=>void}){
  const snapshot=workspace.snapshot
@@ -30,6 +38,7 @@ function PlannedProjectGraph({workspace,onPlan}:{workspace:ProjectGraphWorkspace
    {snapshot&&<p className="text-xs text-muted">Revision {snapshot.draft.revision} · {snapshot.draft.records.length} planned records. Not executable website code. Existing rendered dependencies remain separate.</p>}
    {snapshot&&snapshot.draft.revision>0&&!baseline&&<p className="text-xs text-muted">Existing planned graph preserved. Nine-card migration is not automatic.</p>}
    {snapshot?.receipt?.kind==='neo-site-color-candidate'&&<details className="text-xs text-muted"><summary>Last verified site color candidate · not applied</summary><p>{snapshot.receipt.request.leafId} · {snapshot.receipt.edit.value}</p><p className="break-all">Neo {snapshot.receipt.requestId} · {snapshot.receipt.receiptDigest}</p><p className="break-all">Base {snapshot.receipt.baseSiteDigest} · candidate {snapshot.receipt.candidateSiteDigest}</p><p>Verified and saved locally. No website or provider changed.</p></details>}
+   {snapshot?.receipt?.kind==='neo-site-color-adoption-authorized'&&<AdoptionEvidence receipt={snapshot.receipt} workspace={workspace}/>}
    {snapshot?.receipt?.kind==='neo-graph-edit'&&<details className="text-xs text-muted"><summary>Last verified graph-record receipt</summary><p className="break-all">Neo {snapshot.receipt.workerId} · {snapshot.receipt.receiptDigest}</p></details>}
    {node&&(!baseline||node.id!==tree?.root.id)&&<button type="button" onClick={()=>onPlan(node.id)} className="rounded-lg border border-line px-3 py-2 text-xs text-white">Plan a workflow under {node.label} in Dojo</button>}
   </div>

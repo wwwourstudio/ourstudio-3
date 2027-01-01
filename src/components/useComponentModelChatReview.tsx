@@ -1,3 +1,4 @@
+import {DIAGNOSTIC_REPAIR_TARGET} from '../diagnosticRepairOperationDescriptor'
 import {useEffect,useRef,useState,type RefObject,type Dispatch,type SetStateAction} from 'react'
 import type {User} from 'firebase/auth'
 import {auth} from '../firebase'
@@ -33,18 +34,19 @@ export function useComponentModelChatReview(context:Context){
   const current=()=>authorized(latest.current)&&latest.current.user===user&&!c.signal.aborted&&(!binding||matches(latest.current,binding)&&latest.current.candidateReady)
   const report=(reply:string,speaker?:string)=>{if(current())latest.current.append({question:'',reply,speaker,nodes:[]})}
   ctx.append({question,reply:'Checking the requested operation. Any code changes stay candidate-only.',nodes:[]})
-  const replacement=command.kind==='graph-operation-run'&&command.leaf===SOURCE_LEAF_OPERATION_TARGET
+  const replacement=command.kind==='graph-operation-run'&&(command.leaf===SOURCE_LEAF_OPERATION_TARGET||command.leaf===DIAGNOSTIC_REPAIR_TARGET),sourceCompile=command.kind==='graph-operation-compile-source'
+  if(sourceCompile)ctx.setLeafRunning(true)
   if(replacement){ctx.setLeafEvents([]);ctx.setLeafRunning(true);ctx.setLeafCandidate(null);ctx.setLeafBefore({});ctx.setLeafCompile(null)}
   try{await import('../dojoModuleCreationChat').then(m=>m.executeModuleCreationChat(command,user,ctx.graph,current,c.signal,report,ctx.candidateReady,{expectedMatrixRevision:binding?ctx.revision:undefined,sourceSite:ctx.sourceSite,onLeafEvent:event=>{if(current()){latest.current.setLeafEvents(old=>[...old,event]);latest.current.append({question:'',speaker:event.speaker,reply:event.message,trace:event,nodes:[]})}},onLeafCandidate:saved=>{if(current()){latest.current.setLeafCandidate(saved.candidate);latest.current.setLeafBefore(saved.before);latest.current.setLeafCompile(saved.receipt??null)}}}))}
   catch(error){report(error instanceof Error?error.message:'Module candidate unavailable.')}
-  finally{running.current=false;if(ctx.mounted.current&&ctx.controller.current===c){ctx.setBusy(false);if(replacement)ctx.setLeafRunning(false)}}
+  finally{running.current=false;if(ctx.mounted.current&&ctx.controller.current===c){ctx.setBusy(false);if(replacement||sourceCompile)ctx.setLeafRunning(false)}}
   return true
  }
  function handle(command:Command,question:string){
   const ctx=latest.current
   if(command.kind==='graph-operation-help'){
    const descriptor=graphOperationFor(command.leaf??'design-26')
-   if(!descriptor||!ctx.user||!authorized(ctx)||!ctx.ready||ctx.busy||running.current)return dispatchModuleCommand(command,question)
+   if(!descriptor||descriptor.lane==='diagnostic-import-repair'||!ctx.user||!authorized(ctx)||!ctx.ready||ctx.busy||running.current)return dispatchModuleCommand(command,question)
    ctx.clearInput();setPending({id:++next.current,prompt:command.request,user:ctx.user,lane:descriptor.lane})
    ctx.append({question,reply:descriptor.lane==='source-leaf-replacement'?'Choose the exact source range and enter its complete replacement below. Review it before confirming. Nothing has changed.':'I can prepare the typed component data. Fill in and review the details below, then confirm if they are right. No source has changed.',nodes:[]})
    return

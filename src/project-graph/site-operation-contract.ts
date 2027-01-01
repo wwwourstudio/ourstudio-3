@@ -3,7 +3,7 @@ import type {StyleEdit} from '../localStyleEdit'
 import {canonicalJson,sha256} from '../releaseProtocol'
 export const SITE_COLOR_OPERATION='axiom.site.hero-text-color.v1' as const
 export type SiteColorOperation={operation:typeof SITE_COLOR_OPERATION;projectId:string;graphRevision:number;siteVersion:number;siteVersionDigest:string;leafId:string;color:string}
-export type SiteOperationRequest={kind:'site-operation-list'}|{kind:'site-operation-run';input:SiteColorOperation}|{kind:'site-operation-invalid'}|{kind:'site-operation-plan';target:'headline'|'subtitle'|'text';color:string|null}|{kind:'site-operation-approve';digest:string}
+export type SiteOperationRequest={kind:'site-operation-list'}|{kind:'site-operation-run';input:SiteColorOperation}|{kind:'site-operation-invalid'}|{kind:'site-operation-plan';target:'headline'|'subtitle'|'text';color:string|null}|{kind:'site-operation-approve';digest:string}|{kind:'site-operation-adopt';digest:string}
 export type SavedSiteDescriptor={index:number;version:import('../builderData').Version}
 const hash=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v)
@@ -16,6 +16,9 @@ export function validSiteColorOperation(x:unknown):x is SiteColorOperation{
 export function parseSiteOperationRequest(text:string):SiteOperationRequest|null{
  const s=text.trim().replace(/^dojo[,!:]\s*/i,'')
  if(/^show site graph operations$/i.test(s))return {kind:'site-operation-list'}
+ const adoption=s.match(/^adopt site candidate\s+([a-f0-9]{64})$/i)
+ if(adoption)return {kind:'site-operation-adopt',digest:adoption[1].toLowerCase()}
+ if(/^adopt site candidate\b/i.test(s))return {kind:'site-operation-invalid'}
  const approval=s.match(/^approve site operation\s+([a-f0-9]{64})$/i)
  if(approval)return {kind:'site-operation-approve',digest:approval[1].toLowerCase()}
  if(/^approve site operation\b/i.test(s))return {kind:'site-operation-invalid'}

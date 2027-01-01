@@ -1,3 +1,5 @@
+import {workspacePlanQuestionnaireActions} from './workspace-interaction/workspacePlanQuestionnaireActions'
+import {workspaceCapabilityQuestionnaireActions} from './workspace-interaction/workspaceCapabilityQuestionnaireActions'
 import {workspacePageActions} from './workspace-interaction/workspacePageActions'
 import {workspaceBrandActions} from './workspace-interaction/workspaceBrandActions'
 import {workspaceMessageActions} from './workspace-interaction/workspaceMessageActions'
@@ -51,11 +53,16 @@ import {draftRepairQuestion,resolveRepairQuestion,applyRepairAnswer,validRepairA
 import {canRequestOwnerAnswer} from './dependencyMap'
 import {deriveProjectChecklist} from './projectChecklist'
 import {ProjectChecklistCard} from './components/ProjectChecklistCard'
+import {WorkspaceEditorToolPanel} from './components/WorkspaceEditorToolPanel'
+import {WorkspaceEditingComposer} from './components/WorkspaceEditingComposer'
+import {workspaceMediaAttachmentActions} from './workspaceMediaAttachmentActions'
 import {WorkspaceEditor} from './components/WorkspaceEditor'
 import {ProjectPreviewCanvas} from './components/ProjectPreviewCanvas'
 import {ProjectChatTranscript,ProjectChatControls} from './components/ProjectChatSurface'
 import {useAccountDepContext} from './useAccountDepContext'
 import {useOwnedProjectGraphWorkspace} from './project-graph/useProjectGraphWorkspace'
+import {createSiteAdoptionPort} from './project-graph/site-adoption'
+import {commitWorkspaceSite} from './workspaceSiteCommit'
 import {ProjectGraphMapSurface,ProjectGraphChatTurns} from './project-graph/ProjectGraphSurface'
 import {parseProjectGraphRequest} from './project-graph/plan'
 import {sourceProjectEditPrompt} from './sourceProjectGraph'
@@ -73,7 +80,6 @@ import {asksEngineeringNotes,dojoEngineeringNotesReply} from './dojoEngineeringN
 import {planComponentCodeRequest,validComponentPlacement,type ComponentPlacement} from './dojoComponentGraph'
 const SourceProjectCanvas=lazy(()=>import('./components/SourceProjectCanvas').then(m=>({default:m.SourceProjectCanvas})))
 import {Assistant,OurStudioSparkle,projectAssistantPresentation,activeProjectAssistantPresentation} from './components/StudioAssistant'
-import {StudioComposerFrame,StudioComposerTextarea,builderComposerPlaceholder} from './components/StudioComposer'
 import {builderNextActions,isTodoListRequest,nextLeafAction,type BuilderNextAction} from './builderNextActions'
 import {availableFeaturePrompts,inspectDojoQuality,isFeaturesRequest,isFixSelected,isQualityRequest,qualityReply,selectedRepairIds,siteRepairChatIntent} from './dojoQuality'
 import {rankDojoSuggestions,type SuggestionRequest} from './neoComposerRank'
@@ -84,8 +90,6 @@ import {ReleaseChatActionCard} from './components/ReleaseChatActionCard'
 import {checkOwnerAdminGraphAccess} from './firebaseOwnerAdminAccess'
 import {useSystemEditorScope,systemEditorIdentity,systemEditorPages} from './useSystemEditorScope'
 import {SYSTEM_PROJECT_ID} from './protectedSystemProject'
-import {PromptAssistActions} from './components/PromptAssistActions'
-import {ComposerSuggestionRail} from './components/ComposerSuggestionRail'
 import {queueQuestionBlock as composerQuestionBlock} from './promptQueue'
 import {PrivateChatMemoryCard,useProjectChatRollup} from './components/PrivateChatMemoryCard'
 import {BrandKitSummary} from './components/BrandKitSummary'
@@ -96,7 +100,7 @@ import {historicalProgress} from './chatProgressPresentation'
 import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, verifyResponsiveSite, type ResponsiveEvidence } from './responsiveVerification'
 import { compileApprovedGraph, repairApprovedGraphLeaf, GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
 import { discoverPrivateDojoStage, executePrivateDojoStage } from './privateDojoStageClient'
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type SetStateAction } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type SetStateAction } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
   requestAiImages,
@@ -122,9 +126,7 @@ import { BuilderHeader } from './components/BuilderHeader'
 import { DiagnosticsDrawer } from './components/DiagnosticsDrawer'
 import { Icon, icons, minimalIcon } from './components/Icon'
 import { PreviewToolbar } from './components/PreviewToolbar'
-import { SendStopButton } from './components/SendStopButton'
-import { ComposerAttachmentButton } from './components/ComposerAttachmentButton'
-import { HOME_MEDIA_ACCEPT, validateHomeAttachment, answerHomeContext, homeRevisionKey } from './homeComposerContext'
+import { answerHomeContext, homeRevisionKey } from './homeComposerContext'
 import {mobilePlanningPanel} from './mobilePlanningPanel'
 import {PlanningWorkingMap} from './components/PlanningWorkingMap'
 import type {GraphNodeProgress} from './graphSiteCompiler'
@@ -138,7 +140,7 @@ import {previewStyleEdit} from './previewStyleEdit'
 import {previewCopyEdit} from './previewCopy'
 import {mapLeafAction} from './mapLeafAction'
 import { DependencyMapView } from './DependencyMapView'
-import { EditInspector, type SavedElementStyle } from './EditInspector'
+import type { SavedElementStyle } from './EditInspector'
 import { draftContent } from './ownerDrafts'
 import { auth, firebaseTarget, signOutUser } from './firebase'
 import { clearOtherVerificationRequest } from './emailVerificationFlow'
@@ -177,7 +179,6 @@ import { ThinkingTodo, type TodoRunState } from './ThinkingTodo'
 import { VisualABCard, type VisualPreset } from './VisualABCard'
 import { WaveguideBackground } from './WaveguideBackground'
 import { StudioHome } from './components/StudioHome'
-import { HomeTypingPlaceholder } from './components/HomeTypingPlaceholder'
 import { ImplementationPlanCard } from './components/ImplementationPlanCard'
 import { DependencyGraphTimeline } from './components/DependencyGraphTimeline'
 import { readSavedTimeline, type GraphTimelineSnapshot } from './dependencyTimeline'
@@ -378,7 +379,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     setAuthModalOpen(true)
   }
   useEffect(()=>{if(OWNER_LOCAL_ONLY||!isSystemGraphLocation(window.location))return;if(!authUser){setAuthModalView('signin');setAuthModalOpen(true);return}if(verifiedAccountReady&&verifiedPlatformAdmin&&privateAdminOwner!==authUser.uid){setAuthModalOpen(false);openPrivateAdmin()}},[authUser?.uid,verifiedAccountReady,verifiedPlatformAdmin,privateAdminOwner,systemRouteEpoch,openPrivateAdmin])
-  const {cloudHydratedRef,projectGraphWorkspace}=useOwnedProjectGraphWorkspace(authUser,activeProject,activeProjectId,!!(authUser&&verifiedAccountReady&&privateAdminOwner!==authUser.uid&&workspaceView==='builder'),()=>activeProjectIdRef.current)
+  const {cloudHydratedRef,projectGraphWorkspace}=useOwnedProjectGraphWorkspace(authUser,{...activeProject,versions,current},activeProjectId,!!(authUser&&verifiedAccountReady&&privateAdminOwner!==authUser.uid&&workspaceView==='builder'),()=>activeProjectIdRef.current,createSiteAdoptionPort(()=>auth.currentUser===authUser&&authUser&&cloudHydratedRef.current&&versionsRef.current[currentRef.current]&&(siteRef.current===versionsRef.current[currentRef.current].site||canonicalJson(siteRef.current)===canonicalJson(normalizeSite(versionsRef.current[currentRef.current].site)))?{ownerUid:authUser.uid,projectId:activeProjectIdRef.current,index:currentRef.current,version:versionsRef.current[currentRef.current],nextIndex:versionsRef.current.length}:null,(next,label,leaf)=>{const old=currentRef.current;commitSite(next,label,'Dojo / Neo','Exact authorized graph candidate adopted in the draft. Private sync remains separate.',leaf);setNoticeUndoIndex(old);setMobilePanel('preview')}))
   const runTimersRef = useRef<number[]>([])
   const runIntervalRef = useRef<number | null>(null)
   const activeAbortRef = useRef<AbortController | null>(null)
@@ -727,26 +728,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const {updateElementStyle,updateElementText,updateElementLink,applyMediaFile,previewElementStyle,previewElementAnimation,replayElementAnimation,previewElementText,applyMediaUrl,resetElementOverrides}=workspaceElementMutationActions({siteRef,selectedItemsRef,activeProjectIdRef,editModeRef,hoverPreviewSite,iframeRef,setEditDirty,setNotice,commitSite,addLog,patchSelectedItem})
 
   function commitSite(nextSite: Site, label: string, source = 'Editor', logMessage?: string, depNodeId?: string, capabilityBindings?: CapabilityBindings, keepLivePreview=false) {
-    const previousBindings = versionsRef.current[currentRef.current]?.capabilityBindings
-    const nextVersions = [...versionsRef.current, { site: nextSite, label, time: formatTime(), elementGraph: elementGraphReference(), ...((capabilityBindings ?? previousBindings) ? { capabilityBindings: capabilityBindings ?? previousBindings } : {}) }]
-    if(capabilityBindings){
-      // Local capability previews must not copy authenticated owner data into guest storage.
-      if(!guest || auth.currentUser) throw new Error('Local capability preview storage is not yet qualified for authenticated accounts. No changes were made.')
-      const persisted=saveProjectsState(projects.map(p=>p.id===activeProjectIdRef.current?{...p,versions:nextVersions,current:nextVersions.length-1,messages,updatedAt:new Date().toISOString()}:p),activeProjectIdRef.current)
-      if(!persisted)throw new Error('Local storage is full or unavailable. The capability has not changed; preserve the existing configuration before retrying.')
-    }
-    liveManualPreviewSite.current=keepLivePreview?nextSite:null
-    if(keepLivePreview){pendingWaveRef.current=null;clearAiSkeleton()}else queuePixelWave(siteRef.current,nextSite)
-    versionsRef.current = nextVersions
-    currentRef.current = nextVersions.length - 1
-    siteRef.current = nextSite
-    setHoverPreviewSite(null)
-    setVersions(nextVersions)
-    setCurrent(nextVersions.length - 1)
-    if(!keepLivePreview)setWavePulse(p => p + 1)
-    setNotice(label)
-    if (editModeRef.current) setEditDirty(true)
-    addLog('info', source, logMessage || `${label} (V${nextVersions.length}).`, depNodeId)
+    commitWorkspaceSite({versionsRef,currentRef,siteRef,activeProjectIdRef,guest,projects,messages,formatTime,liveManualPreviewSite,pendingWaveRef,clearAiSkeleton,queuePixelWave,setHoverPreviewSite,setVersions,setCurrent,setWavePulse,setNotice,editModeRef,setEditDirty,addLog},nextSite,label,source,logMessage,depNodeId,capabilityBindings,keepLivePreview)
   }
 
   function commitVerifiedLocalRepair(base:Site,next:Site,label:string,nodeIds:string[],layoutEvidence?:ResponsiveEvidence):boolean{
@@ -1008,206 +990,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   function handleSwitchToCuratedVisual(msgIndex:number){return mediaActions().handleSwitchToCuratedVisual(msgIndex)}
   function handleChooseVisualPreset(msgIndex:number,choice:'A'|'B',preset:VisualPreset){return mediaActions().handleChooseVisualPreset(msgIndex,choice,preset)}
 
-  function handleFollowUp(option: FollowUpOption) {
-    setHoverPreviewSite(null)
-    if (option.action === 'open-logo' || option.action === 'upload-logo') {
-      setBrandingTab('logo')
-      setLogoStudioOpen(true)
-      setSelectedItems([])
-      setMobilePanel('chat')
-      setNotice('Opened Brand Kit — design a vector SVG logo or adjust site styles.')
-      window.setTimeout(() => {
-        if (chat.current) chat.current.scrollTop = chat.current.scrollHeight
-      }, 40)
-      return
-    }
-    const promptText = option.prompt?.trim() || option.label?.trim()
-    if (!promptText) return
-    setLogoStudioOpen(false)
-
-    setMobilePanel('chat')
-    runPrompt(promptText, [])
-  }
-
-  function handleAnswerClarifyingQuestion(msgIndex: number, qIndex: number, answer: string, isCustom = false) {
-    const cleaned = answer.trim()
-    if (!cleaned) return
-    setMessages(prev =>
-      prev.map((m, idx) => {
-        if (idx !== msgIndex || !m.clarifyingQuestions) return m.localBuildPlan && !m.localBuildReceipt ? { ...m, localBuildPlan: undefined } : m
-        return {
-          ...m,
-          clarifyingQuestions: m.clarifyingQuestions.map((q, qi) =>
-            qi === qIndex ? { ...q, answered: cleaned, isCustom } : q,
-          ),
-        }
-      }),
-    )
-  }
-
-  function handleSubmitClarifyingQuestions(msgIndex: number) {
-    const msg = messages[msgIndex]
-    const questions = msg?.clarifyingQuestions
-    if (!msg || !questions || !questions.length || activeRun) return
-    if (!questions.every(q => Boolean(q.answered?.trim()))) {
-      setNotice('Please answer every question before generating the plan.')
-      return
-    }
-    if(msg.repairQuestion?.nodeId===BRAND_KIT_LEAF){void openGuidedBrandKit(msgIndex);return}
-    if(msg.repairQuestion){
-      const base=siteRef.current,binding=msg.repairQuestion
-      const resolved=resolveRepairQuestion(base,activeProjectIdRef.current,currentRef.current,binding)
-      if(!resolved){setNotice('This dependency changed. Open the current fix again.');return}
-      const answer=questions[0].answered!.trim()
-      const isSocial=resolved.node.issues.every(i=>i.code==='SOCIAL_URL_REQUIRED')
-      const rejectSocial=()=>{setMessages(prev=>prev.map((m,i)=>i===msgIndex?{...m,clarifySubmitted:false,clarifyingQuestions:m.clarifyingQuestions?.map(q=>({...q,answered:undefined,isCustom:false,detail:'Enter the correct HTTPS profile URL for this platform. No incorrect URL has been applied.'}))}:m));setNotice('Enter the correct HTTPS profile URL for this platform. The question remains open.')}
-      if(!validRepairAnswer(answer)){if(isSocial)rejectSocial();else setNotice('Provide the exact required value; an unknown or skipped answer cannot satisfy this dependency.');return}
-      const candidate=applyRepairAnswer(base,activeProjectIdRef.current,currentRef.current,binding,answer)
-      if(!candidate){
-        if(isSocial)rejectSocial();else setNotice('Provide the exact required value. The question remains open.');return
-      }
-      if(candidate&&!commitVerifiedLocalRepair(base,candidate,'Applied exact owner answer',[binding.nodeId]))return
-      setMessages(prev=>prev.map((m,i)=>i===msgIndex?{...m,clarifySubmitted:true,reply:candidate?'Exact owner answer applied and the local leaf rechecked.':'Your answer is recorded. This dependency still needs a qualified operation; no site change was made.'}:m))
-      return
-    }
-    const answers = questions.map(q => ({ question: q.question, answer: q.answered!.trim() }))
-    setMessages(prev =>
-      prev.map((m, idx) => (idx === msgIndex ? { ...m, clarifySubmitted: true } : m)),
-    )
-
-    if (msg.clarifyAction) {
-      runPlanFlow(
-        'review',
-        msg.clarifyAction.kind,
-        msg.clarifyAction.originalPrompt,
-        msg.clarifyAction.targetModuleType,
-        Array.from(new Map([...(msg.clarifyAction.priorAnswers ?? []), ...answers].map(a => [a.question, a])).values()),
-        msgIndex,
-      )
-      return
-    }
-
-    // Compiler/edit follow-up: show a concise readable PlanReviewCard before applying changes
-    const nonKeep = answers.filter(a => a.answer !== 'Keep auto-fix')
-    if (nonKeep.length === 0) {
-      setNotice('Kept Dependency Map auto-fix.')
-      addLog('info', 'Compiler', 'Confirmed all Dependency Map auto-fix assumptions.')
-      return
-    }
-    setMessages(prev => [
-      ...prev,
-      {
-        prompt: 'Submit follow-up answers',
-        reply: 'Here is the plan based on your answers—approve when you are ready to run it.',
-        planReview: {
-          title: 'Apply follow-up adjustments',
-          summary: `Update the current site according to your ${nonKeep.length} selected preference${nonKeep.length === 1 ? '' : 's'}.`,
-          intent: 'edit',
-          originalPrompt: nonKeep.map(a => `${a.answer} (regarding: "${a.question}")`).join('; '),
-          decisions: answers,
-          scopeItems: nonKeep.map(a => ({ label: a.answer, detail: a.question })),
-          plannedSteps: [
-            'Apply requested follow-up edits',
-            'Generate Option A & Option B variations',
-            'Auto-compile dependency map',
-          ],
-          status: 'pending',
-          clarifyMsgIndex: msgIndex,
-        },
-      },
-    ])
-  }
-
-  function handleEditClarifyingQuestions(msgIndex: number) {
-    setMessages(prev =>
-      prev.map((m, idx) => (idx === msgIndex ? { ...m, clarifySubmitted: false } : m.localBuildPlan && !m.localBuildReceipt ? { ...m, localBuildPlan: undefined } : m)),
-    )
-  }
-
-  function handleApprovePlan(msgIndex: number) {
-    const msg = messages[msgIndex]
-    const plan = msg?.planReview
-    if (!plan || plan.status !== 'pending' || activeRun) return
-    setMessages(prev =>
-      prev.map((m, idx) =>
-        idx === msgIndex && m.planReview
-          ? { ...m, planReview: { ...m.planReview, status: 'approved' } }
-          : m,
-      ),
-    )
-    if (plan.intent === 'edit') {
-      runPrompt(plan.originalPrompt)
-      return
-    }
-    runPlanFlow(
-      'build',
-      plan.intent,
-      plan.originalPrompt,
-      plan.targetModuleType,
-      plan.decisions,
-      plan.clarifyMsgIndex,
-      plan.plannedSteps,
-    )
-  }
-
-  function handleAdjustPlanAnswers(msgIndex: number) {
-    const msg = messages[msgIndex]
-    const clarifyIdx = msg?.planReview?.clarifyMsgIndex
-    setMessages(prev =>
-      prev.map((m, idx) => {
-        if (idx === msgIndex && m.planReview) {
-          return { ...m, planReview: { ...m.planReview, status: 'dismissed' } }
-        }
-        if (typeof clarifyIdx === 'number' && idx === clarifyIdx) {
-          return { ...m, clarifySubmitted: false }
-        }
-        return m
-      }),
-    )
-  }
-
-  function handleDismissPlan(msgIndex: number) {
-    setMessages(prev =>
-      prev.map((m, idx) =>
-        idx === msgIndex && m.planReview
-          ? { ...m, planReview: { ...m.planReview, status: 'dismissed' } }
-          : m,
-      ),
-    )
-    setNotice('Plan dismissed — no changes were applied.')
-  }
-
-  function handleRetryAction(action: RetryAction) {
-    if (activeRun) return
-    if (action.kind === 'edit') {
-      runPrompt(action.prompt)
-      return
-    }
-    if (action.kind === 'plan') {
-      runPlanFlow(
-        action.phase,
-        action.intent,
-        action.originalPrompt,
-        action.targetModuleType,
-        action.answeredAssumptions,
-        action.clarifyMsgIndex,
-      )
-      return
-    }
-    if (action.kind === 'expand-graph') {
-      const targetMsg = messages[action.msgIndex]
-      if (!targetMsg?.abChoices) return
-      // Reset locked flag momentarily so Phase B expansion can replay cleanly
-      setMessages(prev =>
-        prev.map((m, idx) =>
-          idx === action.msgIndex && m.abChoices
-            ? { ...m, abChoices: { ...m.abChoices, locked: false } }
-            : m,
-        ),
-      )
-      window.setTimeout(() => handleChooseAB(action.msgIndex, action.choice), 0)
-    }
-  }
+  const {handleFollowUp,handleAnswerClarifyingQuestion,handleSubmitClarifyingQuestions,handleEditClarifyingQuestions,handleApprovePlan,handleAdjustPlanAnswers,handleDismissPlan,handleRetryAction}=workspacePlanQuestionnaireActions({setHoverPreviewSite,setBrandingTab,setLogoStudioOpen,setSelectedItems,setMobilePanel,setNotice,chat,runPrompt,setMessages,messages,activeRun,openGuidedBrandKit,siteRef,activeProjectIdRef,currentRef,commitVerifiedLocalRepair,runPlanFlow,addLog,handleChooseAB})
 
   const {copyAssistantMessage,reuseAssistantMessage,requestRewind,handleRewindPreview,handleRewindResetSiteAndChat}=workspaceMessageActions({activeProjectIdRef,localMessagesRef,setNotice,activeRun,localBuildBusy,prompt,input,repairDraftRef,pendingAttachment,selectedItems,setPrompt,setMobilePanel,activeProjectId,versionsRef,currentRef,setRewindConfirm,rewindConfirm,rollbackToVersion,setDrawerView,formatTime,setVersions,setCurrent,setMessages,setSelectedItems,setEditMode,setEditDirty,setHoverPreviewSite,setRevision,setWavePulse,addLog})
 
@@ -1318,69 +1101,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   function runPlanFlow(...args:Parameters<ReturnType<typeof workspacePlanRunActions>['runPlanFlow']>){return workspacePlanRunActions({siteRef,currentRef,versionsRef,activeProjectIdRef,activeProjectName:activeProject.name,activeAbortRef,activeRunMetaRef,input,setPrompt,setLogoStudioOpen,setWavePulse,setActiveRun,setMessages,setNotice,addLog,commitSite}).runPlanFlow(...args)}
   function stopActiveRun(){return stopWorkspaceActiveRun({activeAbortRef,activeRunMetaRef,runIntervalRef,runTimersRef,clearAiSkeleton,activeRun,input,setActiveRun,setNotice,addLog,setMessages})}
 
-  function commitFooterSocialLinks(links:FooterSocialLink[]):boolean {
-    if(!guest||auth.currentUser||activeProjectIdRef.current!==activeProjectId){setNotice('Private social-link storage is not qualified for this account. No change applied.');return false}
-    const base=siteRef.current,normalized=normalizeFooterSocialLinks(links)
-    if(JSON.stringify(normalized)===JSON.stringify(normalizeFooterSocialLinks(base.footerSocialLinks)))return true
-    const candidate:Site={...base,footerSocialLinks:normalized}
-    const previous=versionsRef.current[currentRef.current]?.capabilityBindings
-    const next=[...versionsRef.current,{site:candidate,label:'Updated footer social links',elementGraph:elementGraphReference(),...(previous?{capabilityBindings:previous}:{})}]
-    const records=projects.map(p=>p.id===activeProjectId?{...p,versions:next,current:next.length-1,messages,updatedAt:new Date().toISOString()}:p)
-    if(!saveProjectsState(records,activeProjectId)){setNotice('Private storage unavailable; no footer change applied.');return false}
-    const saved=loadProjectsState().projects.find(p=>p.id===activeProjectId)
-    if(saved?.current!==next.length-1||JSON.stringify(saved.versions[saved.current]?.site)!==JSON.stringify(candidate)){setNotice('Could not verify the saved footer revision. No current change applied.');return false}
-    const missing=normalized.filter(l=>!validSocialUrl(l.platform,l.url)).length
-    commitSite(candidate,'Updated footer social links','Dojo local footer graph',missing?missing+' required URL leaves remain unresolved; no claim of successful compilation.':'Owner URLs pass local HTTPS and platform checks; remote profile reachability is unverified.')
-    return true
-  }
-  function saveFooterSocialRequest(index:number,links:FooterSocialLink[]):boolean{
-    const request=messages[index]?.footerSocialRequest
-    if(!request||request.status!=='pending'||request.projectId!==activeProjectIdRef.current||request.versionIndex!==currentRef.current||activeRun||localBuildBusy){setNotice('The project revision changed. Open a fresh social links questionnaire.');return false}
-    if(!commitFooterSocialLinks(links))return false
-    const normalized=normalizeFooterSocialLinks(links),missing=normalized.filter(l=>!validSocialUrl(l.platform,l.url)).length
-    setMessages(prev=>prev.map((m,i)=>i===index?{...m,footerSocialRequest:{...request,versionIndex:currentRef.current,links:normalized,status:missing?'pending':'complete'},reply:missing?'Saved your requested links. Provide '+missing+' required URL value(s) before publishing.':'Saved your selected footer links. URL syntax and platform match checked locally; remote profile reachability is not verified.'}:m))
-    return true
-  }
-
-  function finishCapabilityQuestionnaire(index: number, answers: InstallAnswers): string | null {
-    const request = messages[index]?.capabilityInstall
-    if (!request || request.status !== 'pending' || request.projectId !== activeProjectIdRef.current || request.versionIndex !== currentRef.current || activeRun) return 'This request belongs to a different or edited project version. Start a fresh capability request.'
-    if(request.kind !== 'choose' && answers.kind !== request.kind) return 'Capability choice does not match this request.'
-    try {
-      const result = buildCapabilityPreview(siteRef.current, versionsRef.current[currentRef.current]?.capabilityBindings, authUser?.uid ?? 'local-editor', activeProjectIdRef.current, answers)
-      commitSite(result.site, result.label, 'Capability Registry', 'Local preview graph created with explicit owner inputs. External services are not connected.', 'site-root', result.bindings)
-      setMessages(prev => prev.map((m,i)=>i===index ? {...m,capabilityInstall:{...request,status:'complete'},dependencyTimeline:{context:'capability-preview',state:'plan-ready',steps:['complete','complete','complete','unavailable']},reply:result.label+' added. This is a local preview; production service connections still require qualification.'} : m))
-      setSelectedItems([])
-
-      return null
-    } catch(err) { return err instanceof Error ? err.message : 'Capability did not compile.' }
-  }
-
-  function scopedModuleRemoval(site:Site,moduleId:string):Site['dojoIntent'] {
-    const scope=scopeForSite(site),module=site.modules?.find(m=>m.id===moduleId)
-    if(!scope||!module)return site.dojoIntent
-    if(site.modules?.some(m=>m.id!==moduleId&&m.type===module.type))return site.dojoIntent
-    const id=module.type==='app-workspace'?'workspace':module.type
-    if(!GENERAL_CAPABILITIES.some(c=>c.id===id))return site.dojoIntent
-    const change=planCapabilityRemoval(scope,id)
-    if(!change.allowed)throw Error(change.reason)
-    return {...change.scope,installed:[]}
-  }
-
-  function confirmCapabilityRemoval(index: number) {
-    const request=messages[index]?.capabilityRemove
-    if(!request||request.status!=='pending'||request.projectId!==activeProjectIdRef.current||request.versionIndex!==currentRef.current||activeRun) {
-      setNotice('This removal belongs to a different or edited project version. Start a new request.');return
-    }
-    try {
-      const existing=versionsRef.current[currentRef.current]?.capabilityBindings
-      if(!existing) throw new Error('No locally attached capability found.')
-      const nextIntent=scopedModuleRemoval(siteRef.current,request.id)
-      const result=removeCapabilityPreview(siteRef.current,existing,authUser?.uid??'local-editor',activeProjectIdRef.current,request.id,true)
-      commitSite({...result.site,...(nextIntent?{dojoIntent:nextIntent}:{})},result.label,'Capability Registry','Removed preview dependency and retained local archive; no cloud data removed.','site-root',result.bindings)
-      setMessages(prev=>prev.map((m,i)=>i===index?{...m,capabilityRemove:{...request,status:'complete'},reply:'Preview removed. Its local data and related overrides remain archived; unrelated site elements are preserved.'}:m))
-    }catch(err){setNotice(err instanceof Error?err.message:'Removal could not be verified.')}
-  }
+  const {commitFooterSocialLinks,saveFooterSocialRequest,finishCapabilityQuestionnaire,scopedModuleRemoval,confirmCapabilityRemoval}=workspaceCapabilityQuestionnaireActions({guest,activeProjectIdRef,activeProjectId,setNotice,siteRef,versionsRef,currentRef,projects,messages,commitSite,activeRun,localBuildBusy,setMessages,authUser,setSelectedItems})
 
   function openCurrentReleaseReview(){
     if(OWNER_LOCAL_ONLY){setNotice('Publishing is disabled in this owner-local build. Export a private backup from the project menu.');return}
@@ -2072,39 +1793,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     runPrompt(prompt)
   }
 
-  function routeMediaFile(file: File) {
-    if(builderComposerLocked||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current)return
-    const isVideo = file.type.startsWith('video/')
-    const isImage = file.type.startsWith('image/')
-    if (!isVideo && !isImage) {
-      setNotice('Choose an image or video file.')
-      addLog('warning', 'Media', `Unsupported file type: ${file.type || file.name}.`)
-      return
-    }
-    if (selected && (selected.kind === 'media' || selected.id === 'section-hero')) {
-      applyMediaFile(selected.id === 'section-hero' ? 'hero-img' : selected.id, file)
-      setPendingAttachment(null)
-    } else if (editMode) {
-      applyMediaFile('hero-img', file)
-      setPendingAttachment(null)
-    } else {
-      setPendingAttachment({ name: file.name, kind: isVideo ? 'video' : 'image', file })
-      addLog('info', 'Attach', `Staged ${file.name}. Enable Edit to place it on an image or video.`)
-      setNotice(`Ready to apply ${file.name} — enter Edit mode to place it.`)
-    }
-  }
-
-  function handleAttachFile(event: ChangeEvent<HTMLInputElement>): boolean {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (builderComposerLocked||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current||!file || (authUser ? auth.currentUser?.uid!==authUser.uid : !!auth.currentUser)) return false
-    const problem=validateHomeAttachment(file)
-    if(problem){setNotice(problem);addLog('warning','Media',problem);return false}
-    // The plus control confirms only local staging; placement remains an explicit editor action.
-    setPendingAttachment({name:file.name,kind:file.type.startsWith('video/')?'video':'image',file})
-    addLog('info','Attach',`Staged ${file.name}. Choose where to place it in Edit mode.`)
-    return true
-  }
+  const {routeMediaFile,handleAttachFile}=workspaceMediaAttachmentActions({builderComposerLocked,interactionLocked:()=>Boolean(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current),authUser,selected,editMode,setNotice,addLog,applyMediaFile,setPendingAttachment})
 
   async function exportSite(targetSite: Site = site, versionIndex: number = current) {
     if (targetSite.buildPhase === 'awaiting-clarification') { setNotice('Build a website draft before exporting.'); return }
@@ -2521,8 +2210,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
             <ProjectGraphChatTurns workspace={projectGraphWorkspace}/>
         </ProjectChatTranscript>
         <ProjectChatControls>
-          <div className="os-studio-tools-scroll">
-          {logoStudioOpen && !selected && (
+          <WorkspaceEditorToolPanel branding={logoStudioOpen && !selected && (
             <SiteBrandingCard
               site={site}
               initialTab={brandingTab}
@@ -2546,383 +2234,13 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
               }}
             />
           )}
-          {(() => {
-            if (selectedItems.length === 1 && selected) {
-              lastSingleSelectedRef.current = selected
-            }
-            const showToolsPanel = selectedItems.length === 1 && Boolean(selected) && toolsOpen
-            const inspectorTarget = selectedItems.length === 1 && selected ? selected : lastSingleSelectedRef.current
-            if (!inspectorTarget) return null
-            return (
-              <div
-                id="studio-element-inspector"
-                aria-hidden={!showToolsPanel}
-                inert={!showToolsPanel}
-                className={`grid transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  showToolsPanel ? 'grid-rows-[1fr] opacity-100' : 'pointer-events-none grid-rows-[0fr] opacity-0'
-                }`}
-              >
-                <div className="min-h-0 overflow-hidden">
-                  <EditInspector
-                    selected={inspectorTarget}
-              site={site}
-              imageUrls={imageUrls}
-              parentLabel={parentLabel}
-              hasOverrides={hasSelectedOverrides}
-              canMoveUp={moveMeta.canMoveUp}
-              canMoveDown={moveMeta.canMoveDown}
-              onSelectParent={selectParentElement}
-              onMove={moveSelectedElement}
-              onClearSelection={clearSelection}
-              onResetElement={() => resetElementOverrides(inspectorTarget.id)}
-              onResetGeometry={() => resetElementGeometry(inspectorTarget.id)}
-              onPreviewStyle={previewElementStyle}
-              onCommitStyle={updateElementStyle}
-              onPreviewAnimation={previewElementAnimation}
-              onReplayAnimation={replayElementAnimation}
-              onPreviewText={previewElementText}
-              onCommitText={updateElementText}
-              onCommitLink={updateElementLink}
-              onNavigatePage={switchSitePage}
-              onMediaFile={applyMediaFile}
-              onMediaUrl={applyMediaUrl}
-              onToggleAbout={toggleAboutSection}
-              onAddCard={addJourneyCard}
-              onDuplicateCard={duplicateJourneyCard}
-              onDeleteCard={deleteJourneyCard}
-              onAddPlan={addPricingPlan}
-              onDuplicatePlan={duplicatePricingPlan}
-              onDeletePlan={deletePricingPlan}
-              onAddTestimonial={addTestimonial}
-              onDuplicateTestimonial={duplicateTestimonial}
-              onDeleteTestimonial={deleteTestimonial}
-              onAddFaq={addFaqItem}
-              onDuplicateFaq={duplicateFaqItem}
-              onDeleteFaq={deleteFaqItem}
-              onRequestImageEdit={applyImageAppearanceEdit}
-              onRequestImagePair={(targetId, imgPrompt) =>
-                startAiImageTurn(imgPrompt, targetId, getElementLabel(targetId))
-              }
-              savedStyles={(() => {
-                const seen = new Set<string>()
-                const combined: SavedElementStyle[] = []
-                const pushUnique = (entry: SavedElementStyle) => {
-                  const key = `${entry.title}|${JSON.stringify(entry.style)}`
-                  if (seen.has(key)) return
-                  seen.add(key)
-                  combined.push(entry)
-                }
-                for (const item of savedElementStyles) {
-                  if (item.targetId === inspectorTarget.id) pushUnique(item)
-                }
-                for (let mi = messages.length - 1; mi >= 0; mi--) {
-                  const ab = messages[mi].abChoices
-                  if (!ab) continue
-                  const sa = ab.a.site.styles[inspectorTarget.id]
-                  const sb = ab.b.site.styles[inspectorTarget.id]
-                  if (sa && Object.keys(sa).length > 0) {
-                    pushUnique({
-                      id: `msg-${mi}-${inspectorTarget.id}-a`,
-                      targetId: inspectorTarget.id,
-                      title: ab.a.title,
-                      style: sa,
-                      source: 'ab',
-                      createdAt: mi,
-                    })
-                  }
-                  if (sb && Object.keys(sb).length > 0) {
-                    pushUnique({
-                      id: `msg-${mi}-${inspectorTarget.id}-b`,
-                      targetId: inspectorTarget.id,
-                      title: ab.b.title,
-                      style: sb,
-                      source: 'ab',
-                      createdAt: mi,
-                    })
-                  }
-                }
-                return combined.slice(0, 12)
-              })()}
-              onSaveCurrentStyle={(targetId, label, style) => {
-                const count = savedElementStyles.filter(x => x.targetId === targetId && x.source === 'saved').length + 1
-                const nextEntry: SavedElementStyle = {
-                  id: `saved-${Date.now()}-${targetId}`,
-                  targetId,
-                  title: `${label.split(' ')[0]} ${count}`,
-                  style,
-                  source: 'saved',
-                  createdAt: Date.now(),
-                }
-                setSavedElementStyles(prev => {
-                  const next = [nextEntry, ...prev].slice(0, 80)
-                  try {
-                    persistGuestStyles(next)
-                  } catch {
-                    // Ignore quota errors.
-                  }
-                  return next
-                })
-                setNotice(`Saved style for ${label}.`)
-              }}
-              onApplySavedStyle={(targetId, style, title) => {
-                updateElementStyle(targetId, style, `${getElementLabel(targetId)} (${title})`)
-              }}
-              onDeleteSavedStyle={savedId => {
-                setSavedElementStyles(prev => {
-                  const next = prev.filter(x => x.id !== savedId)
-                  try {
-                    persistGuestStyles(next)
-                  } catch {
-                    // Ignore quota errors.
-                  }
-                  return next
-                })
-              }}
-              onRemixAB={(targetId, label) => {
-                const el = selectedItems.find(item => item.id === targetId) ?? inspectorTarget
-                setMobilePanel('chat')
-                runPrompt(
-                  `Remix ${label} with 2 fresh, distinct A/B style and layout variations`,
-                  [el],
-                )
-              }}
-              requestedTab={inspectorFocus.tab}
-              requestedMediaTab={inspectorFocus.mediaTab}
-              requestedTabToken={inspectorFocus.token}
-              motionScope={(() => {
-                const ownerScope = brandOwnerScope()
-                return ownerScope ? { ownerScope, projectId: activeProjectId, revision: current } : undefined
-              })()}
-                  />
-                </div>
-              </div>
-            )
-          })()}
-          </div>
-          <StudioComposerFrame
-            onSubmit={submit}
-            data-composer-expanded={builderComposerExpanded?'true':'false'}
-            data-pills-visible={builderDrafts.length?'true':'false'} data-neo-ranked={neoRank?.scope===suggestionKey?'true':'false'}
-            data-composer-locked={builderComposerLocked?'true':'false'}
-            data-composer-focused={builderComposerFocused?'true':'false'}
-            aria-busy={builderComposerLocked||undefined}
-            onFocusCapture={()=>setBuilderComposerFocused(true)}
-            onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setBuilderComposerFocused(false)}}
-            onDragEnter={event => {
-              if (!event.dataTransfer.types.includes('Files')||builderComposerLocked||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current) return
-              event.preventDefault()
-              dragDepthRef.current += 1
-              setComposerDragActive(true)
-            }}
-            onDragOver={event => {
-              if (!event.dataTransfer.types.includes('Files')||builderComposerLocked||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current) return
-              event.preventDefault()
-              event.dataTransfer.dropEffect = 'copy'
-            }}
-            onDragLeave={() => {
-              dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
-              if (dragDepthRef.current === 0) setComposerDragActive(false)
-            }}
-            onDrop={event => {
-              dragDepthRef.current = 0
-              setComposerDragActive(false)
-              if (!event.dataTransfer.files.length||builderComposerLocked||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current) return
-              event.preventDefault()
-              routeMediaFile(event.dataTransfer.files[0])
-            }}
-            className={`${builderComposerLocked?'os-thinking-composer':''} ${composerDragActive?'ring-1 ring-white/35':''}`}
-          >
-            <div className="os-builder-pill-fold" data-pills-visible={builderDrafts.length?'true':'false'} data-neo-ranked={neoRank?.scope===suggestionKey?'true':'false'} inert={!builderDrafts.length} aria-hidden={!builderDrafts.length}>
-              <div className="min-h-0 overflow-hidden">
-                {builderDrafts.length>0&&<ComposerSuggestionRail label={selected?'Suggestions for '+selected.label:'Suggested next actions'} className="px-2.5 pt-2.5 pb-1.5">
-                  {builderDrafts.map(suggestion=><button key={suggestion.key} type="button" data-next-action-key={suggestion.key} title="Draft only. Review and send separately." onMouseDown={e=>e.preventDefault()} onClick={()=>prefillBuilderDraft(suggestion.prompt)} className="os-composer-suggestion min-h-8 max-w-full rounded-full border border-white/10 bg-white/[0.025] px-2.5 text-left text-[11px] text-white/75 transition-colors hover:bg-white/[0.08] hover:text-white">{suggestion.label}</button>)}
-                </ComposerSuggestionRail>}
-              </div>
-            </div>
-            {composerDragActive && (
-              <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-panel/85 text-[12px] font-medium text-white backdrop-blur-[2px]">
-                Drop image or video to {selected?.kind === 'media' ? `replace ${selected.label}` : editMode ? 'update hero cover' : 'attach'}
-              </div>
-            )}
-            <fieldset disabled={builderComposerLocked} className="contents">
-            {(selectedItems.length > 0 || pendingAttachment) && (
-              <div className="flex flex-wrap items-center gap-1.5 border-b border-white/[0.06] px-2.5 py-2">
-                {selectedItems.map(item => {
-                  const isActive = item.id === selected?.id
-                  return (
-                    <span
-                      key={item.id}
-                      className={`inline-flex max-w-full items-center gap-1 rounded-lg py-1 pr-1 pl-2 text-[11px] font-medium transition-colors duration-150 ${
-                        isActive ? 'bg-white/[0.12] text-white' : 'bg-white/[0.06] text-white/80 hover:bg-white/[0.09]'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => focusSelectedItem(item.id)}
-                        title={`Inspect ${item.label}`}
-                        className="inline-flex min-w-0 items-center gap-1.5 text-left"
-                      >
-                        <span className="shrink-0 font-mono text-[10px] text-white/60">&lt;{item.tag}&gt;</span>
-                        <span className="truncate">{item.label}</span>
-                      </button>
-                      {isActive && selectedItems.length === 1 && <button type="button" aria-label={`Actions for ${item.label}`} aria-haspopup="menu" onClick={event => {
-                        const box=event.currentTarget.getBoundingClientRect()
-                        setContextMenu({x:box.left,y:box.bottom,elementId:item.id})
-                      }} className="inline-flex size-6 shrink-0 items-center justify-center rounded text-white/70 hover:bg-white/10 "><span aria-hidden="true">···</span></button>}
-                      <button
-                        type="button"
-                        onClick={() => removeSelectedItem(item.id)}
-                        aria-label={`Remove ${item.label} scope`}
-                        title={`Remove ${item.label}`}
-                        className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-white/60 transition-colors duration-150 hover:bg-white/[0.14] hover:text-white"
-                      >
-                        <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="m6 6 12 12M18 6 6 18" />
-                        </svg>
-                      </button>
-                    </span>
-                  )
-                })}
-                {selectedItems.length === 1 && (
-                  <button
-                    type="button"
-                    onClick={() => setToolsOpen(prev => !prev)}
-                    aria-expanded={toolsOpen}
-                    aria-controls="studio-element-inspector"
-                    aria-label={toolsOpen ? 'Hide element tools' : 'Show element tools'}
-                    title={toolsOpen ? 'Hide element tools' : 'Show element tools'}
-                    className={`ml-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-medium transition-colors duration-150 ${
-                      toolsOpen
-                        ? 'bg-white/[0.16] text-white'
-                        : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.11] hover:text-white'
-                    }`}
-                  >
-                    <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4" />
-                    </svg>
-                    <span>Tools</span>
-                    <svg
-                      aria-hidden="true"
-                      width="11"
-                      height="11"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className={`transition-transform duration-200 ${toolsOpen ? 'rotate-180' : ''}`}
-                    >
-                      <path d="m18 15-6-6-6 6" />
-                    </svg>
-                  </button>
-                )}
-                {selectedItems.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={clearSelection}
-                    title="Clear all selected elements (Esc)"
-                    className="ml-auto shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-medium text-muted/70 transition-colors duration-150 hover:bg-white/[0.08] hover:text-white"
-                  >
-                    Clear
-                  </button>
-                )}
-                {pendingAttachment && (
-                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-white/[0.06] py-1 pr-1 pl-2 text-[11px] text-ink">
-                    <span className="truncate">{pendingAttachment.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (selected && (selected.kind === 'media' || selected.id === 'section-hero')) {
-                          applyMediaFile(selected.id === 'section-hero' ? 'hero-img' : selected.id, pendingAttachment.file)
-                          setPendingAttachment(null)
-                          return
-                        }
-                        if (editMode) {
-                          applyMediaFile('hero-img', pendingAttachment.file)
-                          setPendingAttachment(null)
-                          return
-                        }
-                        setEditMode(true)
-                        setEditDirty(false)
-                        setNotice(`Edit mode on — click Apply to hero or pick an image to place ${pendingAttachment.name}.`)
-                      }}
-                      className="shrink-0 whitespace-nowrap rounded-md bg-white/[0.1] px-1.5 py-0.5 text-[10px] font-medium text-white transition-colors duration-150 hover:bg-white/[0.18]"
-                    >
-                      {selected && (selected.kind === 'media' || selected.id === 'section-hero')
-                        ? `Use on ${selected.label}`
-                        : editMode
-                          ? 'Apply to hero'
-                          : 'Apply in Edit'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPendingAttachment(null)}
-                      aria-label={`Remove ${pendingAttachment.name}`}
-                      title="Remove attachment"
-                      className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted/70 transition-colors duration-150 hover:bg-white/[0.12] hover:text-white"
-                    >
-                      <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="m6 6 12 12M18 6 6 18" />
-                      </svg>
-                    </button>
-                  </span>
-                )}
-              </div>
-            )}
-            </fieldset>
-            <div className={`flex min-w-0 gap-1 ${builderComposerExpanded?'flex-col p-1.5':'items-center p-1 sm:p-1.5'}`}>
-              <div className="relative min-w-0 flex-1">
-              <StudioComposerTextarea
-                ref={input}
-                expanded={builderComposerExpanded}
-                showTyping={builderShowTyping}
-                aria-label={
-                  selectedItems.length > 1
-                    ? `Describe a change to ${selectedItems.length} selected items`
-                    : selected
-                      ? `Describe a change to ${selected.label}`
-                      : 'Describe a website change'
-                }
-                placeholder={builderComposerPlaceholder({count:selectedItems.length,selected,focused:builderComposerFocused,locked:builderComposerLocked,typing:builderShowTyping})}
-                value={prompt}
-                disabled={builderComposerLocked}
-                maxLength={1000}
-                onChange={event => {if(!builderComposerLocked&&!activeRunMetaRef.current&&!localBuildLock.current&&!mediaTurnRef.current){if(!event.target.value.trim())enhancedBuilderDraft.current=null;setPrompt(event.target.value)}}}
-                onKeyDown={event => {
-                  if(builderComposerLocked||activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){event.preventDefault();return}
-                  if (event.key === 'Escape' && selected) {
-                    event.preventDefault()
-                    clearSelection()
-                    return
-                  }
-                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                    event.preventDefault()
-                    event.currentTarget.form?.requestSubmit()
-                  }
-                }}
-                rows={1}
-              />
-              {builderShowTyping&&<HomeTypingPlaceholder phrases={builderIdlePhrases}/>}
-              </div>
-              <div className={`flex min-w-0 items-center gap-1 ${builderComposerExpanded?'justify-between':'shrink-0 justify-end'}`}>
-              <fieldset disabled={builderComposerLocked} className="contents">
-              {builderComposerExpanded&&<ComposerAttachmentButton accept={HOME_MEDIA_ACCEPT} onChange={handleAttachFile} label={selected?.kind === 'media' ? `Replace ${selected.label}` : 'Attach image or video'} signedIn={Boolean(authUser)} onSignIn={OWNER_LOCAL_ONLY?undefined:()=>openAuthModal('signin')} disabled={builderComposerLocked} onMenuOpenChange={setBuilderAttachmentOpen} />}
-              </fieldset>
-              <div className="flex shrink-0 items-center gap-0 ml-auto">
-              <fieldset disabled={builderComposerLocked} className="contents">
-              <PromptAssistActions draft={prompt} alwaysVisible scope={JSON.stringify([authUser?.uid??null,activeProjectId,current,activePage.id,selectedItems.map(i=>i.id)])} enhanceDraft={hasDraft?value=>value===enhancedBuilderDraft.current?.brief.text?null:createBuilderEditBrief(value,site,selectedItems,selectionGraph):undefined} onApply={(hasDraft||!messages.length&&!selectedItems.length)&&!repairDraftRef.current&&!pendingAttachment&&!activeRun&&!localBuildBusy?text=>{if(activeProjectIdRef.current===activeProjectId&&currentRef.current===current&&getActivePage(siteRef.current).id===activePage.id&&JSON.stringify(selectedItemsRef.current.map(i=>i.id))===JSON.stringify(selectedItems.map(i=>i.id))&&(auth.currentUser?.uid??null)===(authUser?.uid??null)&&input.current?.value===prompt){if(hasDraft){const brief=createBuilderEditBrief(prompt,site,selectedItems,selectionGraph);if(brief?.text!==text)return;enhancedBuilderDraft.current={brief,owner:authUser?.uid??null,projectId:activeProjectId,version:current,site:canonicalJson(siteRef.current)}}else enhancedBuilderDraft.current=null;setPrompt(text);input.current?.focus()}}:undefined}/>
-              </fieldset>
-              <SendStopButton
-                running={Boolean(activeRun)}
-                canSend={!builderComposerLocked&&Boolean(prompt.trim())}
-                onStop={stopActiveRun}
-              />
-              </div>
-              </div>
-            </div>
-            {repairDraftRef.current&&!builderComposerLocked?<div className="px-2 pb-1"><button type="button" onClick={()=>{repairDraftRef.current=null;setPrompt('');setNotice('Scoped repair canceled. No dependency changed.')}} className="min-h-8 rounded-md px-2 text-xs text-muted hover:text-white ">Cancel scoped repair</button></div>:null}
-          </StudioComposerFrame>
+            selectedItems={selectedItems} selected={selected} lastSingleSelectedRef={lastSingleSelectedRef} toolsOpen={toolsOpen} inspectorProps={{site,imageUrls,parentLabel,hasOverrides:hasSelectedOverrides,canMoveUp:moveMeta.canMoveUp,canMoveDown:moveMeta.canMoveDown,onSelectParent:selectParentElement,onMove:moveSelectedElement,onClearSelection:clearSelection,onPreviewStyle:previewElementStyle,onCommitStyle:updateElementStyle,onPreviewAnimation:previewElementAnimation,onReplayAnimation:replayElementAnimation,onPreviewText:previewElementText,onCommitText:updateElementText,onCommitLink:updateElementLink,onNavigatePage:switchSitePage,onMediaFile:applyMediaFile,onMediaUrl:applyMediaUrl,onToggleAbout:toggleAboutSection,onAddCard:addJourneyCard,onDuplicateCard:duplicateJourneyCard,onDeleteCard:deleteJourneyCard,onAddPlan:addPricingPlan,onDuplicatePlan:duplicatePricingPlan,onDeletePlan:deletePricingPlan,onAddTestimonial:addTestimonial,onDuplicateTestimonial:duplicateTestimonial,onDeleteTestimonial:deleteTestimonial,onAddFaq:addFaqItem,onDuplicateFaq:duplicateFaqItem,onDeleteFaq:deleteFaqItem,onRequestImageEdit:applyImageAppearanceEdit,onRequestImagePair:(targetId,imgPrompt)=>startAiImageTurn(imgPrompt,targetId,getElementLabel(targetId)),requestedTab:inspectorFocus.tab,requestedMediaTab:inspectorFocus.mediaTab,requestedTabToken:inspectorFocus.token}}
+            savedElementStyles={savedElementStyles} messages={messages} setSavedElementStyles={setSavedElementStyles} persistGuestStyles={persistGuestStyles} setNotice={setNotice} resetElementOverrides={resetElementOverrides} resetElementGeometry={resetElementGeometry} updateElementStyle={updateElementStyle} remixElement={(label,el)=>{setMobilePanel('chat');runPrompt(`Remix ${label} with 2 fresh, distinct A/B style and layout variations`,[el])}} motionScope={()=>{const ownerScope=brandOwnerScope();return ownerScope?{ownerScope,projectId:activeProjectId,revision:current}:undefined}}/>
+          <WorkspaceEditingComposer submit={submit} builderComposerExpanded={builderComposerExpanded} builderDrafts={builderDrafts} ranked={neoRank?.scope===suggestionKey} builderComposerLocked={builderComposerLocked} builderComposerFocused={builderComposerFocused} setBuilderComposerFocused={setBuilderComposerFocused} interactionLocked={()=>Boolean(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current)} dragDepthRef={dragDepthRef} setComposerDragActive={setComposerDragActive} composerDragActive={composerDragActive} routeMediaFile={routeMediaFile}
+            selected={selected} selectedItems={selectedItems} editMode={editMode} prefillBuilderDraft={prefillBuilderDraft} focusSelectedItem={focusSelectedItem} setContextMenu={setContextMenu} removeSelectedItem={removeSelectedItem} setToolsOpen={setToolsOpen} toolsOpen={toolsOpen} clearSelection={clearSelection} pendingAttachment={pendingAttachment} applyMediaFile={applyMediaFile} setPendingAttachment={setPendingAttachment} setEditMode={setEditMode} setEditDirty={setEditDirty} setNotice={setNotice}
+            input={input} builderShowTyping={builderShowTyping} prompt={prompt} onDraftChange={value=>{if(!value.trim())enhancedBuilderDraft.current=null;setPrompt(value)}} builderIdlePhrases={builderIdlePhrases} handleAttachFile={handleAttachFile} signedIn={Boolean(authUser)} onSignIn={OWNER_LOCAL_ONLY?undefined:()=>openAuthModal('signin')} setBuilderAttachmentOpen={setBuilderAttachmentOpen}
+            promptAssistProps={{draft:prompt,alwaysVisible:true,scope:JSON.stringify([authUser?.uid??null,activeProjectId,current,activePage.id,selectedItems.map(i=>i.id)]),enhanceDraft:hasDraft?value=>value===enhancedBuilderDraft.current?.brief.text?null:createBuilderEditBrief(value,site,selectedItems,selectionGraph):undefined,onApply:(hasDraft||!messages.length&&!selectedItems.length)&&!repairDraftRef.current&&!pendingAttachment&&!activeRun&&!localBuildBusy?text=>{if(activeProjectIdRef.current===activeProjectId&&currentRef.current===current&&getActivePage(siteRef.current).id===activePage.id&&JSON.stringify(selectedItemsRef.current.map(i=>i.id))===JSON.stringify(selectedItems.map(i=>i.id))&&(auth.currentUser?.uid??null)===(authUser?.uid??null)&&input.current?.value===prompt){if(hasDraft){const brief=createBuilderEditBrief(prompt,site,selectedItems,selectionGraph);if(brief?.text!==text)return;enhancedBuilderDraft.current={brief,owner:authUser?.uid??null,projectId:activeProjectId,version:current,site:canonicalJson(siteRef.current)}}else enhancedBuilderDraft.current=null;setPrompt(text);input.current?.focus()}}:undefined}}
+            running={Boolean(activeRun)} stopActiveRun={stopActiveRun} repairPending={Boolean(repairDraftRef.current)} cancelRepair={()=>{repairDraftRef.current=null;setPrompt('');setNotice('Scoped repair canceled. No dependency changed.')}}/>
         </ProjectChatControls>
       </>} preview={<>
         <div className="relative min-h-0 flex-1 overflow-clip">
