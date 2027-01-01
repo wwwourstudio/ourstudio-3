@@ -501,14 +501,14 @@ export function DependencyMapView({
       {/* Top toolbar */}
       <div className="os-map-toolbar flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-panel px-3 py-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {onBackToSite && (
+          {(onBackToSite||projectGraph&&inspectorOpen&&!todoRootId) && (
             <button
               type="button"
-              onClick={onBackToSite}
+              onClick={()=>{if(projectGraph&&inspectorOpen&&!todoRootId){setTodoRootId(null);if(!focusNode.children.length&&focusNode.id!=='site-root')setFocusId(tree.parentMap[focusNode.id]??'site-root');closeInspector(false)}else onBackToSite?.()}}
               className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-white px-2.5 text-[11px] font-semibold text-black transition-colors hover:bg-white/90"
             >
               <ArrowLeft className="size-3" />
-              <span>Back to site</span>
+              <span>{projectGraph&&inspectorOpen&&!todoRootId?'Back to graph':'Back to site'}</span>
             </button>
           )}
           <GitBranch className="size-4 shrink-0 text-white" />
