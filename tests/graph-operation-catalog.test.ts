@@ -19,3 +19,17 @@ test('exact graph operation only accepts its reviewed typed input and existing c
  assert.equal(parseModuleOrGraphOperationCommand('Synthesize component module: '+JSON.stringify(input))?.kind,'synthesize')
  assert.equal(parseGraphOperationRequest('Run graph operation: {"leaf":"design-26","input":{},"repository":"outside"}')?.kind,'graph-operation-invalid')
 })
+
+test('source replacement descriptor is discriminated and requires exact confirmed existing source input',()=>{
+ const source={schema:'ourstudio.source-leaf-replacement.v1',edits:[{id:'source-function:src/components/Existing.ts:0',code:'export function existing(){return 7}'}]}
+ assert.deepEqual(parseGraphOperationRequest('I need to edit a source function'),{kind:'graph-operation-help',request:'I need to edit a source function',leaf:'matrix-v5-456'})
+ const command={kind:'graph-operation-run',leaf:'matrix-v5-456',input:source}
+ assert.deepEqual(parseGraphOperationRequest('I confirm this source leaf replacement: '+JSON.stringify(source)),command)
+ assert.deepEqual(parseGraphOperationRequest('Run graph operation: '+JSON.stringify({leaf:'matrix-v5-456',input:source})),command)
+ assert.equal(parseGraphOperationRequest('I confirm this component view model: '+JSON.stringify(source))?.kind,'graph-operation-invalid')
+ assert.equal(parseGraphOperationRequest('I confirm this source leaf replacement: '+JSON.stringify({...source,edits:[...source.edits,...source.edits]}))?.kind,'graph-operation-invalid')
+ assert.equal(parseGraphOperationRequest('Edit source leaves: '+JSON.stringify({edits:source.edits})),null)
+ assert.equal(parseGraphOperationRequest('Change selected text to "new"'),null)
+ assert.match(graphOperationListMessage(),/matrix-v5-456/)
+ assert.throws(()=>requireGraphOperationInput('matrix-v5-456',source),/separate source replacement lane/)
+})

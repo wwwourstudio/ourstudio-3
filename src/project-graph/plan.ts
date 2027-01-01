@@ -1,3 +1,4 @@
+import {parseSiteOperationRequest} from './site-operation-contract'
 import {SITE_BLUEPRINT_CARDS} from './blueprint'
 import {parseNaturalGraphRequest,type NaturalGraphIntent} from '../naturalGraphIntent'
 import {GENERAL_CAPABILITIES} from '../generalDojoGraph'
@@ -8,6 +9,7 @@ import {applyProjectGraphCommand,resolveProjectGraphNode,validateProjectGraphDra
 
 export type ProjectGraphReview={scopeDigest:string;revision:number;draftDigest:string;digest:string;command:Extract<MatrixGraphCommand,{kind:'create'}>;message:string}
 export function parseProjectGraphRequest(text:string){
+ const site=parseSiteOperationRequest(text);if(site)return site
  const request=parseNaturalGraphRequest(text)
  return request&&request.kind!=='natural-site-suggestion'?request:null
 }

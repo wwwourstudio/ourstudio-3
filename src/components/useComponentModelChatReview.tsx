@@ -1,0 +1,63 @@
+import {useEffect,useRef,useState,type RefObject,type Dispatch,type SetStateAction} from 'react'
+import type {User} from 'firebase/auth'
+import {auth} from '../firebase'
+import {parseModuleOrGraphOperationCommand} from '../sourceModuleCreation'
+import type {SourceModuleGraph} from '../sourceModuleGraph'
+import type {ComponentModelReviewBinding} from '../componentModelReview'
+import type {Row} from './AdminDojoPresentation'
+import {ComponentModelReviewCard} from './ComponentModelReviewCard'
+import {SourceLeafReviewCard} from './SourceLeafReviewCard'
+import {graphOperationFor,type GraphOperationRequest} from '../graphOperationCatalog'
+import type {GraphOperationChatOptions} from '../dojoGraphOperationChat'
+import type {SourceLeafEvent} from '../runDojoSourceLeafPlan'
+import type {LeafCandidate,LeafCompileReceipt} from '../dojoSourceLeafPlan'
+import {SOURCE_LEAF_OPERATION_TARGET} from '../sourceLeafOperationDescriptor'
+
+type Command=NonNullable<ReturnType<typeof parseModuleOrGraphOperationCommand>>
+type Context={user?:User;revision?:number;graph:SourceModuleGraph|null;ready:boolean;busy:boolean;candidateReady:boolean;mounted:RefObject<boolean>;controller:RefObject<AbortController|null>;setBusy:(value:boolean)=>void;append:(row:Row)=>void;clearInput:()=>void;setPendingQuestion:(value:string)=>void;sourceSite?:GraphOperationChatOptions['sourceSite'];onInspectSourceLeaf?:(id:string)=>boolean;setLeafEvents:Dispatch<SetStateAction<SourceLeafEvent[]>>;setLeafRunning:(value:boolean)=>void;setLeafCandidate:(value:LeafCandidate|null)=>void;setLeafBefore:(value:Record<string,string>)=>void;setLeafCompile:(value:LeafCompileReceipt|null)=>void}
+const scope=(ctx:Context)=>ctx.user&&Number.isSafeInteger(ctx.revision)?JSON.stringify([ctx.user.uid,ctx.revision]):''
+const authorized=(ctx:Context)=>Boolean(ctx.mounted.current&&ctx.user&&auth.currentUser===ctx.user&&ctx.user.emailVerified)
+const matches=(ctx:Context,binding:ComponentModelReviewBinding)=>scope(ctx)===binding.scopeKey&&ctx.graph?.revision===binding.sourceRevision&&ctx.graph?.tree===binding.sourceTree
+
+/** Review state never enters the encrypted transcript or survives owner change.
+ * Only the existing exact graph dispatch receives the confirmed typed request. */
+export function useComponentModelChatReview(context:Context){
+ const latest=useRef(context);latest.current=context
+ const [pending,setPending]=useState<{id:number;prompt:string;user:User;lane:'component-model'|'source-leaf-replacement'}|null>(null),next=useRef(0),running=useRef(false)
+ useEffect(()=>setPending(old=>old?.user===context.user?old:null),[context.user])
+ async function dispatchModuleCommand(command:Command,question:string,binding?:ComponentModelReviewBinding){
+  const ctx=latest.current,user=ctx.user
+  if(!user||!authorized(ctx)||!ctx.ready||ctx.busy||running.current||binding&&(!ctx.candidateReady||!matches(ctx,binding)))return false
+  running.current=true;ctx.clearInput();ctx.setPendingQuestion(question)
+  const c=new AbortController();ctx.controller.current=c;ctx.setBusy(true)
+  const current=()=>authorized(latest.current)&&latest.current.user===user&&!c.signal.aborted&&(!binding||matches(latest.current,binding)&&latest.current.candidateReady)
+  const report=(reply:string,speaker?:string)=>{if(current())latest.current.append({question:'',reply,speaker,nodes:[]})}
+  ctx.append({question,reply:'Checking the requested operation. Any code changes stay candidate-only.',nodes:[]})
+  const replacement=command.kind==='graph-operation-run'&&command.leaf===SOURCE_LEAF_OPERATION_TARGET
+  if(replacement){ctx.setLeafEvents([]);ctx.setLeafRunning(true);ctx.setLeafCandidate(null);ctx.setLeafBefore({});ctx.setLeafCompile(null)}
+  try{await import('../dojoModuleCreationChat').then(m=>m.executeModuleCreationChat(command,user,ctx.graph,current,c.signal,report,ctx.candidateReady,{expectedMatrixRevision:binding?ctx.revision:undefined,sourceSite:ctx.sourceSite,onLeafEvent:event=>{if(current()){latest.current.setLeafEvents(old=>[...old,event]);latest.current.append({question:'',speaker:event.speaker,reply:event.message,trace:event,nodes:[]})}},onLeafCandidate:saved=>{if(current()){latest.current.setLeafCandidate(saved.candidate);latest.current.setLeafBefore(saved.before);latest.current.setLeafCompile(saved.receipt??null)}}}))}
+  catch(error){report(error instanceof Error?error.message:'Module candidate unavailable.')}
+  finally{running.current=false;if(ctx.mounted.current&&ctx.controller.current===c){ctx.setBusy(false);if(replacement)ctx.setLeafRunning(false)}}
+  return true
+ }
+ function handle(command:Command,question:string){
+  const ctx=latest.current
+  if(command.kind==='graph-operation-help'){
+   const descriptor=graphOperationFor(command.leaf??'design-26')
+   if(!descriptor||!ctx.user||!authorized(ctx)||!ctx.ready||ctx.busy||running.current)return dispatchModuleCommand(command,question)
+   ctx.clearInput();setPending({id:++next.current,prompt:command.request,user:ctx.user,lane:descriptor.lane})
+   ctx.append({question,reply:descriptor.lane==='source-leaf-replacement'?'Choose the exact source range and enter its complete replacement below. Review it before confirming. Nothing has changed.':'I can prepare the typed component data. Fill in and review the details below, then confirm if they are right. No source has changed.',nodes:[]})
+   return
+  }
+  return dispatchModuleCommand(command,question)
+ }
+ const review=(onAudit:()=>void)=>{
+  if(!pending||context.user!==pending.user)return null
+  const replacement=pending.lane==='source-leaf-replacement',current=()=>authorized(latest.current)&&latest.current.ready&&latest.current.candidateReady&&!latest.current.busy&&!running.current
+  const onConfirm=(request:Extract<GraphOperationRequest,{kind:'graph-operation-run'}>,binding:ComponentModelReviewBinding)=>{const ctx=latest.current;if(!current()||!matches(ctx,binding)||ctx.user!==pending.user||graphOperationFor(request.leaf)?.lane!==pending.lane)return false;void dispatchModuleCommand(request,replacement?'Confirm source leaf replacement':'Confirm component view model',binding);setPending(null);return true}
+  const props={request:pending.prompt,scopeKey:scope(context),graph:context.graph,active:context.ready&&context.candidateReady&&Boolean(scope(context))&&authorized(context),busy:context.busy,current,onAudit,onConfirm,onCancel:()=>{setPending(null);latest.current.append({question:'',reply:replacement?'Source replacement review cancelled. No operation was requested.':'Component data review cancelled. No operation was requested.',nodes:[]})}}
+  return replacement?<SourceLeafReviewCard key={pending.id} {...props} onInspect={context.onInspectSourceLeaf?id=>current()&&Boolean(latest.current.onInspectSourceLeaf?.(id)):undefined}/>:<ComponentModelReviewCard key={pending.id} {...props}/>
+ }
+ const route=(text:string,question:string)=>{const command=latest.current.user?parseModuleOrGraphOperationCommand(text):null;return command?Promise.resolve(handle(command,question)):null}
+ return {route,review}
+}

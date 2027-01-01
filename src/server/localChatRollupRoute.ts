@@ -11,7 +11,8 @@ export function localChatRollupRoute(authority:AdminAuthority,port:NativeChatRol
  router.use(async(req,res,next)=>{
   res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff')
   const local=req.socket.localPort,host=req.get('host'),origin=req.get('origin'),auth=req.get('authorization')??''
-  if(req.method!=='POST'||req.path!=='/'||Object.keys(req.query).length||req.socket.remoteAddress!=='127.0.0.1'||(host!==`127.0.0.1:${local}`&&host!==`localhost:${local}`)||origin!==`http://${host}`&&origin!=='https://ourstudio.world'||!/^application\/json(?:\s*;[^;]+)?$/i.test(req.get('content-type')??'')||!auth.startsWith('Bearer ')||auth.length>8192)return res.status(403).json({error:'Local chat rollup denied.'})
+  const status=req.method==='GET'&&req.path==='/status',operation=req.method==='POST'&&req.path==='/'
+  if(!status&&!operation||Object.keys(req.query).length||req.socket.remoteAddress!=='127.0.0.1'||(host!==`127.0.0.1:${local}`&&host!==`localhost:${local}`)||origin!==`http://${host}`&&origin!=='https://ourstudio.world'&&!(status&&origin===undefined&&req.get('sec-fetch-site')==='same-origin')||operation&&!/^application\/json(?:\s*;[^;]+)?$/i.test(req.get('content-type')??'')||!auth.startsWith('Bearer ')||auth.length>8192)return res.status(403).json({error:'Local chat rollup denied.'})
   const token=auth.slice(7),uid=authority.dedicatedAdminUid,check=async()=>{
    const i=await authority.authenticate(token),d=await source.verifyDeviceSession(token,uid)
    if(!i?.verified||i.uid!==uid||!i.platformAdmin||!d||d.uid!==uid||d.verified!==true||d.enrolled!==true||!Number.isFinite(d.expiresAt)||d.expiresAt<=Date.now())throw Error('Access denied.')
@@ -19,6 +20,7 @@ export function localChatRollupRoute(authority:AdminAuthority,port:NativeChatRol
   }
   try{res.locals.expiry=await check();res.locals.checkOwner=check;res.locals.ownerDigest=await ownerDigest(uid);next()}catch{return res.status(403).json({error:'Local chat rollup denied.'})}
  })
+ router.get('/status',async(_req,res)=>{try{const project=await source.port.project(),capability=await port.capability();const expiry=Math.min(res.locals.expiry,await res.locals.checkOwner());if(project.mode!=='runtime'||!(/^[a-f0-9]{40}$/).test(project.revision)||expiry<=Date.now())throw Error();return res.json({schema:'ourstudio.native-chat-rollup-capability.v1',available:true,ownerDigest:res.locals.ownerDigest,sourceRevision:project.revision,expiresAt:expiry,implementationSha256:capability.implementationSha256,productionAuthorized:false})}catch{return res.status(403).json({error:'Local chat rollup unavailable.'})}})
  router.post('/',express.json({limit:'9mb',strict:true}),(async(req,res)=>{
   const body=req.body;if(!validRequest(body)||body.ownerDigest!==res.locals.ownerDigest)return res.status(400).json({error:'Scoped chat rollup request refused.'})
   const controller=new AbortController(),abort=()=>controller.abort();res.once('close',abort)

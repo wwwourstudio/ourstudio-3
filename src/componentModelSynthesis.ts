@@ -16,6 +16,7 @@ const id=(x:unknown):x is string=>typeof x==='string'&&/^[A-Za-z][A-Za-z0-9_]{0,
 const plain=(x:unknown,max=160):x is string=>typeof x==='string'&&x.length>0&&x.length<=max&&x.trim()===x&&!/[\x00-\x1f\x7f]/.test(x)
 const kindType={text:'string',count:'number',state:'boolean'} as const
 export const modelModulePath=(goal:ComponentModelGoal)=>'src/components/'+goal.name+'.ts'
+export const componentModelPathOccupied=(path:string,occupied:(path:string)=>boolean)=>['.ts','.tsx','.js','.jsx','.mjs','.d.ts'].some(extension=>occupied(path.toLowerCase().slice(0,-3)+extension))
 export const modelExportName=(goal:ComponentModelGoal)=>'build'+goal.name
 export function validComponentModelGoal(raw:unknown):raw is ComponentModelGoal{
  if(!obj(raw)||!keys(raw,'heading,name,rows,schema')||raw.schema!=='ourstudio.component-model-goal.v1'||typeof raw.name!=='string'||! /^[A-Z][A-Za-z0-9]{0,39}$/.test(raw.name)||!newModulePath('src/components/'+raw.name+'.ts')||!plain(raw.heading)||!Array.isArray(raw.rows)||raw.rows.length<1||raw.rows.length>16)return false
@@ -30,8 +31,12 @@ export function validComponentModelGoal(raw:unknown):raw is ComponentModelGoal{
  }
  return true
 }
+/** One importer identifier policy shared by review and execution. */
+export function validComponentModelImporterId(value:unknown):value is string{
+ return typeof value==='string'&&/^source-region:src\/components\/[A-Za-z0-9_-]+\.tsx?:0$/.test(value)&&!/(?:secret|credential|private|token|auth|security|password|provider|publish|account|key)/i.test(value.slice(29))
+}
 export function validComponentModelIntent(raw:unknown):raw is ComponentModelIntent{
- return obj(raw)&&keys(raw,'goal,importerId')&&validComponentModelGoal(raw.goal)&&typeof raw.importerId==='string'&&/^source-region:src\/components\/[A-Za-z0-9_-]+\.tsx?:0$/.test(raw.importerId)&&!/(?:secret|credential|private|token|auth|security|password|provider|publish|account|key)/i.test(raw.importerId.slice(29))
+ return obj(raw)&&keys(raw,'goal,importerId')&&validComponentModelGoal(raw.goal)&&validComponentModelImporterId(raw.importerId)
 }
 /** Main-thread verifier constructs its own exact source oracle. This is separate
  * from the worker emitter, and rejects any unrequested code, import, or prop. */

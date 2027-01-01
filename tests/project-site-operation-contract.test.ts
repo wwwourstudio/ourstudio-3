@@ -4,6 +4,7 @@ import {original,type Version} from '../src/builderData'
 import {preparePrivateProject,privateVersionSnapshotDigest} from '../src/privateProjectManifest'
 import {elementGraphReference} from '../src/elementGraph'
 import {parseSiteOperationRequest,validSiteColorOperation,SITE_COLOR_OPERATION,sealSiteOperationReceipt,verifyStoredSiteOperationReceipt} from '../src/project-graph/site-operation-contract'
+import {parseProjectGraphRequest} from '../src/project-graph/plan'
 import {projectGraphIdentity} from '../src/project-graph/identity'
 const version:Version={site:original,label:'Saved version',published:true,elementGraph:elementGraphReference()}
 test('site operation version pin is exact existing immutable private snapshot identity',async()=>{
@@ -11,11 +12,15 @@ test('site operation version pin is exact existing immutable private snapshot id
  assert.equal(await privateVersionSnapshotDigest(version),prepared.snapshots[0].digest)
  assert.notEqual(await privateVersionSnapshotDigest({...version,site:{...version.site,title:'Unsaved change'}}),prepared.snapshots[0].digest)
 })
-test('site operation parser admits exact typed scoped operation only',()=>{
+test('site operation parser admits exact typed commands and reviewed natural intents',()=>{
  const input={operation:SITE_COLOR_OPERATION,projectId:'proj-alpha',graphRevision:1,siteVersion:0,siteVersionDigest:'a'.repeat(64),leafId:'leaf-home-hero-title',color:'#d0e6ff'}
  assert(validSiteColorOperation(input));assert.deepEqual(parseSiteOperationRequest('Run site graph operation: '+JSON.stringify(input)),{kind:'site-operation-run',input})
  assert.equal(parseSiteOperationRequest('Show site graph operations')?.kind,'site-operation-list')
  assert.equal(parseSiteOperationRequest('change the hero color'),null)
+ assert.deepEqual(parseProjectGraphRequest('Make the hero text color #123456'),{kind:'site-operation-plan',target:'text',color:'#123456'})
+ assert.deepEqual(parseSiteOperationRequest('Set the hero subtitle color to #A0B1C2'),{kind:'site-operation-plan',target:'subtitle',color:'#a0b1c2'})
+ assert.deepEqual(parseSiteOperationRequest('Make the hero headline color #abc and publish'),{kind:'site-operation-plan',target:'headline',color:null})
+ assert.deepEqual(parseSiteOperationRequest('Approve site operation '+'a'.repeat(64)),{kind:'site-operation-approve',digest:'a'.repeat(64)})
  for(const patch of [{projectId:'system:ourstudio'},{leafId:'design-26'},{color:'red'},{graphRevision:-1},{extra:true}])assert(!validSiteColorOperation({...input,...patch}))
 })
 test('site candidate receipt is bound to exact project graph revision and integrity digest',async()=>{

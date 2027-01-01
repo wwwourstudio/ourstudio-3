@@ -2,7 +2,7 @@ import {readBrowserSourceSnapshot,readBrowserSourceFile,digestSource} from './br
 import {sourceFunctionById,type SourceModuleGraph} from './sourceModuleGraph'
 import {runDisposableNeoWorker} from './neoWorkerPool'
 import {runDojoModuleCreation,type ModuleCreationArtifact} from './runDojoModuleCreation'
-import {validComponentModelIntent,verifyComponentModelOutput,modelModulePath,modelExportName,type ComponentModelIntent,type ComponentModelArtifact,type ComponentModelEvidence} from './componentModelSynthesis'
+import {validComponentModelIntent,verifyComponentModelOutput,modelModulePath,componentModelPathOccupied,modelExportName,type ComponentModelIntent,type ComponentModelArtifact,type ComponentModelEvidence} from './componentModelSynthesis'
 import type {NewModuleCandidate} from './sourceModuleCreation'
 const sha=(s:string)=>digestSource('SHA-256',new TextEncoder().encode(s))
 const schema='ourstudio.component-model-synthesis.v1' as const
@@ -22,7 +22,7 @@ export async function runNeoComponentModel(owner:string,graph:SourceModuleGraph,
  const goal=structuredClone(intent.goal),exact=sourceFunctionById(graph,intent.importerId),path=modelModulePath(goal)
  if(!exact||exact.start!==0||exact.path===path)throw Error('Select an exact first source range of the existing component importer.')
  const snap=await ports.snapshot(signal);check()
- if(snap.revision!==graph.revision||snap.tree!==graph.tree||snap.files.some(f=>f.path.toLowerCase()===path.toLowerCase()))throw Error('Stale graph or creation path collision.')
+ if(snap.revision!==graph.revision||snap.tree!==graph.tree||componentModelPathOccupied(path,p=>snap.files.some(f=>f.path.toLowerCase()===p)||Boolean(graph.inventory?.some(f=>f.path.toLowerCase()===p))))throw Error('Stale graph or creation path collision.')
  const source=await ports.file(snap,exact.path,signal);check()
  const before=source.text.slice(exact.start,exact.end)
  if(source.blob!==exact.blob||await sha(before)!==exact.sha256||/^\s*#!/.test(source.text)||/(?:^|\n)\s*(?:["']use\s|\/\/\s*@ts-(?:no)?check\b)/.test(source.text)||source.text.charCodeAt(0)===0xfeff)throw Error('Importer first range is not safe for an additive re-export.')

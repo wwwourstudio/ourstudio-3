@@ -3,7 +3,7 @@ import type {SavedSiteDescriptor,SiteOperationRequest} from './site-operation-co
 type Store=Awaited<ReturnType<typeof openProjectGraphStore>>
 type Snapshot=Awaited<ReturnType<Store['read']>>
 /** Ordinary Admin's existing graph chat handles only explicit typed candidate operations. */
-export async function handleProjectSiteOperation(request:SiteOperationRequest,store:Store,selected:SavedSiteDescriptor|undefined,current:()=>boolean,signal:AbortSignal,report:(message:string,speaker?:'Dojo'|'Neo')=>void,onSaved:(value:Snapshot)=>void){
+export async function handleProjectSiteOperation(request:Extract<SiteOperationRequest,{kind:'site-operation-invalid'|'site-operation-list'|'site-operation-run'}>,store:Store,selected:SavedSiteDescriptor|undefined,current:()=>boolean,signal:AbortSignal,report:(message:string,speaker?:'Dojo'|'Neo')=>void,onSaved:(value:Snapshot)=>void){
  if(request.kind==='site-operation-invalid'){report('Use Show site graph operations, then Run site graph operation: with the exact typed project, revision, leaf and color. No operation started.');return}
  if(!selected)throw Error('No exact saved site descriptor. Open a verified cloud-owned site.')
  if(request.kind==='site-operation-list'){

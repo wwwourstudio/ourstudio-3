@@ -34,7 +34,7 @@ async function invoke(pin:Pin,wire:Uint8Array,dir:string,o:RunOptions){
 export function createNativeChatRollup(pin:Pin){
  const sealed=Object.freeze({...pin});let busy=false
  if(sealed.explicitOwnerApproval!==true)throw refusal()
- return {async run(request:Request,o:RunOptions){
+ return {async capability(){await inspect(sealed);return {implementationSha256:sealed.sha256}},async run(request:Request,o:RunOptions){
   if(busy||!validRequest(request)||!current(o))throw refusal();busy=true;let directory:string|undefined
   try{
    const expected=await projectChatRollup(request);if(!current(o))throw refusal();const wire=encodeNativeRollup(request),inputSha256=sha(wire)

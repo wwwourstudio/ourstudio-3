@@ -1,3 +1,6 @@
+import {workspacePageActions} from './workspace-interaction/workspacePageActions'
+import {workspaceBrandActions} from './workspace-interaction/workspaceBrandActions'
+import {workspaceMessageActions} from './workspace-interaction/workspaceMessageActions'
 import {workspaceProjectMaintenance} from './workspaceProjectMaintenance'
 import {workspaceMediaActions} from './workspaceMediaActions'
 import {workspaceProjectNavigation} from './workspaceProjectNavigation'
@@ -35,11 +38,13 @@ import {bindSiteNeoDagScope,planSiteNeoDag,runSiteNeoDependencyDag,type SiteNeoM
 import {makeNeoDagExecution,neoDagSummary,neoNodeUi,neoJobLabel,type NeoDagExecution,type NeoDagMapRun} from './neoDagPresentation'
 import {neoIdForNode} from './neoDependencyDag'
 import { runLocalGraph, runLocalRepair, runLocalCopyEdit, runLocalStyleEdit, runLocalNameEdit } from './localCompute'
-import { assistantPlainText, exactRewindVersion, messageTiming, reuseMessagePrompt, timestampAppendedMessages } from './chatMessageActions'
-import {checkBrandParameters,type BrandParameterDraft} from './brandKitParameters'
+import { assistantPlainText, exactRewindVersion, messageTiming, timestampAppendedMessages } from './chatMessageActions'
 import {BrandKitWorkflowCard} from './components/BrandKitWorkflowCard'
-import {BRAND_KIT_LEAF,bindBrandKit,exactBrandKitBinding,checkBrandKitCandidate,validExistingBrandKit,type BrandKitChoices,type BrandKitWorkflowBinding} from './brandKitWorkflow'
-import {cloudFailureFor,currentCloudFailures,runCloudRetry,settleCloudFailure,type CloudFailure,type CloudFailures,type CloudSyncPhase} from './cloudSyncRecovery'
+import {BRAND_KIT_LEAF} from './brandKitWorkflow'
+import {useCloudStatus} from './workspace-owner/useCloudStatus'
+import {useOwnerPersistence} from './workspace-owner/useOwnerPersistence'
+import {useGuestPersistence} from './workspace-owner/useGuestPersistence'
+import {useGuestRecovery} from './workspace-owner/useGuestRecovery'
 import {FooterSocialCard} from './components/FooterSocialCard'
 import {detectFooterSocialRequest,normalizeFooterSocialLinks,validSocialUrl,type FooterSocialLink} from './footerSocial'
 import {draftRepairQuestion,resolveRepairQuestion,applyRepairAnswer,validRepairAnswer,typedRepairQuestionKind,type RepairQuestionBinding} from './repairQuestion'
@@ -89,22 +94,19 @@ import {selectedElementRole,graphSelectionShape} from './selectedElementRole'
 import {resolvePreviewDependency} from './todoContext'
 import {historicalProgress} from './chatProgressPresentation'
 import { RESPONSIVE_LEAF_ID, responsiveKey, validResponsiveEvidence, verifyResponsiveSite, type ResponsiveEvidence } from './responsiveVerification'
-import { createLocalBuildPlan, compileApprovedGraph, repairApprovedGraphLeaf, GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
+import { compileApprovedGraph, repairApprovedGraphLeaf, GRAPH_RECIPE_VERSION } from './graphSiteCompiler'
 import { discoverPrivateDojoStage, executePrivateDojoStage } from './privateDojoStageClient'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type SetStateAction } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
-  buildHomepageSiteFromVariant,
-  convertBlueprintToModule,
   requestAiImages,
-  requestAiPlan,
   slugifyPage,
 } from './aiClient'
 import { computeVariantDiff } from './abDiff'
 import { extractVariantVisualPreview } from './abScope'
 import { AssumptionChecklist } from './AssumptionChecklist'
 import { ChangeABCard } from './ChangeABCard'
-import { deleteCloudProject, loadCloudProjects, saveCloudProject, syncUserProfile } from './cloudProjects'
+import { saveCloudProject } from './cloudProjects'
 import {
   autoCompileSite,
   buildDependencyMap,
@@ -129,7 +131,6 @@ import type {GraphNodeProgress} from './graphSiteCompiler'
 import {previewNameEdit} from './previewNameEdit'
 import {applyNameProposal} from './localNameEdit'
 import {saveVerifiedOwnerName} from './ownerNameCommit'
-import {saveVerifiedOwnerBrandKit,saveVerifiedOwnerBrandParameters} from './ownerBrandKitCommit'
 import {resolveNewerBuiltVersion,planningStarterSuggestions} from './revisionCoherence'
 import {bindAxiomInstancePair,type AxiomInstancePair} from './axiomSiteInstance'
 import {OnboardingTour,readTourPersistence} from './components/OnboardingTour'
@@ -138,8 +139,7 @@ import {previewCopyEdit} from './previewCopy'
 import {mapLeafAction} from './mapLeafAction'
 import { DependencyMapView } from './DependencyMapView'
 import { EditInspector, type SavedElementStyle } from './EditInspector'
-import { openOwnerDrafts, recoverDrafts, draftContent } from './ownerDrafts'
-import { saveOwnerPrimary,type OwnerSaveOutcome } from './ownerPrimarySave'
+import { draftContent } from './ownerDrafts'
 import { auth, firebaseTarget, signOutUser } from './firebase'
 import { clearOtherVerificationRequest } from './emailVerificationFlow'
 import {
@@ -152,8 +152,8 @@ import { ImageABCard, type AiImageOption } from './ImageABCard'
 import { LogoABCard } from './LogoABCard'
 import { type CustomLogoSpec, type LogoPairRequest } from './logoStudio'
 import { SiteBrandingCard, type BrandingTabId } from './SiteBrandingCard'
-import { attachModuleToSite, cascadeDeleteModule, classifyChatIntent, countModuleDependencies, type ModuleType } from './modules'
-import { currentDeviceDraft, prepareGuestRecovery, recoveryDisposition, assertGuestRecoveryCapacity, bindGuestHandoff, readGuestHandoff, handoffSource, finishGuestHandoff, type GuestHandoff } from './guestDraftRecovery'
+import { cascadeDeleteModule, classifyChatIntent, type ModuleType } from './modules'
+import { readGuestHandoff, type GuestHandoff } from './guestDraftRecovery'
 import {projectDisplayName,projectNameAfterBuild,isPlaceholderProjectName} from './projectDisplayName'
 import { createBlankProject, isEmptyPlanningProject, loadProjectsState, saveProjectsState, exportProjectBackup, importProjectBackup, type ProjectRecord } from './projectStorage'
 import { PlanReviewCard } from './PlanReviewCard'
@@ -161,6 +161,8 @@ import { CapabilityInstallCard } from './components/CapabilityInstallCard'
 import { buildCapabilityPreview, removeCapabilityPreview, detectInstallRequest, capabilityReleaseBlockers, type CapabilityBindings, type InstallAnswers } from './capabilityInstallFlow'
 import {type ContextMenuMediaTab,type ContextMenuTab} from './PreviewContextMenu'
 import {WorkspaceSelectionMenu} from './components/WorkspaceSelectionMenu'
+import {workspacePlanRunActions} from './workspacePlanRunActions'
+import {stopWorkspaceActiveRun} from './workspaceStopRun'
 import {workspaceContentActions} from './workspaceContentActions'
 import {workspaceElementSelectionActions} from './workspaceElementSelectionActions'
 import {workspaceElementMutationActions} from './workspaceElementMutationActions'
@@ -177,13 +179,12 @@ import { WaveguideBackground } from './WaveguideBackground'
 import { StudioHome } from './components/StudioHome'
 import { HomeTypingPlaceholder } from './components/HomeTypingPlaceholder'
 import { ImplementationPlanCard } from './components/ImplementationPlanCard'
-import { artifactFromAdvisoryResponse } from './implementationPlanArtifact'
 import { DependencyGraphTimeline } from './components/DependencyGraphTimeline'
-import { graphTimelinePending, graphTimelineBlocked, timelineFromPlanResponse, readSavedTimeline, type GraphTimelineSnapshot } from './dependencyTimeline'
+import { readSavedTimeline, type GraphTimelineSnapshot } from './dependencyTimeline'
 import { StudioLoader,LocalInventoryUnavailable } from './components/StudioLoader'
 import { PortalTransition } from './components/PortalTransition'
 import { DOJO_RUNTIME_NODE_ID, DOJO_UNAVAILABLE,isDojoUnavailableMessage } from './dojoCapabilities'
-import { readWorkspaceLocation, workspaceRouteProject, hydratedWorkspaceRoute, workspaceHref, isSystemGraphLocation, SYSTEM_PREVIEW_HREF, SYSTEM_TODO_HREF, systemWorkspaceReturnState, systemWorkspaceReturnProject } from './workspaceRoute'
+import { readWorkspaceLocation, workspaceRouteProject, workspaceHref, isSystemGraphLocation, SYSTEM_PREVIEW_HREF, SYSTEM_TODO_HREF, systemWorkspaceReturnState, systemWorkspaceReturnProject } from './workspaceRoute'
 import {
   assets,
   diffSiteChangedTargets,
@@ -229,10 +230,6 @@ export default function App() {
 
 export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoffError,onGuestHandoffError }: { authUser: User | null;guestHandoff:GuestHandoff|null;onGuestHandoff:(h:GuestHandoff|null)=>void;guestHandoffError:string|null;onGuestHandoffError:(e:{owner:string;message:string})=>void }) {
   const guest = authUser === null
-  const recoveryAttempt=useRef('')
-  const [recoveryBusy,setRecoveryBusy]=useState(false)
-  const [recoveryMessage,setRecoveryMessage]=useState('')
-  const recoveryLock=useRef(false)
   const {initialStore,projects,setProjects,workspaceView,setWorkspaceView,activeProjectId,setActiveProjectId,guestInventoryUnavailable}=useWorkspaceInitialRoute(guest)
   const {workspaceViewRef,workspaceProjectRef,routeTargetRef,routeLoading,routePreviewReady,setRoutePreviewReady,routeParticleKey,routeScene,showRouteLoader,transitionWorkspace,finishRouteLoader}=useWorkspaceRouteEntrance(workspaceView,activeProjectId)
   const launchLockRef = useRef(false)
@@ -373,18 +370,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   const [mediaTurn,setMediaTurn]=useState<{projectId:string;owner:string|null;revision:number}|null>(null)
   useEffect(()=>{setBuilderComposerFocused(false);setBuilderAttachmentOpen(false)},[activeProjectId])
   const [authTick, setAuthTick] = useState(0)
-  const [cloudStatus, setCloudStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>(guest ? 'idle' : 'syncing')
-  const [cloudFailures,setCloudFailures]=useState<CloudFailures>({})
-  const cloudFailuresRef=useRef<CloudFailures>({})
-  const cloudRetryInFlight=useRef(false)
-  function settleCloudPhase(phase:CloudSyncPhase,failure?:CloudFailure,projectId?:string){
-    const next=settleCloudFailure(cloudFailuresRef.current,phase,failure,projectId)
-    cloudFailuresRef.current=next;setCloudFailures(next)
-    setCloudStatus(currentCloudFailures(next).length?'error':'synced')
-  }
-  function recordCloudFailure(phase:CloudSyncPhase,error:unknown,projectId?:string){
-    const failure=cloudFailureFor(phase,error,projectId);settleCloudPhase(phase,failure);return failure.reason
-  }
+  const {cloudStatus,setCloudStatus,cloudFailures,cloudFailuresRef,cloudRetryInFlight,settleCloudPhase,recordCloudFailure}=useCloudStatus(guest)
   const accountDepContext=useAccountDepContext(authUser,authTick,cloudStatus,cloudFailures,activeProjectId)
   const openAuthModal = (view: AccountViewId = 'signin') => {
     if(OWNER_LOCAL_ONLY){setNotice('Cloud accounts are disabled in the owner-local build.');return}
@@ -393,7 +379,6 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   }
   useEffect(()=>{if(OWNER_LOCAL_ONLY||!isSystemGraphLocation(window.location))return;if(!authUser){setAuthModalView('signin');setAuthModalOpen(true);return}if(verifiedAccountReady&&verifiedPlatformAdmin&&privateAdminOwner!==authUser.uid){setAuthModalOpen(false);openPrivateAdmin()}},[authUser?.uid,verifiedAccountReady,verifiedPlatformAdmin,privateAdminOwner,systemRouteEpoch,openPrivateAdmin])
   const {cloudHydratedRef,projectGraphWorkspace}=useOwnedProjectGraphWorkspace(authUser,activeProject,activeProjectId,!!(authUser&&verifiedAccountReady&&privateAdminOwner!==authUser.uid&&workspaceView==='builder'),()=>activeProjectIdRef.current)
-  const cloudSaveTimerRef = useRef<number | null>(null)
   const runTimersRef = useRef<number[]>([])
   const runIntervalRef = useRef<number | null>(null)
   const activeAbortRef = useRef<AbortController | null>(null)
@@ -559,247 +544,9 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     )
   }, [selectedItems])
 
-  function persistGuestProjects(next: ProjectRecord[], id: string) {
-    if (!guest || auth.currentUser || guestInventoryUnavailable) return
-    if (!saveProjectsState(next, id)) setNotice('Local storage is full. Export a private project backup before closing.')
-  }
-  function persistGuestStyles(styles: SavedElementStyle[]) {
-    if (guest && !auth.currentUser) window.localStorage.setItem('ourstudio.guest.savedElementStyles.v2', JSON.stringify(styles))
-  }
+  const {persistGuestProjects,persistGuestStyles}=useGuestPersistence({guest,guestInventoryUnavailable,activeProjectId,versions,current,messages,setProjects,setNotice,formatTime})
 
-  // Sync active project state into the private workspace; persist locally only for guests
-  useEffect(() => {
-    setProjects(prev => {
-      const next = prev.map(p =>
-        p.id === activeProjectId
-          ? { ...p, versions, current, messages, updatedAt: formatTime() }
-          : p,
-      )
-      persistGuestProjects(next, activeProjectId)
-      return next
-    })
-  }, [versions, current, messages, activeProjectId])
-
-  const drafts = useRef<Awaited<ReturnType<typeof openOwnerDrafts>> | null>(null)
-  const confirmed = useRef(new Map<string,string>())
-  const conflicts = useRef(new Set<string>())
-  const [connectionTick,reconnect] = useState(0)
-  const localFailure = 'Local recovery unavailable. Export a private backup before closing.'
-  useEffect(()=>{
-    if (!authUser) return
-    const online = () => reconnect(n=>n+1)
-    window.addEventListener('online',online)
-    return ()=>window.removeEventListener('online',online)
-  },[authUser])
-
-  // Keep the account, database and staging storage mode in separate namespaces.
-  useEffect(() => {
-    if (!authUser || !verifiedAccountReady) return
-    let active = true
-    const sameOwner = () => active && auth.currentUser?.uid === authUser.uid
-    confirmed.current.clear();conflicts.current.clear();acknowledgedCloud.current.clear()
-    setCloudStatus('syncing')
-    void (async () => {
-      try {
-        const target = firebaseTarget
-        const scope = [target.config.projectId,target.config.firestoreDatabaseId,
-          target.mode==='staging'?target.draftStorage:'legacy',authUser.uid]
-        let local:Awaited<ReturnType<NonNullable<typeof drafts.current>['load']>> = [],localReadable=true
-        try {
-          const store = await openOwnerDrafts(scope,sameOwner)
-          if (!sameOwner()) { store.close(); return }
-          drafts.current = store
-          local = await store.load(true)
-        } catch {
-          localReadable=false;drafts.current?.close()
-          drafts.current = null
-          if (sameOwner()) setNotice(localFailure)
-        }
-        if (!sameOwner()) return
-        let remote:ProjectRecord[]|null = null
-        try {
-          if (!navigator.onLine && local.length) throw Error('offline')
-          remote = await loadCloudProjects(authUser)
-        } catch (error) {
-          if (!sameOwner()) return
-          const code = String((error as {code?:string})?.code ?? '')
-          if (!local.length || (navigator.onLine && !/unavailable|deadline-exceeded|network|offline|Failed to fetch/i.test(code+' '+String(error)))) throw error
-          setNotice('Recovered this device’s drafts. Cloud changes are unconfirmed. Reconnect to sync.')
-          recordCloudFailure('hydrate',error)
-        }
-        if (!sameOwner()) return
-        const recovered = recoverDrafts(remote,local)
-        conflicts.current = recovered.conflicts
-        for (const p of remote??[]) {
-          confirmed.current.set(p.id,draftContent(p))
-          if (p.cloudRevision && !recovered.conflicts.has(p.id)) acknowledgedCloud.current.set(p.id,p.cloudRevision)
-        }
-        if (!remote) for (const d of local) {
-          if (!d.pending) confirmed.current.set(d.project.id,draftContent(d.project))
-        }
-        const restored = recovered.projects.length ? recovered.projects : initialStore.projects
-        const {chosen,redirect,profileProjectId}=hydratedWorkspaceRoute(restored,initialStore.activeId,authUser.uid,window.location,window.history.state,localReadable,remote!==null)
-        setProjects(restored)
-        setActiveProjectId(chosen.id)
-        setVersions(chosen.versions)
-        setCurrent(chosen.current)
-        setMessages(chosen.messages)
-        setPrompt(chosen.messages.length === 0 ? chosen.initialPrompt ?? '' : '')
-        setMobilePanel(mobilePlanningPanel(chosen.versions[chosen.current]?.site,chosen.messages,chosen.id,chosen.current))
-        if(redirect!==undefined)navigateWorkspace(redirect??undefined,true)
-        setRevision(r => r + 1)
-        cloudHydratedRef.current = true
-        if (!remote) return
-        await syncUserProfile(authUser,profileProjectId)
-        if(sameOwner())settleCloudPhase('profile')
-      } catch(error) {
-        if (!sameOwner()) return
-        setNotice(recordCloudFailure(cloudHydratedRef.current?'profile':'hydrate',error))
-      }
-    })()
-    return () => {
-      active=false
-      drafts.current?.close()
-      drafts.current=null
-      cloudHydratedRef.current=false
-      activeAbortRef.current?.abort()
-      runTimersRef.current.forEach(id=>window.clearTimeout(id))
-      if (runIntervalRef.current) window.clearInterval(runIntervalRef.current)
-    }
-  }, [authUser,verifiedAccountReady])
-
-  // Serialize autosaves to avoid stale writes winning over newer local revisions.
-  const cloudSnapshotRef=useRef({projects,versions,current,messages})
-  cloudSnapshotRef.current={projects,versions,current,messages}
-  // The actual Firebase receipt is independent of encrypted browser availability.
-  // A stale work item may acknowledge its cloud revision, but never overwrite a newer local draft.
-  async function coordinateCurrentDraft(owner:User,snapshot:ProjectRecord,scope:()=>boolean,exact:()=>boolean){
-    const store=drafts.current
-    const current=()=>scope()&&auth.currentUser===owner&&drafts.current===store
-    const result=await saveOwnerPrimary(snapshot,{
-      current,online:()=>navigator.onLine,staging:firebaseTarget.mode==='staging',
-      saveCloud:p=>saveCloudProject(owner,p),
-      retainLocal:store?async(p,pending)=>{
-        if(!current()||drafts.current!==store||!exact())throw Error('Local checkpoint superseded.')
-        await store.save(p,pending)
-      }:undefined
-    })
-    if(result.state==='cloud-confirmed'&&current()){
-      confirmed.current.set(snapshot.id,draftContent(snapshot))
-      acknowledgedCloud.current.set(snapshot.id,result.revision)
-      setProjects(prev=>prev.map(p=>p.id===snapshot.id?{...p,cloudRevision:result.revision}:p))
-      if(store&&drafts.current===store){
-        try{await store.acknowledge(snapshot.id,await sha256(draftContent(snapshot)),result.revision)}
-        catch{if(current()&&exact())setNotice('Firebase save confirmed. Encrypted browser checkpoint not confirmed.')}
-      }
-    }
-    return result
-  }
-  function currentDraftSaveError(result:Exclude<OwnerSaveOutcome,{state:'cloud-confirmed'}>){
-    if(result.state==='scope-changed')return Error('Account changed.')
-    if(result.state==='invalid')return Error('Invalid private project.')
-    const fallback=result.state==='backup-failed'?result.fallback:result.state
-    const reason=fallback==='review-copy'?'changed on another session':fallback==='overflow-local'?'Firebase capacity exceeded':result.reason
-    return Error(reason+(result.localBackup==='confirmed'?'; encrypted browser checkpoint confirmed':'; encrypted browser checkpoint not confirmed'))
-  }
-  // Explicit user action only. Uses the same private CAS-guarded save as
-  // autosave, and never rehydrates/overwrites the current local editor.
-  async function retryCloudSync(){
-    if(!authUser||!verifiedAccountReady||!cloudHydratedRef.current||auth.currentUser?.uid!==authUser.uid){openAuthModal(authUser?'profile':'signin');return}
-    if(cloudRetryInFlight.current||cloudStatus==='syncing'||ownerNameSave.current?.owner.uid===authUser.uid&&ownerNameSave.current.project===activeProjectIdRef.current)return
-    const owner=authUser.uid,projectId=activeProjectIdRef.current
-    if(conflicts.current.has(projectId)){setNotice('Export your local changes and review the newer cloud revision before retrying.');return}
-    const scopeCurrent=()=>auth.currentUser?.uid===owner&&activeProjectIdRef.current===projectId&&cloudHydratedRef.current
-    const failures=currentCloudFailures(cloudFailuresRef.current).filter(f=>f.retryable&&f.phase!=='hydrate'&&(!f.projectId||f.projectId===projectId))
-    if(!failures.length){setNotice('Cloud sync needs account review before another save. Preserve a private backup and open account settings.');openAuthModal('profile');return}
-    cloudRetryInFlight.current=true;setCloudStatus('syncing')
-    const work=cloudWrites.current.catch(()=>{}).then(async()=>{
-      for(const original of failures){
-        const failure=cloudFailuresRef.current[original.phase]
-        if(!failure||!scopeCurrent())continue
-        const retrySnapshot:{value:typeof cloudSnapshotRef.current|null}={value:null}
-        const result=await runCloudRetry(failure,scopeCurrent,async()=>{
-          if(failure.phase==='profile'){await syncUserProfile(authUser,projectId);return}
-          const data=cloudSnapshotRef.current
-          retrySnapshot.value=data;const project=data.projects.find(p=>p.id===projectId)
-          if(!project)throw Error('Private project not found.')
-          const snapshot={...project,versions:data.versions,current:data.current,messages:data.messages,cloudRevision:acknowledgedCloud.current.get(projectId)??project.cloudRevision}
-          if(isEmptyPlanningProject(snapshot))throw Error('Private project not found.')
-          const exact=()=>{const latest=cloudSnapshotRef.current;return latest.versions===data.versions&&latest.current===data.current&&latest.messages===data.messages&&latest.projects.find(p=>p.id===projectId)?.name===project.name}
-          const result=await coordinateCurrentDraft(authUser,snapshot,scopeCurrent,exact)
-          if(result.state!=='cloud-confirmed'){
-            if(result.state==='review-copy'||result.state==='backup-failed'&&result.fallback==='review-copy')conflicts.current.add(projectId)
-            throw currentDraftSaveError(result)
-          }
-        })
-        if(!scopeCurrent())break
-        if(result.kind==='failure'){settleCloudPhase(failure.phase,result.failure);setNotice(result.failure.reason);continue}
-        if(result.kind==='success'){
-          // A newer local edit is not proven synced by an older save receipt.
-          if(failure.phase==='save'&&retrySnapshot.value){
-            const exactSnapshot=retrySnapshot.value,latest=cloudSnapshotRef.current
-            if(latest.versions!==exactSnapshot.versions||latest.current!==exactSnapshot.current||latest.messages!==exactSnapshot.messages)continue
-          }
-          settleCloudPhase(failure.phase,undefined,projectId);setNotice(currentCloudFailures(cloudFailuresRef.current).length?'One cloud operation confirmed; another still needs attention.':'Cloud sync confirmed.')
-        }
-      }
-    })
-    cloudWrites.current=work
-    try{await work}finally{
-      cloudRetryInFlight.current=false
-      if(auth.currentUser?.uid===owner)setCloudStatus(currentCloudFailures(cloudFailuresRef.current).length?'error':'synced')
-    }
-  }
-
-  const cloudWrites = useRef<Promise<unknown>>(Promise.resolve())
-  const ownerNameSave=useRef<{owner:User;project:string}|null>(null)
-  const acknowledgedCloud = useRef(new Map<string,string>())
-  useEffect(() => {
-    if (!authUser || !verifiedAccountReady || !cloudHydratedRef.current) return
-    let active=true
-    const sameOwner=()=>active && auth.currentUser?.uid===authUser.uid
-    const proj=projects.find(p=>p.id===activeProjectId)
-    if(!proj || !sameOwner() || deletingProjects.current.has(proj.id)||ownerNameSave.current?.owner.uid===authUser.uid&&ownerNameSave.current.project===proj.id) return
-    const snapshot={...proj,versions,current,messages}
-    if(isEmptyPlanningProject(snapshot)) return
-    const content=draftContent(snapshot)
-    const pending=confirmed.current.get(snapshot.id)!==content
-    const conflict=conflicts.current.has(snapshot.id)
-    if(conflict){
-      void drafts.current?.save(snapshot,true).catch(()=>{if(sameOwner())setNotice(localFailure)})
-      recordCloudFailure('save',Error('changed on another session'),snapshot.id)
-      setNotice('Recovered local edits. The cloud copy differs. Export a private backup before reviewing the other copy.')
-      return
-    }
-    // Keep the existing immediate encrypted checkpoint during the debounce.
-    // A checkpoint failure never prevents the actual Firebase save.
-    void drafts.current?.save({...snapshot,cloudRevision:acknowledgedCloud.current.get(snapshot.id)??snapshot.cloudRevision},pending).catch(()=>{if(sameOwner()&&!pending)setNotice(localFailure)})
-    if(!pending) return
-    setCloudStatus('syncing')
-    cloudSaveTimerRef.current=window.setTimeout(() => {
-      if(!sameOwner()) return
-      cloudWrites.current=cloudWrites.current.catch(()=>{}).then(async()=>{
-        if(!sameOwner()||deletingProjects.current.has(snapshot.id)||ownerNameSave.current?.owner.uid===authUser.uid&&ownerNameSave.current.project===snapshot.id) return
-        try {
-          const scope=()=>auth.currentUser?.uid===authUser.uid&&cloudHydratedRef.current&&!deletingProjects.current.has(snapshot.id)
-          const exact=()=>{const latest=cloudSnapshotRef.current;return sameOwner()&&activeProjectIdRef.current===snapshot.id&&latest.versions===versions&&latest.current===current&&latest.messages===messages}
-          const result=await coordinateCurrentDraft(authUser,{...snapshot,cloudRevision:acknowledgedCloud.current.get(snapshot.id)??snapshot.cloudRevision},scope,exact)
-          if(result.state==='cloud-confirmed'){if(sameOwner())settleCloudPhase('save',undefined,snapshot.id);return}
-          if(result.state==='scope-changed'||!sameOwner())return
-          if(result.state==='review-copy'||result.state==='backup-failed'&&result.fallback==='review-copy')conflicts.current.add(snapshot.id)
-          throw currentDraftSaveError(result)
-        }catch(error){
-          if(!sameOwner()) return
-          const msg=recordCloudFailure('save',error,snapshot.id)
-          setNotice(msg); addLog('error','Cloud Sync',msg,'leaf-account-session')
-        }
-      })
-    },navigator.onLine?1800:0)
-    return ()=>{
-      active=false
-      if(cloudSaveTimerRef.current)window.clearTimeout(cloudSaveTimerRef.current)
-    }
-  }, [authUser, activeProjectId, versions, current, messages, activeProject.name, activeProject.initialPrompt, activeProject.homePlanning, activeProject.cloudRevision, connectionTick])
+  const {drafts,confirmed,conflicts,cloudSnapshotRef,cloudWrites,ownerNameSave,acknowledgedCloud,deletingProjects,retryCloudSync,reconnect}=useOwnerPersistence({authUser,verifiedAccountReady,cloudHydratedRef,initialStore,projects,activeProject,activeProjectId,activeProjectIdRef,versions,current,messages,activeAbortRef,runTimersRef,runIntervalRef,openAuthModal,addLog,setProjects,setActiveProjectId,setVersions,setCurrent,setMessages,setPrompt,setMobilePanel,setRevision,setNotice,navigateWorkspace,cloudStatus,setCloudStatus,cloudFailuresRef,cloudRetryInFlight,recordCloudFailure,settleCloudPhase})
 
   useEffect(() => {
     const onPointerDown = (event: MouseEvent) => {
@@ -962,160 +709,9 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
   async function importPrivateBackup(file:File){return maintenanceActions().importPrivateBackup(file)}
   async function deleteProject(projectId:string){return maintenanceActions().deleteProject(projectId)}
 
-  // Explicit Google sign-in from the current guest editor initiates transfer.
-  // A restored signed-in session, unrelated guest history, or another account does not.
-  function beginGuestSignIn(){
-    if(!guest||workspaceView!=='builder'||auth.currentUser||firebaseTarget.mode!=='staging'||firebaseTarget.draftStorage!=='firebase-owner-direct')return
-    const fail=(message:string)=>(user:User)=>{if(auth.currentUser?.uid===user.uid)onGuestHandoffError({owner:user.uid,message})}
-    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current)return fail('The current edit was still running. Sign out to review your original device draft.')
-    const next=projects.map(p=>p.id===activeProjectId?{...p,versions,current,messages}:p)
-    if(!saveProjectsState(next,activeProjectId))return fail('The device draft could not be saved. Sign out to review local recovery.')
-    const source=currentDeviceDraft(window.localStorage,activeProjectId)
-    if(!source)return
-    return (user:User)=>{
-      if(auth.currentUser?.uid!==user.uid||!user.emailVerified||!user.providerData.some(p=>p.providerId==='google.com'))return
-      void bindGuestHandoff(source,user.uid,window.localStorage,window.sessionStorage).then(h=>{if(auth.currentUser?.uid===user.uid)onGuestHandoff(h)}).catch(()=>fail('The device draft could not be safely assigned to this account. Your original remains intact.')(user))
-    }
-  }
+  const {recoveryBusy,recoveryMessage,beginGuestSignIn,recoverDeviceDraft}=useGuestRecovery({guest,workspaceView,authUser,verifiedAccountReady,guestHandoff,onGuestHandoff,onGuestHandoffError,projects,activeProjectId,versions,current,messages,revision,activeProjectIdRef,currentRef,activeRunMetaRef,localBuildLock,mediaTurnRef,cloudHydratedRef,drafts,cloudWrites,cloudSnapshotRef,conflicts,confirmed,acknowledgedCloud,cancelProjectRun,setProjects,setActiveProjectId,setVersions,setCurrent,setMessages,setPrompt,setMobilePanel,setRevision,navigateWorkspace,setSelectedItems,setEditMode,setEditDirty:value=>setEditDirty(value),setHoverPreviewSite})
 
-  useEffect(()=>{
-    if(!guestHandoff||!authUser||guestHandoff.owner!==authUser.uid||!verifiedAccountReady||!cloudHydratedRef.current)return
-    const key=guestHandoff.owner+':'+guestHandoff.digest
-    if(recoveryAttempt.current===key)return
-    recoveryAttempt.current=key
-    void recoverDeviceDraft()
-  },[guestHandoff,authUser,verifiedAccountReady,revision])
-
-  // Exact copy and readback; automatic only for an explicitly bound handoff.
-  async function recoverDeviceDraft(){
-    if(!authUser||!verifiedAccountReady||!cloudHydratedRef.current||auth.currentUser?.uid!==authUser.uid||!guestHandoff||guestHandoff.owner!==authUser.uid||recoveryLock.current)return
-    if(!drafts.current){setRecoveryMessage('Local account recovery is unavailable. Your device draft remains intact.');return}
-    if(firebaseTarget.mode!=='staging'||firebaseTarget.draftStorage!=='firebase-owner-direct'){setRecoveryMessage('Device recovery is not qualified for this connection. Your local draft remains intact.');return}
-    const source=await handoffSource(guestHandoff,window.localStorage).catch(()=>null)
-    if(!source){setRecoveryMessage('The device draft changed or belongs to another account. The original remains intact.');return}
-    if(auth.currentUser?.uid!==authUser.uid||recoveryLock.current)return
-    if(activeRunMetaRef.current||localBuildLock.current||mediaTurnRef.current){setRecoveryMessage('Wait for the current edit to finish.');return}
-    const owner=authUser.uid,initialId=activeProjectIdRef.current,initialRevision=currentRef.current
-    const scopeCurrent=()=>auth.currentUser?.uid===owner&&cloudHydratedRef.current
-    const editorCurrent=()=>scopeCurrent()&&activeProjectIdRef.current===initialId&&currentRef.current===initialRevision&&!activeRunMetaRef.current&&!localBuildLock.current&&!mediaTurnRef.current
-    const destination=drafts.current
-    recoveryLock.current=true;setRecoveryBusy(true);setRecoveryMessage('')
-    try{
-      const prepared=await prepareGuestRecovery(source,owner)
-      if(!scopeCurrent())return
-      const work=cloudWrites.current.catch(()=>{}).then(async()=>{
-        if(!scopeCurrent())return
-        // Use a fresh server list after any previous save or interrupted transfer.
-        // Only the chosen destination is copied; no unrelated owner draft is modified.
-        const remote=await loadCloudProjects(authUser)
-        if(!scopeCurrent())return
-        const existing=remote.find(p=>p.id===prepared.project.id)
-        const local=cloudSnapshotRef.current.projects.find(p=>p.id===prepared.project.id)
-        if(conflicts.current.has(prepared.project.id)||local&&(!existing||draftContent(local)!==draftContent(existing)))throw Error('A recovered account copy already has local changes. Open it from your sites. Nothing was overwritten.')
-        const disposition=recoveryDisposition(existing,prepared.revision)
-        if(disposition==='conflict')throw Error('A recovered account copy already has changes. Open it from your sites. Nothing was overwritten.')
-        let recovered:ProjectRecord
-        if(disposition==='open'&&existing)recovered=existing
-        else {
-          await assertGuestRecoveryCapacity(remote,prepared.project)
-          if(!scopeCurrent())return
-          const saved=await saveCloudProject(authUser,prepared.project)
-          if(saved.revision!==prepared.revision)throw Error('The exact copy could not be verified.')
-          recovered={...prepared.project,cloudRevision:saved.revision}
-        }
-        if(!scopeCurrent())return
-        // The direct client reads every saved snapshot and checks the fresh manifest
-        // before acknowledgement. The original guest storage is never removed.
-        await destination.save(recovered,false)
-        if(!scopeCurrent())return
-        confirmed.current.set(recovered.id,draftContent(recovered));acknowledgedCloud.current.set(recovered.id,recovered.cloudRevision!)
-        finishGuestHandoff(guestHandoff,window.sessionStorage);onGuestHandoff(null);setRecoveryMessage('')
-        setProjects(prev=>[recovered,...prev.filter(p=>p.id!==recovered.id&&(!editorCurrent()||!isEmptyPlanningProject(p)))])
-        if(!editorCurrent())return
-        cancelProjectRun()
-        setActiveProjectId(recovered.id);setVersions(recovered.versions);setCurrent(recovered.current);setMessages(recovered.messages)
-        setPrompt(recovered.messages.length===0?recovered.initialPrompt??'':'');setMobilePanel(mobilePlanningPanel(recovered.versions[recovered.current]?.site,recovered.messages,recovered.id,recovered.current))
-        setSelectedItems([]);setEditMode(false);setEditDirty(false);setHoverPreviewSite(null);setRevision(r=>r+1)
-        navigateWorkspace(recovered.id)
-      })
-      cloudWrites.current=work;await work
-    }catch(error){if(scopeCurrent())setRecoveryMessage(error instanceof Error&&/^(A recovered account copy|The staging (site|workspace) limit)/.test(error.message)?error.message:'Could not verify the account copy. Your original device draft remains intact. Try again or sign out to use it locally.')}
-    finally{recoveryLock.current=false;setRecoveryBusy(false)}
-  }
-
-  const deletingProjects=useRef(new Set<string>())
-  function switchSitePage(pageId: string) {
-    if(hoverPreviewSite&&messages.some(m=>m.abChoices?.kind==='local-preview'&&!m.abChoices.locked&&m.versionIndex===currentRef.current)){
-      const target=hoverPreviewSite.pages?.find(p=>p.id===pageId)
-      if(target){setHoverPreviewSite({...hoverPreviewSite,activePageId:target.id,sections:[...target.sections]});setPagesOpen(false)}
-      return
-    }
-    const currentSite = normalizeSite(siteRef.current)
-    const target = (currentSite.pages ?? []).find(p => p.id === pageId)
-    if (!target || target.id === currentSite.activePageId) {
-      setPagesOpen(false)
-      return
-    }
-    const nextSite: Site = {
-      ...currentSite,
-      activePageId: target.id,
-      sections: [...target.sections],
-    }
-    const activeIdx = Math.min(currentRef.current, Math.max(0, versionsRef.current.length - 1))
-    const nextVersions = versionsRef.current.map((v, idx) => (idx === activeIdx ? { ...v, site: nextSite } : v))
-    versionsRef.current = nextVersions
-    siteRef.current = nextSite
-    setHoverPreviewSite(null)
-    setVersions(nextVersions)
-    setSelectedItems([])
-    setPagesOpen(false)
-    lastScrollYRef.current = 0
-    setRevision(r => r + 1)
-    setNotice(`Viewing ${target.name} page.`)
-  }
-
-  function createSitePage() {
-    const name = newPageName.trim()
-    if (!name) return
-    const currentSite = normalizeSite(siteRef.current)
-    const slug = slugifyPage(name)
-    const existing = (currentSite.pages ?? []).find(p => p.slug === slug)
-    if (existing) {
-      setNewPageName('')
-      switchSitePage(existing.id)
-      return
-    }
-    const id = `${slug}-${Date.now().toString(36).slice(-3)}`
-    const newPage = { id, name: name.slice(0, 24), slug, sections: ['pricing', 'faq'] as SectionId[] }
-    const nextPages = [...(currentSite.pages ?? []), newPage]
-    const nextSite: Site = {
-      ...currentSite,
-      pages: nextPages,
-      activePageId: id,
-      sections: [...newPage.sections],
-    }
-    setNewPageName('')
-    setPagesOpen(false)
-    commitSite(nextSite, `Added ${newPage.name} page`, 'Pages', `Created linked page "${newPage.name}".`)
-  }
-
-  function deleteSitePage(pageId: string) {
-    const currentSite = normalizeSite(siteRef.current)
-    const pages = currentSite.pages ?? []
-    if (pages.length <= 1) return
-    const remaining = pages.filter(p => p.id !== pageId)
-    const nextActive = remaining.some(p => p.id === currentSite.activePageId)
-      ? remaining.find(p => p.id === currentSite.activePageId)!
-      : remaining[0]
-    const nextSite: Site = {
-      ...currentSite,
-      pages: remaining,
-      activePageId: nextActive.id,
-      sections: [...nextActive.sections],
-    }
-    commitSite(nextSite, 'Removed page', 'Pages')
-    setPagesOpen(false)
-  }
+  const {switchSitePage,createSitePage,deleteSitePage}=workspacePageActions({hoverPreviewSite,messages,currentRef,siteRef,versionsRef,setHoverPreviewSite,setPagesOpen,setVersions,setSelectedItems,lastScrollYRef,setRevision,setNotice,newPageName,setNewPageName,commitSite})
 
   const {addJourneyCard,duplicateJourneyCard,deleteJourneyCard,addPricingPlan,duplicatePricingPlan,deletePricingPlan,addTestimonial,duplicateTestimonial,deleteTestimonial,addFaqItem,duplicateFaqItem,deleteFaqItem,deletePageSection,setDraftElementVisibility,deleteContextElement,resetElementGeometry}=workspaceContentActions({siteRef,currentRef,commitSite,setNotice,setNoticeUndoIndex,setSelectedItems})
 
@@ -1170,197 +766,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     return true
   }
 
-  function brandOwnerScope():string|null{
-    if(authUser)return auth.currentUser?.uid===authUser.uid?'private:'+authUser.uid:null
-    return auth.currentUser?null:'guest'
-  }
-  async function openGuidedBrandKit(_legacyIndex?:number){
-    if(activeRun||localBuildBusy||brandKitApprovalLock.current){setNotice('Wait for the current request before updating Site DNA.');return}
-    if(siteRef.current.buildPhase==='awaiting-clarification'){setNotice('Complete the plan before editing Site DNA.');return}
-    if(repairDraftRef.current){const former=repairDraftRef.current.prompt;setPrompt(value=>value===former?'':value)}
-    repairDraftRef.current=null
-    setHoverPreviewSite(null)
-    setBrandingTab('colors')
-    setLogoStudioOpen(true)
-    setSelectedItems([])
-    setDrawerView('logs')
-    setDrawerOpen(false)
-    setMobilePanel('chat')
-    setNotice('Swatches, typography, button corners, and mark controls now live directly inside Site DNA.')
-  }
-  async function approveGuidedBrandKit(msgIndex:number,binding:BrandKitWorkflowBinding,choice:BrandKitChoices|'existing'):Promise<boolean>{
-    if(brandKitApprovalLock.current||activeRun||localBuildBusy)return false
-    const owner=brandOwnerScope(),projectId=activeProjectIdRef.current,index=currentRef.current,base=siteRef.current
-    if(!owner||binding.projectId!==projectId||binding.versionIndex!==index)return false
-    if(owner==='guest'){
-      if(!guest||auth.currentUser)return false
-      brandKitApprovalLock.current=true
-      try{
-        if(!await exactBrandKitBinding(base,projectId,index,owner,binding))return false
-        const latest=localMessagesRef.current[msgIndex]?.brandKitWorkflow
-        if(!latest||latest.status!=='pending'||latest.revision!==binding.revision||brandOwnerScope()!==owner||activeProjectIdRef.current!==projectId||currentRef.current!==index||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
-        const checked=choice==='existing'?null:checkBrandKitCandidate(base,choice)
-        if(choice==='existing'?!validExistingBrandKit(base):!checked?.ready)return false
-        if(checked&&JSON.stringify(checked.candidate)!==JSON.stringify(base)&&!commitVerifiedLocalRepair(base,checked.candidate,'Approved Brand Kit',[BRAND_KIT_LEAF]))return false
-        setMessages(prev=>prev.map((m,i)=>i===msgIndex&&m.brandKitWorkflow?.revision===binding.revision?{...m,brandKitWorkflow:{...binding,status:'approved'},clarifySubmitted:true,reply:checked?'Brand Kit approved. Exact local checks passed; rendered browser checks remain separate.':'Existing Brand Kit confirmed. No new version was needed.'}:m))
-        return true
-      }catch{setNotice('Brand Kit could not be verified. No confirmation recorded.');return false}
-      finally{brandKitApprovalLock.current=false}
-    }
-    const user=auth.currentUser
-    if(!user||!authUser||authUser.uid!==user.uid||owner!==`private:${user.uid}`||!verifiedAccountReady||!cloudHydratedRef.current||ownerNameSave.current){
-      setNotice('Verify your private account session before saving this Brand Kit. Your draft remains unchanged.')
-      return false
-    }
-    const latestRecord=()=>{const data=cloudSnapshotRef.current,p=data.projects.find(item=>item.id===projectId);return p&&activeProjectIdRef.current===projectId?{...p,versions:data.versions,current:data.current,messages:data.messages}:null}
-    const original=latestRecord(),expected=acknowledgedCloud.current.get(projectId)
-    if(!original||!expected||conflicts.current.has(projectId)||confirmed.current.get(projectId)!==draftContent(original)){
-      setNotice('Wait for the current private draft to finish syncing before saving this Brand Kit. Your draft remains unchanged.')
-      return false
-    }
-    const originalContent=draftContent(original),basis=JSON.stringify(base),lock={owner:user,project:projectId}
-    const currentScope=()=>{const latest=latestRecord();return auth.currentUser===user&&cloudHydratedRef.current&&activeProjectIdRef.current===projectId&&currentRef.current===index&&JSON.stringify(siteRef.current)===basis&&!!latest&&draftContent(latest)===originalContent&&!conflicts.current.has(projectId)}
-    brandKitApprovalLock.current=true;ownerNameSave.current=lock
-    let attempted=false
-    try{
-      const work=cloudWrites.current.catch(()=>{}).then(async()=>{
-        if(!currentScope()||confirmed.current.get(projectId)!==originalContent||acknowledgedCloud.current.get(projectId)!==expected){
-          throw Error('The confirmed private revision changed. Your draft remains unchanged.')
-        }
-        return saveVerifiedOwnerBrandKit({...original,cloudRevision:expected},user.uid,binding,msgIndex,choice,currentScope,async next=>{
-          attempted=true;setCloudStatus('syncing')
-          return saveCloudProject(user,next)
-        })
-      })
-      cloudWrites.current=work
-      const result=await work
-      if(auth.currentUser!==user)return false
-      const saved=result.record
-      confirmed.current.set(projectId,draftContent(saved))
-      acknowledgedCloud.current.set(projectId,saved.cloudRevision!)
-      if(!result.scopeCurrent||!currentScope()){
-        conflicts.current.add(projectId)
-        recordCloudFailure('save',Error('Private draft changed during Brand Kit save; reopen the saved workspace.'),projectId)
-        if(activeProjectIdRef.current===projectId)setNotice('Brand Kit was saved, but this editor changed. Reopen your saved site before editing.')
-        return true
-      }
-      const nextSite=saved.versions[saved.current].site
-      queuePixelWave(siteRef.current,nextSite)
-      versionsRef.current=saved.versions;currentRef.current=saved.current;siteRef.current=nextSite
-      setProjects(prev=>prev.map(p=>p.id===projectId?saved:p))
-      setHoverPreviewSite(null);setVersions(saved.versions);setCurrent(saved.current);setMessages(saved.messages);setWavePulse(p=>p+1)
-      settleCloudPhase('save',undefined,projectId)
-      setNotice(result.changed?'Brand Kit approved and saved to your private account.':'Existing Brand Kit confirmed in your private account.')
-      addLog('info','Brand Kit','Exact private owner Brand Kit saved with revision readback.',BRAND_KIT_LEAF)
-      return true
-    }catch(error){
-      if(auth.currentUser===user){
-        if(attempted){conflicts.current.add(projectId);recordCloudFailure('save',error,projectId)}
-        if(activeProjectIdRef.current===projectId)setNotice(error instanceof Error?error.message:'Brand Kit save could not be confirmed. Your draft remains unchanged.')
-      }
-      return false
-    }finally{
-      if(ownerNameSave.current===lock)ownerNameSave.current=null
-      brandKitApprovalLock.current=false
-    }
-  }
-  async function approveBrandParameters(base:Site,draft:BrandParameterDraft,projectId:string,index:number):Promise<boolean>{
-    const owner=brandOwnerScope()
-    if(!owner||activeRun||localBuildBusy||brandKitApprovalLock.current||activeProjectIdRef.current!==projectId||currentRef.current!==index||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
-    if(owner==='guest'){
-      if(!guest||auth.currentUser)return false
-      brandKitApprovalLock.current=true
-      try{
-        const binding=await bindBrandKit(base,projectId,index,owner)
-        if(!await exactBrandKitBinding(siteRef.current,activeProjectIdRef.current,currentRef.current,brandOwnerScope()??'unavailable',binding)||activeProjectIdRef.current!==projectId||currentRef.current!==index||brandOwnerScope()!==owner||JSON.stringify(siteRef.current)!==JSON.stringify(base))return false
-        const result=checkBrandParameters(base,draft)
-        if(!result.ready)return false
-        const next=result.candidate
-        const leaf=buildDependencyMap(next).nodeMap[BRAND_KIT_LEAF]
-        if(leaf?.issues.length===0)return commitVerifiedLocalRepair(base,next,'Updated Site DNA parameters',[BRAND_KIT_LEAF])
-        const previous=versionsRef.current[currentRef.current]?.capabilityBindings
-        const nextVersions=[...versionsRef.current,{site:next,label:'Updated Site DNA parameters',time:formatTime(),elementGraph:elementGraphReference(),...(previous?{capabilityBindings:previous}:{})}]
-        const pending=projects.map(p=>p.id===projectId?{...p,versions:nextVersions,current:nextVersions.length-1,messages,updatedAt:new Date().toISOString()}:p)
-        if(!saveProjectsState(pending,projectId))return false
-        const saved=loadProjectsState().projects.find(p=>p.id===projectId)
-        if(saved?.current!==nextVersions.length-1||JSON.stringify(saved.versions[saved.current]?.site)!==JSON.stringify(next))return false
-        commitSite(next,'Updated Site DNA parameters','Site DNA','Exact local Site DNA parameter values saved; remaining issues stay open.',BRAND_KIT_LEAF)
-        return true
-      }catch{setNotice('Exact Site DNA save was not confirmed.');return false}
-      finally{brandKitApprovalLock.current=false}
-    }
-    const user=auth.currentUser
-    if(!user||!authUser||authUser.uid!==user.uid||owner!==`private:${user.uid}`||!verifiedAccountReady||!cloudHydratedRef.current||ownerNameSave.current){
-      setNotice('Verify your private account session before saving Site DNA. Your draft remains unchanged.')
-      return false
-    }
-    const latestRecord=()=>{const data=cloudSnapshotRef.current,p=data.projects.find(item=>item.id===projectId);return p&&activeProjectIdRef.current===projectId?{...p,versions:data.versions,current:data.current,messages:data.messages}:null}
-    const original=latestRecord(),expected=acknowledgedCloud.current.get(projectId)
-    if(!original||!expected||conflicts.current.has(projectId)||confirmed.current.get(projectId)!==draftContent(original)){
-      setNotice('Wait for the current private draft to finish syncing before saving Site DNA. Your draft remains unchanged.')
-      return false
-    }
-    // The editor renders a normalized view (e.g. legacy sites omit default page/layout fields),
-    // while private storage signs the exact raw version. Bind the raw revision only after
-    // proving its displayed normalization is identical to the approved modal base.
-    const storedBase=original.versions[index]?.site
-    if(!storedBase||canonicalJson(normalizeSite(storedBase))!==canonicalJson(base)){
-      setNotice('The displayed Site DNA differs from the confirmed private revision. Reopen the saved site before editing.')
-      return false
-    }
-    const originalContent=draftContent(original),basis=JSON.stringify(base),lock={owner:user,project:projectId}
-    const currentScope=()=>{const latest=latestRecord();return auth.currentUser===user&&cloudHydratedRef.current&&activeProjectIdRef.current===projectId&&currentRef.current===index&&JSON.stringify(siteRef.current)===basis&&!!latest&&draftContent(latest)===originalContent&&!conflicts.current.has(projectId)}
-    brandKitApprovalLock.current=true;ownerNameSave.current=lock
-    let attempted=false
-    try{
-      const binding=await bindBrandKit(storedBase,projectId,index,owner)
-      const work=cloudWrites.current.catch(()=>{}).then(async()=>{
-        if(!currentScope()||confirmed.current.get(projectId)!==originalContent||acknowledgedCloud.current.get(projectId)!==expected){
-          throw Error('The confirmed private revision changed. Your draft remains unchanged.')
-        }
-        return saveVerifiedOwnerBrandParameters({...original,cloudRevision:expected},user.uid,binding,draft,currentScope,async next=>{
-          attempted=true;setCloudStatus('syncing')
-          return saveCloudProject(user,next)
-        })
-      })
-      cloudWrites.current=work
-      const result=await work
-      if(auth.currentUser!==user)return false
-      const saved=result.record
-      confirmed.current.set(projectId,draftContent(saved))
-      acknowledgedCloud.current.set(projectId,saved.cloudRevision!)
-      if(!result.scopeCurrent||!currentScope()){
-        conflicts.current.add(projectId)
-        recordCloudFailure('save',Error('Private draft changed during Site DNA save; reopen the saved workspace.'),projectId)
-        if(activeProjectIdRef.current===projectId)setNotice('Site DNA was saved, but this editor changed. Reopen your saved site before editing.')
-        return true
-      }
-      if(!result.changed)return true
-      const nextSite=saved.versions[saved.current].site
-      queuePixelWave(siteRef.current,nextSite)
-      versionsRef.current=saved.versions;currentRef.current=saved.current;siteRef.current=nextSite
-      setProjects(prev=>prev.map(p=>p.id===projectId?saved:p))
-      setHoverPreviewSite(null);setVersions(saved.versions);setCurrent(saved.current);setWavePulse(p=>p+1)
-      settleCloudPhase('save',undefined,projectId)
-      setNotice('Site DNA updated and saved to your private account.')
-      addLog('info','Site DNA','Exact private owner Site DNA parameters saved with revision readback.',BRAND_KIT_LEAF)
-      return true
-    }catch(error){
-      if(auth.currentUser===user){
-        if(attempted){conflicts.current.add(projectId);recordCloudFailure('save',error,projectId)}
-        if(activeProjectIdRef.current===projectId)setNotice(error instanceof Error?error.message:'Site DNA save could not be confirmed. Your draft remains unchanged.')
-      }
-      return false
-    }finally{
-      if(ownerNameSave.current===lock)ownerNameSave.current=null
-      brandKitApprovalLock.current=false
-    }
-  }
-
-  function closeGuidedBrandKit(msgIndex:number,binding:BrandKitWorkflowBinding){
-    if(binding.projectId!==activeProjectIdRef.current||brandKitApprovalLock.current)return
-    setMessages(prev=>prev.map((m,i)=>i===msgIndex&&m.brandKitWorkflow?.revision===binding.revision&&m.brandKitWorkflow.status==='pending'?{...m,brandKitWorkflow:{...binding,status:'cancelled'},clarifyingQuestions:undefined,clarifySubmitted:false,reply:'Brand Kit review closed. No site change; any unresolved dependency remains open.'}:m))
-  }
+  const {brandOwnerScope,openGuidedBrandKit,approveGuidedBrandKit,approveBrandParameters,closeGuidedBrandKit}=workspaceBrandActions({authUser,activeRun,localBuildBusy,brandKitApprovalLock,setNotice,siteRef,repairDraftRef,setPrompt,setHoverPreviewSite,setBrandingTab,setLogoStudioOpen,setSelectedItems,setDrawerView,setDrawerOpen,setMobilePanel,activeProjectIdRef,currentRef,guest,localMessagesRef,commitVerifiedLocalRepair,setMessages,verifiedAccountReady,cloudHydratedRef,ownerNameSave,cloudSnapshotRef,acknowledgedCloud,conflicts,confirmed,cloudWrites,setCloudStatus,recordCloudFailure,queuePixelWave,versionsRef,setProjects,setVersions,setCurrent,setWavePulse,settleCloudPhase,addLog,projects,messages,formatTime,commitSite})
 
   function prefillOwnerRepair(nodeId:string){
     if(nodeId===BRAND_KIT_LEAF){void openGuidedBrandKit();return}
@@ -1803,69 +1209,7 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     }
   }
 
-  function messageActionCurrent(projectId:string,messageIndex:number,message:Message){
-    return activeProjectIdRef.current===projectId && localMessagesRef.current[messageIndex]===message
-  }
-  async function copyAssistantMessage(projectId:string,index:number,message:Message){
-    if(!messageActionCurrent(projectId,index,message)||!assistantPlainText(message))return
-    try{
-      await navigator.clipboard.writeText(assistantPlainText(message))
-      if(messageActionCurrent(projectId,index,message))setNotice('Response copied.')
-    }catch{
-      if(messageActionCurrent(projectId,index,message))setNotice('Clipboard is unavailable. Select the response text to copy it.')
-    }
-  }
-  function reuseAssistantMessage(projectId:string,index:number,message:Message){
-    if(!messageActionCurrent(projectId,index,message)||activeRun||localBuildBusy)return
-    if(prompt.length||input.current?.value.length||repairDraftRef.current||pendingAttachment||selectedItems.length){setNotice('Your current draft is protected. Clear the composer and its attachments or selection before reusing this response.');return}
-    const text=reuseMessagePrompt(message)
-    setPrompt(previous=>previous.length?previous:text)
-    setMobilePanel('chat')
-    input.current?.focus()
-  }
-  function requestRewind(messageIndex:number,message:Message){
-    if(activeRun||localBuildBusy||!messageActionCurrent(activeProjectId,messageIndex,message))return
-    const targetIndex=exactRewindVersion(message,versionsRef.current)
-    if(targetIndex===null)return
-    setRewindConfirm(previous=>previous?.messageIndex===messageIndex?null:{projectId:activeProjectId,revision:currentRef.current,messageIndex,message,target:versionsRef.current[targetIndex],targetIndex})
-  }
-  function currentRewind(messageIndex:number){
-    const selection=rewindConfirm
-    if(activeRun||localBuildBusy||!selection||selection.messageIndex!==messageIndex||selection.revision!==currentRef.current||
-      !messageActionCurrent(selection.projectId,messageIndex,selection.message)||versionsRef.current[selection.targetIndex]!==selection.target||
-      exactRewindVersion(selection.message,versionsRef.current)!==selection.targetIndex){
-      setRewindConfirm(null);return null
-    }
-    return selection
-  }
-  function handleRewindPreview(msgIndex: number) {
-    const selection=currentRewind(msgIndex)
-    if(!selection)return
-    rollbackToVersion(selection.targetIndex)
-    setRewindConfirm(null)
-    setDrawerView('logs')
-    setNotice(`Rewound preview to edit #${msgIndex + 1}.`)
-  }
-
-  function handleRewindResetSiteAndChat(msgIndex: number) {
-    const selection=currentRewind(msgIndex)
-    if(!selection)return
-    const restored={...selection.target,site:normalizeSite(selection.target.site),label:`Reset to edit #${msgIndex+1}`,time:formatTime(),published:false}
-    setVersions([restored])
-    setCurrent(0)
-    // Old version indices cannot point into the new one-version history.
-    setMessages(prev=>prev.slice(0,msgIndex+1).map((message,index)=>({...message,versionIndex:index===msgIndex?0:undefined})))
-    setSelectedItems([])
-    setEditMode(false)
-    setEditDirty(false)
-    setHoverPreviewSite(null)
-    setRewindConfirm(null)
-    setDrawerView('logs')
-    setRevision(r => r + 1)
-    setWavePulse(p => p + 1)
-    setNotice(`Reset site & chat back to edit #${msgIndex + 1} (unsaved changes cleared).`)
-    addLog('info', 'Rewind', `Reset site and chat to message #${msgIndex + 1}.`, 'site-root')
-  }
+  const {copyAssistantMessage,reuseAssistantMessage,requestRewind,handleRewindPreview,handleRewindResetSiteAndChat}=workspaceMessageActions({activeProjectIdRef,localMessagesRef,setNotice,activeRun,localBuildBusy,prompt,input,repairDraftRef,pendingAttachment,selectedItems,setPrompt,setMobilePanel,activeProjectId,versionsRef,currentRef,setRewindConfirm,rewindConfirm,rollbackToVersion,setDrawerView,formatTime,setVersions,setCurrent,setMessages,setSelectedItems,setEditMode,setEditDirty,setHoverPreviewSite,setRevision,setWavePulse,addLog})
 
   function openSiteTodo(projectId?:string){if(projectId)switchProject(projectId);else if(!hasDraft){openAuthModal('my-sites');return}setMapInitialTodo(true);setIsolatedDepNodeId('site-root');setMapFocusKey(k=>k+1);setMobilePanel('preview');setDrawerOpen(false);setDrawerView('map')}
 
@@ -1971,473 +1315,8 @@ export function WorkspaceApp({ authUser,guestHandoff,onGuestHandoff,guestHandoff
     })
   }
 
-  function runPlanFlow(
-    phase: 'auto' | 'review' | 'build',
-    intent: 'new-site' | 'add-module',
-    originalPrompt: string,
-    targetModuleType?: ModuleType,
-    answeredAssumptions?: Array<{ question: string; answer: string }>,
-    clarifyMsgIndex?: number,
-    plannedStepLabels?: string[],
-  ) {
-    const startedAt = performance.now()
-    let stepStartedAt = startedAt
-    const snapshotSite = siteRef.current
-    const retryBaseVersion=currentRef.current
-    setPrompt('')
-    setLogoStudioOpen(false)
-
-    setWavePulse(p => p + 1)
-
-    const steps: TodoStepItem[] =
-      phase === 'build'
-        ? [
-            { label: 'Plan approved', status: 'done' },
-            {
-              label:
-                plannedStepLabels?.[0] ||
-                (intent === 'new-site' ? 'Generating Option A & Option B homepages' : 'Generating module blueprint'),
-              status: 'in_progress',
-              detail: 'Building from your approved plan.',
-            },
-            {
-              label: plannedStepLabels?.[1] || 'Compiling dependency map',
-              status: 'pending',
-            },
-          ]
-        : phase === 'review'
-          ? [
-              { label: 'Collected questionnaire answers', status: 'done' },
-              { label: 'Drafting readable build plan', status: 'in_progress', detail: 'Summarizing scope, decisions, and execution steps.' },
-              { label: 'Queuing live todo list', status: 'pending' },
-            ]
-          : [
-              { label: 'Analyzing prompt scope', status: 'in_progress', detail: 'Checking whether key decisions are specified.' },
-              { label: 'Preparing questions or readable plan', status: 'pending' },
-              { label: 'Waiting for confirmation', status: 'pending' },
-            ]
-
-    const phaseLabel =
-      phase === 'build'
-        ? intent === 'new-site'
-          ? 'Building 2 A/B homepage layouts…'
-          : 'Attaching module subtree…'
-        : phase === 'review'
-          ? 'Drafting readable build plan…'
-          : 'Checking for missing details…'
-
-    const planAbort = new AbortController()
-    activeAbortRef.current?.abort()
-    activeAbortRef.current = planAbort
-    activeRunMetaRef.current = {
-      prompt:
-        phase === 'review'
-          ? `Draft plan for "${originalPrompt.slice(0, 48)}"`
-          : phase === 'build'
-            ? `Build approved plan for "${originalPrompt.slice(0, 48)}"`
-            : originalPrompt,
-      target: intent === 'new-site' ? 'App architecture' : `Add ${targetModuleType ?? 'module'}`,
-      startedAt,
-      retryBaseVersion,
-      retryAction: { kind: 'plan', phase, intent, originalPrompt, targetModuleType, answeredAssumptions, clarifyMsgIndex },
-      steps,
-    }
-
-    setActiveRun({
-      dependencyTimeline: graphTimelinePending(),
-      prompt:
-        phase === 'review'
-          ? `Draft plan for "${originalPrompt.slice(0, 48)}"`
-          : phase === 'build'
-            ? `Build approved plan for "${originalPrompt.slice(0, 48)}"`
-            : originalPrompt,
-      target: intent === 'new-site' ? 'App architecture' : `Add ${targetModuleType ?? 'module'}`,
-      run: {
-        phaseLabel,
-        elapsedMs: 0,
-        startedAt,
-        running: true,
-        steps: steps.map(s => ({ ...s })),
-        thoughts:
-          phase === 'build'
-            ? ['Executing your approved plan step by step.']
-            : phase === 'review'
-              ? ['Writing a clear plan you can review before anything is built.']
-              : ['Checking for unstated assumptions before creating any dependency nodes.'],
-      },
-    })
-
-    const pushRunState = (nextPhase: string, nextSteps: TodoStepItem[]) => {
-      setActiveRun(prev =>
-        prev ? { ...prev, run: { ...prev.run, phaseLabel: nextPhase, steps: nextSteps.map(s => ({ ...s })) } } : prev,
-      )
-    }
-
-    void (async () => {
-      let activeIdx = phase === 'auto' ? 0 : 1
-      try {
-        const planResult = await requestAiPlan({
-          phase,
-          intent,
-          prompt: originalPrompt,
-          site: snapshotSite,
-          targetModuleType,
-          answeredAssumptions,
-          signal: planAbort.signal,
-        })
-        if (planAbort.signal.aborted || activeAbortRef.current !== planAbort) return
-        if (phase !== 'build' && (planResult.stage === 'homepage-ab' || planResult.stage === 'add-module')) {
-          throw new Error('The planner returned a build before approval. Retry to review the plan first.')
-        }
-        const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
-        const dependencyTimeline = timelineFromPlanResponse(planResult)
-        const implementationPlan = artifactFromAdvisoryResponse(planResult, originalPrompt, answeredAssumptions) ?? undefined
-        if (planResult.stage === 'planning-complete') {
-          if (dependencyTimeline.state !== 'plan-ready') throw new Error('Planner evidence is incomplete.')
-          // The advisory response itself cannot authorize generation; bind its exact local answers to the current blank draft.
-          const localBuildPlan = 'localBinding' in planResult && (snapshotSite.buildPhase==='awaiting-clarification'||snapshotSite.sourceKind==='axiom.local-preview.v2') && intent==='new-site'
-            ? await createLocalBuildPlan(activeProjectIdRef.current,currentRef.current,planResult.evidence,planResult.localBinding) : undefined
-          if(planAbort.signal.aborted || activeAbortRef.current!==planAbort) return
-          setActiveRun(null)
-          const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
-          setMessages(prev => [...prev, {
-            prompt: phase === 'review' ? 'Answers submitted' : originalPrompt,
-            reply: planResult.reply + (localBuildPlan ? ' The explicit approval will use the '+localBuildPlan.paletteChoice+' visual direction and a real text-only draft.' : ''),
-            dependencyTimeline,
-            implementationPlan,
-            localBuildPlan,
-            processingElapsedMs:measuredElapsedMs,
-          }])
-          return
-        }
-
-        if (planResult.stage === 'clarify') {
-          steps[0] = {
-            ...steps[0],
-            status: 'done',
-            durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
-            detail: `Identified ${planResult.questions.length} unspecified detail${planResult.questions.length === 1 ? '' : 's'}.`,
-          }
-          steps[1] = { ...steps[1], status: 'done' }
-          steps[2] = { ...steps[2], status: 'waiting', detail: 'Answer below (or write your own) then click Generate Plan.' }
-          setActiveRun(null)
-          addLog('info', 'Planner', `Paused before build — waiting for ${planResult.questions.length} assumption answer(s).`)
-          const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
-          setMessages(prev => [
-            ...prev,
-            {
-              prompt: phase === 'review' ? 'Answers submitted' : originalPrompt,
-              reply: planResult.reply,
-              dependencyTimeline,
-              implementationPlan,
-              clarifyAction: {
-                kind: intent,
-                originalPrompt,
-                targetModuleType,
-                priorAnswers: answeredAssumptions,
-              },
-              clarifyingQuestions: (planResult.questions ?? []).slice(0, 4).map(q => ({
-                question: q.question,
-                options: q.options,
-              })),
-              processingElapsedMs:measuredElapsedMs,
-              todo: {
-                steps: steps.map(s => s.label),
-                stepItems: steps.map(s => ({ ...s })),
-                thoughts: ['Required owner facts remain unresolved. No unconfirmed fact or connection was added.'],
-                durationMs,
-              },
-            },
-          ])
-          return
-        }
-
-        if (planResult.stage === 'plan-review') {
-          const pr = planResult.planReview
-          steps[activeIdx] = {
-            ...steps[activeIdx],
-            status: 'done',
-            durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
-          }
-          if (phase === 'auto') {
-            steps[1] = { ...steps[1], status: 'done' }
-            steps[2] = { ...steps[2], status: 'waiting', detail: 'Read the plan below and click Approve & Build.' }
-          } else {
-            steps[2] = { ...steps[2], status: 'waiting', detail: 'Click Approve & Build to run the live todo list.' }
-          }
-          setActiveRun(null)
-          const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
-          setMessages(prev => [
-            ...prev,
-            {
-              prompt: phase === 'review' ? 'Answers submitted' : originalPrompt,
-              reply: planResult.reply,
-              dependencyTimeline,
-              planReview: {
-                title: pr?.title || 'Proposed build plan',
-                summary: pr?.summary || planResult.reply,
-                intent,
-                originalPrompt,
-                targetModuleType,
-                scopeItems:
-                  Array.isArray(pr?.scopeItems) && pr.scopeItems.length > 0
-                    ? pr.scopeItems.slice(0, 5)
-                    : [{ label: intent === 'new-site' ? 'App Core + Home' : `${targetModuleType ?? 'Module'} subtree`, detail: 'Built cleanly with connected dependencies.' }],
-                decisions: answeredAssumptions ?? [],
-                plannedSteps:
-                  Array.isArray(pr?.plannedSteps) && pr.plannedSteps.length > 0
-                    ? pr.plannedSteps.slice(0, 5)
-                    : [
-                        intent === 'new-site' ? 'Generate Option A & Option B homepages' : 'Generate module blueprint',
-                        'Attach data, views & runtime hooks',
-                        'Auto-compile dependency map',
-                      ],
-                status: 'pending',
-                clarifyMsgIndex,
-              },
-              processingElapsedMs:measuredElapsedMs,
-              todo: {
-                steps: steps.map(s => s.label),
-                stepItems: steps.map(s => ({ ...s })),
-                thoughts: ['Waiting for plan approval before modifying the site or running generation.'],
-                durationMs,
-              },
-            },
-          ])
-          return
-        }
-
-        if (planResult.stage === 'homepage-ab') {
-          steps[1] = {
-            ...steps[1],
-            status: 'done',
-            durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
-            detail: `Prepared "${planResult.variantA.title}" and "${planResult.variantB.title}".`,
-          }
-          activeIdx = 2
-          stepStartedAt = performance.now()
-          steps[2] = { ...steps[2], status: 'in_progress' }
-          pushRunState('Compiling dependency map…', steps)
-
-          const brandName = (planResult.brandName || activeProject.name || 'Studio').trim()
-          const archetype = planResult.archetype || 'services'
-          const pendingPlan = {
-            originalPrompt,
-            archetype,
-            brandName,
-            answers: answeredAssumptions ?? [],
-          }
-          const rawA = await buildHomepageSiteFromVariant(planResult.variantA, brandName, archetype, pendingPlan)
-          const rawB = await buildHomepageSiteFromVariant(planResult.variantB, brandName, archetype, pendingPlan)
-          if (planAbort.signal.aborted || activeAbortRef.current !== planAbort) return
-          const compileA = autoCompileSite(rawA)
-          const compileB = autoCompileSite(rawB)
-          steps[2] = {
-            ...steps[2],
-            status: 'done',
-            durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
-            detail: `${compileA.compiled.errorCount} errors on Option A, ${compileB.compiled.errorCount} on Option B.`,
-          }
-          const committedVersionIndex = versionsRef.current.length
-
-          commitSite(
-            compileA.site,
-            `Homepage A/B: ${planResult.variantA.title}`,
-            'Homepage A/B',
-            `Built App Core + Home for Option A and B (${brandName}). Pick one to expand remaining pages.`,
-            'site-root',
-          )
-          setActiveRun(null)
-          const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
-          setMessages(prev => [
-            ...prev,
-            {
-              prompt: 'Plan approved',
-              reply: planResult.reply,
-              siteSnapshot: compileA.site,
-              versionIndex: committedVersionIndex,
-              processingElapsedMs:measuredElapsedMs,
-              todo: {
-                steps: steps.map(s => s.label),
-                stepItems: steps.map(s => ({ ...s })),
-                thoughts: ['Only App Core and Home exist so far—remaining module graphs expand once you pick A or B.'],
-                durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
-              },
-              abChoices: {
-                selected: 'A',
-                kind: 'homepage',
-                locked: false,
-                plan: pendingPlan,
-                a: {
-                  title: planResult.variantA.title,
-                  summary: planResult.variantA.summary,
-                  swatch: planResult.variantA.swatch,
-                  site: compileA.site,
-                },
-                b: {
-                  title: planResult.variantB.title,
-                  summary: planResult.variantB.summary,
-                  swatch: planResult.variantB.swatch,
-                  site: compileB.site,
-                },
-              },
-            },
-          ])
-          return
-        }
-
-        // stage === 'add-module'
-        steps[1] = {
-          ...steps[1],
-          status: 'done',
-          durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
-          detail: `Drafted ${planResult.module.name} module blueprint.`,
-        }
-        activeIdx = 2
-        stepStartedAt = performance.now()
-        steps[2] = { ...steps[2], status: 'in_progress' }
-        pushRunState('Attaching module & compiling…', steps)
-
-        const newModule = await convertBlueprintToModule(planResult.module)
-        if (planAbort.signal.aborted || activeAbortRef.current !== planAbort) return
-        const attached = attachModuleToSite(snapshotSite, newModule)
-        const compileReport = autoCompileSite(attached)
-        const depCount = countModuleDependencies(newModule)
-        steps[2] = {
-          ...steps[2],
-          status: 'done',
-          durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
-          detail: `Attached ${depCount} deps (${compileReport.compiled.errorCount} errors).`,
-        }
-        const committedVersionIndex = versionsRef.current.length
-
-        commitSite(
-          compileReport.site,
-          `Added ${newModule.name} module`,
-          'Module',
-          `Attached ${newModule.name} with ${depCount} connected dependencies.`,
-          `page-${newModule.rootPageId}`,
-        )
-        setActiveRun(null)
-        const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
-        setMessages(prev => [
-          ...prev,
-          {
-            prompt: 'Plan approved',
-            reply: `${planResult.reply} Added ${newModule.name} with ${depCount} connected dependencies.`,
-            siteSnapshot: compileReport.site,
-            versionIndex: committedVersionIndex,
-            processingElapsedMs:measuredElapsedMs,
-            todo: {
-              steps: steps.map(s => s.label),
-              stepItems: steps.map(s => ({ ...s })),
-              thoughts: [`Asking "Delete ${newModule.name}" in chat will cascade-delete all ${depCount} owned dependencies cleanly.`],
-              durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
-            },
-          },
-        ])
-      } catch (error) {
-        if (planAbort.signal.aborted) return
-        const errMsg = error instanceof Error ? error.message : 'Unable to reach AI planner.'
-        const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
-        addLog('error', 'Planner', errMsg)
-        steps[activeIdx] = {
-          ...steps[activeIdx],
-          status: 'failed',
-          durationMs: Math.max(0, Math.round(performance.now() - stepStartedAt)),
-          error: errMsg,
-        }
-        setActiveRun(null)
-        setNotice(`Planning failed: ${errMsg}`)
-        const measuredElapsedMs=Math.max(0,Math.round(performance.now()-startedAt))
-        setMessages(prev => [
-          ...prev,
-          {
-            prompt:
-              phase === 'build'
-                ? 'Approved plan'
-                : phase === 'review'
-                  ? 'Answers submitted'
-                  : originalPrompt,
-            reply: `Planning failed: ${errMsg}`,
-            retryBaseVersion,
-            dependencyTimeline: graphTimelineBlocked(),
-            processingElapsedMs:measuredElapsedMs,
-            todo: {
-              steps: steps.map(s => s.label),
-              stepItems: steps.map(s => ({ ...s })),
-              thoughts: [isDojoUnavailableMessage(errMsg) ? 'Dojo runtime qualification is required before planning can continue.' : 'Fix the issue above or retry the request.'],
-              durationMs,
-              failed: true,
-              retryAction: {
-                kind: 'plan',
-                phase,
-                intent,
-                originalPrompt,
-                targetModuleType,
-                answeredAssumptions,
-                clarifyMsgIndex,
-              },
-            },
-          },
-        ])
-      } finally {
-        if (activeAbortRef.current === planAbort) {
-          activeAbortRef.current = null
-          activeRunMetaRef.current = null
-          input.current?.focus()
-        }
-      }
-    })()
-  }
-
-
-  function stopActiveRun() {
-    const controller = activeAbortRef.current
-    const meta = activeRunMetaRef.current
-    activeAbortRef.current = null
-    activeRunMetaRef.current = null
-    if (runIntervalRef.current) {
-      window.clearInterval(runIntervalRef.current)
-      runIntervalRef.current = null
-    }
-    runTimersRef.current.forEach(id => window.clearTimeout(id))
-    runTimersRef.current = []
-    if (controller) controller.abort()
-    clearAiSkeleton()
-    if (!meta && !activeRun) return
-    const promptLabel = meta?.prompt ?? activeRun?.prompt ?? 'Current request'
-    const targetLabel = meta?.target ?? activeRun?.target
-    const stopStartedAt=meta?.startedAt??activeRun?.run.startedAt
-    const stopElapsed=typeof stopStartedAt==='number'?Math.max(0,Math.round(performance.now()-stopStartedAt)):undefined
-    const durationMs=stopElapsed??0
-    const baseSteps = (meta?.steps ?? activeRun?.run.steps ?? []).map(s =>
-      s.status === 'in_progress' ? { ...s, status: 'pending' as const, detail: 'Stopped by user.' } : { ...s },
-    )
-    setActiveRun(null)
-    setNotice('Stopped generation — your page was left unchanged.')
-    addLog('info', 'AI Edit', 'Generation stopped by user.')
-    setMessages(prev => [
-      ...prev,
-      {
-        prompt: promptLabel,
-        reply: 'Stopped before finishing. No changes were applied.',
-        retryBaseVersion:meta?.retryBaseVersion,
-        target: targetLabel,
-        dependencyTimeline: meta?.retryAction?.kind === 'plan' ? graphTimelineBlocked('stopped') : undefined,
-        processingElapsedMs:stopElapsed,
-        todo: {
-          steps: baseSteps.map(s => s.label),
-          stepItems: baseSteps,
-          thoughts: ['Click Retry whenever you want to run this again.'],
-          durationMs,
-          stopped: true,
-          retryAction: meta?.retryAction ?? { kind: 'edit', prompt: promptLabel },
-        },
-      },
-    ])
-    input.current?.focus()
-  }
+  function runPlanFlow(...args:Parameters<ReturnType<typeof workspacePlanRunActions>['runPlanFlow']>){return workspacePlanRunActions({siteRef,currentRef,versionsRef,activeProjectIdRef,activeProjectName:activeProject.name,activeAbortRef,activeRunMetaRef,input,setPrompt,setLogoStudioOpen,setWavePulse,setActiveRun,setMessages,setNotice,addLog,commitSite}).runPlanFlow(...args)}
+  function stopActiveRun(){return stopWorkspaceActiveRun({activeAbortRef,activeRunMetaRef,runIntervalRef,runTimersRef,clearAiSkeleton,activeRun,input,setActiveRun,setNotice,addLog,setMessages})}
 
   function commitFooterSocialLinks(links:FooterSocialLink[]):boolean {
     if(!guest||auth.currentUser||activeProjectIdRef.current!==activeProjectId){setNotice('Private social-link storage is not qualified for this account. No change applied.');return false}
