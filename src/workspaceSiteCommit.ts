@@ -13,7 +13,7 @@ export type WorkspaceSiteCommitScope={
 }
 /** Shared existing site version append and preview transaction. Authenticated
  * project persistence remains the existing encrypted private-save coordinator. */
-export function commitWorkspaceSite({versionsRef,currentRef,siteRef,activeProjectIdRef,guest,projects,messages,formatTime,liveManualPreviewSite,pendingWaveRef,clearAiSkeleton,queuePixelWave,setHoverPreviewSite,setVersions,setCurrent,setWavePulse,setNotice,editModeRef,setEditDirty,addLog}:WorkspaceSiteCommitScope,nextSite:Site,label:string,source='Editor',logMessage?:string,depNodeId?:string,capabilityBindings?:CapabilityBindings,keepLivePreview=false){
+export function commitWorkspaceSite({versionsRef,currentRef,siteRef,activeProjectIdRef,guest,projects,messages,formatTime,liveManualPreviewSite,pendingWaveRef,clearAiSkeleton,queuePixelWave,setHoverPreviewSite,setVersions,setCurrent,setWavePulse,setNotice,editModeRef,setEditDirty,addLog}:WorkspaceSiteCommitScope,nextSite:Site,label:string,source='Editor',logMessage?:string,depNodeId?:string,capabilityBindings?:CapabilityBindings,keepLivePreview=false,quiet=false){
     const previousBindings = versionsRef.current[currentRef.current]?.capabilityBindings
     const nextVersions = [...versionsRef.current, { site: nextSite, label, time: formatTime(), elementGraph: elementGraphReference(), ...((capabilityBindings ?? previousBindings) ? { capabilityBindings: capabilityBindings ?? previousBindings } : {}) }]
     if(capabilityBindings){
@@ -31,7 +31,7 @@ export function commitWorkspaceSite({versionsRef,currentRef,siteRef,activeProjec
     setVersions(nextVersions)
     setCurrent(nextVersions.length - 1)
     if(!keepLivePreview)setWavePulse(p => p + 1)
-    setNotice(label)
+    if(!quiet)setNotice(label)
     if (editModeRef.current) setEditDirty(true)
     addLog('info', source, logMessage || `${label} (V${nextVersions.length}).`, depNodeId)
 }

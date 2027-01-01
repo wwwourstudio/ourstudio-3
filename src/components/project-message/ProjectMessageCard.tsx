@@ -1,3 +1,4 @@
+import {isQuietAutomaticRepairMessage} from '../../automaticRepairPresentation'
 import type {CardProps} from './types'
 import {Assistant,projectAssistantPresentation} from '../StudioAssistant'
 import {MessageHistoricalReply} from './MessageHistoricalReply'
@@ -11,7 +12,7 @@ import {MessagePlanCards} from './MessagePlanCards'
 import {MessageQuestionCards} from './MessageQuestionCards'
 import {MessageActionsBar} from './MessageActionsBar'
 export function ProjectMessageCard({message,i,scope}:CardProps){
-  return <div id={'studio-chat-message-'+i} className="space-y-4">
+  const content=<div id={'studio-chat-message-'+i} className="space-y-4">
               {message.prompt.trim()&&<div className="ml-7 space-y-1">
                 {message.target && (
                   <div className="inline-flex items-center gap-1 rounded-md border border-line bg-shell px-2 py-0.5 text-[10px] font-medium text-muted">
@@ -33,4 +34,5 @@ export function ProjectMessageCard({message,i,scope}:CardProps){
                 <MessageActionsBar message={message} i={i} scope={scope}/>
               </Assistant>
             </div>
+  return isQuietAutomaticRepairMessage(message)?<details className="rounded-md border border-white/5 px-2 py-1 text-xs text-muted"><summary className="cursor-pointer">Automatic repair verified · Details</summary>{content}</details>:content
 }

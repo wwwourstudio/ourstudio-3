@@ -1,3 +1,4 @@
+import {quietAutomaticRepair,automaticRepairMessage} from './automaticRepairPresentation'
 import type {RefObject} from 'react'
 import type {Site,Message,LogLevel,SelectedElement,TodoStepItem} from './builderData'
 import type {ComparisonMutationScope,Set} from './workspaceComparisonTypes'
@@ -14,7 +15,7 @@ import {neoIdForNode} from './neoDependencyDag'
 import {inspectDojoQuality,qualityReply} from './dojoQuality'
 
 type Scope=Omit<ComparisonMutationScope,'setHoverPreviewSite'>&{
- hasDraft:boolean;goalPassOwnerReady:(owner:string|null)=>boolean;responsiveEvidenceRef:RefObject<ResponsiveEvidence|null>;setNeoDagMapRun:Set<NeoDagMapRun|null>;localMessagesRef:RefObject<Message[]>;commitVerifiedLocalRepair:(base:Site,next:Site,label:string,nodeIds:string[])=>boolean
+ hasDraft:boolean;goalPassOwnerReady:(owner:string|null)=>boolean;responsiveEvidenceRef:RefObject<ResponsiveEvidence|null>;setNeoDagMapRun:Set<NeoDagMapRun|null>;localMessagesRef:RefObject<Message[]>;commitVerifiedLocalRepair:(base:Site,next:Site,label:string,nodeIds:string[],layoutEvidence?:ResponsiveEvidence,quiet?:boolean)=>boolean
  neoDagUndo:RefObject<{before:Site;execution:NeoDagExecution;projectId:string;version:number;owner:string|null}|null>;setAutomaticRepairBlocked:Set<{projectId:string;revision:number;ids:string[]}|null>
 }
 export function workspaceSiteDagActions({siteRef,activeProjectIdRef,currentRef,activeRunMetaRef,localBuildLock,mediaTurnRef,hasDraft,goalPassOwnerReady,setNotice,responsiveEvidenceRef,activeAbortRef,setLocalBuildBusy,setActiveRun,setMobilePanel,setNeoDagMapRun,localMessagesRef,commitVerifiedLocalRepair,commitSite,neoDagUndo,setMessages,setPrompt,setAutomaticRepairBlocked}:Scope){
@@ -25,7 +26,7 @@ export function workspaceSiteDagActions({siteRef,activeProjectIdRef,currentRef,a
     const nodeIds=[...new Set(requested)].filter(id=>Boolean(graph.nodeMap[id]&&!graph.nodeMap[id].accountRoute)&&id!==RESPONSIVE_LEAF_ID&&id!==DOJO_RUNTIME_NODE_ID)
     const currentScope=()=>auth.currentUser===user&&activeProjectIdRef.current===project&&currentRef.current===version&&canonicalJson(siteRef.current)===basis&&goalPassOwnerReady(owner)
     const abort=new AbortController(),onHide=()=>{if(document.visibilityState!=='visible')abort.abort()};document.addEventListener('visibilitychange',onHide)
-    localBuildLock.current=true;setLocalBuildBusy(true);setNotice('Dojo is instancing the exact dependency graph on this device…')
+    localBuildLock.current=true;setLocalBuildBusy(true);if(options.source!=='automatic')setNotice('Dojo is instancing the exact dependency graph on this device…')
     activeAbortRef.current=abort
     if(options.source!=='automatic'){
       const startedAt=performance.now(),steps:TodoStepItem[]=[{label:'Bind current site dependency graph',status:'done'},{label:'Instance ready Neo leaves and verify child receipts',status:'in_progress'}]
@@ -44,8 +45,8 @@ export function workspaceSiteDagActions({siteRef,activeProjectIdRef,currentRef,a
       let fixedNodeIds:string[]=[],after=base
       if(mode==='repair'&&proposal.verified&&proposal.fixedNodeIds.length&&canonicalJson(proposal.site)!==basis){
         const label='Verified Neo repair ('+proposal.fixedNodeIds.length+' leaves)'
-        if(owner===null){if(commitVerifiedLocalRepair(base,proposal.site,label,proposal.fixedNodeIds)){fixedNodeIds=proposal.fixedNodeIds;after=proposal.site}}
-        else {commitSite(proposal.site,label,'Dojo / Neo','Independent scalar repairs passed; unresolved branches retained.',proposal.fixedNodeIds[0]);fixedNodeIds=proposal.fixedNodeIds;after=proposal.site}
+        if(owner===null){if(commitVerifiedLocalRepair(base,proposal.site,label,proposal.fixedNodeIds,undefined,options.source==='automatic')){fixedNodeIds=proposal.fixedNodeIds;after=proposal.site}}
+        else {commitSite(proposal.site,label,'Dojo / Neo','Independent scalar repairs passed; unresolved branches retained.',proposal.fixedNodeIds[0],undefined,false,options.source==='automatic');fixedNodeIds=proposal.fixedNodeIds;after=proposal.site}
       }
       const resultVersion=currentRef.current;execution=makeNeoDagExecution({mode,report:result.report,plan,requirementsComplete:result.requirementsComplete,fixedNodeIds,escalations:result.escalations,beforeDigest:await sha256(basis),afterDigest:await sha256(canonicalJson(after)),resultVersion})
       if(activeProjectIdRef.current!==project||auth.currentUser!==user||currentRef.current!==resultVersion||canonicalJson(siteRef.current)!==canonicalJson(after))return null
@@ -53,12 +54,13 @@ export function workspaceSiteDagActions({siteRef,activeProjectIdRef,currentRef,a
       const unresolved=result.escalations.filter(e=>e.disposition==='owner-input');const first=unresolved[0]
       const reply=(options.quality?qualityReply(inspectDojoQuality(base,graph))+' ':options.scopeLabel?'I checked '+options.scopeLabel+'. ':'')+neoDagSummary(execution)+(first?' '+first.label+' still requires your exact information: '+first.requiredFacts.join(' '):'')+(options.unresolvedNote?' '+options.unresolvedNote:'')+(graph.nodeMap[RESPONSIVE_LEAF_ID]?.issues.length?' Rendered layout has a separate browser check.':'')
       setNeoDagMapRun({projectId:project,baseVersion:version,resultVersion:currentRef.current,running:false,nodes:Object.fromEntries(execution.nodes.map(n=>[n.nodeId,n])),summary:reply,execution})
-      if(options.source!=='automatic'||fixedNodeIds.length)setMessages(prev=>[...prev,{prompt:options.source==='automatic'?'':options.text,reply,versionIndex:currentRef.current,neoDagExecution:execution!,...(options.quality?{qualityAudit:inspectDojoQuality(base,graph)}:{})}])
+      const automaticRepair=options.source==='automatic'?{requestedNodeIds:nodeIds}:undefined,quiet=automaticRepair&&quietAutomaticRepair(execution,automaticRepair)
+      setMessages(prev=>[...prev,{prompt:automaticRepair?'':options.text,reply:automaticRepair?automaticRepairMessage(execution!,automaticRepair,reply):reply,versionIndex:currentRef.current,neoDagExecution:execution!,...(automaticRepair?{automaticRepair}:{}),...(options.quality?{qualityAudit:inspectDojoQuality(base,graph)}:{})}])
       if(options.source==='chat'){setPrompt(previous=>previous.trim()===(options.submittedPrompt??options.text)||normalizeDojoAddress(previous)===options.text?'':previous);setMobilePanel('chat')}
-      setNotice(fixedNodeIds.length?'Saved '+fixedNodeIds.length+' verified repairs; unresolved leaves retained.':'Dependency graph checked. No draft change.')
+      if(!automaticRepair)setNotice(fixedNodeIds.length?'Saved '+fixedNodeIds.length+' verified repairs; unresolved leaves retained.':'Dependency graph checked. No draft change.');else if(!quiet)setNotice('Automatic repair needs attention. Review the affected dependencies.')
       if(options.source==='automatic'&&nodeIds.some(id=>!fixedNodeIds.includes(id)))setAutomaticRepairBlocked({projectId:project,revision:currentRef.current,ids:nodeIds.filter(id=>!fixedNodeIds.includes(id))})
       return execution
-    }catch(error){if(currentScope()&&!abort.signal.aborted){const message=error instanceof Error?error.message:'Neo dependency runner unavailable.';setNotice(message);setNeoDagMapRun(prev=>prev?.projectId===project?{...prev,running:false,summary:message}:prev);if(options.source==='automatic')setAutomaticRepairBlocked({projectId:project,revision:version,ids:nodeIds})}return null}
+    }catch(error){if(currentScope()&&!abort.signal.aborted){const message=error instanceof Error?error.message:'Neo dependency runner unavailable.';setNotice(options.source==='automatic'?'Automatic repair stopped. Review the affected dependencies.':message);setNeoDagMapRun(prev=>prev?.projectId===project?{...prev,running:false,summary:message}:prev);if(options.source==='automatic')setAutomaticRepairBlocked({projectId:project,revision:version,ids:nodeIds})}return null}
     finally{document.removeEventListener('visibilitychange',onHide);if(activeAbortRef.current===abort){activeAbortRef.current=null;activeRunMetaRef.current=null;setActiveRun(null)}localBuildLock.current=false;setLocalBuildBusy(false);if(!execution)setNeoDagMapRun(prev=>prev?.projectId===project&&prev.baseVersion===version?{...prev,running:false,resultVersion:version,summary:abort.signal.aborted?'Neo graph run canceled. No unverified change was saved.':prev.summary,nodes:Object.fromEntries(Object.entries(prev.nodes).map(([id,n])=>[id,n.status==='running'||n.status==='pending'?{...n,status:'cancelled' as const}:n]))}:prev)}
   }
   async function undoNeoDag(execution:NeoDagExecution){

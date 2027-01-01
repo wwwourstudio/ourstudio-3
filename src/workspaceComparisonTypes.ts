@@ -11,6 +11,6 @@ export type ComparisonMutationScope={
  activeRunMetaRef:RefObject<{prompt:string;target?:string;startedAt:number;retryBaseVersion?:number;retryAction?:RetryAction;steps:TodoStepItem[]}|null>
  setActiveRun:Set<{prompt:string;target?:string;run:TodoRunState;dependencyTimeline?:GraphTimelineSnapshot}|null>
  setLocalBuildBusy:Set<boolean>;setMessages:Set<Message[]>;setPrompt:Set<string>;setMobilePanel:Set<'chat'|'preview'>;setNotice:Set<string>;setHoverPreviewSite:Set<Site|null>
- commitSite:(next:Site,label:string,source?:string,message?:string,depNodeId?:string,capabilityBindings?:CapabilityBindings,keepLivePreview?:boolean)=>void
+ commitSite:(next:Site,label:string,source?:string,message?:string,depNodeId?:string,capabilityBindings?:CapabilityBindings,keepLivePreview?:boolean,quiet?:boolean)=>void
 }
 export type ComparisonSpotlight=(label:string,base:Site,next:Site)=>void

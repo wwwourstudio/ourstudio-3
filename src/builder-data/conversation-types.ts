@@ -61,6 +61,7 @@ export type Message = {
   qualityAudit?: import('../dojoQuality').QualityAudit
   featureSuggestions?: {name:string;prompt:string}[]
   neoDagExecution?: import('../neoDagPresentation').NeoDagExecution
+  automaticRepair?: import('../automaticRepairPresentation').AutomaticRepairMarker
   goalPassReceipt?: import('../localGoalPass').GoalPassReceipt
   axiomChatReceipt?: import('../axiomBrowserRuntime/chat').AxiomChatReceipt
   siteEvidenceReceipt?: import('../dojoEvidenceQuestion').SiteEvidenceResult

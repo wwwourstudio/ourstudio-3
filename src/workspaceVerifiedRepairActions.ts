@@ -10,7 +10,7 @@ import {elementGraphReference} from './elementGraph'
 
 type Scope={guest:boolean;activeProjectIdRef:RefObject<string>;activeProjectId:string;siteRef:RefObject<Site>;setNotice:Set<string>;versionsRef:RefObject<Version[]>;currentRef:RefObject<number>;formatTime:()=>string;projects:ProjectRecord[];messages:Message[];commitSite:ComparisonMutationScope['commitSite'];setLogs:Set<LogEntry[]>}
 export function workspaceVerifiedRepairActions({guest,activeProjectIdRef,activeProjectId,siteRef,setNotice,versionsRef,currentRef,formatTime,projects,messages,commitSite,setLogs}:Scope){
-  function commitVerifiedLocalRepair(base:Site,next:Site,label:string,nodeIds:string[],layoutEvidence?:ResponsiveEvidence):boolean{
+  function commitVerifiedLocalRepair(base:Site,next:Site,label:string,nodeIds:string[],layoutEvidence?:ResponsiveEvidence,quiet=false):boolean{
     if(!guest||auth.currentUser||activeProjectIdRef.current!==activeProjectId||JSON.stringify(siteRef.current)!==JSON.stringify(base)){setNotice('Private repair storage or revision is unavailable. No change applied.');return false}
     const after=buildDependencyMap(next,undefined,layoutEvidence)
     const before=buildDependencyMap(base)
@@ -22,7 +22,7 @@ export function workspaceVerifiedRepairActions({guest,activeProjectIdRef,activeP
     if(!saveProjectsState(pending,activeProjectId)){setNotice('Private storage unavailable. No verified repair was committed.');return false}
     const saved=loadProjectsState().projects.find(p=>p.id===activeProjectId)
     if(saved?.current!==nextVersions.length-1||JSON.stringify(saved.versions[saved.current]?.site)!==JSON.stringify(next)){setNotice('Exact private repair readback unavailable. Review the saved project.');return false}
-    commitSite(next,label,'Dojo local repair',layoutEvidence?'Exact rendered layout at all required widths and private revision readback passed; service evidence remains separate.':'Exact local leaf checks and private revision readback passed; browser and service evidence remain separate.',nodeIds[0])
+    commitSite(next,label,'Dojo local repair',layoutEvidence?'Exact rendered layout at all required widths and private revision readback passed; service evidence remains separate.':'Exact local leaf checks and private revision readback passed; browser and service evidence remain separate.',nodeIds[0],undefined,false,quiet)
     setLogs(prev=>prev.filter(l=>!(l.depNodeId&&nodeIds.includes(l.depNodeId)&&(l.level==='error'||l.level==='warning'))))
     return true
   }
