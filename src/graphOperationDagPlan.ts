@@ -42,3 +42,24 @@ export async function createAuthoredOperationRegistry(args:{user:User;draft:Matr
  const {assertReusableBindingRegistry}=await import('./matrixGraphCommands');assertReusableBindingRegistry(registry)
  return {registry,greeting,diagnosis,observation}
 }
+
+/** Fixed source-candidate admission remains unchanged. This read-only graph
+ * qualification projection resolves authored declarations against the actual
+ * compiled registry, then independently rechecks retained execution receipts. */
+export async function inspectAuthoredGraphQualification(args:{user:User;draft:MatrixDraft;target:string;current:()=>boolean;signal:AbortSignal;readDraft:()=>Promise<MatrixDraft>;historyEffects?:import('./sourceStyleBinding').HistoryTaskEffectContext}){
+ const {user,draft,target,current,signal,readDraft,historyEffects}=args,alive=()=>current()&&!signal.aborted&&user.emailVerified,check=()=>{if(!alive())throw Error('Owner execution scope changed.')};check()
+ const catalog=await import('./graphOperationCatalog'),commands=await import('./matrixGraphCommands'),ownerScope=await sha256(user.uid),graphDigest=await sha256(JSON.stringify(draft)),admission=admitGraphExecutionClosure(draft,target,new Map()),pin=async()=>{check();if(await sha256(JSON.stringify(await readDraft()))!==graphDigest)throw Error('Graph changed during qualification.');check()}
+ await pin();const {registry}=await createAuthoredOperationRegistry({user,draft,graphDigest,ownerScope,alive,signal,readDraft,fixedCatalog:catalog.GRAPH_OPERATION_CATALOG,historyEffects,readPrior:async()=>null});await pin()
+ const bound=new Map<string,ReusableGraphOperation>(),issues:typeof admission.issues=[],verified:string[]=[]
+ for(const i of admission.issues){if(i.reason!=='unbound-leaf'){issues.push(i);continue}const row=draft.records.find(r=>r.id===i.id);if(!row){issues.push(i);continue}
+  const markers=row.checks.filter(s=>s.startsWith('operation:')).map(s=>s.slice(10));if(!markers.length){issues.push(i);continue}
+  if(markers.length!==1||registry.filter(o=>o.id===markers[0]).length>1){issues.push({...i,reason:'ambiguous-binding',detail:'Exactly one compiled reusable operation must match this authored atomic leaf.'});continue}
+  let op:ReusableGraphOperation;try{op=resolveReusableGraphBinding(draft,i.id,registry).operation}catch{issues.push({...i,reason:'contract-unavailable',detail:'Declared operation '+markers[0]+' is not available in this exact compiled runtime scope.'});continue}
+  const contract=commands.reusableBindingContract(op.id),verifiers=row.checks.filter(s=>s.startsWith('verifier:'));if(!contract||contract.inputSchema!==op.inputSchema||contract.outputSchema!==op.outputSchema||contract.verifierId!==op.verifierId||((commands.isOriginalTaskBinding(op.id)||verifiers.length>0)&&(JSON.stringify(row.inputs)!==JSON.stringify([op.inputSchema])||JSON.stringify(row.outputs)!==JSON.stringify([op.outputSchema])||verifiers.length!==1||verifiers[0]!=='verifier:'+op.verifierId))){issues.push({...i,reason:'contract-unavailable',detail:'Declared input/output/verifier contract differs from the compiled reusable adapter.'});continue}
+  bound.set(i.id,op);const needsSource=['ourstudio.original-task-source-recipe.v1','ourstudio.history-task-dispatch-candidate.v1','ourstudio.history-task-compile-candidate.v1','ourstudio.history-task-rollup.v1'].includes(op.id)
+  if(needsSource&&!historyEffects){issues.push({...i,reason:'unverified-receipt',detail:'Declared and registered '+op.id+'; audit exact current source to recheck its source-bound receipt. No execution or compilation was requested.'});continue}
+  await pin();try{const saved=await catalog.authoredGraphOperation(user,i.id,null,current,signal,'check',historyEffects);await pin();if(saved&&saved.receipt.leaf===i.id&&saved.receipt.ownerScope===ownerScope&&saved.receipt.graphDigest===graphDigest&&saved.receipt.revision===draft.revision&&saved.receipt.operationId===op.id&&saved.receipt.verifierId===op.verifierId){verified.push(i.id);continue}}catch{await pin()}
+  issues.push({...i,reason:'unverified-receipt',detail:'Declared and registered '+op.id+'; no independently verified current execution receipt. Exact typed input and prerequisite receipts must be admitted before execution.'})
+ }
+ await pin();return {...admission,issues,admitted:issues.length===0&&(admission.operations.length>0||verified.length>0),boundIds:[...bound.keys()],verifiedIds:verified}
+}

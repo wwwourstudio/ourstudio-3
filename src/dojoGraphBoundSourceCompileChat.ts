@@ -75,16 +75,22 @@ export async function retainOriginalStaticTaskCompile(user:import('firebase/auth
 
 // Explicit owner command only. One original task at a time, in queue order;
 // source preparation and compiler evidence must remain linked to that task.
-export async function executeNextQualifiedOriginalTask(options:{user:User;site:Site;graph:SourceModuleGraph;matrixRevision:number;compile:boolean;current:()=>boolean;signal:AbortSignal;onInputProgress?:(leaf:string,phase:'neo'|'verifier'|'saving'|'complete')=>void;onEvent?:(e:import('./runDojoSourceLeafPlan').SourceLeafEvent)=>void;onCandidate?:(r:StoredLeafCandidate)=>void}){
+export async function executeNextQualifiedOriginalTask(options:{user:User;site?:Site|null;graph?:SourceModuleGraph|null;matrixRevision:number;compile:boolean;current:()=>boolean;signal:AbortSignal;onInputProgress?:(leaf:string,phase:'neo'|'verifier'|'saving'|'complete')=>void;onEvent?:(e:import('./runDojoSourceLeafPlan').SourceLeafEvent)=>void;onCandidate?:(r:StoredLeafCandidate)=>void}){
  const {user,site,graph,signal}=options,current=()=>options.current()&&!signal.aborted&&user.emailVerified,check=()=>{if(!current())throw Error('Owner or original task scope changed.')};check()
  if(!Number.isSafeInteger(options.matrixRevision)||options.matrixRevision<0||!await checkOwnerAdminGraphAccess(user)||!navigator.locks)throw Error('Current protected source task authority unavailable.')
  const [q,p,selection,audit,archive,protocol]=await Promise.all([import('./firebaseOwnerAdminGraph'),import('./privateAdminTaskPlanner'),import('./adminTaskSelection'),import('./ownerGraphAuditContract'),import('./ownerGraphAuditStore'),import('./releaseProtocol')])
  return navigator.locks.request('ourstudio-next-original-task:'+await protocol.sha256(user.uid),{ifAvailable:true},async lock=>{
   if(!lock)throw Error('An original task operation is already active.');check()
   const queue=await q.readOwnerAdminGraph(user);check()
-  const selected=await selection.selectNextOriginalTask(queue,{current,readFirst:id=>p.readOwnerTaskInputReceipt(queue,user.uid,id,current),readCompleted:id=>readStaticTaskCompletedLeaves(user,queue,id,current),auditComplete:async id=>audit.registeredAuditTask(queue,id)&&Boolean(await archive.readGraphAuditReceipt(queue,id,user.uid,current)),resolve:(id,leaf)=>p.resolveOwnerTaskInput(queue,id,leaf),exactSourceTopology:id=>exactStaticTaskTopology(queue,id)})
+  const selected=await selection.selectNextOriginalTask(queue,{current,readFirst:id=>p.readOwnerTaskInputReceipt(queue,user.uid,id,current),readCompleted:id=>readStaticTaskCompletedLeaves(user,queue,id,current),auditComplete:async id=>audit.registeredAuditTask(queue,id)&&Boolean(await archive.readCompletedGraphAuditReceipt(queue,id,user.uid,current)),resolve:(id,leaf)=>p.resolveOwnerTaskInput(queue,id,leaf),exactSourceTopology:id=>exactStaticTaskTopology(queue,id)})
   check();if(selected.kind==='done')return {kind:'done' as const}
-  if(selected.kind==='blocked')return {kind:'blocked' as const,label:selected.task.label,reason:selected.reason}
+  if(selected.kind==='blocked'){
+   if(!audit.registeredAuditTask(queue,selected.task.id)||!options.compile)return {kind:'blocked' as const,label:selected.task.label,reason:audit.registeredAuditTask(queue,selected.task.id)?'This original task is a read-only graph audit. Send Run next qualified original task to execute its exact two worker leaves.':selected.reason}
+   const id=selected.task.id,runner=await import('./ownerGraphAuditClient'),receipt=await runner.runOwnerGraphAudit({graph:queue,taskId:id,uid:user.uid,current,readFresh:()=>q.readOwnerAdminGraph(user),signal,onProgress:event=>{if(event.taskId===id&&event.phase!=='error'&&event.phase!=='complete')options.onInputProgress?.(id,event.phase)}});check()
+   const fresh=await q.readOwnerAdminGraph(user),saved=await archive.readCompletedGraphAuditReceipt(fresh,id,user.uid,current);check();if(!saved||saved.taskId!==id||saved.receiptDigest!==receipt.receiptDigest)return {kind:'blocked' as const,label:selected.task.label,reason:'Exact original audit receipt readback unavailable. No completion inferred.'}
+   options.onInputProgress?.(id,'complete');window.dispatchEvent(new Event('ourstudio-private-queue-changed'));return {kind:'audited' as const,label:selected.task.label,receipt:saved}
+  }
+  if(!site||!graph)return {kind:'blocked' as const,label:selected.task.label,reason:'Audit the exact current source before preparing this original source task. No source worker assigned.'}
   const task=selected.task,leaf=task.id+'.1',fresh=()=>q.readOwnerAdminGraph(user)
   const first=selected.first??await p.runOwnerTaskInput({queue,owner:user.uid,taskId:task.id,current,readFresh:fresh,signal,onProgress:phase=>options.onInputProgress?.(leaf,phase)})
   const next=await fresh(),saved=await p.readOwnerTaskInputReceipt(next,user.uid,task.id,current);check()

@@ -8,7 +8,7 @@ import {sourceFunctionById,type SourceModuleGraph} from './sourceModuleGraph'
 import type {Site} from './builderData'
 type LeafInput={edit:ExactLeafEdit;before:string}
 export type LeafWriteNote={id:string;code:string;beforeSha256:string;afterSha256:string}
-export type SourceLeafEvent={id:string;speaker:string;message:string;state:'planned'|'running'|'verified'|'blocked'|'failed';kind:'leaf'|'assembly'|'compile';runId:string;revision:string;at:number;neoId?:string;executionId?:string;workerObserved?:boolean;receiptDigest?:string;candidateDigest?:string;compilerOutputDigest?:string;beforeSha256?:string;afterSha256?:string;blockedBy?:string[];errorCode?:string;childReceipts?:readonly {nodeId:string;digest:string}[]}
+export type SourceLeafEvent={id:string;speaker:string;message:string;state:'planned'|'running'|'verified'|'blocked'|'failed';kind:'leaf'|'assembly'|'compile';runId:string;revision:string;at:number;neoId?:string;executionId?:string;workerObserved?:boolean;receiptDigest?:string;candidateDigest?:string;compilerOutputDigest?:string;productionBuild?:import('./dojoSourceLeafPlan').CandidateProductionBuild;beforeSha256?:string;afterSha256?:string;blockedBy?:string[];errorCode?:string;childReceipts?:readonly {nodeId:string;digest:string}[]}
 export type SourceLeafRootEvidence={executionId:string|undefined;workerObserved:boolean;receipt:NeoDagReceipt<LeafWriteNote>}
 const enc=new TextEncoder(),sha=(text:string)=>digestSource('SHA-256',enc.encode(text))
 export async function runDojoSourceLeafPlan(site:Site,owner:string,graph:SourceModuleGraph,intents:LeafEditIntent[],isCurrent:()=>boolean,signal:AbortSignal,onEvent:(event:SourceLeafEvent)=>void,ports={snapshot:readBrowserSourceSnapshot,file:readBrowserSourceFile}){

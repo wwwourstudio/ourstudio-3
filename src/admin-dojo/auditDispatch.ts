@@ -3,7 +3,7 @@ import {auth} from '../firebase'
 import {isGithubAuditRequest,parseGithubAuditIntent,githubAuditReply} from '../neoGithubAudit'
 import {runGithubAudit} from '../neoGithubAuditClient'
 import {nativeNeoTeacherIntent,nativeNeoTeacherHelp,runNativeNeoTeacher} from '../nativeNeoChat'
-import {isGraphAuditCommand,registeredAuditTask} from '../ownerGraphAuditContract'
+import {isGraphAuditCommand,registeredAuditTask,selectNextRegisteredAudit} from '../ownerGraphAuditContract'
 import {addedAdminTask} from '../adminTaskSelection'
 import {runOwnerGraphAudit} from '../ownerGraphAuditClient'
 /** Existing read-only GitHub audit, native proposal and graph audit. */
@@ -34,11 +34,16 @@ export function auditDispatch({ownerGraphUser,setRows,setBusy,mounted,controller
    setAuditWorking(true)
    const question=text.trim(),current=()=>mounted.current&&!c.signal.aborted&&auth.currentUser===ownerGraphUser&&ownerGraphUser.emailVerified
    try{
-    const a=await import('../firebaseOwnerAdminGraph'),before=await a.readOwnerAdminGraph(ownerGraphUser),existing=before.nodes.filter(n=>registeredAuditTask(before,n.id)).at(-1),g=existing?before:await a.addOwnerAdminTask(ownerGraphUser,question),created=existing?{node:existing}:addedAdminTask(before,g,question)
+    const [a,archive]=await Promise.all([import('../firebaseOwnerAdminGraph'),import('../ownerGraphAuditStore')]),before=await a.readOwnerAdminGraph(ownerGraphUser);if(!current())return true
+    const selected=await selectNextRegisteredAudit(before,id=>archive.readCompletedGraphAuditReceipt(before,id,ownerGraphUser.uid,current),current);if(!current())return true
+    if(selected.kind==='blocked')throw Error(selected.reason)
+    if(selected.kind==='complete'){setAuditProgress(old=>({...old,[selected.taskId]:'complete'}));setRows(old=>[...old,{question:displayQuestion,reply:'The existing original audit task already has an independently verified historical receipt. No duplicate task was created.',nodes:[]}]);return true}
+    const existing=selected.kind==='run'?before.nodes.find(n=>n.id===selected.taskId):undefined;if(selected.kind==='run'&&!existing)throw Error('Exact original audit task disappeared.');const g=existing?before:await a.addOwnerAdminTask(ownerGraphUser,question),created=existing?{node:existing}:addedAdminTask(before,g,question)
     if(!current())return true
-    if(!created)throw Error('Task admission was ambiguous. Open your To-do list and select the exact planned audit.')
+    if(!created||!registeredAuditTask(g,created.node.id))throw Error('Exact original audit task dependency topology unavailable. No worker assigned.')
     setRows(old=>[...old,{question:displayQuestion,reply:(existing?'Reused the existing audit workflow task.':'Saved the audit in your private dependency graph.')+' Worker Atlas is checking that exact graph now.',nodes:[]},{question:'',speaker:'Neo · Atlas',reply:'Assigned the exact owner graph audit.',nodes:[]}]);window.dispatchEvent(new Event('ourstudio-private-queue-changed'))
-    const receipt=await runOwnerGraphAudit({graph:g,taskId:created.node.id,uid:ownerGraphUser.uid,current,readFresh:()=>a.readOwnerAdminGraph(ownerGraphUser),signal:c.signal,onProgress:p=>{if(current())setAuditProgress(old=>({...old,[p.taskId]:p.phase}));if(current()&&p.phase==='verifier')setRows(old=>[...old,{question:'',speaker:'Neo · Atlas',reply:'Returned the actual graph audit result.',nodes:[]},{question:'',speaker:'Verifier · Vera',reply:'Independently checking the same graph.',nodes:[]}])}})
+    const receipt=await runOwnerGraphAudit({graph:g,taskId:created.node.id,uid:ownerGraphUser.uid,current,readFresh:()=>a.readOwnerAdminGraph(ownerGraphUser),signal:c.signal,onProgress:p=>{if(current()&&p.taskId===created.node.id&&p.phase!=='complete')setAuditProgress(old=>({...old,[p.taskId]:p.phase}));if(current()&&p.phase==='verifier')setRows(old=>[...old,{question:'',speaker:'Neo · Atlas',reply:'Returned the actual graph audit result.',nodes:[]},{question:'',speaker:'Verifier · Vera',reply:'Independently checking the same graph.',nodes:[]}])}})
+    if(!current())return true;const fresh=await a.readOwnerAdminGraph(ownerGraphUser),saved=await archive.readCompletedGraphAuditReceipt(fresh,created.node.id,ownerGraphUser.uid,current);if(!current()||!saved||saved.taskId!==created.node.id||saved.receiptDigest!==receipt.receiptDigest)throw Error('Exact original audit receipt readback unavailable. No completion inferred.');setAuditProgress(old=>({...old,[created.node.id]:'complete'}));window.dispatchEvent(new Event('ourstudio-private-queue-changed'))
     if(current())setRows(old=>[...old,{question:'',speaker:'Verifier · Vera',reply:'Local audit complete: '+receipt.neo.result.nodes+' nodes, '+receipt.neo.result.leaves+' leaves and '+receipt.neo.result.prerequisites+' prerequisite edges checked. Both workers agreed; encrypted receipt saved. No source change; operator verification remains separate.',nodes:[]}])
    }catch(e){if(current())setRows(old=>[...old,{question:displayQuestion,reply:e instanceof Error?e.message:'Graph audit did not complete.',nodes:[]}])}
    finally{if(mounted.current&&!c.signal.aborted){setBusy(false);setAuditWorking(false)}}return true})()
