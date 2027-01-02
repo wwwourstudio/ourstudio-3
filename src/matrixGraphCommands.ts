@@ -15,9 +15,12 @@ function isSpec(raw:unknown,depth=0,budget={count:0}):raw is Spec{
 }
 type MatrixCreateGroup={parent:string;spec:Spec}
 export const validCreateGroups=(groups:unknown,bulk=false):groups is MatrixCreateGroup[]=>{const budget={count:0};return Array.isArray(groups)&&groups.length>=1&&groups.length<=50&&groups.every(g=>object(g)&&Object.keys(g).sort().join(',')==='parent,spec'&&text(g.parent,400)&&isSpec(g.spec,0,budget))&&new Set(groups.map(g=>g.parent)).size===groups.length&&(!bulk||new TextEncoder().encode(JSON.stringify(groups)).length<=192000)}
-export type MatrixGraphCommand={kind:'create';parent:string;spec:Spec}|{kind:'create-many';graphs:MatrixCreateGroup[]}|{kind:'edit';target:string;patch:Partial<Omit<MatrixDraftRecord,'id'|'parent'|'requires'>>}|{kind:'invalid';reason:string}
+export type MatrixGraphCommand={kind:'create';parent:string;spec:Spec}|{kind:'create-many';graphs:MatrixCreateGroup[]}|{kind:'edit';target:string;patch:Partial<Omit<MatrixDraftRecord,'id'|'parent'|'requires'>>}|BindingDeclarationBatch|{kind:'invalid';reason:string}
 export function parseMatrixGraphCommand(prompt:string):MatrixGraphCommand|null{
  const q=prompt.trim().replace(/^(?:hey )?dojo[,!: ]+/i,'')
+ const declarations=q.match(/^declare graph bindings\s*:\s*([\s\S]+)$/i)
+ if(declarations){try{if(new TextEncoder().encode(declarations[1]).length>64000)throw Error();const v=JSON.parse(declarations[1]);if(!object(v)||Object.keys(v).sort().join(',')!=='bindings,graphDigest,revision')throw Error();const command={kind:'declare-bindings',...v};if(!validBindingDeclarationBatch(command))throw Error();return command}catch{return {kind:'invalid',reason:'Provide Declare graph bindings: {"revision":0,"graphDigest":"exact current draft SHA256","bindings":[{"target":"exact authored protected ID","label":"exact current label","operationId":"qualified operation ID","inputSchema":"exact schema","outputSchema":"exact schema","verifierId":"exact verifier","requires":[]}]}. One to 100; no partial changes or execution.'}}}
+ if(/^declare graph bindings\b/i.test(q))return {kind:'invalid',reason:'Exact pinned binding declaration JSON required. No graph changed.'}
  const many=q.match(/^create (?:matrix |dependency )?graphs\s*:\s*([\s\S]+)$/i)
  if(many){try{if(new TextEncoder().encode(many[1]).length>192000)throw Error();const v=JSON.parse(many[1]);if(!object(v)||Object.keys(v).join()!=='graphs'||!Array.isArray(v.graphs)||!v.graphs.every(g=>object(g)&&Object.keys(g).sort().join(',')==='graph,parent'))throw Error();const graphs=v.graphs.map(g=>({parent:g.parent,spec:g.graph}));if(!validCreateGroups(graphs,true))throw Error();return {kind:'create-many',graphs}}catch{return {kind:'invalid',reason:'Provide Create graphs: {"graphs":[{"parent":"exact existing branch ID","graph":{"name":"Name","children":[]}}]}. Up to 50 distinct existing parents and 200 total records; no partial changes.'}}}
  const create=q.match(/^create (?:matrix |dependency )?graph\s*:\s*([\s\S]+)$/i)
@@ -46,3 +49,49 @@ export function parseMatrixGraphManifest(bytes:ArrayBuffer):Extract<MatrixGraphC
  if(command?.kind!=='create-many')throw Error(command?.kind==='invalid'?command.reason:'Choose a valid bulk graph manifest.')
  return command
 }
+
+/** Shared compiled descriptors for the already implemented authored operations.
+ * No graph payload supplies code, adapters, authority or verification results. */
+export const REUSABLE_BINDING_CONTRACTS=[
+ {id:'ourstudio.catalog-lookup.v1',inputSchema:'ourstudio.catalog-lookup.v1',outputSchema:'ourstudio.catalog-lookup-result.v1',verifierId:'ourstudio.catalog-lookup-verifier.v1'},
+ {id:'ourstudio.owner-task-input.v1',inputSchema:'ourstudio.owner-task-input-request.v1',outputSchema:'ourstudio.owner-task-input-receipt.v1',verifierId:'ourstudio.owner-task-input-verifier.v1'},
+ {id:'ourstudio.owner-greeting-step.v1',inputSchema:'ourstudio.owner-greeting-step.v1',outputSchema:'ourstudio.owner-greeting-step-receipt.v1',verifierId:'ourstudio.owner-greeting-step-verifier.v1'},
+ {id:'ourstudio.graph-binding-diagnosis.v1',inputSchema:'ourstudio.graph-binding-diagnosis.v1',outputSchema:'ourstudio.graph-binding-diagnosis-result.v1',verifierId:'ourstudio.graph-binding-diagnosis-verifier.v1'},
+ {id:'ourstudio.graph-blocked-leaf-observation.v1',inputSchema:'ourstudio.graph-blocked-leaf-observation.v1',outputSchema:'ourstudio.graph-blocked-leaf-observation-result.v1',verifierId:'ourstudio.graph-blocked-leaf-observation-verifier.v1'},
+ {id:'ourstudio.graph-atomic-inventory.v1',inputSchema:'ourstudio.graph-atomic-inventory.v1',outputSchema:'ourstudio.graph-atomic-inventory-result.v1',verifierId:'ourstudio.graph-atomic-inventory-verifier.v1'},
+ {id:'ourstudio.graph-closure-pin.v1',inputSchema:'ourstudio.graph-closure-pin.v1',outputSchema:'ourstudio.graph-closure-pin-result.v1',verifierId:'ourstudio.graph-closure-pin-verifier.v1'},
+ {id:'ourstudio.graph-blocker-classification.v1',inputSchema:'ourstudio.graph-blocker-classification.v1',outputSchema:'ourstudio.graph-blocker-classification-result.v1',verifierId:'ourstudio.graph-blocker-classification-verifier.v1'},
+ {id:'ourstudio.neo-logical-leaf-identity.v1',inputSchema:'ourstudio.neo-logical-leaf-identity.v1',outputSchema:'ourstudio.neo-logical-leaf-identity-result.v1',verifierId:'ourstudio.neo-logical-leaf-identity-verifier.v1'},
+ {id:'ourstudio.neo-leaf-readiness.v1',inputSchema:'ourstudio.neo-leaf-readiness.v1',outputSchema:'ourstudio.neo-leaf-readiness-result.v1',verifierId:'ourstudio.neo-leaf-readiness-verifier.v1'},
+ {id:'ourstudio.original-task-identity.v1',inputSchema:'ourstudio.original-task-identity.v1',outputSchema:'ourstudio.original-task-identity-result.v1',verifierId:'ourstudio.original-task-identity-verifier.v1'},
+ {id:'ourstudio.original-task-input-readback.v1',inputSchema:'ourstudio.original-task-input-readback.v1',outputSchema:'ourstudio.original-task-input-readback-result.v1',verifierId:'ourstudio.original-task-input-readback-verifier.v1'},
+ {id:'ourstudio.original-task-source-recipe.v1',inputSchema:'ourstudio.original-task-source-recipe.v1',outputSchema:'ourstudio.original-task-source-recipe-result.v1',verifierId:'ourstudio.original-task-source-recipe-verifier.v1'},
+ {id:'ourstudio.history-task-dispatch-candidate.v1',inputSchema:'ourstudio.history-task-dispatch-candidate.v1',outputSchema:'ourstudio.history-task-dispatch-candidate-result.v1',verifierId:'ourstudio.history-task-dispatch-candidate-verifier.v1'},
+ {id:'ourstudio.history-task-compile-candidate.v1',inputSchema:'ourstudio.history-task-compile-candidate.v1',outputSchema:'ourstudio.history-task-compile-candidate-result.v1',verifierId:'ourstudio.history-task-compile-candidate-verifier.v1'},
+ {id:'ourstudio.history-task-rollup.v1',inputSchema:'ourstudio.history-task-rollup.v1',outputSchema:'ourstudio.history-task-rollup-result.v1',verifierId:'ourstudio.history-task-rollup-verifier.v1'},
+] as const
+export type BindingDeclaration={target:string;label:string;operationId:string;inputSchema:string;outputSchema:string;verifierId:string;requires:string[]}
+export type BindingDeclarationBatch={kind:'declare-bindings';revision:number;graphDigest:string;bindings:BindingDeclaration[]}
+export const isObservationBinding=(operationId:string)=>['ourstudio.graph-blocked-leaf-observation.v1','ourstudio.graph-atomic-inventory.v1','ourstudio.graph-closure-pin.v1','ourstudio.graph-blocker-classification.v1','ourstudio.neo-logical-leaf-identity.v1','ourstudio.neo-leaf-readiness.v1','ourstudio.original-task-identity.v1','ourstudio.original-task-input-readback.v1','ourstudio.original-task-source-recipe.v1','ourstudio.history-task-rollup.v1'].includes(operationId)
+export function reusableBindingContract(operationId:string){const matches=REUSABLE_BINDING_CONTRACTS.filter(r=>r.id===operationId);return matches.length===1?matches[0]:null}
+export function validBindingDeclarationBatch(x:unknown):x is BindingDeclarationBatch{
+ if(!object(x)||Object.keys(x).sort().join(',')!=='bindings,graphDigest,kind,revision'||x.kind!=='declare-bindings'||!Number.isSafeInteger(x.revision)||Number(x.revision)<0||typeof x.graphDigest!=='string'||!/^[a-f0-9]{64}$/.test(x.graphDigest)||!Array.isArray(x.bindings)||x.bindings.length<1||x.bindings.length>100)return false
+ const ids=new Set<string>();for(const r of x.bindings){if(!object(r)||Object.keys(r).sort().join(',')!=='inputSchema,label,operationId,outputSchema,requires,target,verifierId'||typeof r.target!=='string'||!/^matrix-draft-[a-f0-9-]{36}$/.test(r.target)||ids.has(r.target)||!text(r.label)||r.label.trim()!==r.label||typeof r.operationId!=='string'||!strings(r.requires,128))return false;ids.add(r.target);const op=reusableBindingContract(r.operationId);if(!op||r.inputSchema!==op.inputSchema||r.outputSchema!==op.outputSchema||r.verifierId!==op.verifierId)return false}
+ return true
+}
+
+/** Check that every batch-admissible descriptor exists exactly once in the
+ * actual compiled authored runtime registry. No fake registry or graph code. */
+export function assertReusableBindingRegistry(registry:readonly {id:string;inputSchema:string;outputSchema:string;verifierId:string;execute:unknown;verify:unknown;validateInput:unknown}[]){for(const d of REUSABLE_BINDING_CONTRACTS){const matches=registry.filter(r=>r.id===d.id);if(matches.length!==1||matches[0].inputSchema!==d.inputSchema||matches[0].outputSchema!==d.outputSchema||matches[0].verifierId!==d.verifierId||['execute','verify','validateInput'].some(k=>typeof matches[0][k as 'execute'|'verify'|'validateInput']!=='function'))throw Error('Compiled reusable declaration contract unavailable: '+d.id)}}
+
+/** Exact original-task chain; declaration of an effect does not approve its execution. */
+export const ORIGINAL_TASK_BINDING_CHAIN=[
+ ['ourstudio.original-task-identity.v1','Original continuation v1 - Resolve next owner task identity'],
+ ['ourstudio.original-task-input-readback.v1','Original continuation v1 - Verify original input receipt'],
+ ['ourstudio.original-task-source-recipe.v1','Original continuation v1 - Bind qualified source recipe'],
+ ['ourstudio.history-task-dispatch-candidate.v1','Original continuation v1 - Dispatch isolated Neo candidate'],
+ ['ourstudio.history-task-compile-candidate.v1','Original continuation v1 - Compile exact task candidate'],
+ ['ourstudio.history-task-rollup.v1','Original continuation v1 - Reconcile and roll up original task'],
+] as const
+export const isOriginalTaskBinding=(operationId:string)=>ORIGINAL_TASK_BINDING_CHAIN.some(row=>row[0]===operationId)
+export const originalTaskEffectMarker=(operationId:string)=>operationId===ORIGINAL_TASK_BINDING_CHAIN[3][0]?'effect:explicit-source-candidate':operationId===ORIGINAL_TASK_BINDING_CHAIN[4][0]?'effect:explicit-candidate-compiler':null

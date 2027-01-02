@@ -71,12 +71,12 @@ export async function reserveLocalCompiler(signal:AbortSignal):Promise<LocalComp
  })
 }
 export async function runLocalNoEmit(root:string,dependencyRoot:string,tsc:string,signal:AbortSignal):Promise<{code:number;stdout:string;stderr:string}|null>{
- const release=await reserveLocalCompiler(signal);if(!release)return null
+ const {reserveSharedLocalCompiler,runReservedLocalCompiler}=await import('./confinedHomeSsr.ts');const lease=await reserveSharedLocalCompiler(dependencyRoot,signal);if(!lease)return null
  let temp:string|undefined;try{if(signal.aborted)return null;temp=realpathSync(mkdtempSync(join(tmpdir(),'ourstudio-noemit-')));const node=realpathSync(process.execPath),deps=realpathSync(dependencyRoot),home=join(temp,'home');mkdirSync(home,{mode:0o700});const args=[tsc,'--pretty','false','--noEmit','--project','tsconfig.json'],env={PATH:dirname(node)+':/usr/bin:/bin',HOME:home,TMPDIR:temp,TMP:temp,TEMP:temp,XDG_CACHE_HOME:temp,LANG:'C',LC_ALL:'C',NO_COLOR:'1',CI:'1'};let command=node,parameters=args
  if(process.platform==='darwin'){if(!existsSync('/usr/bin/sandbox-exec'))return null;const ancestors=new Set<string>();for(const item of [node,root,temp,deps])for(let p=dirname(item);;p=dirname(p)){ancestors.add(p);if(p==='/')break}const q=JSON.stringify,reads=[...ancestors].map(p=>'(literal '+q(p)+')').join(' '),profile=`(version 1) (deny default) (allow process-fork) (allow process-exec) (allow sysctl-read) (allow signal (target self)) (allow mach-lookup (global-name "com.apple.system.logger")) (allow file-read-metadata) (allow file-read-data ${reads} (subpath ${q(root)}) (subpath ${q(deps)}) (subpath ${q(temp)}) (literal ${q(node)}) (subpath "/System/Library") (subpath "/usr/lib") (subpath "/usr/share/icu") (literal "/dev/null") (literal "/dev/urandom") (literal "/dev/random")) (allow file-write* (subpath ${q(temp)}) (literal "/dev/null")) (deny network*)`;command='/usr/bin/sandbox-exec';parameters=['-p',profile,node,...args]}
  // Non-Mac execution is restricted to isolated CI fixtures; the owner runtime startup itself refuses non-Mac.
- return await new Promise(resolve=>execFile(command,parameters,{cwd:root,env,signal,timeout:10000,maxBuffer:256_000,encoding:'utf8'},(e,stdout,stderr)=>resolve(e&&typeof e.code!=='number'?null:{code:e?Number(e.code):0,stdout,stderr})))
- }finally{try{if(temp)rmSync(temp,{recursive:true,force:true})}finally{release()}}
+ return await runReservedLocalCompiler(lease,command,parameters,{cwd:root,env,signal,timeout:10000,maxBuffer:256_000})
+ }finally{try{if(temp)rmSync(temp,{recursive:true,force:true})}finally{lease.release()}}
 }
 export function createLocalSourceDiagnostics(root:string,dependencyRoot:string,readManifest:()=>Promise<ExactSourceManifest|null>,dependencyLockPath=join(dirname(dependencyRoot),'package-lock.json'),refresh?:(manifest:ExactSourceManifest,dependencyRoot:string,signal:AbortSignal)=>Promise<{root:string;close:()=>void}|null>,owner='local-diagnostic-fixture'){
  return async(signal:AbortSignal,observeFailure?:(stage:import('../ownerSourceDiagnostics.ts').SourceAuditFailureStage)=>void):Promise<OwnerSourceDiagnostics|null>=>{

@@ -34,8 +34,11 @@ export async function executeOwnerMatrixRequest(request:MatrixGraphRequest,ctx:{
  if(!current()||signal.aborted)throw Error('Owner graph request is no longer current.')
  const result=await runNeoMatrixGraphDraft(draft,command,current,signal,onStart)
  if(!current()||signal.aborted)throw Error('Graph authoring cancelled.')
+ if(command.kind==='declare-bindings'&&(JSON.stringify(await store.read())!==JSON.stringify(draft)||!current()||signal.aborted))throw Error('Exact binding graph changed before save. No graph changed.')
  const saved=await store.save(draft.revision,result.draft)
  if(!current()||signal.aborted)throw Error('Owner scope changed after graph save.')
+ if(command.kind==='declare-bindings'&&JSON.stringify(saved)!==JSON.stringify(result.draft))throw Error('Exact declaration checkpoint readback differs.')
  onSaved(saved,result.id)
+ if(command.kind==='declare-bindings'){return {message:'Declared '+command.bindings.length+' existing qualified operation IDs on compatible authored leaves. Independently checked Neo graph-record proposal '+result.workerId+'; encrypted draft revision '+saved.revision+'; graph-record receipt '+result.receiptDigest+'. No operation executed, no execution receipt created, no source or release changed.'}}
  return {id:result.id,created:result.created,revision:saved.revision,workerId:result.workerId,receiptDigest:result.receiptDigest,...(result.rootIds?{rootIds:result.rootIds}:{})}
 }
