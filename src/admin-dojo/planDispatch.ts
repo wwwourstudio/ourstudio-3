@@ -6,7 +6,21 @@ import {sourceProjectSelectionRequest} from '../sourceProjectGraph'
 import {planSourceModuleClosure,sourceFunctionById,pathFromModuleId} from '../sourceModuleGraph'
 import type {MatrixGraphCommand} from '../matrixGraphDraft'
 /** Existing selection, graph, workflow and navigation admission; rewrite only known commands. */
-export function planDispatch({ownerGraphUser,selectedSourceElement,onMatrixGraphCheck,onMatrixGraphCommand,graphReview,controller,mounted,setInput,setRows,setBusy,setMatrixWorking,onNavigateView,activeView,navPending,moduleGraph,onInspectSourceLeaf}:AdminDojoDispatchContext,text:string,displayQuestion:string,manifestCommand?:Extract<MatrixGraphCommand,{kind:'create-many'}>):string|null|Promise<null>{
+export function planDispatch({ownerGraphUser,matrixGraphRevision,selectedSourceElement,onMatrixGraphCheck,onMatrixGraphCommand,graphReview,controller,mounted,setInput,setRows,setBusy,setMatrixWorking,onNavigateView,activeView,navPending,moduleGraph,onInspectSourceLeaf}:AdminDojoDispatchContext,text:string,displayQuestion:string,manifestCommand?:Extract<MatrixGraphCommand,{kind:'create-many'}>):string|null|Promise<null>{
+  if(ownerGraphUser&&/^(?:dojo[,!:]\s*)?(?:browse glsl|select glsl)\b/i.test(text.trim())){
+   return (async()=>{setInput('');setBusy(true);setMatrixWorking(true);const c=new AbortController();controller.current=c;const user=ownerGraphUser,current=()=>mounted.current&&!c.signal.aborted&&auth.currentUser===user&&user.emailVerified
+    let store:Awaited<ReturnType<typeof import('../matrixGraphDraftStore').openMatrixDraftStore>>|undefined
+    try{const [{checkOwnerAdminGraphAccess},{openMatrixDraftStore},{bindAxiomInstancePair},{parseGlslStudyCommand,runGlslStudyInquiry},{loadBundledGlslStudyIndex}]=await Promise.all([import('../firebaseOwnerAdminGraph'),import('../matrixGraphDraftStore'),import('../axiomSiteInstance'),import('../glslStudyIndex'),import('../glslStudyPageReader')])
+     if(!current()||!await checkOwnerAdminGraphAccess(user)||!current()||!Number.isSafeInteger(matrixGraphRevision))throw Error('Current protected Matrix scope unavailable.')
+     store=await openMatrixDraftStore(user.uid,current,true);const before=await store.read();if(before.revision!==matrixGraphRevision||!current())throw Error('Matrix scope changed. Retry your exact GLSL request.')
+     const command=parseGlslStudyCommand(text);if(!command)throw Error('Choose a supported GLSL browse or selection command.')
+     const pair=await bindAxiomInstancePair('site','private:'+user.uid,'system:ourstudio'),index=await loadBundledGlslStudyIndex(),result=await runGlslStudyInquiry(index,pair,command)
+     if(!current()||JSON.stringify(await store.read())!==JSON.stringify(before)||!await checkOwnerAdminGraphAccess(user)||!current())throw Error('Protected Matrix scope changed. No GLSL selection retained.')
+     setRows(old=>[...old,{question:displayQuestion,reply:result.reply,nodes:[]}])
+    }catch(error){if(current())setRows(old=>[...old,{question:displayQuestion,reply:error instanceof Error?error.message:'GLSL reference unavailable.',nodes:[]}])}finally{store?.close();if(mounted.current&&controller.current===c){setBusy(false);setMatrixWorking(false)}}
+    return null
+   })()
+  }
   const selectedEdit=ownerGraphUser?text.match(/^(?:change|replace|update) (?:this|the selected|selected) (text|label|className|CSS classes) to "([^"\r\n]+)"[.!?]?$/i):null
   if(selectedEdit){const element=selectedSourceElement,request=element&&sourceProjectSelectionRequest(element,selectedEdit[2]),wantsClass=/class/i.test(selectedEdit[1]);if(!request||wantsClass!==(request.kind==='className')){setInput('');setRows(old=>[...old,{question:displayQuestion,reply:'This selected element does not have a qualified exact static '+(wantsClass?'class':'text')+' binding. Open Edit to see available controls. Nothing changed.',nodes:[]}]);return null}text='Change the '+(request.kind??'label')+' "'+request.before+'" to "'+request.after+'" in '+request.path}
   const inspectSelection=ownerGraphUser?text.match(/^Inspect selected element: \[data-el="([a-z0-9_-]+)"\]$/i):null
