@@ -5,7 +5,14 @@ import type {MapController} from './controller'
 
 export function MapNavigation({props,controller}:{props:DependencyMapViewProps;controller:MapController}){
  const {projectGraph,neoDagRun}=props
- const {breadcrumbs,focusId,setFocusId,setSelectedNodeId,todoRootId,setTodoRootId,tree,trace,selectedNode,runCompileTrace,runtimeBlocked,selectedAction,handleFixLeaf,shortAction}=controller
+ const {breadcrumbs,focusId,setFocusId,setSelectedNodeId,todoRootId,setTodoRootId,tree,trace,selectedNode,runtimeBlocked,actionFor,handleFixLeaf}=controller
+ const traceNode=trace.focusedId?tree.nodeMap[trace.focusedId]:undefined
+ const diagnosticNode=traceNode?.issues.some(issue=>issue.severity==='error')?traceNode:selectedNode.issues.some(issue=>issue.severity==='error')?selectedNode:traceNode??selectedNode
+ const issues=diagnosticNode.issues,errors=issues.filter(issue=>issue.severity==='error'),red=errors.length>0
+ const repair=red?actionFor(diagnosticNode):null
+ const canFix=Boolean(repair&&['local','restore','responsive'].includes(repair.kind)&&!runtimeBlocked&&!trace.running&&!neoDagRun?.running)
+ const evidence=neoDagRun?.nodes[diagnosticNode.id]
+ const message=red?diagnosticNode.label+' · '+errors[0].message:neoDagRun?.summary??trace.message
  return (
 <>
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line/70 bg-shell/90 px-3 py-1.5">
@@ -33,7 +40,7 @@ export function MapNavigation({props,controller}:{props:DependencyMapViewProps;c
             )
           })}
         </nav>
-        {(projectGraph||focusId!=='site-root')&&<div className="ml-auto flex shrink-0 items-center gap-1">
+        {focusId!=='site-root'&&<div className="ml-auto flex shrink-0 items-center gap-1">
         {focusId !== 'site-root' && (
           <button
             type="button"
@@ -49,32 +56,35 @@ export function MapNavigation({props,controller}:{props:DependencyMapViewProps;c
             <span>Up one level</span>
           </button>
         )}
-        {projectGraph&&<button type="button" data-map-fix-current="true" disabled={trace.running||Boolean(neoDagRun?.running)} title={'Fix all eligible issues in '+selectedNode.label} onClick={()=>runCompileTrace(true)} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-white px-2.5 text-[11px] font-semibold text-black hover:bg-white/90 disabled:opacity-50"><Wrench className="size-3"/>Fix</button>}
+
         </div>}
       </div>
 
-      {/* Live compiler trace banner */}
-      {(trace.message||neoDagRun?.summary) && (
+      {/* The notification owns its exact current dependency; the breadcrumb has no repair action. */}
+      {(red||trace.message||neoDagRun?.summary) && (
         <div
-          className={`flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px] ${
-            trace.direction === 'down'&&selectedNode.status!=='ok'
-              ? selectedNode.status==='warning'?'border-white/15 bg-panel text-white/75':'border-red-500/30 bg-panel text-red-200'
-              : 'border-line bg-panel text-white/80'
-          }`}
+          className={`flex shrink-0 items-start justify-between gap-2 border-b px-3 py-1.5 text-[11px] ${red?'border-red-500/30 bg-panel text-red-200':trace.direction==='down'&&diagnosticNode.status==='warning'?'border-white/15 bg-panel text-white/75':'border-line bg-panel text-white/80'}`}
         >
-          <details className="group min-w-0 flex-1" data-map-trace-disclosure="true">
+          <details key={diagnosticNode.id} className="group min-w-0 flex-1" data-map-trace-disclosure="true">
             <summary className="flex cursor-pointer list-none items-center gap-1 rounded-sm [&::-webkit-details-marker]:hidden">
-              <span role="status" aria-live="polite" className="min-w-0 flex-1 line-clamp-1 break-words font-medium group-open:line-clamp-none">{neoDagRun?.summary??trace.message}</span>
+              <span role="status" aria-live="polite" className="min-w-0 flex-1 line-clamp-1 break-words font-medium group-open:line-clamp-none">{message}</span>
               <ChevronRight aria-hidden="true" className="size-3 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"/>
             </summary>
+            <div className="mt-2 max-h-[24dvh] space-y-1 overflow-y-auto break-words text-muted">
+              {(issues.length>0||evidence)&&<p>{diagnosticNode.label} · {diagnosticNode.id}</p>}
+              {issues.length>0&&<ul aria-label="Exact dependency diagnostics" className="space-y-1">{issues.map(issue=><li key={issue.id}><span className={issue.severity==='error'?'text-red-200':'text-white/75'}>{issue.code}</span><p>{issue.message}</p>{issue.fixLabel&&<p>{issue.fixLabel}</p>}</li>)}</ul>}
+              {evidence&&<div className="space-y-1"><p>{evidence.summary??evidence.label??evidence.status}</p>{evidence.code&&<p>{evidence.code}</p>}{evidence.blockedBy?.map(id=><p key={id}>Blocked by {id}</p>)}</div>}
+              {!red&&message&&<p>{message}</p>}
+            </div>
           </details>
-          {!runtimeBlocked && trace.direction === 'down' && !trace.running && selectedAction && (
+          {canFix && (
             <button
               type="button"
-              onClick={() => handleFixLeaf(selectedNode)}
+              title={'Fix eligible issues in '+diagnosticNode.label}
+              onClick={()=>handleFixLeaf(diagnosticNode)}
               className="shrink-0 rounded bg-white px-2 py-0.5 text-[10px] font-semibold text-black hover:bg-white/90"
             >
-              {shortAction(selectedAction)}
+              Fix
             </button>
           )}
         </div>

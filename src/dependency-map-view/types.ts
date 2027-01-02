@@ -19,6 +19,7 @@ export type TraceState = {
 export type DependencyMapViewProps={
   site: Site
   projectGraph?:DependencyCompileResult
+  codeTools?:import('react').ReactNode
   projectGraphCommand?:(mode:'audit'|'repair',nodeId:string)=>void
   projectLeafValue?:(node:DepNode)=>GraphLeafValue|null
   onGraphAuthoring?: (prompt:string)=>void

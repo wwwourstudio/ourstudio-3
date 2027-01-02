@@ -1,3 +1,4 @@
+import {useState} from 'react'
 import type {PointerEvent} from 'react'
 import {ArrowLeft,ChevronRight,GitBranch,Play,ShieldAlert,Wrench} from 'lucide-react'
 import type {DependencyMapViewProps} from './types'
@@ -10,9 +11,10 @@ function preserveSearchFocus(event:PointerEvent<HTMLButtonElement>){
  if(active instanceof HTMLInputElement&&active.type==='search'&&active.closest('[data-matrix-graph-search]'))event.preventDefault()
 }
 export function MapToolbar({props,controller}:{props:DependencyMapViewProps;controller:MapController}){
- const {onBackToSite,projectGraph,neoDagRun}=props
+ const {onBackToSite,projectGraph,neoDagRun,codeTools}=props
+ const [codeToolsOpen,setCodeToolsOpen]=useState(false)
  const {inspectorOpen,todoRootId,setTodoRootId,focusNode,setFocusId,tree,closeInspector,trace,runCompileTrace,selectedNode,setInspectorOpen,mapTodoToggle,setInspectorMode,branchTodoCount,mapDetailsToggle,inspectorMode,inspectorReturnFocus,injectDemoCheckError}=controller
- return (
+ return (<>
       <div className="os-map-toolbar flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-panel px-3 py-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {(onBackToSite||projectGraph&&inspectorOpen&&!todoRootId) && (
@@ -25,6 +27,7 @@ export function MapToolbar({props,controller}:{props:DependencyMapViewProps;cont
               <span>{projectGraph&&inspectorOpen&&!todoRootId?'Back to graph':'Back to site'}</span>
             </button>
           )}
+          {projectGraph&&codeTools&&<button type="button" aria-controls="dependency-map-code-tools" aria-expanded={codeToolsOpen} onClick={()=>setCodeToolsOpen(open=>!open)} className={'inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-line px-2.5 text-[11px] font-medium '+(codeToolsOpen?'bg-white/10 text-white':'text-muted hover:bg-white/5 hover:text-white')}>Code tools<ChevronRight aria-hidden="true" className={'size-3 transition-transform motion-reduce:transition-none '+(codeToolsOpen?'rotate-90':'')}/></button>}
           {!projectGraph&&<><GitBranch className="size-4 shrink-0 text-white" />
           <span className="text-xs font-semibold text-white">Dependency Map</span>
           {tree.errorCount>0&&<span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-white/75"><span className="size-1.5 rounded-full bg-red-400"/>{tree.errorCount} {tree.errorCount===1?'error':'errors'}</span>}
@@ -69,5 +72,6 @@ export function MapToolbar({props,controller}:{props:DependencyMapViewProps;cont
           </details>}
         </div>
       </div>
- )
+      {projectGraph&&codeTools&&<div id="dependency-map-code-tools" hidden={!codeToolsOpen} className="max-h-[40vh] shrink-0 overflow-auto border-b border-line bg-panel px-3 py-2 text-xs text-muted">{codeToolsOpen&&codeTools}</div>}
+ </>)
 }
