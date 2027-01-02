@@ -1,6 +1,7 @@
 import type {Topology,TopologyResult,TaskInput} from './ownerGraphAuditContract'
 import type {QueueView} from './server/adminWorkQueue'
 import {parseSourceLabelRequest} from './dojoSourceLabelRequest'
+import {parseSourceStyleIntent} from './sourceStyleSynthesis'
 import {SOURCE_LEAF_OPERATION_TARGET} from './sourceLeafOperationDescriptor'
 
 /** Neo checks all edges using queue-based topological elimination, and each
@@ -23,14 +24,22 @@ export function neoAuditTopology(t:Topology):TopologyResult{
  * A source request cannot manufacture a source location, candidate or compile. */
 export function supportsOwnerTaskInput(request:string){
  const normalized=request.trim().replace(/[?!.]+$/,'').trim().toLowerCase().replace(/\s+/g,' '),label=parseSourceLabelRequest(request)
- return /^(?:dojo|(?:hi|hello|hey)(?:[ ,]+dojo)?)$/.test(normalized)||Boolean(label&&!label.kind)
+ return /^(?:dojo|(?:hi|hello|hey)(?:[ ,]+dojo)?)$/.test(normalized)||Boolean(label&&!label.kind)||Boolean(parseSourceStyleIntent(request))
 }
+export function plannedSourceTaskSteps(request:string){
+ const style=parseSourceStyleIntent(request),label=parseSourceLabelRequest(request)
+ if(!style&&(!label||label.kind))return null
+ return {style:Boolean(style),labels:[style?'Bind exact typed source style to existing style synthesis recipe':'Bind exact static source label to existing source replacement recipe','Execute and independently verify exact Neo source candidate','Retain exact successful candidate compiler receipt; no publication']}
+}
+
 export function resolveOwnerTaskInput(queue:QueueView,taskId:string,leafId:string):TaskInput{
  if(queue.schema!=='ourstudio.admin-work-queue.v1'||!/^task-[a-f0-9-]{36}$/.test(taskId)||leafId!==taskId+'.1')throw Error('Exact owner task and first leaf are required.')
  const task=queue.nodes.filter(n=>n.id===taskId),leaf=queue.nodes.filter(n=>n.id===leafId)
  if(task.length!==1||leaf.length!==1||task[0].historical!==null||leaf[0].historical!==null||task[0].children[0]!==leafId||leaf[0].children.length)throw Error('Task input leaf unavailable.')
  const request=task[0].label,normalized=request.trim().replace(/[?!.]+$/,'').trim().toLowerCase().replace(/\s+/g,' ')
  if(/^(?:dojo|(?:hi|hello|hey)(?:[ ,]+dojo)?)$/.test(normalized)&&leaf[0].dependsOn.length===0&&task[0].scope!=='account')return {schema:'ourstudio.owner-task-input.v1',taskId,leafId,requestedOutcome:'conversation-greeting',affectedPrivateDependency:null,request,graphSeed:queue.seedDigest,reply:'Hi! I’m Dojo. What would you like to work on in OurStudio?'}
+ const style=parseSourceStyleIntent(request)
+ if(style){if(leaf[0].dependsOn.length||task[0].scope)throw Error('Unsupported style task prerequisite.');return {schema:'ourstudio.owner-task-input.v1',taskId,leafId,requestedOutcome:'static-source-style',affectedPrivateDependency:SOURCE_LEAF_OPERATION_TARGET,request,graphSeed:queue.seedDigest,sourceStyle:style,reply:'Exact typed source style request resolved. Source binding and candidate execution are still pending; no source changed.'}}
  const label=parseSourceLabelRequest(request)
  if(!label||label.kind)throw Error('Unsupported exact task input.')
  const refs=leaf[0].dependsOn

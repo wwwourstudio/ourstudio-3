@@ -11,7 +11,7 @@ const automatic=command.kind==='graph-operation-run'&&command.input!==null&&type
 if(command.kind==='graph-operation-run'&&(/^matrix-draft-[a-f0-9-]{36}$/.test(command.leaf)||automatic)||command.kind==='graph-operation-check'){
 const c=await import('./graphOperationCatalog') as unknown as {authoredGraphOperation?:(u:User,target:string,input:unknown,current:()=>boolean,signal:AbortSignal,mode?:'run'|'check')=>Promise<{receipt:{receiptDigest:string;graphDigest:string;revision:number;operationId:string};output:unknown;input?:unknown}|null>}
 if(c.authoredGraphOperation){const a=await import('./firebaseOwnerAdminGraph');if(!current()||signal.aborted||!user.emailVerified||!await a.checkOwnerAdminGraphAccess(user)||!current())throw Error('Super Admin scope unavailable.')
-const target=command.kind==='graph-operation-run'?command.leaf:command.target,s=await import('./matrixGraphDraftStore'),store=await s.openMatrixDraftStore(user.uid,current,true);try{const draft=await store.read(),gate=await import('./graphExecutionAdmission'),admission=gate.admitGraphExecutionClosure(draft,target,new Map());const declared=(id:string)=>draft.records.find(r=>r.id===id)?.checks.some(x=>x==='operation:ourstudio.catalog-lookup.v1'||x==='operation:ourstudio.owner-task-input.v1'||x==='operation:ourstudio.owner-greeting-step.v1'||x==='operation:ourstudio.graph-binding-diagnosis.v1')===true;
+const target=command.kind==='graph-operation-run'?command.leaf:command.target,s=await import('./matrixGraphDraftStore'),store=await s.openMatrixDraftStore(user.uid,current,true);try{const draft=await store.read(),gate=await import('./graphExecutionAdmission'),admission=gate.admitGraphExecutionClosure(draft,target,new Map());const declared=(id:string)=>draft.records.find(r=>r.id===id)?.checks.some(x=>x==='operation:ourstudio.catalog-lookup.v1'||x==='operation:ourstudio.owner-task-input.v1'||x==='operation:ourstudio.owner-greeting-step.v1'||x==='operation:ourstudio.graph-binding-diagnosis.v1'||x==='operation:ourstudio.graph-blocked-leaf-observation.v1'||x==='operation:ourstudio.graph-atomic-inventory.v1'||x==='operation:ourstudio.graph-closure-pin.v1'||x==='operation:ourstudio.graph-blocker-classification.v1'||x==='operation:ourstudio.neo-logical-leaf-identity.v1'||x==='operation:ourstudio.neo-leaf-readiness.v1')===true;
 if(automatic&&(!declared(target)||draft.records.some(r=>r.parent===target))){
 const [matrix,dag,protocol,intent,planner]=await Promise.all([import('./matrixGraphDraft'),import('./dagKernel'),import('./releaseProtocol'),import('./protectedChatIntent'),import('./privateAdminTaskPlanner')])
 const run=c.authoredGraphOperation!,taskOp='ourstudio.owner-task-input.v1',lookupOp='ourstudio.catalog-lookup.v1'
@@ -26,6 +26,10 @@ window.dispatchEvent(new CustomEvent('ourstudio-graph-compile-issues',{detail:{o
 const stop=(id:string,detail:string,reason:Issue['reason']='unverified-receipt')=>{const failure={id,reason,detail},p=logical.projectLogicalBlockerContinuation({rows,requiredIds:required,target,failure,ownerScope,revision:draft.revision,graphDigest,receipts:proofs});publish(failure,p);report('Branch Fix sweep ended; first blocker '+id+': '+detail+' '+verified.size+' current receipts.'+(p?' Drill path: '+p.logicalDepth+' levels, '+p.segments.length+' segments.':'')+' No retry, write or release.')}
 await pin()
 if(!by.has(target)||matrix.matrixScope(target,draft)!=='protected'){stop(target,'Select a protected Matrix branch.','wrong-scope');return}
+if(!draft.records.some(r=>r.id===target)&&by.get(target)?.[3].length===0&&admission.issues.some(i=>i.id===target&&i.reason==='unbound-leaf')){
+ try{await (await import('./graphOperationProjection')).observeUnboundGraphLeaf(draft,target,(leaf,input,mode)=>run(user,leaf,input,current,signal,mode),pin,report)}catch{await pin();report('Exact binding diagnosis unavailable for '+target+'.')}
+ stop(target,'Atomic binding unavailable; a referenced recipe does not qualify this leaf.','unbound-leaf');return
+}
 const unsupported=required.find(id=>{const row=by.get(id);return !row||row[4]||matrix.matrixScope(id,draft)!=='protected'})
 if(unsupported){stop(unsupported,'Missing, alias or foreign prerequisite.','contract-unavailable');return}
 const leaves=required.filter(id=>!by.get(id)![3].length)
@@ -56,7 +60,7 @@ throw Error('No unfinished task.')
 }
 const typedInput=async(id:string,op:string)=>{
 if(op===lookupOp)return {schema:lookupOp,target:id}
-const original=await resolveTask()
+if(op==='ourstudio.graph-atomic-inventory.v1'||op==='ourstudio.graph-closure-pin.v1')return {schema:op,leaf:id,root:target,revision:draft.revision,graphDigest};if(op==='ourstudio.graph-blocked-leaf-observation.v1')throw Error('Select the exact original blocked leaf and current admission reason.');if(op==='ourstudio.graph-blocker-classification.v1'||op==='ourstudio.neo-logical-leaf-identity.v1'||op==='ourstudio.neo-leaf-readiness.v1')throw Error('Exact prior observation or task-scoped typed input required.');const original=await resolveTask()
 if(op===taskOp)return {schema:'ourstudio.owner-task-input-request.v1',taskId:original}
 const step=Number(draft.records.find(r=>r.id===id)?.checks.find(x=>x.startsWith('greeting-step:'))?.slice(14))
 if(![2,3,4].includes(step))throw Error('Greeting step unavailable.')
@@ -66,7 +70,7 @@ const v={schema:'ourstudio.owner-greeting-step.v1',leaf:id,step,taskId:original,
 if(!intent.validGreetingStepInput(v,draft))throw Error('Typed greeting binding unavailable.')
 return v
 }
-const inspect=async(id:string,op:string,expected:unknown)=>{const input=op===lookupOp?null:{taskId},saved=await run(user,id,input,current,signal,'check');return saved&&saved.receipt.revision===draft.revision&&saved.receipt.graphDigest===graphDigest&&saved.receipt.operationId===op&&/^[a-f0-9]{64}$/.test(saved.receipt.receiptDigest)&&JSON.stringify(saved.input)===JSON.stringify(expected)?saved:null}
+const inspect=async(id:string,op:string,expected:unknown)=>{const input=op===lookupOp||logical.isGraphObservationOperation(op)?null:{taskId},saved=await run(user,id,input,current,signal,'check');return saved&&saved.receipt.revision===draft.revision&&saved.receipt.graphDigest===graphDigest&&saved.receipt.operationId===op&&/^[a-f0-9]{64}$/.test(saved.receipt.receiptDigest)&&JSON.stringify(saved.input)===JSON.stringify(expected)?saved:null}
 const inputs=new Map<string,{op:string;value:unknown}>()
 const block=(id:string,detail:string,reason:Issue['reason']='unverified-receipt')=>{failures.set(id,{id,detail,reason});publish();report('Leaf blocked '+id+' · '+detail)}
 const queued=new Map<string,Promise<void>>(),waiters:Array<()=>void>=[];let active=0

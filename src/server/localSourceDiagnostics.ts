@@ -48,20 +48,27 @@ export async function runLocalNoEmit(root:string,dependencyRoot:string,tsc:strin
  }finally{rmSync(temp,{recursive:true,force:true})}
 }
 export function createLocalSourceDiagnostics(root:string,dependencyRoot:string,readManifest:()=>Promise<ExactSourceManifest|null>,dependencyLockPath=join(dirname(dependencyRoot),'package-lock.json'),refresh?:(manifest:ExactSourceManifest,dependencyRoot:string,signal:AbortSignal)=>Promise<{root:string;close:()=>void}|null>,owner='local-diagnostic-fixture'){
- return async(signal:AbortSignal):Promise<OwnerSourceDiagnostics|null>=>{
-  if(signal.aborted||!gitHash(basename(root))||realpathSync(root)!==root||realpathSync(join(root,'node_modules'))!==realpathSync(dependencyRoot))return null
-  const manifest=await readManifest();if(!manifest||signal.aborted)return null;let temporary:{root:string;close:()=>void}|null=null,sourceRoot=root
-  if(manifest.revision!==basename(root)){if(!refresh)return null;temporary=await refresh(manifest,dependencyRoot,signal);if(!temporary)return null;sourceRoot=temporary.root}
-  try{if(basename(sourceRoot)!==manifest.revision||realpathSync(join(sourceRoot,'node_modules'))!==realpathSync(dependencyRoot)||!verifyExactLocalSource(sourceRoot,manifest)||signal.aborted)return null
-  const sourceLock=readFileSync(join(sourceRoot,'package-lock.json'));if(!sourceLock.equals(readFileSync(dependencyLockPath)))return null
-  const packageLock=JSON.parse(sourceLock.toString('utf8')),compilerPackage=JSON.parse(readFileSync(join(dependencyRoot,'typescript/package.json'),'utf8'));if(!packageLock.packages?.['node_modules/typescript']||packageLock.packages['node_modules/typescript'].version!==compilerPackage.version||compilerPackage.bin?.tsc!=='./bin/tsc')return null
-  const tsc=realpathSync(join(dependencyRoot,'typescript/bin/tsc'));if(!tsc.startsWith(realpathSync(dependencyRoot)+'/')||!lstatSync(tsc).isFile())return null
-  const result=await runLocalNoEmit(sourceRoot,dependencyRoot,tsc,signal)
-  if(!result||signal.aborted||!verifyExactLocalSource(sourceRoot,manifest))return null
-  const parsed=parseSourceCompilerOutput(result.code,result.stdout,result.stderr);if(!parsed||parsed.diagnostics.some(d=>!manifest.files.some(f=>f.path===d.path)))return null
-  const proposal=parsed.total===1&&parsed.diagnostics[0].repair==='relative-import'&&!signal.aborted?await proposeLocalDiagnosticImport(sourceRoot,manifest,parsed.diagnostics[0],owner):null;const compilerProposal=parsed.total===1&&parsed.diagnostics[0].code===2304&&!proposal&&!signal.aborted?await import('./neoCompilerActionQualification.ts').then(m=>m.qualifyLocalCompilerActionCandidate(sourceRoot,dependencyRoot,manifest,parsed.diagnostics[0],signal)):null;const moduleGraph=await import('./sourceModuleGraphReader.ts').then(m=>m.buildExactSourceModuleGraph(sourceRoot,manifest,signal));if(signal.aborted||!verifyExactLocalSource(sourceRoot,manifest))return null;const after=await readManifest();if(!after||after.revision!==manifest.revision||after.tree!==manifest.tree||signal.aborted)return null;
-  const receipt={schema:'ourstudio.owner-source-diagnostics.v1',revision:manifest.revision,tree:manifest.tree,files:manifest.files.length,...parsed,...(proposal?{proposal}:{}),...(compilerProposal?{compilerProposal}:{}),...(moduleGraph?{moduleGraph}:{}),compiler:'typescript-noemit',outputDigest:digest(result.stdout+'\0'+result.stderr),sourceChanged:false};return validSourceDiagnostics(receipt)?receipt:null
-  }finally{temporary?.close()}
+ return async(signal:AbortSignal,observeFailure?:(stage:import('../ownerSourceDiagnostics.ts').SourceAuditFailureStage)=>void):Promise<OwnerSourceDiagnostics|null>=>{
+  type Stage=import('../ownerSourceDiagnostics.ts').SourceAuditFailureStage
+  let stage:Stage='local-runner-pin',temporary:{root:string;close:()=>void}|null=null,sourceRoot=root
+  const fail=()=>{if(!signal.aborted)try{observeFailure?.(stage)}catch{/* Observer cannot authorize or alter the audit. */}return null}
+  try{
+   if(signal.aborted||!gitHash(basename(root))||realpathSync(root)!==root||realpathSync(join(root,'node_modules'))!==realpathSync(dependencyRoot))return fail()
+   stage='manifest-read';const manifest=await readManifest();if(!manifest||signal.aborted)return fail()
+   stage='snapshot-refresh';if(manifest.revision!==basename(root)){if(!refresh)return fail();temporary=await refresh(manifest,dependencyRoot,signal);if(!temporary)return fail();sourceRoot=temporary.root}
+   stage='source-bytes';if(basename(sourceRoot)!==manifest.revision||realpathSync(join(sourceRoot,'node_modules'))!==realpathSync(dependencyRoot)||!verifyExactLocalSource(sourceRoot,manifest)||signal.aborted)return fail()
+   stage='dependency-lock';const sourceLock=readFileSync(join(sourceRoot,'package-lock.json'));if(!sourceLock.equals(readFileSync(dependencyLockPath)))return fail()
+   stage='compiler-pin';const packageLock=JSON.parse(sourceLock.toString('utf8')),compilerPackage=JSON.parse(readFileSync(join(dependencyRoot,'typescript/package.json'),'utf8'));if(!packageLock.packages?.['node_modules/typescript']||packageLock.packages['node_modules/typescript'].version!==compilerPackage.version||compilerPackage.bin?.tsc!=='./bin/tsc')return fail()
+   const tsc=realpathSync(join(dependencyRoot,'typescript/bin/tsc'));if(!tsc.startsWith(realpathSync(dependencyRoot)+'/')||!lstatSync(tsc).isFile())return fail()
+   stage='compiler-run';const result=await runLocalNoEmit(sourceRoot,dependencyRoot,tsc,signal);if(!result||signal.aborted)return fail()
+   stage='compiler-readback';if(!verifyExactLocalSource(sourceRoot,manifest))return fail()
+   stage='compiler-output';const parsed=parseSourceCompilerOutput(result.code,result.stdout,result.stderr);if(!parsed||parsed.diagnostics.some(d=>!manifest.files.some(f=>f.path===d.path)))return fail()
+   stage='repair-observation';const proposal=parsed.total===1&&parsed.diagnostics[0].repair==='relative-import'&&!signal.aborted?await proposeLocalDiagnosticImport(sourceRoot,manifest,parsed.diagnostics[0],owner):null;const compilerProposal=parsed.total===1&&parsed.diagnostics[0].code===2304&&!proposal&&!signal.aborted?await import('./neoCompilerActionQualification.ts').then(m=>m.qualifyLocalCompilerActionCandidate(sourceRoot,dependencyRoot,manifest,parsed.diagnostics[0],signal)):null
+   stage='source-inventory';const moduleGraph=await import('./sourceModuleGraphReader.ts').then(m=>m.buildExactSourceModuleGraph(sourceRoot,manifest,signal));if(!moduleGraph||!moduleGraph.complete||signal.aborted)return fail()
+   stage='source-readback';if(!verifyExactLocalSource(sourceRoot,manifest))return fail()
+   stage='manifest-readback';const after=await readManifest();if(!after||after.revision!==manifest.revision||after.tree!==manifest.tree||JSON.stringify(after.files)!==JSON.stringify(manifest.files)||signal.aborted)return fail()
+   stage='receipt-validation';const receipt={schema:'ourstudio.owner-source-diagnostics.v1',revision:manifest.revision,tree:manifest.tree,files:manifest.files.length,...parsed,...(proposal?{proposal}:{}),...(compilerProposal?{compilerProposal}:{}),moduleGraph,compiler:'typescript-noemit',outputDigest:digest(result.stdout+'\0'+result.stderr),sourceChanged:false};return validSourceDiagnostics(receipt)?receipt:fail()
+  }catch{return fail()}finally{temporary?.close()}
  }
 }
 

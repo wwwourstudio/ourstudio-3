@@ -73,3 +73,26 @@ export async function bindSourceDiagnosticRepair(receipt:OwnerSourceDiagnostics,
  const code=before.slice(0,start-region.start)+addition+before.slice(end-region.start)
  return code.length<=16000&&code!==before?{id:'source-region:'+file.path+':'+region.start,code}:null
 }
+
+/** Fixed, privacy-minimized source-audit stage; never an exception or provider body. */
+const auditFailureLabels={
+ 'local-runner-pin':'Local runner revision or dependency link could not be verified.',
+ 'manifest-read':'The current authorized GitHub revision/tree manifest could not be verified.',
+ 'snapshot-refresh':'A disposable exact current source snapshot could not be materialized.',
+ 'source-bytes':'Local source files, modes or hashes do not match the exact manifest.',
+ 'dependency-lock':'The tracked package lock does not match the approved local dependency lock.',
+ 'compiler-pin':'The installed TypeScript executable or version does not match the approved lock.',
+ 'compiler-run':'The confined TypeScript compiler did not return an admissible process result.',
+ 'compiler-readback':'Exact source bytes could not be reverified after the compiler.',
+ 'compiler-output':'Compiler output or reported source paths could not be independently validated.',
+ 'repair-observation':'The optional bound diagnostic observation could not be completed.',
+ 'source-inventory':'The exact source module graph could not be completely verified.',
+ 'source-readback':'Exact source bytes could not be reverified after inventory.',
+ 'manifest-readback':'The authorized GitHub revision/tree could not be reverified after the audit.',
+ 'receipt-validation':'The final exact source audit receipt could not be validated.',
+ 'stage-unavailable':'The local runner did not provide a recognized failure stage.',
+} as const
+export type SourceAuditFailureStage=keyof typeof auditFailureLabels
+export type SourceAuditFailure={schema:'ourstudio.source-audit-failure.v1';stage:SourceAuditFailureStage;sourceChanged:false}
+export function validSourceAuditFailureStage(x:unknown):x is SourceAuditFailureStage{return typeof x==='string'&&Object.prototype.hasOwnProperty.call(auditFailureLabels,x)}
+export function sourceAuditFailureMessage(x:unknown):string|null{if(!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).sort().join(',')!=='schema,sourceChanged,stage')return null;const r=x as SourceAuditFailure;return r.schema==='ourstudio.source-audit-failure.v1'&&r.sourceChanged===false&&validSourceAuditFailureStage(r.stage)?'Source audit blocked · '+auditFailureLabels[r.stage]+' No source changed.':null}

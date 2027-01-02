@@ -13,7 +13,7 @@ export type StaticTaskSourceLabel=Omit<SourceLabelRequest,'kind'>
 type TaskInputBase={schema:'ourstudio.owner-task-input.v1';taskId:string;leafId:string;request:string;graphSeed:string;reply:string}
 /** Existing greeting receipt fields stay unchanged. Source label input identifies a
  * bounded requested operation, not a verified source revision or code candidate. */
-export type TaskInput=TaskInputBase&({requestedOutcome:'conversation-greeting';affectedPrivateDependency:null}|{requestedOutcome:'static-source-label';affectedPrivateDependency:typeof SOURCE_LEAF_OPERATION_TARGET;sourceLabel:StaticTaskSourceLabel})
+export type TaskInput=TaskInputBase&({requestedOutcome:'conversation-greeting';affectedPrivateDependency:null}|{requestedOutcome:'static-source-label';affectedPrivateDependency:typeof SOURCE_LEAF_OPERATION_TARGET;sourceLabel:StaticTaskSourceLabel}|{requestedOutcome:'static-source-style';affectedPrivateDependency:typeof SOURCE_LEAF_OPERATION_TARGET;sourceStyle:import('./sourceStyleSynthesis').SourceStyleIntent})
 export type AuditInput={schema:typeof GRAPH_AUDIT_SCHEMA;taskId:string;leafIds:[string,string];attempt:string;scopeDigest:string;graphDigest:string;topology:Topology}
 export type AuditWorkerReceipt={inputDigest:string;instanceId:string;leafId:string;result:TopologyResult;resultDigest:string}
 export type LocalGraphAuditReceipt={schema:typeof GRAPH_AUDIT_SCHEMA;trust:'browser-local-checked';taskId:string;leafIds:[string,string];attempt:string;scopeDigest:string;graphDigest:string;inputDigest:string;neo:AuditWorkerReceipt;verifier:AuditWorkerReceipt;checkedAt:string;receiptDigest:string}

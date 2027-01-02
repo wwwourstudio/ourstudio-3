@@ -63,6 +63,11 @@ function createExactLeafQualification(deps:string,readManifest:()=>Promise<Exact
    if(!validLeafCompileReceipt(receipt))return null
    if(!preview){
     let output=receipt
+    if(receipt.status==='clean'){
+     const build=await import('./isolatedSourceChecks.ts').then(m=>m.runConfinedCandidateBuild(temp!.root,deps,candidateManifest,candidate,receipt,signal)),latest=await readManifest()
+     if(signal.aborted||!latest||latest.revision!==manifest.revision||latest.tree!==manifest.tree||!verifyExactLocalSource(temp.root,candidateManifest))return null
+     if(build)output={...receipt,productionBuild:build}
+    }
     if(receipt.total===1&&receipt.diagnostics[0]?.repair==='relative-import'){
      const repair=await proposeCandidateImportRepair(temp.root,candidateManifest,candidate,receipt,signal),afterRepair=await readManifest()
      if(signal.aborted||!afterRepair||afterRepair.revision!==manifest.revision||afterRepair.tree!==manifest.tree||!verifyExactLocalSource(temp.root,candidateManifest))return null

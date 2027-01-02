@@ -1,6 +1,8 @@
 import type {Topology,TopologyResult,TaskInput,StaticTaskSourceLabel} from './ownerGraphAuditContract'
 import type {QueueView} from './server/adminWorkQueue'
 import {validSourceLabelRequest} from './dojoSourceLabelRequest'
+import {validSourceStyleQuery,type SourceStyleIntent} from './sourceStyleSynthesis'
+import {parseSourceStyleValue} from './sourceStyleRegistry'
 import {SOURCE_LEAF_OPERATION_TARGET} from './sourceLeafOperationDescriptor'
 /** Independent depth-first verifier. Unlike Neo's in-degree elimination, this
  * visits the hierarchy from its root and checks dependency DFS colours. */
@@ -35,6 +37,16 @@ function verifyStaticTaskRequest(raw:string,label:StaticTaskSourceLabel){
  const pathFirst=/^in\s+(\S+)\s+from$/i.exec(suffix)
  return !!pathFirst&&pathFirst[1]===label.path&&tail===''
 }
+/** Independent quoted selector grammar; this does not invoke Neo's parser. */
+function verifyStyleTaskRequest(raw:string,value:SourceStyleIntent){
+ const normalized=raw.trim().replace(/^dojo[ ,!:]+/i,'').replace(/^please\s+/i,'').replace(/[.!?]$/,'')
+ const parts=normalized.split('"')
+ if(parts.length!==3||parts[1]!==value?.value)return false
+ const lead=/^(?:set|change) (?:the )?(font size|text colou?r|background colou?r|gap) of \[(aria-label|data-el)=$/i.exec(parts[0]),tail=/^\] to (#[A-Fa-f0-9]{6}|(?:0|[1-9][0-9]?)px) in (src\/components\/[A-Za-z0-9_/-]+\.tsx)$/.exec(parts[2])
+ if(!lead||!tail||lead[2].toLowerCase()!==value.attribute||tail[2]!==value.path||!validSourceStyleQuery({...value,revision:'0'.repeat(40),tree:'0'.repeat(40)}))return false
+ const m=parseSourceStyleValue(lead[1],tail[1]);return !!m&&(m.property==='fontSize'?'fontSize' in value&&value.fontSize===m.value:!('fontSize' in value)&&value.property===m.property&&value.styleValue===m.value)
+}
+
 export function verifyOwnerTaskInput(queue:QueueView,result:TaskInput):boolean{
  if(queue.schema!=='ourstudio.admin-work-queue.v1'||!result||result.schema!=='ourstudio.owner-task-input.v1'||!/^task-[a-f0-9-]{36}$/.test(result.taskId)||result.graphSeed!==queue.seedDigest||result.leafId!==result.taskId+'.1'||typeof result.request!=='string')return false
  const original=queue.nodes.filter(n=>n.id===result.taskId&&n.historical===null),leaf=queue.nodes.filter(n=>n.id===result.leafId&&n.historical===null)
@@ -45,6 +57,7 @@ export function verifyOwnerTaskInput(queue:QueueView,result:TaskInput):boolean{
   const words=result.request.trim().replace(/[?!.]+$/,'').toLowerCase().trim().split(/[ ,]+/),greeting=words.length===1&&['dojo','hi','hello','hey'].includes(words[0])||words.length===2&&['hi','hello','hey'].includes(words[0])&&words[1]==='dojo'
   return greeting&&result.reply==='Hi! I’m Dojo. What would you like to work on in OurStudio?'
  }
+ if(result.requestedOutcome==='static-source-style')return !original[0].scope&&!leaf[0].dependsOn.length&&Object.keys(result).sort().join(',')==='affectedPrivateDependency,graphSeed,leafId,reply,request,requestedOutcome,schema,sourceStyle,taskId'&&result.affectedPrivateDependency===SOURCE_LEAF_OPERATION_TARGET&&result.reply==='Exact typed source style request resolved. Source binding and candidate execution are still pending; no source changed.'&&verifyStyleTaskRequest(result.request,result.sourceStyle)
  const refs=leaf[0].dependsOn
  if(original[0].scope==='account'){
   if(refs.length!==1||refs[0]!=='6.2')return false

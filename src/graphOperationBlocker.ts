@@ -81,3 +81,69 @@ export function projectLogicalBlockerContinuation(input:LogicalBlockerInput):Log
  const p:LogicalBlockerContinuation={schema:'ourstudio.logical-blocker-continuation.v1',ownerScope:input.ownerScope,revision:input.revision,graphDigest:input.graphDigest,target:input.target,failure:{...input.failure},logicalDepth:path.length-1,segments,state:'blocked-only'}
  return verifyLogicalBlockerContinuation(input,p)?p:null
 }
+
+
+// Pure read-only authored graph observation. The selected original graph and
+// observer identities must both be exact; no source work or target qualification.
+import {matrixDraftRows,matrixScope,validateMatrixDraft,type MatrixDraft} from './matrixGraphDraft'
+import {admitGraphExecutionClosure,type GraphExecutionIssue,type ReusableGraphOperation} from './graphExecutionAdmission'
+import {canonicalJson,sha256} from './releaseProtocol'
+export const GRAPH_BLOCKED_OBSERVATION='ourstudio.graph-blocked-leaf-observation.v1'
+export const GRAPH_ATOMIC_INVENTORY='ourstudio.graph-atomic-inventory.v1'
+export const GRAPH_CLOSURE_PIN='ourstudio.graph-closure-pin.v1'
+const graphObservationIds=[GRAPH_BLOCKED_OBSERVATION,GRAPH_ATOMIC_INVENTORY,GRAPH_CLOSURE_PIN] as const
+export const isGraphObservationOperation=(id:string)=>graphObservationIds.some(op=>op===id)
+type ObservationId=typeof graphObservationIds[number]
+type ObservationBase={schema:ObservationId;leaf:string;root:string;revision:number;graphDigest:string;taskId?:string}
+type BlockedObservation=ObservationBase&{schema:typeof GRAPH_BLOCKED_OBSERVATION;target:string;reason:'unbound-leaf'|'invalid-input'|'ambiguous-binding'|'contract-unavailable'}
+type GraphObservationInput=ObservationBase|BlockedObservation
+type ObservationContext={ownerScope:string;readDraft:()=>Promise<MatrixDraft>;current:()=>boolean;readTask?:(taskId:string,needInputReceipt:boolean)=>Promise<{taskId:string;taskDigest:string;inputReceiptDigest:string|null}|null>}
+const exactId=(id:unknown):id is string=>typeof id==='string'&&/^[A-Za-z0-9_:-]{1,128}$/.test(id)
+function observationInput(value:unknown,id:ObservationId):value is GraphObservationInput{
+ if(!value||typeof value!=='object'||Array.isArray(value))return false
+ const v=value as GraphObservationInput
+ if(v.schema!==id||!exactId(v.leaf)||!exactId(v.root)||v.root===v.leaf||!Number.isSafeInteger(v.revision)||v.revision<0||!logicalHex(v.graphDigest))return false
+ const keys=Object.keys(v).sort().join(',')
+ if(id===GRAPH_BLOCKED_OBSERVATION){const b=v as BlockedObservation;return keys==='graphDigest,leaf,reason,revision,root,schema,target'&&exactId(b.target)&&b.target!==v.leaf&&['unbound-leaf','invalid-input','ambiguous-binding','contract-unavailable'].includes(b.reason)}
+ if(id===GRAPH_ATOMIC_INVENTORY&&keys==='graphDigest,leaf,revision,root,schema,taskId')return typeof v.taskId==='string'&&/^task-[a-f0-9-]{36}$/.test(v.taskId)
+ return keys==='graphDigest,leaf,revision,root,schema'
+}
+function scopeRows(draft:MatrixDraft,v:GraphObservationInput){
+ if(!validateMatrixDraft(draft)||matrixScope(v.leaf,draft)!=='protected'||matrixScope(v.root,draft)!=='protected')throw Error('Exact protected observation scope required.')
+ const rows=matrixDraftRows(draft),by=new Map(rows.map(r=>[r[0],r])),record=draft.records.find(r=>r.id===v.leaf),leaf=by.get(v.leaf)
+ if(!record||!leaf||leaf[3].length||leaf[4]||record.checks.filter(s=>s.startsWith('operation:')).join()!=='operation:'+v.schema)throw Error('Exact authored observation binding unavailable.')
+ return by
+}
+function traverseObservation(draft:MatrixDraft,v:GraphObservationInput,by:ReturnType<typeof scopeRows>){
+ const seen=new Set<string>(),work=[v.root]
+ while(work.length){const id=work.pop()!;if(seen.has(id))continue;const row=by.get(id);if(!row||matrixScope(id,draft)!=='protected'||seen.size>=2000)throw Error('Observation closure is absent, foreign or too large.');seen.add(id);work.push(...row[3],...row[5],...(row[4]?[row[4]]:[]))}
+ return [...seen].sort()
+}
+function resultSchema(id:ObservationId){return id.replace('.v1','-result.v1')}
+async function observationOutput(v:GraphObservationInput,draft:MatrixDraft,c:ObservationContext,verify:boolean){
+ const by=scopeRows(draft,v),issueAdmission=admitGraphExecutionClosure(draft,v.root,new Map())
+ const required=verify?[...new Set(issueAdmission.requiredIds)].sort():traverseObservation(draft,v,by)
+ if(required.length>2000||required.some(id=>!by.has(id)||matrixScope(id,draft)!=='protected'))throw Error('Exact protected closure unavailable.')
+ const result={schema:resultSchema(v.schema),ownerScope:c.ownerScope,revision:v.revision,graphDigest:v.graphDigest,leaf:v.leaf,root:v.root,targetQualified:false,graphChanged:false,sourceChanged:false,publishAuthorized:false}
+ if(v.schema===GRAPH_BLOCKED_OBSERVATION){
+  const b=v as BlockedObservation,row=by.get(b.target)
+  if(!required.includes(b.target)||!row||row[3].length||row[4]||matrixScope(b.target,draft)!=='protected')throw Error('Exact blocked atomic target not in selected closure.')
+  const issues=issueAdmission.issues.filter(i=>i.id===b.target&&i.reason===b.reason)
+  if(issues.length!==1)throw Error('Exact current graph admission issue unavailable.')
+  const issue:GraphExecutionIssue=issues[0]
+  return {...result,target:b.target,issue}
+ }
+ if(v.schema===GRAPH_ATOMIC_INVENTORY){const atomicLeafIds=required.filter(id=>{const row=by.get(id)!;return !row[3].length&&!row[4]});const task=v.taskId?await c.readTask?.(v.taskId,false):null;if(v.taskId&&(!task||task.taskId!==v.taskId||!logicalHex(task.taskDigest)))throw Error('Exact authenticated task unavailable.');return {...result,atomicLeafIds,...(task?{taskId:task.taskId,taskDigest:task.taskDigest}:{})}}
+ const edges=required.map(id=>{const row=by.get(id)!;return [id,[...row[3]].sort(),[...row[5]].sort(),row[4]]})
+ return {...result,requiredIds:required,edgeDigest:await sha256(canonicalJson(edges))}
+}
+/** Three distinct typed observations; independent admission traversal verifies
+ * exact inventory/closure bytes. A blocked-target observation verifies the
+ * actual current no-input graph admission issue, not a compiler diagnostic. */
+export function graphScopeObservationOperations(c:ObservationContext):ReusableGraphOperation[]{
+ const pinned=async(v:GraphObservationInput,signal:AbortSignal)=>{if(!logicalHex(c.ownerScope)||!c.current()||signal.aborted)throw Error('Owner observation scope changed.');const d=await c.readDraft();if(!c.current()||signal.aborted||d.revision!==v.revision||await sha256(JSON.stringify(d))!==v.graphDigest)throw Error('Graph observation pin changed.');return d}
+ return graphObservationIds.map(id=>({id,inputSchema:id,outputSchema:resultSchema(id),verifierId:id.replace('.v1','-verifier.v1'),validateInput:(v:unknown)=>observationInput(v,id),
+ execute:async(v,signal)=>{if(!observationInput(v,id))throw Error('Exact typed graph observation required.');const d=await pinned(v,signal),result=await observationOutput(v,d,c,false);await pinned(v,signal);return result},
+ verify:async(v,out,signal)=>{if(!observationInput(v,id))return false;try{const d=await pinned(v,signal),result=await observationOutput(v,d,c,true);await pinned(v,signal);return canonicalJson(out)===canonicalJson(result)}catch{return false}}
+ }))
+}

@@ -74,3 +74,45 @@ export function compoundRepairIntent(text:string){
 /** Preserve all quoted edit values; only remove a leading conversational address. */
 export function normalizeDojoAddress(text:string){return text.trim().replace(/^(?:(?:hey|hi|hello)\s+)?dojo\s*[,!:]\s*/i,'').trim()}
 export function isNextPillQuestion(text:string){return /^(?:(?:what|how|why).{0,80}\bprompt pills?\b|what do you think (?:i|we) should do next|what should (?:i|we) do next|what about the suggestions)/i.test(text.trim())}
+
+/** Classifies only a verified current graph admission blocker. This operation
+ * observes evidence; it neither asks the owner nor grants permission. */
+export function createClarificationBlockerClassification(context:{
+ ownerScope:string;draft:import('./matrixGraphDraft').MatrixDraft;graphDigest:string;current:()=>boolean
+ readCurrent:()=>Promise<import('./matrixGraphDraft').MatrixDraft>
+ readVerifiedPrior:(leaf:string,receiptDigest:string,signal:AbortSignal)=>Promise<{receipt:import('./graphExecutionAdmission').ReusableGraphReceipt;input:unknown;output:unknown}|null>
+}):import('./graphExecutionAdmission').ReusableGraphOperation{
+ const id='ourstudio.graph-blocker-classification.v1',verifierId='ourstudio.graph-blocker-classification-verifier.v1',outputSchema='ourstudio.graph-blocker-classification-result.v1'
+ const priorOperation='ourstudio.graph-blocked-leaf-observation.v1',priorVerifier='ourstudio.graph-blocked-leaf-observation-verifier.v1'
+ const hash=(x:unknown):x is string=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
+ const key=(x:unknown):x is string=>typeof x==='string'&&/^[A-Za-z0-9_:-]{1,128}$/.test(x)
+ type Input={schema:typeof id;leaf:string;observationLeaf:string;observationReceipt:string}
+ const validateInput=(x:unknown):x is Input=>{
+  if(!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).sort().join(',')!=='leaf,observationLeaf,observationReceipt,schema')return false
+  const v=x as Input,record=context.draft.records.find(r=>r.id===v.leaf),prior=context.draft.records.find(r=>r.id===v.observationLeaf)
+  return v.schema===id&&key(v.leaf)&&key(v.observationLeaf)&&hash(v.observationReceipt)&&record?.label==='Continuous clarification v1 - Classify missing evidence'&&record.checks.includes('operation:'+id)&&record.requires.length===1&&record.requires[0]===v.observationLeaf&&prior?.label==='Continuous clarification v1 - Resolve exact blocked leaf'&&prior.checks.includes('operation:'+priorOperation)
+ }
+ async function observe(value:unknown,signal:AbortSignal){
+  const check=()=>{if(!context.current()||signal.aborted)throw Error('Clarification scope changed.')}
+  check();if(!validateInput(value)||!hash(context.ownerScope)||!hash(context.graphDigest))throw Error('Exact prior blocker receipt required.')
+  const [g,a,p]=await Promise.all([import('./matrixGraphDraft'),import('./graphExecutionAdmission'),import('./releaseProtocol')]),h=(x:unknown)=>p.sha256(JSON.stringify(x))
+  const fresh=async()=>{check();const d=await context.readCurrent();check();if(d.revision!==context.draft.revision||await h(d)!==context.graphDigest||!g.validateMatrixDraft(d))throw Error('Clarification graph changed.');check();return d}
+  const d=await fresh()
+  if(g.matrixScope(value.leaf,d)!=='protected'||g.matrixScope(value.observationLeaf,d)!=='protected')throw Error('Protected clarification scope required.')
+  const saved=await context.readVerifiedPrior(value.observationLeaf,value.observationReceipt,signal);check()
+  if(!saved)throw Error('Verified prerequisite unavailable.')
+  const {receipt,input,output}=saved,{receiptDigest,...body}=receipt
+  if(receipt.schema!=='ourstudio.reusable-graph-execution.v1'||receiptDigest!==value.observationReceipt||receiptDigest!==await h(body)||receipt.inputDigest!==await h(input)||receipt.outputDigest!==await h(output)||receipt.ownerScope!==context.ownerScope||receipt.revision!==d.revision||receipt.graphDigest!==context.graphDigest||receipt.leaf!==value.observationLeaf||receipt.operationId!==priorOperation||receipt.verifierId!==priorVerifier||receipt.prerequisites.length!==0)throw Error('Prerequisite receipt identity mismatch.')
+  if(!output||typeof output!=='object'||!input||typeof input!=='object')throw Error('Blocked observation missing.')
+  const prior=output as {schema?:unknown;leaf?:unknown;root?:unknown;target?:unknown;revision?:unknown;graphDigest?:unknown;ownerScope?:unknown;issue?:import('./graphExecutionAdmission').GraphExecutionIssue;targetQualified?:unknown;graphChanged?:unknown;sourceChanged?:unknown;publishAuthorized?:unknown}
+  const original=input as {schema?:unknown;leaf?:unknown;root?:unknown;target?:unknown;revision?:unknown;graphDigest?:unknown;reason?:unknown}
+  if(prior.schema!=='ourstudio.graph-blocked-leaf-observation-result.v1'||prior.ownerScope!==context.ownerScope||prior.graphDigest!==context.graphDigest||prior.revision!==d.revision||prior.leaf!==value.observationLeaf||!key(prior.root)||!key(prior.target)||prior.targetQualified!==false||prior.graphChanged!==false||prior.sourceChanged!==false||prior.publishAuthorized!==false||original.schema!==priorOperation||original.leaf!==prior.leaf||original.root!==prior.root||original.target!==prior.target||original.revision!==prior.revision||original.graphDigest!==prior.graphDigest||original.reason!==prior.issue?.reason)throw Error('Prior blocker evidence is not exact.')
+  const admission=a.admitGraphExecutionClosure(d,prior.root,new Map()),issue=admission.issues.find(i=>i.id===prior.target&&i.reason===prior.issue?.reason)
+  if(!issue||!admission.requiredIds.includes(prior.target)||JSON.stringify(issue)!==JSON.stringify(prior.issue))throw Error('Current actual blocker could not be independently observed.')
+  const kinds:Partial<Record<import('./graphExecutionAdmission').GraphExecutionIssue['reason'],string>>={'unbound-leaf':'binding-unavailable-in-selected-gate','contract-unavailable':'contract-unavailable','ambiguous-binding':'binding-ambiguity','invalid-input':'typed-input-unresolved'}
+  const kind=kinds[issue.reason];if(!kind)throw Error('Unsupported blocker classification.')
+  await fresh()
+  return {schema:outputSchema,ownerScope:context.ownerScope,revision:d.revision,graphDigest:context.graphDigest,leaf:value.leaf,observationLeaf:value.observationLeaf,observationReceipt:value.observationReceipt,target:prior.target,issue,kind,observationKind:'static-admission-without-supplied-input',ownerQuestionRequired:false,targetQualified:false,graphChanged:false,sourceChanged:false,publishAuthorized:false}
+ }
+ return {id,inputSchema:id,outputSchema,verifierId,validateInput,execute:observe,verify:async(value,output,signal)=>{try{return JSON.stringify(await observe(value,signal))===JSON.stringify(output)}catch{return false}}}
+}

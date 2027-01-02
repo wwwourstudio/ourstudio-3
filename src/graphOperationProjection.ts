@@ -42,7 +42,9 @@ export async function projectSourceCandidateDiagnostics(record:import('./ownerDo
  }
  if(r.status==='clean'){
   if(!verifiedBinding||record.candidateRepairLink&&!await import('./candidateRepairLink').then(m=>m.verifyCandidateRepairLink(ctx.owner,record,record.candidateRepairLink)))return null
-  const observed=node(base,'Exact candidate compiler passed','Candidate-only TypeScript noEmit · not published','ok')
+  const build=r.productionBuild,buildId=base+'/production-build',buildIssues:DepIssue[]=build?.status==='failed'?[{id:buildId+':issue',severity:'error',code:'PRODUCTION_BUILD_FAILED',message:'Exact confined production Vite build exited '+build.exitCode,fixLabel:'Review exact build'}]:[]
+  const buildNode=node(buildId,build?.status==='verified'?'Exact production build passed':build?.status==='failed'?'Exact production build failed':'Exact production build not qualified',build?.status==='verified'?build.files+' artifact files · '+build.artifactDigest:build?.status==='failed'?'Vite output digest '+build.outputDigest:'No bound production build receipt; release remains blocked',build?.status==='verified'?'ok':build?.status==='failed'?'error':'warning',[],buildIssues)
+  const observed=node(base,'Exact candidate compiler passed','Candidate-only TypeScript noEmit · not published',build?.status==='verified'?'ok':build?.status==='failed'?'error':'warning',[buildNode])
   observed.matrixContract={purpose:'Observed clean compiler receipt for this exact owner-local candidate only. No architecture or release qualification inferred.',inputs:['Candidate '+r.candidateDigest,'Source revision '+r.revision,'Source tree '+r.tree],outputs:['Compiler output '+r.outputDigest,...(record.candidateRepairLink?['Repair lineage '+record.candidateRepairLink.receiptDigest]:[])],checks:['Current graph-bound candidate and exact compiler receipt match.','Main and public release remain unchanged.']}
   return observed
  }
@@ -161,4 +163,8 @@ export async function observeUnboundGraphLeaf(draft:MatrixDraft,target:string,ru
  const result=saved.output as GraphBindingDiagnosis
  if(result.target!==target||result.diagnosisLeaf!==leaf||result.targetExecuted!==false||result.targetQualified!==false)throw Error('Diagnosis target differs.')
  await pin();report('Verified binding diagnosis '+target+' · '+result.status+' · '+saved.receipt.receiptDigest+'. Original error remains blocked.')
+ const {GRAPH_OPERATION_CATALOG}=await import('./graphOperationCatalog');await pin()
+ const recipes=result.exactReferences.flatMap(ref=>GRAPH_OPERATION_CATALOG.filter(op=>op.leaf===ref.id&&op.id===ref.binding.operationId&&op.inputSchema===ref.binding.inputSchema&&op.outputSchema===ref.binding.outputSchema&&op.verifierId===ref.binding.verifierId&&op.state==='candidate-only'))
+ if(recipes.length===1){const recipe=recipes[0];report('One referenced source recipe is registered: '+recipe.label+'. It is not a binding for this blocked leaf. Required input: '+recipe.input+'. Supply the exact typed input before using Run graph operation for '+recipe.leaf+'. No automatic source change.')}
+ else report(recipes.length?'Multiple referenced source recipes; choose one exact typed operation before dispatch.':'No qualified candidate recipe is directly referenced by this leaf. A new verified operation contract is required.')
 }
