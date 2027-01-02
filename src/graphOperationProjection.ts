@@ -23,19 +23,57 @@ function project(record:ArchivedModuleCreation):DepNode{
  result.matrixContract={purpose:'Observed owner-local candidate evidence only. The reusable source operation and its ancestor architecture are not universally marked verified.',inputs:['Matrix revision '+b.matrixRevision,'Source revision '+b.sourceRevision,'Source tree '+b.sourceTree,'Exact leaf '+b.leaf],outputs:['Candidate '+b.candidateDigest,'Operation receipt '+b.receiptDigest,...(constReceipt?['Compiler output '+constReceipt.outputDigest]:[])],checks:['Current owner, project, Matrix digest, source tree and atomic operation independently reverified.','Candidate-only ancestor receipt chain retained. No release authority or publication proof.']}
  return result
 }
+/** Project only the latest encrypted candidate's exact compiler evidence. The
+ * compiler receipt is diagnostic evidence, never permission to edit or deploy. */
+export async function projectSourceCandidateDiagnostics(record:import('./ownerDojoTranscript').StoredLeafCandidate,ctx:{owner:string;draft:MatrixDraft;graph:SourceModuleGraph}):Promise<DepNode|null>{
+ const {candidate:c,receipt:r}=record
+ const [{validLeafCandidate,validLeafCompileReceipt,leafCandidateIdentity},{sha256},{sourceFunctionById,sourceModulePath},{candidateImportReplacement},{CANDIDATE_REPAIR_TARGET}]=await Promise.all([import('./dojoSourceLeafPlan'),import('./releaseProtocol'),import('./sourceModuleGraph'),import('./candidateImportRepairContract'),import('./candidateRepairOperationDescriptor')])
+ if(!ctx.owner||!validLeafCandidate(c)||!r||!validLeafCompileReceipt(r)||r.revision!==ctx.graph.revision||r.tree!==ctx.graph.tree||c.revision!==r.revision||c.tree!==r.tree||r.candidateDigest!==await sha256(leafCandidateIdentity(c))||c.schema==='ourstudio.source-leaf-candidate.v2'&&c.ownerScope!==await sha256(ctx.owner))return null
+ const p=r.candidateRepair,b=record.assemblyBinding??record.binding,base='candidate-diagnostics:'+r.candidateDigest
+ const exact=p?sourceFunctionById(ctx.graph,p.leafId):null,edit=p?candidateImportReplacement(c,p):null
+ const linked=Boolean(p&&edit&&exact&&exact.path===p.path&&exact.blob===edit.edit.blob&&exact.start===edit.edit.start&&exact.end===edit.edit.end&&exact.sha256===edit.edit.beforeSha256&&await sha256(record.before[edit.edit.id]??'')===edit.edit.beforeSha256)
+ let eligible=false,verifiedBinding=false
+ if(b&&b.matrixRevision===ctx.draft.revision&&b.matrixDigest===await sha256(JSON.stringify(ctx.draft))){
+  try{
+   const exact=c.edits.every(e=>{const f=sourceFunctionById(ctx.graph,e.id);return !!f&&f.path===e.path&&f.blob===e.blob&&f.start===e.start&&f.end===e.end&&f.sha256===e.beforeSha256})
+   verifiedBinding=exact&&Boolean(record.assemblyBinding?await import('./sourceAssemblyReceipt').then(m=>m.verifySourceAssemblyBinding(ctx.owner,record,record.assemblyBinding!)):record.binding&&await import('./sourceLeafGraphOperationReceipt').then(m=>m.verifySourceLeafGraphBinding(ctx.owner,record,record.binding!)))
+   if(verifiedBinding&&linked&&!record.candidateRepairLink){const admission=await import('./graphExecutionAdmission');await import('./candidateRepairGraphAdmission').then(m=>m.assertCandidateRepairGraphAdmission(ctx.draft,r.candidateDigest,admission.admitGraphExecutionClosure));eligible=true}
+  }catch{/* No current executable repair admission. */}
+ }
+ if(r.status==='clean'){
+  if(!verifiedBinding||record.candidateRepairLink&&!await import('./candidateRepairLink').then(m=>m.verifyCandidateRepairLink(ctx.owner,record,record.candidateRepairLink)))return null
+  const observed=node(base,'Exact candidate compiler passed','Candidate-only TypeScript noEmit · not published','ok')
+  observed.matrixContract={purpose:'Observed clean compiler receipt for this exact owner-local candidate only. No architecture or release qualification inferred.',inputs:['Candidate '+r.candidateDigest,'Source revision '+r.revision,'Source tree '+r.tree],outputs:['Compiler output '+r.outputDigest,...(record.candidateRepairLink?['Repair lineage '+record.candidateRepairLink.receiptDigest]:[])],checks:['Current graph-bound candidate and exact compiler receipt match.','Main and public release remain unchanged.']}
+  return observed
+ }
+ const children=r.diagnostics.map((d,i)=>{
+  const id=base+'/diagnostic/'+i,path=sourceModulePath(d.path)&&ctx.graph.files.some(f=>f.path===d.path)?'source-module:'+d.path:null,loc=d.path+':'+d.line+':'+d.column+' · TS'+d.code
+  const leaf=node(id,'TS'+d.code+' · '+(d.path.split('/').at(-1)??d.path),loc,'error',[],[{id:id+':issue',severity:'error',code:'TS'+d.code,message:loc,fixLabel:'Review exact candidate'}],linked&&i===0&&p?[p.leafId,...(eligible?[CANDIDATE_REPAIR_TARGET]:[])]:path?[path]:[])
+  leaf.matrixContract={purpose:eligible&&i===0?'Qualified candidate import proposal is available for independent repair admission; no repair executed.':'Exact compiler diagnostic; no eligible source repair inferred.',inputs:['Candidate '+r.candidateDigest,'Compiler output '+r.outputDigest,'Source revision '+r.revision,'Source tree '+r.tree,loc],outputs:[linked&&i===0&&p?'Reviewed source leaf '+p.leafId:path?'Reported module '+path:'No tracked module reference',eligible&&i===0?'Existing bounded repair '+CANDIDATE_REPAIR_TARGET:'Blocked: no independently qualified current candidate repair'],checks:['Exact archived candidate identity and compiler receipt match pinned revision and tree.','Candidate remains blocked. No repair or release receipt inferred.']}
+  return leaf
+ })
+ if(r.total>children.length){const id=base+'/omitted';children.push(node(id,'Additional compiler diagnostics','Compiler supplied '+r.diagnostics.length+' of '+r.total+' exact diagnostics; remaining positions unavailable.','error',[],[{id:id+':issue',severity:'error',code:'DIAGNOSTICS_TRUNCATED',message:(r.total-r.diagnostics.length)+' additional compiler diagnostics were not supplied.',fixLabel:'Review exact compiler output'}]))}
+ return node(base,'Exact candidate diagnostics',r.total+' compiler errors · unpublished · candidate '+r.candidateDigest.slice(0,12),'error',children)
+}
 export async function readGraphOperationProjection(ctx:{owner:string;draft:MatrixDraft;graph:SourceModuleGraph;current:()=>boolean;signal?:AbortSignal}):Promise<DepNode[]>{
  const check=()=>{if(!ctx.current()||ctx.signal?.aborted)throw Error('Owner or graph scope changed.')};check()
- const {openOwnerModuleCreationArchive}=await import('./ownerModuleCreationArchive');check();const archive=await openOwnerModuleCreationArchive(ctx.owner,()=>ctx.current()&&!ctx.signal?.aborted,true)
- try{const h=await archive.history();check();const nodes:DepNode[]=[]
-  for(const entry of h.records){if(!entry.graphOperation||entry.revision!==ctx.graph.revision||entry.tree!==ctx.graph.tree||entry.graphOperation.matrixRevision!==ctx.draft.revision)continue
-   try{const record=await archive.read(entry.digest);check();if(!record?.binding||record.binding.receiptDigest!==entry.graphOperation.receiptDigest)continue
-    await assertGraphBoundCandidateCurrent(record,{owner:ctx.owner,draft:ctx.draft,graph:ctx.graph});check()
-    if(record.receipt!==undefined&&!validNewModuleReceipt(record.receipt,record.candidate,record.candidateDigest))continue
-    nodes.push(project(record))
-   }catch{check()} // Stale, corrupted or mismatched records remain historical only.
-  }
-  check();return nodes
- }finally{archive.close()}
+ const nodes:DepNode[]=[]
+ try{
+  const {openOwnerModuleCreationArchive}=await import('./ownerModuleCreationArchive');check();const archive=await openOwnerModuleCreationArchive(ctx.owner,()=>ctx.current()&&!ctx.signal?.aborted,true)
+  try{const h=await archive.history();check()
+   for(const entry of h.records){if(!entry.graphOperation||entry.revision!==ctx.graph.revision||entry.tree!==ctx.graph.tree||entry.graphOperation.matrixRevision!==ctx.draft.revision)continue
+    try{const record=await archive.read(entry.digest);check();if(!record?.binding||record.binding.receiptDigest!==entry.graphOperation.receiptDigest)continue
+     await assertGraphBoundCandidateCurrent(record,{owner:ctx.owner,draft:ctx.draft,graph:ctx.graph});check()
+     if(record.receipt!==undefined&&!validNewModuleReceipt(record.receipt,record.candidate,record.candidateDigest))continue
+     nodes.push(project(record))
+    }catch{check()}
+   }
+  }finally{archive.close()}
+ }catch{check()}
+ try{const {openOwnerDojoTranscript}=await import('./ownerDojoTranscript');check();const archive=await openOwnerDojoTranscript(ctx.owner,()=>ctx.current()&&!ctx.signal?.aborted,true)
+  try{const record=await archive.loadCandidate();check();if(record){const failure=await projectSourceCandidateDiagnostics(record,ctx);check();if(failure)nodes.push(failure)}}finally{archive.close()}
+ }catch{check()}
+ check();return nodes
 }
 // Read-only qualified observation. It never binds, runs, repairs or qualifies the inspected target.
 import {matrixDraftRows,matrixScope,validateMatrixDraft} from './matrixGraphDraft'

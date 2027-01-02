@@ -52,7 +52,7 @@ export function sourceStyleDispatch(context:AdminDojoDispatchContext,text:string
  const options={sourceSite,expectedMatrixRevision:matrixGraphRevision,onLeafEvent:(event:SourceLeafEvent)=>{if(current()){setLeafEvents(old=>[...old,event]);setRows(old=>[...old,{question:'',speaker:event.speaker,reply:event.message,trace:event,nodes:[]}])}},onLeafCandidate:(record:StoredLeafCandidate)=>{stored=record;if(current()){setLeafCandidate(record.candidate);setLeafBefore(record.before);setLeafCompile(record.receipt??null)}}}
  await executeGraphOperationChat({kind:'graph-operation-run',leaf:SOURCE_LEAF_OPERATION_TARGET,input:{schema:'ourstudio.source-leaf-replacement.v1',edits:[{id:edit.id,code:edit.code}]}},user,graph,current,c.signal,report,options)
  if(!stored?.binding||!current())throw Error('Neo candidate receipt unavailable.')
- await executeGraphOperationChat({kind:'graph-operation-compile-source',digest:stored.binding.candidateDigest},user,graph,current,c.signal,report,options)
+ // Confirmed graph operation already checks this exact candidate once.
  }catch(e){report(e instanceof Error?e.message:'Exact source style synthesis unavailable. No source changed.')}finally{if(mounted.current&&controller.current===c){setBusy(false);setLeafRunning(false)}}
  return true
  })()

@@ -18,7 +18,24 @@ function createExactLeafQualification(deps:string,readManifest:()=>Promise<Exact
  return async(candidate:LeafCandidate,signal:AbortSignal,preview?:CompiledHomePreviewRequest):Promise<{receipt:LeafCompileReceipt;preview?:CompiledHomePreview}|null>=>{
   if(process.platform!=='darwin'||!validLeafCandidate(candidate)||signal.aborted)return null
   const manifest=await readManifest();if(!manifest||manifest.revision!==candidate.revision||manifest.tree!==candidate.tree||signal.aborted)return null
-  const temp=await materialize(manifest,deps,signal);if(!temp)return null
+  // The normal owner runner lives in an immutable checkout named by its
+  // exact Git revision. Use its independently byte-verified local snapshot
+  // for a disposable compile; no GitHub fetch or live source write needed.
+  const installed=realpathSync(process.cwd())
+  let temp:Awaited<ReturnType<typeof materializeCanonicalSource>>=null
+  if(materialize===materializeCanonicalSource&&installed.split('/').at(-1)===manifest.revision){
+   const fs=await import('node:fs'),os=await import('node:os');let folder:string|undefined
+   try{
+    if(!verifyExactLocalSource(installed,manifest)||realpathSync(join(installed,'node_modules'))!==realpathSync(deps)||signal.aborted)return null
+    folder=realpathSync(fs.mkdtempSync(join(os.tmpdir(),'ourstudio-compiler-local-')))
+    const next=join(folder,manifest.revision);fs.mkdirSync(next,{mode:0o700})
+    for(const f of manifest.files){if(signal.aborted)throw Error('Exact compile cancelled.');const dest=join(next,f.path);fs.mkdirSync(dirname(dest),{recursive:true,mode:0o700});fs.copyFileSync(join(installed,f.path),dest,fs.constants.COPYFILE_EXCL);fs.chmodSync(dest,f.mode==='100755'?0o755:0o644)}
+    fs.symlinkSync(realpathSync(deps),join(next,'node_modules'),'dir')
+    if(signal.aborted||!verifyExactLocalSource(next,manifest)||!verifyExactLocalSource(installed,manifest))throw Error('Exact local snapshot changed.')
+    const owned=folder;temp={root:next,close:()=>fs.rmSync(owned,{recursive:true,force:true})};folder=undefined
+   }catch{if(folder)fs.rmSync(folder,{recursive:true,force:true});return null}
+  }else temp=await materialize(manifest,deps,signal)
+  if(!temp)return null
   try{
    if(!verifyExactLocalSource(temp.root,manifest))return null
    // Full snapshot hashes remain verified, and whole-project noEmit remains mandatory. Only parse the exact edited files for range admission. The partial graph is never published as the full source inventory.

@@ -21,7 +21,8 @@ export async function compileGraphBoundSourceCandidate(candidateDigest:string,ct
   const snap=await ports.snapshot(ctx.signal);if(snap.revision!==binding.sourceRevision||snap.tree!==binding.sourceTree)throw Error('Pinned source revision changed. Re-audit before compilation.')
   for(const e of record.candidate.edits){const f=await ports.file(snap,e.path,ctx.signal);if(f.path!==e.path||f.revision!==snap.revision||f.tree!==snap.tree||f.blob!==e.blob||await gitSourceBlob(f.text)!==e.blob||f.text.slice(e.start,e.end)!==record.before[e.id])throw Error('Exact source bytes changed. Re-audit before compilation.')}
   const latest=await ctx.readDraft();if(latest.revision!==binding.matrixRevision||await sha256(JSON.stringify(latest))!==binding.matrixDigest)throw Error('Matrix revision changed during source readback.');check();return record}
- const exact=await verify();if(exact.receipt)return exact
- const receipt=await ctx.qualify(exact.candidate,ctx.signal);await verify();if(!validLeafCompileReceipt(receipt)||receipt.candidateDigest!==candidateDigest||receipt.revision!==binding.sourceRevision||receipt.tree!==binding.sourceTree)throw Error('Compiler receipt does not bind the exact source graph candidate.')
- await ctx.archive.saveCandidate({...exact,receipt});const saved=await verify();if(saved.receipt?.outputDigest!==receipt.outputDigest)throw Error('Exact compiler receipt checkpoint readback differs.');return saved
+ const validReceipt=(receipt:unknown):receipt is LeafCompileReceipt=>validLeafCompileReceipt(receipt)&&receipt.candidateDigest===candidateDigest&&receipt.revision===binding.sourceRevision&&receipt.tree===binding.sourceTree
+ const exact=await verify();if(exact.receipt){if(!validReceipt(exact.receipt))throw Error('Archived compiler receipt does not bind the exact source graph candidate.');return exact}
+ const receipt=await ctx.qualify(exact.candidate,ctx.signal);await verify();if(!validReceipt(receipt))throw Error('Compiler receipt does not bind the exact source graph candidate.')
+ await ctx.archive.saveCandidate({...exact,receipt});const saved=await verify();if(!validReceipt(saved.receipt)||canonicalJson(saved.receipt)!==canonicalJson(receipt))throw Error('Exact compiler receipt checkpoint readback differs.');return saved
 }

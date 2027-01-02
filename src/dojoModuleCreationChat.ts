@@ -26,12 +26,16 @@ window.dispatchEvent(new CustomEvent('ourstudio-graph-compile-issues',{detail:{o
 const stop=(id:string,detail:string,reason:Issue['reason']='unverified-receipt')=>{const failure={id,reason,detail},p=logical.projectLogicalBlockerContinuation({rows,requiredIds:required,target,failure,ownerScope,revision:draft.revision,graphDigest,receipts:proofs});publish(failure,p);report('Branch Fix sweep ended; first blocker '+id+': '+detail+' '+verified.size+' current receipts.'+(p?' Drill path: '+p.logicalDepth+' levels, '+p.segments.length+' segments.':'')+' No retry, write or release.')}
 await pin()
 if(!by.has(target)||matrix.matrixScope(target,draft)!=='protected'){stop(target,'Select a protected Matrix branch.','wrong-scope');return}
-const unsupported=required.find(id=>{const row=by.get(id);return !row||row[4]||row[3].length&&row[5].length||matrix.matrixScope(id,draft)!=='protected'})
-if(unsupported){stop(unsupported,'Missing, alias, foreign or compound prerequisite.','contract-unavailable');return}
+const unsupported=required.find(id=>{const row=by.get(id);return !row||row[4]||matrix.matrixScope(id,draft)!=='protected'})
+if(unsupported){stop(unsupported,'Missing, alias or foreign prerequisite.','contract-unavailable');return}
 const leaves=required.filter(id=>!by.get(id)![3].length)
 if(!leaves.length||leaves.length>128){stop(target,'Select at most 128 atomic leaves.','contract-unavailable');return}
 const nodes=required.map(id=>({id,deps:[...new Set([...by.get(id)![3],...by.get(id)![5]])]})),plan=dag.verifyDag(nodes)
 if(!plan.ok){stop(target,'Invalid dependency order.','invalid-graph');return}
+const parents=new Map(rows.flatMap(r=>r[3].map(child=>[child,r[0]] as const))),compoundGroups=new Set(required.filter(id=>{const row=by.get(id)!;return row[3].length>0&&row[5].length>0}))
+const inheritedCompound=(id:string)=>{for(let p:string|undefined=id;p;p=parents.get(p))if(compoundGroups.has(p))return p;return null}
+for(const id of compoundGroups)failures.set(id,{id,reason:'compound-operation',detail:'Group has prerequisites and children; inherited executable dependency verification is unavailable. Independent read-only leaf diagnoses may proceed.'})
+if(compoundGroups.size)publish()
 const order=plan.order.filter(id=>leaves.includes(id))
 const operation=(id:string)=>{const ids=draft.records.find(r=>r.id===id)?.checks.filter(x=>x.startsWith('operation:')).map(x=>x.slice(10))??[];return ids.length===1?ids[0]:null}
 const taskInputs=order.filter(id=>operation(id)===taskOp)
@@ -71,6 +75,7 @@ for(const id of order){const op=operation(id),deps=by.get(id)![5];queued.set(id,
 if(op&&declared(id))await Promise.all(deps.map(d=>queued.get(d)))
 await slot(async()=>{await pin()
 if(!op||!declared(id)){try{await (await import('./graphOperationProjection')).observeUnboundGraphLeaf(draft,id,(leaf,input,mode)=>run(user,leaf,input,current,signal,mode),pin,report)}catch{await pin();report('Diagnosis unavailable for '+id)}block(id,'Atomic binding unavailable.','unbound-leaf');return}
+const group=inheritedCompound(id);if(group){block(id,'Inherited compound group prerequisite not verified: '+group,'unverified-receipt');return}
 if(deps.some(dep=>!verified.has(dep))){block(id,'Missing predecessor receipt.');return}
 try{
 const value=await typedInput(id,op);inputs.set(id,{op,value});await pin()
@@ -98,7 +103,7 @@ verified.add(id);proofs.set(id,saved.receipt.receiptDigest);publish();window.dis
 })())}
 await Promise.all(queued.values())
 for(const id of order){if(!verified.has(id))continue;const item=inputs.get(id)!;await pin();try{if(!await inspect(id,item.op,item.value)){verified.delete(id);proofs.delete(id);block(id,'Receipt recheck failed.')}}catch(error){await pin();verified.delete(id);proofs.delete(id);block(id,error instanceof Error?error.message.slice(0,500):'Current receipt unavailable.')}} 
-await pin();const first=order.find(id=>failures.has(id));if(first){const f=failures.get(first)!;stop(f.id,f.detail,f.reason);return}const issues=publish()
+await pin();const first=plan.order.find(id=>failures.has(id));if(first){const f=failures.get(first)!;stop(f.id,f.detail,f.reason);return}const issues=publish()
 report(issues.length?'Closure blocked: '+gate.graphExecutionBlockers({...admission,issues})+'.':'Graph qualified: '+verified.size+' verified receipts. No release.')
 });return
 }
