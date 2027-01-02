@@ -52,9 +52,43 @@ export function DojoMessageOutcome({row}:{row:Row}){
  else{const plain=row.reply.trim(),lower=plain.toLowerCase();const count=plain.match(/Created (\d+) planned graph records/i);outcome=count?`Added ${count[1]} planned graph records.`:lower.includes('encrypted owner-local draft')?'The owner-local draft was updated.':lower.includes('exact static source match')?'Dojo located a source component.':lower.includes('ask about ourstudio')?'Dojo is ready for a request.':/\b(?:blocked|failed|unavailable|cannot|could not)\b/i.test(plain)?'Dojo identified a blocker or unavailable capability.':/\b(?:planned|plan|mapping)\b/i.test(plain)?'Dojo described the next work to plan.':row.question?'Dojo responded to your request.':'Dojo returned an update.';next=/\b(?:blocked|failed|unavailable|cannot|could not|no source changed)\b/i.test(plain)?'Review the stated blocker or missing input before continuing.':/\b(?:created|saved|updated|revision|graph)\b/i.test(plain)?'Review the affected graph or result and choose the next change.':'Ask a follow-up or request the next task.'}
  return <div className="mt-2 space-y-0.5 border-t border-white/[0.07] pt-2 text-[11px] leading-snug text-muted"><p><strong className="font-medium text-white/85">What happened: </strong>{outcome}</p><p><strong className="font-medium text-white/85">Next: </strong>{next}</p></div>
 }
-export function ChatDisclosure({summary,children,question=false}:{summary:string;children:ReactNode;question?:boolean}) {
+export function ChatDisclosure({summary,children,question=false,progress}:{summary:string;children:ReactNode;question?:boolean;progress?:{events:readonly SourceLeafEvent[];active:boolean;phase?:string}}) {
  const [open,setOpen]=useState(false)
- return <details className={question?'rounded-xl rounded-tr-sm border border-line bg-raised p-3.5':'mt-2 text-xs text-muted'} onToggle={event=>setOpen(event.currentTarget.open)}><summary className={question?'cursor-pointer text-white':'cursor-pointer'}>{summary}</summary>{open&&children}</details>
+ return <>{progress&&<DojoReplyProgress {...progress}/>}<details className={question?'rounded-xl rounded-tr-sm border border-line bg-raised p-3.5':'mt-2 text-xs text-muted'} onToggle={event=>setOpen(event.currentTarget.open)}><summary className={question?'cursor-pointer text-white':'cursor-pointer'}>{summary}</summary>{open&&<>{progress&&progress.events.length>0&&<ol aria-label="Observed execution notes" className="mt-2 max-h-48 space-y-1 overflow-auto border-b border-white/5 pb-2">{progress.events.map((e,i)=><li key={e.runId+':'+i} className="break-words"><span className="text-white/75">{e.speaker}</span> · {e.message}</li>)}</ol>}{children}</>}</details></>
+}
+/** Read-only projection of real original objectives and terminal receipts. */
+export function deriveDojoReplyProgress(events:readonly SourceLeafEvent[]){
+ const latest=events.at(-1)
+ if(!latest)return null
+ const exact=events.filter(e=>e.runId===latest.runId&&e.revision===latest.revision),hex=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)
+ const first=exact.findIndex(e=>e.kind!=='leaf'||e.state!=='planned'),roots=new Map<string,string>()
+ if(first<0)return null
+ for(const e of exact.slice(0,first)){if(e.kind!=='leaf'||!hex(e.beforeSha256)||roots.has(e.id))return null;roots.set(e.id,e.beforeSha256!)}
+ // Without an observed original leaf plan, a partial historical leaf stream
+ // cannot supply a reliable denominator. Assembly/compile-only traces can.
+ if(exact.some(e=>e.kind==='leaf')&&!roots.size)return null
+ type Step={id:string;state:SourceLeafEvent['state']}
+ const steps=new Map<string,Step>([...roots].map(([id])=>[id,{id,state:'planned'}]))
+ for(const e of exact.slice(first)){
+  const original=e.kind==='leaf'
+  if(original&&(!roots.has(e.id)||e.message.includes(' · scoped subleaf ')))continue
+  const id=original?e.id:e.kind+':'+e.id,prior=steps.get(id)
+  let state=e.state
+  if(state==='verified'&&!(original?hex(e.receiptDigest)&&e.beforeSha256===roots.get(id)&&hex(e.afterSha256):hex(e.candidateDigest)&&(e.kind!=='compile'||hex(e.compilerOutputDigest))))state='blocked'
+  if(state==='running'&&original&&e.workerObserved!==true)state='planned'
+  // A decomposed/failed root stays red during child work. A fragment receipt is
+  // never root completion; only its exact independent original receipt clears it.
+  if(prior?.state==='failed'&&state!=='verified')state='failed'
+  steps.set(id,{id,state})
+ }
+ const values=[...steps.values()]
+ return values.length?{steps:values,verified:values.filter(s=>s.state==='verified').length,failed:values.filter(s=>s.state==='failed').length,blocked:values.filter(s=>s.state==='blocked').length}:null
+}
+export function DojoReplyProgress({events,active,phase}:{events:readonly SourceLeafEvent[];active:boolean;phase?:string}){
+ const progress=deriveDojoReplyProgress(events)
+ if(!progress)return active?<div role="progressbar" aria-label={phase??'Operation in progress'} className="relative mt-2 h-1 overflow-hidden rounded-full bg-white/10"><span className="absolute inset-y-0 left-0 w-full bg-white/30 motion-safe:animate-pulse motion-reduce:animate-none"/></div>:null
+ const {steps,verified,failed,blocked}=progress,total=steps.length,text=verified+'/'+total+' verified'+(failed?' · '+failed+' failed':'')+(blocked?' · '+blocked+' blocked':'')
+ return <div className="mt-2 min-w-0"><div role="progressbar" aria-label="Verified observed dependency checks" aria-valuemin={0} aria-valuemax={total} aria-valuenow={verified} aria-valuetext={text+(active?' · work in progress':'')} className="relative flex h-2 items-center justify-between gap-px"><span aria-hidden="true" className="absolute inset-x-0 top-1/2 h-px bg-white/15"/>{steps.map(step=><span key={step.id} title={step.id+' · '+step.state} aria-hidden="true" className={'relative aspect-square min-w-0 max-w-[6px] flex-1 rounded-full '+(step.state==='verified'?'bg-emerald-400':step.state==='failed'?'bg-red-400':step.state==='blocked'?'bg-amber-400':step.state==='running'&&active?'bg-white motion-safe:animate-pulse motion-reduce:animate-none':'bg-white/20')}/>)}</div><p className="mt-1 text-[10px] tabular-nums text-muted">{text}{active&&verified===total?' · awaiting next event':''}</p></div>
 }
 export function TechnicalQuestion({text}:{text:string}) {
  const raw=text.replace(/^\[Dot\]\s+/i,'')

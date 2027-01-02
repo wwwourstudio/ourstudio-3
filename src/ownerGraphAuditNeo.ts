@@ -28,11 +28,16 @@ export function supportsOwnerTaskInput(request:string){
 export function resolveOwnerTaskInput(queue:QueueView,taskId:string,leafId:string):TaskInput{
  if(queue.schema!=='ourstudio.admin-work-queue.v1'||!/^task-[a-f0-9-]{36}$/.test(taskId)||leafId!==taskId+'.1')throw Error('Exact owner task and first leaf are required.')
  const task=queue.nodes.filter(n=>n.id===taskId),leaf=queue.nodes.filter(n=>n.id===leafId)
- if(task.length!==1||leaf.length!==1||task[0].historical!==null||leaf[0].historical!==null||task[0].children[0]!==leafId||leaf[0].children.length||leaf[0].dependsOn.length)throw Error('Task input leaf unavailable.')
+ if(task.length!==1||leaf.length!==1||task[0].historical!==null||leaf[0].historical!==null||task[0].children[0]!==leafId||leaf[0].children.length)throw Error('Task input leaf unavailable.')
  const request=task[0].label,normalized=request.trim().replace(/[?!.]+$/,'').trim().toLowerCase().replace(/\s+/g,' ')
- if(/^(?:dojo|(?:hi|hello|hey)(?:[ ,]+dojo)?)$/.test(normalized))return {schema:'ourstudio.owner-task-input.v1',taskId,leafId,requestedOutcome:'conversation-greeting',affectedPrivateDependency:null,request,graphSeed:queue.seedDigest,reply:'Hi! I’m Dojo. What would you like to work on in OurStudio?'}
+ if(/^(?:dojo|(?:hi|hello|hey)(?:[ ,]+dojo)?)$/.test(normalized)&&leaf[0].dependsOn.length===0&&task[0].scope!=='account')return {schema:'ourstudio.owner-task-input.v1',taskId,leafId,requestedOutcome:'conversation-greeting',affectedPrivateDependency:null,request,graphSeed:queue.seedDigest,reply:'Hi! I’m Dojo. What would you like to work on in OurStudio?'}
  const label=parseSourceLabelRequest(request)
  if(!label||label.kind)throw Error('Unsupported exact task input.')
+ const refs=leaf[0].dependsOn
+ if(task[0].scope==='account'){
+  const account=queue.nodes.filter(n=>n.id===refs[0])
+  if(refs.length!==1||account.length!==1||refs[0]!=='6.2'||account[0].scope!=='account'||!['L','C','W','O'].includes(account[0].historical??'')||!/\baccount\b|owner project|identity/i.test(account[0].label)||account[0].children.filter(x=>x===taskId).length!==1)throw Error('Exact historical Account reference required.')
+ }else if(refs.length)throw Error('Unsupported task input prerequisite.')
  const sourceLabel={path:label.path,before:label.before,after:label.after}
  return {schema:'ourstudio.owner-task-input.v1',taskId,leafId,requestedOutcome:'static-source-label',affectedPrivateDependency:SOURCE_LEAF_OPERATION_TARGET,request,graphSeed:queue.seedDigest,sourceLabel,reply:'Exact static label request resolved. Source binding and candidate execution are still pending; no source changed.'}
 }

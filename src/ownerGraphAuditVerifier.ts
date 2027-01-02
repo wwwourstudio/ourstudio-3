@@ -38,11 +38,18 @@ function verifyStaticTaskRequest(raw:string,label:StaticTaskSourceLabel){
 export function verifyOwnerTaskInput(queue:QueueView,result:TaskInput):boolean{
  if(queue.schema!=='ourstudio.admin-work-queue.v1'||!result||result.schema!=='ourstudio.owner-task-input.v1'||!/^task-[a-f0-9-]{36}$/.test(result.taskId)||result.graphSeed!==queue.seedDigest||result.leafId!==result.taskId+'.1'||typeof result.request!=='string')return false
  const original=queue.nodes.filter(n=>n.id===result.taskId&&n.historical===null),leaf=queue.nodes.filter(n=>n.id===result.leafId&&n.historical===null)
- if(original.length!==1||leaf.length!==1||original[0].label!==result.request||original[0].children[0]!==result.leafId||leaf[0].dependsOn.length||leaf[0].children.length)return false
+ if(original.length!==1||leaf.length!==1||original[0].label!==result.request||original[0].children[0]!==result.leafId||leaf[0].children.length)return false
  if(result.requestedOutcome==='conversation-greeting'){
+  if(leaf[0].dependsOn.length||original[0].scope==='account')return false
   if(Object.keys(result).sort().join(',')!=='affectedPrivateDependency,graphSeed,leafId,reply,request,requestedOutcome,schema,taskId'||result.affectedPrivateDependency!==null)return false
   const words=result.request.trim().replace(/[?!.]+$/,'').toLowerCase().trim().split(/[ ,]+/),greeting=words.length===1&&['dojo','hi','hello','hey'].includes(words[0])||words.length===2&&['hi','hello','hey'].includes(words[0])&&words[1]==='dojo'
   return greeting&&result.reply==='Hi! I’m Dojo. What would you like to work on in OurStudio?'
  }
+ const refs=leaf[0].dependsOn
+ if(original[0].scope==='account'){
+  if(refs.length!==1||refs[0]!=='6.2')return false
+  const account=queue.nodes.filter(n=>n.id==='6.2')
+  if(account.length!==1||account[0].scope!=='account'||!['L','C','W','O'].includes(account[0].historical??'')||!(/\baccount\b|owner project|identity/i.test(account[0].label))||account[0].children.filter(x=>x===result.taskId).length!==1)return false
+ }else if(refs.length!==0)return false
  return result.requestedOutcome==='static-source-label'&&Object.keys(result).sort().join(',')==='affectedPrivateDependency,graphSeed,leafId,reply,request,requestedOutcome,schema,sourceLabel,taskId'&&result.affectedPrivateDependency===SOURCE_LEAF_OPERATION_TARGET&&result.reply==='Exact static label request resolved. Source binding and candidate execution are still pending; no source changed.'&&verifyStaticTaskRequest(result.request,result.sourceLabel)
 }
