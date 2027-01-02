@@ -7,11 +7,11 @@ import {sourceModulePath,externalSourceSpecifier,validSourceModuleGraph,type Sou
 import {verifyExactLocalSource,type ExactSourceManifest} from './localSourceDiagnostics.ts'
 /** The actual pinned source snapshot supplies the complete module inventory.
  * Extract real native syntax-tree imports without executing candidate code. */
-export function buildExactSourceModuleGraph(root:string,manifest:ExactSourceManifest,signal:AbortSignal):SourceModuleGraph|null{
+export function buildExactSourceModuleGraph(root:string,manifest:ExactSourceManifest,signal:AbortSignal,selectedPaths?:readonly string[]):SourceModuleGraph|null{
  if(signal.aborted||!verifyExactLocalSource(root,manifest))return null
- const tracked=manifest.files.filter(f=>sourceModulePath(f.path)),known=new Set(tracked.map(f=>f.path)),files:SourceModuleLeaf[]=[];let api:API|undefined,complete=true
+ const tracked=manifest.files.filter(f=>sourceModulePath(f.path)),known=new Set(tracked.map(f=>f.path)),files:SourceModuleLeaf[]=[],selected=selectedPaths===undefined?null:new Set(selectedPaths);if(selected&&(!selected.size||selected.size!==selectedPaths!.length||[...selected].some(p=>!known.has(p))))return null;const admitted=selected?tracked.filter(f=>selected.has(f.path)):tracked;let api:API|undefined,complete=selected===null
  try{api=new API()
- for(const f of tracked){
+ for(const f of admitted){
   if(signal.aborted)return null
   const source=readFileSync(join(root,f.path),'utf8'),boundaries=new Map<number,string>([[0,'File preamble'],[source.length,'End of module']]);
   const imports=new Set<string>(),externalImports=new Set<string>(),unresolved=new Set<string>(),functions:SourceFunctionLeaf[]=[],calls=new Map<string,Set<string>>();let syntax:SourceModuleLeaf['syntax']='non-typescript'
@@ -57,9 +57,9 @@ export function buildExactSourceModuleGraph(root:string,manifest:ExactSourceMani
   }
   const offsets=[...boundaries.keys()].sort((a,b)=>a-b),regions:SourceCodeRegion[]=[]
   for(let i=0;i+1<offsets.length;i++){const start=offsets[i],end=offsets[i+1];regions.push({start,end,kind:boundaries.get(start)??'Source',sha256:createHash('sha256').update(source.slice(start,end),'utf8').digest('hex')})}
-  files.push({sourceLength:source.length,regions,path:f.path,blob:f.sha,externalImports:[...externalImports].sort(),imports:[...imports].sort(),unresolved:[...unresolved].sort(),functions,syntax})
+  files.push({sourceLength:source.length,regions,path:f.path,blob:f.sha,externalImports:[...externalImports].sort(),imports:[...imports].filter(path=>!selected||selected.has(path)).sort(),unresolved:[...unresolved].sort(),functions,syntax})
  }
- const graph:SourceModuleGraph={schema:'ourstudio.source-module-graph.v1',revision:manifest.revision,tree:manifest.tree,files,edgeCount:files.reduce((n,f)=>n+f.imports.length,0),functionCount:files.reduce((n,f)=>n+f.functions.length,0),regionCount:files.reduce((n,f)=>n+(f.regions?.length??0),0),complete,manifestFileCount:manifest.files.length,inventory:manifest.files.filter(f=>!sourceModulePath(f.path)).map(f=>({path:f.path,blob:f.sha,classification:'metadata-only'}))}
+ const graph:SourceModuleGraph={schema:'ourstudio.source-module-graph.v1',revision:manifest.revision,tree:manifest.tree,files,edgeCount:files.reduce((n,f)=>n+f.imports.length,0),functionCount:files.reduce((n,f)=>n+f.functions.length,0),regionCount:files.reduce((n,f)=>n+(f.regions?.length??0),0),complete,...(selected?{}:{manifestFileCount:manifest.files.length,inventory:manifest.files.filter(f=>!sourceModulePath(f.path)).map(f=>({path:f.path,blob:f.sha,classification:'metadata-only' as const}))})}
  return !signal.aborted&&verifyExactLocalSource(root,manifest)&&validSourceModuleGraph(graph)?graph:null
  }catch{return null}finally{api?.close()}
 }

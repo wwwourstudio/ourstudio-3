@@ -21,7 +21,8 @@ function createExactLeafQualification(deps:string,readManifest:()=>Promise<Exact
   const temp=await materialize(manifest,deps,signal);if(!temp)return null
   try{
    if(!verifyExactLocalSource(temp.root,manifest))return null
-   const graph=buildExactSourceModuleGraph(temp.root,manifest,signal);if(!graph)return null
+   // Full snapshot hashes remain verified, and whole-project noEmit remains mandatory. Only parse the exact edited files for range admission. The partial graph is never published as the full source inventory.
+   const graph=buildExactSourceModuleGraph(temp.root,manifest,signal,[...new Set(candidate.edits.map(e=>e.path))]);if(!graph)return null
    for(const edit of candidate.edits){const exact=sourceFunctionById(graph,edit.id);if(!exact||exact.path!==edit.path||exact.blob!==edit.blob||exact.start!==edit.start||exact.end!==edit.end||exact.sha256!==edit.beforeSha256)return null}
    const lock=readFileSync(join(temp.root,'package-lock.json'));if(!lock.equals(readFileSync(join(dirname(deps),'package-lock.json'))))return null
    const pkg=JSON.parse(lock.toString('utf8')),compiler=JSON.parse(readFileSync(join(deps,'typescript/package.json'),'utf8')),tsc=realpathSync(join(deps,'typescript/bin/tsc'))

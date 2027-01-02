@@ -118,7 +118,7 @@ export async function observeUnboundGraphLeaf(draft:MatrixDraft,target:string,ru
  const leaf=observers[0].id,input={schema:GRAPH_BINDING_DIAGNOSIS,leaf,target}
  const digest=await sha256(JSON.stringify(draft)),match=(r:Awaited<ReturnType<typeof run>>)=>!!r&&r.receipt.graphDigest===digest&&r.receipt.revision===draft.revision&&r.receipt.operationId===GRAPH_BINDING_DIAGNOSIS&&/^[a-f0-9]{64}$/.test(r.receipt.receiptDigest)&&JSON.stringify(r.input)===JSON.stringify(input)
  await pin();let saved=await run(leaf,null,'check')
- if(!match(saved)){report('Dojo assigned exact binding diagnosis '+target+'.');await run(leaf,input,'run');await pin();saved=await run(leaf,null,'check')}
+ if(!match(saved)){report('Dojo assigned exact binding diagnosis '+target+'.');const executed=await run(leaf,input,'run');await pin();if(!executed||executed.receipt.graphDigest!==digest||executed.receipt.revision!==draft.revision||executed.receipt.operationId!==GRAPH_BINDING_DIAGNOSIS||! /^[a-f0-9]{64}$/.test(executed.receipt.receiptDigest))throw Error('Exact diagnosis execution receipt missing.');saved=await run(leaf,{receiptDigest:executed.receipt.receiptDigest},'check')}
  if(!match(saved)||!saved)throw Error('Exact diagnosis receipt missing.')
  const result=saved.output as GraphBindingDiagnosis
  if(result.target!==target||result.diagnosisLeaf!==leaf||result.targetExecuted!==false||result.targetQualified!==false)throw Error('Diagnosis target differs.')

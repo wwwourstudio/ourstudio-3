@@ -14,17 +14,19 @@ export function MapBody({props,controller}:{props:DependencyMapViewProps;control
  const {inspectorOpen,inspectorMode,todoRoot,tree,selectedNodeId,openMatrixNode,selectTodoNode,todo,todoAction,todoActionLabel,actualError,focusId,focusNode,selectedNode,trace,inspectNode,drillInto,runtimeBlocked,actionFor,fixBranch,handleFixLeaf,shortAction,nodeNeoStatus,elementGraph,commitGraphStyle}=controller
  const [searchHidden,setSearchHidden]=useState(false)
  const searchRegion=useRef<HTMLDivElement>(null)
- const previousScroll=useRef<{element:HTMLElement;top:number}|null>(null)
+ const previousScroll=useRef<{element:HTMLElement;top:number;range:number}|null>(null)
  useEffect(()=>{previousScroll.current=null;setSearchHidden(false)},[focusId,Boolean(todoRoot),inspectorOpen])
  function handleMapScroll(event:UIEvent<HTMLDivElement>){
   const target=event.target
   if(!(target instanceof HTMLElement)||!target.hasAttribute('data-map-main-view'))return
-  const top=Math.max(0,target.scrollTop),previous=previousScroll.current
-  if(!previous||previous.element!==target){previousScroll.current={element:target,top:0}}
-  const delta=top-(previous?.element===target?previous.top:0)
-  if(top<=4){setSearchHidden(false);previousScroll.current={element:target,top};return}
-  if(Math.abs(delta)<8)return
-  previousScroll.current={element:target,top}
+  const range=Math.max(0,target.scrollHeight-target.clientHeight),top=Math.min(range,Math.max(0,target.scrollTop)),previous=previousScroll.current
+  if(!previous||previous.element!==target){previousScroll.current={element:target,top,range};if(top>12&&!searchRegion.current?.contains(document.activeElement))setSearchHidden(true);return}
+  // The search area's collapse/expand changes viewport height and can clamp
+  // scrollTop at the end. Geometry-induced movement is not upward scroll intent.
+  if(Math.abs(range-previous.range)>1&&Math.abs(top-Math.min(previous.top,range))<=1){previousScroll.current={element:target,top,range};return}
+  const delta=top-previous.top
+  if(Math.abs(delta)<8){if(top<=4&&delta<0){setSearchHidden(false);previousScroll.current={element:target,top,range}}return}
+  previousScroll.current={element:target,top,range}
   if(delta<0||searchRegion.current?.contains(document.activeElement)){setSearchHidden(false);return}
   setSearchHidden(true)
  }
