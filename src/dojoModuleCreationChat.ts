@@ -11,19 +11,19 @@ export async function executeModuleCreationChat(command:NonNullable<ReturnType<t
  if(command.kind==='graph-operation-run'&&(/^matrix-draft-[a-f0-9-]{36}$/.test(command.leaf)||automatic)||command.kind==='graph-operation-check'){
   const c=await import('./graphOperationCatalog') as unknown as {authoredGraphOperation?:(u:User,target:string,input:unknown,current:()=>boolean,signal:AbortSignal,mode?:'run'|'check')=>Promise<{receipt:{receiptDigest:string;graphDigest:string;revision:number;operationId:string};output:unknown;input?:unknown}|null>}
   if(c.authoredGraphOperation){const a=await import('./firebaseOwnerAdminGraph');if(!current()||signal.aborted||!user.emailVerified||!await a.checkOwnerAdminGraphAccess(user)||!current())throw Error('Super Admin scope unavailable.')
-   const target=command.kind==='graph-operation-run'?command.leaf:command.target,s=await import('./matrixGraphDraftStore'),store=await s.openMatrixDraftStore(user.uid,current,true);try{const draft=await store.read(),gate=await import('./graphExecutionAdmission'),admission=gate.admitGraphExecutionClosure(draft,target,new Map());const declared=(id:string)=>draft.records.find(r=>r.id===id)?.checks.some(x=>x==='operation:ourstudio.catalog-lookup.v1'||x==='operation:ourstudio.owner-task-input.v1'||x==='operation:ourstudio.owner-greeting-step.v1')===true;
+   const target=command.kind==='graph-operation-run'?command.leaf:command.target,s=await import('./matrixGraphDraftStore'),store=await s.openMatrixDraftStore(user.uid,current,true);try{const draft=await store.read(),gate=await import('./graphExecutionAdmission'),admission=gate.admitGraphExecutionClosure(draft,target,new Map());const declared=(id:string)=>draft.records.find(r=>r.id===id)?.checks.some(x=>x==='operation:ourstudio.catalog-lookup.v1'||x==='operation:ourstudio.owner-task-input.v1'||x==='operation:ourstudio.owner-greeting-step.v1'||x==='operation:ourstudio.graph-binding-diagnosis.v1')===true;
    if(automatic&&(!declared(target)||draft.records.some(r=>r.parent===target))){
     const [matrix,dag,protocol,intent,planner]=await Promise.all([import('./matrixGraphDraft'),import('./dagKernel'),import('./releaseProtocol'),import('./protectedChatIntent'),import('./privateAdminTaskPlanner')])
     const run=c.authoredGraphOperation!,taskOp='ourstudio.owner-task-input.v1',lookupOp='ourstudio.catalog-lookup.v1'
     type Issue=import('./graphExecutionAdmission').GraphExecutionIssue
     const pin=async()=>{if(!current()||signal.aborted||JSON.stringify(await store.read())!==JSON.stringify(draft)||!current())throw Error('Owner or Matrix changed.')}
-    const graphDigest=await protocol.sha256(JSON.stringify(draft)),rows=matrix.matrixDraftRows(draft),by=new Map(rows.map(r=>[r[0],r])),required=admission.requiredIds,verified=new Set<string>()
-    const publish=(extra?:Issue)=>{
+    const graphDigest=await protocol.sha256(JSON.stringify(draft)),rows=matrix.matrixDraftRows(draft),by=new Map(rows.map(r=>[r[0],r])),required=admission.requiredIds,verified=new Set<string>(),proofs=new Map<string,string>(),ownerScope=await protocol.sha256(user.uid),logical=await import('./graphOperationBlocker')
+    const publish=(extra?:Issue,continuation?:unknown)=>{
      const issues=admission.issues.filter(i=>!(i.reason==='unbound-leaf'&&verified.has(i.id)))
      if(extra)issues.push(extra)
-     window.dispatchEvent(new CustomEvent('ourstudio-graph-compile-issues',{detail:{owner:user.uid,revision:draft.revision,target,issues,requiredIds:required}}));return issues
+     window.dispatchEvent(new CustomEvent('ourstudio-graph-compile-issues',{detail:{owner:user.uid,revision:draft.revision,target,issues,requiredIds:required,continuation}}));return issues
     }
-    const stop=(id:string,detail:string,reason:Issue['reason']='unverified-receipt')=>{publish({id,reason,detail});report('Branch Fix stopped at '+id+': '+detail+' '+verified.size+' current receipts. No retry, write or release.')}
+    const stop=(id:string,detail:string,reason:Issue['reason']='unverified-receipt')=>{const failure={id,reason,detail},p=logical.projectLogicalBlockerContinuation({rows,requiredIds:required,target,failure,ownerScope,revision:draft.revision,graphDigest,receipts:proofs});publish(failure,p);report('Branch Fix stopped at '+id+': '+detail+' '+verified.size+' current receipts.'+(p?' Drill path: '+p.logicalDepth+' levels, '+p.segments.length+' segments.':'')+' No retry, write or release.')}
     await pin()
     if(!by.has(target)||matrix.matrixScope(target,draft)!=='protected'){stop(target,'Select a protected Matrix branch.','wrong-scope');return}
     const unsupported=required.find(id=>{const row=by.get(id);return !row||row[4]||row[3].length&&row[5].length||matrix.matrixScope(id,draft)!=='protected'})
@@ -66,7 +66,7 @@ export async function executeModuleCreationChat(command:NonNullable<ReturnType<t
      const inputs=new Map<string,{op:string;value:unknown}>()
      for(const id of order){
       await pin();const op=operation(id)
-      if(!op||!declared(id)){stop(id,'Atomic binding unavailable.','unbound-leaf');return}
+      if(!op||!declared(id)){try{await (await import('./graphOperationProjection')).observeUnboundGraphLeaf(draft,id,(leaf,input,mode)=>run(user,leaf,input,current,signal,mode),pin,report)}catch{await pin();report('Verified binding diagnosis unavailable.')}stop(id,'Atomic binding unavailable.','unbound-leaf');return}
       if(by.get(id)![5].some(dep=>!verified.has(dep))){stop(id,'Predecessor lacks current receipt.');return}
       try{
        const value=await typedInput(id,op);inputs.set(id,{op,value});await pin()
@@ -88,10 +88,10 @@ export async function executeModuleCreationChat(command:NonNullable<ReturnType<t
          }else report('Reused task receipt '+saved.receipt.receiptDigest+'.')
         }finally{transcript.close()}
        }else report('Verified exact operation '+op+' · '+saved.receipt.receiptDigest+'.')
-       verified.add(id);publish();window.dispatchEvent(new Event('ourstudio-private-queue-changed'))
+       verified.add(id);proofs.set(id,saved.receipt.receiptDigest);publish();window.dispatchEvent(new Event('ourstudio-private-queue-changed'))
       }catch(error){await pin();stop(id,error instanceof Error?error.message.slice(0,500):'Verification unavailable.');return}
      }
-     for(const id of order){const item=inputs.get(id)!;await pin();try{if(!await inspect(id,item.op,item.value)){verified.delete(id);stop(id,'Current receipt recheck failed.');return}}catch(error){await pin();verified.delete(id);stop(id,error instanceof Error?error.message.slice(0,500):'Current receipt unavailable.');return}}
+     for(const id of order){const item=inputs.get(id)!;await pin();try{if(!await inspect(id,item.op,item.value)){verified.delete(id);proofs.delete(id);stop(id,'Current receipt recheck failed.');return}}catch(error){await pin();verified.delete(id);proofs.delete(id);stop(id,error instanceof Error?error.message.slice(0,500):'Current receipt unavailable.');return}}
      await pin();const issues=publish()
      report(issues.length?'Closure blocked: '+gate.graphExecutionBlockers({...admission,issues})+'.':'Selected graph qualified: '+verified.size+' current verified receipts in order. No source compile or publish.')
     });return

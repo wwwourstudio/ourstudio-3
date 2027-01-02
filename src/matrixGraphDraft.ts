@@ -34,7 +34,18 @@ export function validateMatrixDraft(raw:unknown):raw is MatrixDraft{
  const scope=makeMatrixScope(draft)
  for(const r of draft.records){const owner=scope(r.id);if(!ids.has(r.parent)||!owner||seed.get(r.parent)?.[4]||r.requires.some(id=>!ids.has(id)||id===r.id||scope(id)!==owner))return false}
  const rows=matrixDraftRows(draft),by=new Map(rows.map(r=>[r[0],r]));const seen=new Set<string>();function containment(id:string,depth:number):boolean{if(depth>32||seen.has(id)||!by.has(id))return false;seen.add(id);return by.get(id)![3].every(c=>containment(c,depth+1))}if(!containment('site-root',0)||seen.size!==rows.length)return false
- const active=new Set<string>(),done=new Set<string>();function cycles(id:string,depth:number):boolean{if(depth>128||active.has(id)||!by.has(id))return false;if(done.has(id))return true;active.add(id);const row=by.get(id)!;const ok=[...row[3],...row[5],...(row[4]?[row[4]]:[])].every(c=>cycles(c,depth+1));active.delete(id);done.add(id);return ok}
+ const active=new Set<string>(),done=new Set<string>();function cycles(id:string,_depth:number):boolean{
+ const stack:[string,boolean][]=[[id,false]]
+ while(stack.length){const [key,exit]=stack.pop()!
+  if(exit){active.delete(key);done.add(key);continue}
+  if(active.has(key)||!by.has(key))return false
+  if(done.has(key))continue
+  active.add(key);stack.push([key,true])
+  const row=by.get(key)!,edges=[...row[3],...row[5],...(row[4]?[row[4]]:[])]
+  for(let i=edges.length-1;i>=0;i--)stack.push([edges[i],false])
+ }
+ return true
+}
  return rows.every(r=>cycles(r[0],0))
 }
 const compactMatrixQuery=(s:string)=>s.toLowerCase().trim().replace(/\s*(?:\/|→|>)\s*/g,' / ')

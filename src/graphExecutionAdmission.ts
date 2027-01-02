@@ -16,9 +16,9 @@ export function admitGraphExecutionClosure(draft:MatrixDraft,target:string,input
  if(!validateMatrixDraft(draft)){issue(target,'invalid-graph','Graph record validation failed.');return {target,requiredIds,operations,issues,admitted:false}}
  const graphRows=matrixDraftRows(draft),rows=new Map(graphRows.map(r=>[r[0],r])),parents=new Map(graphRows.flatMap(r=>r[3].map(c=>[c,r[0]] as const))),seen=new Set<string>()
  const protectedScope=(id:string)=>{for(let n:string|undefined=id;n;n=parents.get(n))if(n==='design-1')return true;return false}
- function visit(id:string){if(seen.has(id))return;seen.add(id);requiredIds.push(id)
-  const r=rows.get(id);if(!r){issue(id,'missing-node','Required exact graph identity is absent.');return}
-  if(!protectedScope(id)){issue(id,'wrong-scope','Required graph identity is not protected in this owner scope.');return}
+ function visit(start:string){const stack=[start];while(stack.length){const id=stack.pop()!;if(seen.has(id))continue;seen.add(id);requiredIds.push(id)
+  const r=rows.get(id);if(!r){issue(id,'missing-node','Required exact graph identity is absent.');continue}
+  if(!protectedScope(id)){issue(id,'wrong-scope','Required graph identity is not protected in this owner scope.');continue}
   const bindings=GRAPH_OPERATION_CATALOG.filter(b=>b.leaf===id),compound=r[3].length>0||Boolean(r[4])
   if(compound&&bindings.length)issue(id,'compound-operation','A branch or alias is not an atomic worker target. An existing binding cannot execute it.')
   if(!compound){if(bindings.length===0)issue(id,'unbound-leaf','Required leaf has no qualified versioned operation binding; planned or unknown leaves block executable qualification.')
@@ -26,7 +26,7 @@ export function admitGraphExecutionClosure(draft:MatrixDraft,target:string,input
    else{const b=bindings[0];operations.push(b);if(!b.inputSchema||!b.outputSchema||!b.verifierId||!/^.+\.v[1-9][0-9]*$/.test(b.id)||!/^.+\.v[1-9][0-9]*$/.test(b.verifierId))issue(id,'contract-unavailable','Typed input, output, and independent versioned verifier are required.')
     else if(!inputs.has(id)||!b.validate(inputs.get(id)))issue(id,'invalid-input','Required leaf has no valid exact typed input.')}
   }
-  for(const c of r[3])visit(c);for(const p of r[5])visit(p);if(r[4])visit(r[4])
+  const edges=[...r[3],...r[5],...(r[4]?[r[4]]:[])];for(let i=edges.length-1;i>=0;i--)stack.push(edges[i])}
  }
  visit(target);return {target,requiredIds,operations,issues,admitted:issues.length===0&&operations.length>0}
 }

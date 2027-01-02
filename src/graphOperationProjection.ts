@@ -37,3 +37,90 @@ export async function readGraphOperationProjection(ctx:{owner:string;draft:Matri
   check();return nodes
  }finally{archive.close()}
 }
+// Read-only qualified observation. It never binds, runs, repairs or qualifies the inspected target.
+import {matrixDraftRows,matrixScope,validateMatrixDraft} from './matrixGraphDraft'
+import {canonicalMatrixContract} from './graphs/canonicalContracts'
+import {resolveReusableGraphBinding,type ReusableGraphOperation} from './graphExecutionAdmission'
+import {canonicalJson,sha256} from './releaseProtocol'
+export const GRAPH_BINDING_DIAGNOSIS='ourstudio.graph-binding-diagnosis.v1' as const
+type Descriptor={id:string;inputSchema:string;outputSchema:string;verifierId:string}
+type FixedDescriptor=Descriptor&{leaf:string}
+const versioned=(v:string)=>/^[-A-Za-z0-9_.]+\.v[1-9][0-9]*$/.test(v)
+function descriptor(d:Descriptor){return {operationId:d.id,inputSchema:d.inputSchema,outputSchema:d.outputSchema,verifierId:d.verifierId}}
+const validDescriptor=(d:Descriptor)=>[d.id,d.inputSchema,d.outputSchema,d.verifierId].every(versioned)
+type PublicBinding=ReturnType<typeof descriptor>
+type BindingStatus='compound-or-alias'|'contract-unavailable'|'missing-declaration'|'ambiguous-declaration'|'unregistered-operation'|'ambiguous-operation'|'bound-input-not-admitted'
+export type GraphBindingDiagnosisInput={schema:typeof GRAPH_BINDING_DIAGNOSIS;leaf:string;target:string}
+export type GraphBindingDiagnosis={schema:'ourstudio.graph-binding-diagnosis-result.v1';ownerScope:string;revision:number;graphDigest:string;diagnosisLeaf:string;target:string;status:BindingStatus;missingFields:string[];declaredOperationIds:string[];binding:PublicBinding|null;exactReferences:{id:string;binding:PublicBinding}[];targetExecuted:false;targetQualified:false;graphChanged:false;sourceChanged:false;publishAuthorized:false}
+export function validGraphBindingDiagnosisInput(v:unknown):v is GraphBindingDiagnosisInput{
+ return !!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')==='leaf,schema,target'&&(v as GraphBindingDiagnosisInput).schema===GRAPH_BINDING_DIAGNOSIS&&typeof (v as GraphBindingDiagnosisInput).leaf==='string'&&/^[A-Za-z0-9_:-]{1,128}$/.test((v as GraphBindingDiagnosisInput).leaf)&&typeof (v as GraphBindingDiagnosisInput).target==='string'&&/^[A-Za-z0-9_:-]{1,128}$/.test((v as GraphBindingDiagnosisInput).target)
+}
+type Context={ownerScope:string;diagnosisLeaf:string;fixed:readonly FixedDescriptor[];registry:readonly ReusableGraphOperation[]}
+function exactFacts(draft:MatrixDraft,target:string,c:Context){
+ if(!validateMatrixDraft(draft)||!/^[a-f0-9]{64}$/.test(c.ownerScope)||target===c.diagnosisLeaf||matrixScope(target,draft)!=='protected'||matrixScope(c.diagnosisLeaf,draft)!=='protected')throw Error('Choose a separate exact same-owner protected diagnosis target.')
+ const rows=matrixDraftRows(draft),row=rows.find(r=>r[0]===target),observer=rows.find(r=>r[0]===c.diagnosisLeaf)
+ if(!row||!observer||observer[3].length||observer[4]||resolveReusableGraphBinding(draft,c.diagnosisLeaf,c.registry).operation.id!==GRAPH_BINDING_DIAGNOSIS)throw Error('Exact atomic diagnosis leaf unavailable.')
+ const records=new Map([...draft.records,...draft.overrides].map(r=>[r.id,r])),contract=records.get(target)??canonicalMatrixContract(target)
+ const missingFields=['purpose','inputs','outputs','checks'].filter(k=>!contract||(k==='purpose'?!contract.purpose.trim():!(contract[k as 'inputs'|'outputs'|'checks'].length)))
+ const declarations=(id:string)=>draft.records.find(r=>r.id===id)?.checks.filter(s=>s.startsWith('operation:')).map(s=>s.slice(10))??[]
+ function known(id:string){
+  const ref=rows.find(r=>r[0]===id);if(!ref||ref[3].length||ref[4]||matrixScope(id,draft)!=='protected')return null
+  const fixed=c.fixed.filter(o=>o.leaf===id)
+  if(fixed.length===1&&c.fixed.filter(o=>o.id===fixed[0].id).length===1&&validDescriptor(fixed[0]))return descriptor(fixed[0])
+  if(fixed.length)return null
+  try{const op=resolveReusableGraphBinding(draft,id,c.registry).operation;return descriptor(op)}catch{return null}
+ }
+ return {row,missingFields,declaredOperationIds:declarations(target),known,exactReferences:row[5].flatMap(id=>{const binding=known(id);return binding?[{id,binding}]:[]})}
+}
+export async function diagnoseGraphBinding(draft:MatrixDraft,input:GraphBindingDiagnosisInput,c:Context):Promise<GraphBindingDiagnosis>{
+ if(!validGraphBindingDiagnosisInput(input)||input.leaf!==c.diagnosisLeaf)throw Error('Exact diagnosis input required.')
+ const {row,missingFields,declaredOperationIds,known,exactReferences}=exactFacts(draft,input.target,c),binding=known(input.target),fixed=c.fixed.filter(o=>o.leaf===input.target)
+ let status:BindingStatus
+ if(row[3].length||row[4])status='compound-or-alias'
+ else if(binding)status='bound-input-not-admitted'
+ else if(fixed.length>1||fixed.length===1&&c.fixed.filter(o=>o.id===fixed[0].id).length!==1)status='ambiguous-operation'
+ else if(fixed.length===1)status='contract-unavailable'
+ else if(declaredOperationIds.length>1)status='ambiguous-declaration'
+ else if(!declaredOperationIds.length)status='missing-declaration'
+ else{const matches=c.registry.filter(o=>o.id===declaredOperationIds[0]);status=matches.length>1?'ambiguous-operation':matches.length===0?'unregistered-operation':'contract-unavailable'}
+ return {schema:'ourstudio.graph-binding-diagnosis-result.v1',ownerScope:c.ownerScope,revision:draft.revision,graphDigest:await sha256(JSON.stringify(draft)),diagnosisLeaf:c.diagnosisLeaf,target:input.target,status,missingFields,declaredOperationIds,binding,exactReferences,targetExecuted:false,targetQualified:false,graphChanged:false,sourceChanged:false,publishAuthorized:false}
+}
+/** Independent fresh graph lookup and exact status recomputation. Existing resolver
+ * independently admits positive known declarations; missing records never turn green. */
+export async function verifyGraphBindingDiagnosis(draft:MatrixDraft,input:GraphBindingDiagnosisInput,c:Context,result:unknown){
+ try{
+  const actual=await diagnoseGraphBinding(draft,input,c)
+  if(canonicalJson(result)!==canonicalJson(actual))return false
+  if(actual.binding&&actual.status!=='bound-input-not-admitted')return false
+  if(actual.status==='bound-input-not-admitted'&&!actual.binding)return false
+  if(actual.binding&&!c.fixed.some(o=>o.leaf===input.target)){
+   const exact=resolveReusableGraphBinding(draft,input.target,c.registry).operation
+   if(canonicalJson(descriptor(exact))!==canonicalJson(actual.binding))return false
+  }
+  return true
+ }catch{return false}
+}
+/** Register only through the trusted compiled owner-local operation registry.
+ * An actual authored diagnostic card must explicitly declare this operation.
+ * The target is a separate original leaf, not a newly invented binding. */
+export function graphBindingDiagnosisOperation(args:{ownerScope:string;fixed:readonly FixedDescriptor[];registry:()=>readonly ReusableGraphOperation[];readDraft:()=>Promise<MatrixDraft>;current:()=>boolean}):ReusableGraphOperation{
+ const check=(s:AbortSignal)=>{if(s.aborted||!args.current())throw Error('Owner diagnosis scope changed.')}
+ const context=(leaf:string):Context=>({ownerScope:args.ownerScope,diagnosisLeaf:leaf,fixed:args.fixed,registry:args.registry()})
+ return {id:GRAPH_BINDING_DIAGNOSIS,inputSchema:GRAPH_BINDING_DIAGNOSIS,outputSchema:'ourstudio.graph-binding-diagnosis-result.v1',verifierId:'ourstudio.graph-binding-diagnosis-verifier.v1',validateInput:validGraphBindingDiagnosisInput,
+  execute:async(v,s)=>{check(s);if(!validGraphBindingDiagnosisInput(v))throw Error('Exact diagnosis input required.');const d=await args.readDraft();check(s);return diagnoseGraphBinding(d,v,context(v.leaf))},
+  verify:async(v,out,s)=>{check(s);if(!validGraphBindingDiagnosisInput(v))return false;const fresh=await args.readDraft();check(s);return verifyGraphBindingDiagnosis(fresh,v,context(v.leaf),out)}
+ }
+}
+
+export async function observeUnboundGraphLeaf(draft:MatrixDraft,target:string,run:(id:string,input:unknown,mode:'run'|'check')=>Promise<{receipt:{receiptDigest:string;graphDigest:string;revision:number;operationId:string};output:unknown;input?:unknown}|null>,pin:()=>Promise<void>,report:(s:string)=>void){
+ const observers=draft.records.filter(r=>r.id!==target&&r.requires.length===0&&r.checks.includes('operation:'+GRAPH_BINDING_DIAGNOSIS))
+ if(observers.length!==1){report('A separate qualified binding diagnosis leaf is required.');return}
+ const leaf=observers[0].id,input={schema:GRAPH_BINDING_DIAGNOSIS,leaf,target}
+ const digest=await sha256(JSON.stringify(draft)),match=(r:Awaited<ReturnType<typeof run>>)=>!!r&&r.receipt.graphDigest===digest&&r.receipt.revision===draft.revision&&r.receipt.operationId===GRAPH_BINDING_DIAGNOSIS&&/^[a-f0-9]{64}$/.test(r.receipt.receiptDigest)&&JSON.stringify(r.input)===JSON.stringify(input)
+ await pin();let saved=await run(leaf,null,'check')
+ if(!match(saved)){report('Dojo assigned exact binding diagnosis '+target+'.');await run(leaf,input,'run');await pin();saved=await run(leaf,null,'check')}
+ if(!match(saved)||!saved)throw Error('Exact diagnosis receipt missing.')
+ const result=saved.output as GraphBindingDiagnosis
+ if(result.target!==target||result.diagnosisLeaf!==leaf||result.targetExecuted!==false||result.targetQualified!==false)throw Error('Diagnosis target differs.')
+ await pin();report('Verified binding diagnosis '+target+' · '+result.status+' · '+saved.receipt.receiptDigest+'. Original error remains blocked.')
+}
