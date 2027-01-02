@@ -147,3 +147,16 @@ export function graphScopeObservationOperations(c:ObservationContext):ReusableGr
  verify:async(v,out,signal)=>{if(!observationInput(v,id))return false;try{const d=await pinned(v,signal),result=await observationOutput(v,d,c,true);await pinned(v,signal);return canonicalJson(out)===canonicalJson(result)}catch{return false}}
  }))
 }
+
+/** Receipt integrity and objective completion are distinct. A valid negative
+ * source-grounding observation remains readable but cannot satisfy a required
+ * resolved-source target or release a dependent operation. */
+export function sourceGroundingObjectiveBlocker(operationId:string,output:unknown):string|null{
+ if(operationId!=='ourstudio.source-target-grounding.v1')return null
+ const r=output as {schema?:unknown;status?:unknown;total?:unknown;choices?:unknown;next?:unknown;sourceChanged?:unknown;workerStarted?:unknown;compileAuthorized?:unknown;publishAuthorized?:unknown}|null
+ if(!r||r.schema!=='ourstudio.source-target-grounding-result.v1'||!Number.isSafeInteger(r.total)||!Array.isArray(r.choices)||r.sourceChanged!==false||r.workerStarted!==false||r.compileAuthorized!==false||r.publishAuthorized!==false)return 'Exact source target outcome unavailable.'
+ if(r.status==='grounded'&&r.total===1&&r.choices.length===1&&r.next==='review-qualified-recipe-or-declare-missing-capability')return null
+ if(r.status==='missing'&&r.total===0&&r.choices.length===0&&r.next==='select-exact-target')return 'Exact source target missing. Select a reviewed source target.'
+ if(r.status==='ambiguous'&&Number(r.total)>1&&r.choices.length===Math.min(Number(r.total),20)&&r.next==='select-exact-target')return 'Exact source target ambiguous. Select one reviewed source target.'
+ return 'Exact source target outcome unavailable.'
+}

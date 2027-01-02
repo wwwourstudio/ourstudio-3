@@ -53,3 +53,38 @@ export function createLocalSourceModuleCreationQualifier(deps:string,readManifes
   }catch{return null}finally{temp.close()}
  }
 }
+
+/** Separate data-only compiler lane. Requires a real authenticated full native
+ * manifest, current owner/Matrix pin and separately approved review port. No route
+ * or startup opt-in is implicit; no source or production write authority. */
+export function createLocalCuratedGlslMetadataQualifier(deps:string,readManifest:()=>Promise<ExactSourceManifest|null>,readTrustedMatrixPin:()=>Promise<{ownerScope:string;matrixRevision:number;matrixDigest:string}|null>,readApprovedReview:NonNullable<import('../sourceAssemblyFiles.ts').CuratedGlslMetadataContext['readApprovedReview']>,materialize=materializeCanonicalSource){
+ return async(raw:unknown,signal:AbortSignal):Promise<import('../sourceAssemblyFiles.ts').CuratedGlslMetadataCompileReceipt|null>=>{
+  if(process.platform!=='darwin'||signal.aborted||!raw||typeof raw!=='object'||!Array.isArray((raw as {files?:unknown}).files))return null
+  const {prepareCuratedGlslMetadataAssets,verifyReviewedCuratedGlslMetadataAssets,validCuratedGlslMetadataCompileReceipt}=await import('../sourceAssemblyFiles.ts')
+  const c=structuredClone(raw) as import('../sourceAssemblyFiles.ts').CuratedGlslMetadataCandidate
+  const readState=async()=>{const [m,pin]=await Promise.all([readManifest(),readTrustedMatrixPin()]);if(!m||!pin||signal.aborted)throw Error('Authenticated native source or owner Matrix pin unavailable.');return {...pin,sourceRevision:m.revision,sourceTree:m.tree,files:m.files}}
+  const ctx={current:()=>!signal.aborted,signal,readFullSourceState:readState,readApprovedReview}
+  try{
+   if(!await verifyReviewedCuratedGlslMetadataAssets(c,ctx))return null
+   const manifest=await readManifest();if(!manifest||manifest.revision!==c.sourceRevision||manifest.tree!==c.sourceTree||signal.aborted||sha(JSON.stringify([...manifest.files].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0)))!==c.baseManifestDigest)return null
+   const temp=await materialize(manifest,deps,signal);if(!temp)return null
+   try{
+    if(!verifyExactLocalSource(temp.root,manifest)||signal.aborted)return null
+    const src=join(temp.root,'src'),dir=join(src,'glslStudyData'),{mkdirSync}=await import('node:fs');if(realpathSync(src)!==src||!lstatSync(src).isDirectory()||lstatSync(src).isSymbolicLink())return null
+    mkdirSync(dir,{mode:0o700})
+    if(realpathSync(dir)!==dir||!lstatSync(dir).isDirectory()||lstatSync(dir).isSymbolicLink())return null
+    for(const f of c.files){if(signal.aborted||!f.path.startsWith('src/glslStudyData/')||dirname(join(temp.root,f.path))!==dir)return null;const bytes=Buffer.from(f.content,'utf8');if(sha(f.content)!==f.sha256||blob(bytes)!==f.blob)return null;writeFileSync(join(temp.root,f.path),bytes,{flag:'wx',mode:0o644})}
+    const files=[...manifest.files,...c.files.map(f=>({path:f.path,sha:f.blob,mode:f.mode}))].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0),candidateManifest={...manifest,files}
+    if(!verifyExactLocalSource(temp.root,candidateManifest)||signal.aborted)return null
+    const lock=readFileSync(join(temp.root,'package-lock.json'));if(!lock.equals(readFileSync(join(dirname(deps),'package-lock.json'))))return null
+    const pkg=JSON.parse(lock.toString('utf8')),compiler=JSON.parse(readFileSync(join(deps,'typescript/package.json'),'utf8')),tsc=realpathSync(join(deps,'typescript/bin/tsc'))
+    if(pkg.packages?.['node_modules/typescript']?.version!==compiler.version||compiler.bin?.tsc!=='./bin/tsc'||!tsc.startsWith(realpathSync(deps)+'/')||!lstatSync(tsc).isFile())return null
+    const result=await runLocalNoEmit(temp.root,deps,tsc,signal);if(!result||signal.aborted||!verifyExactLocalSource(temp.root,candidateManifest))return null
+    if(!await verifyReviewedCuratedGlslMetadataAssets(c,ctx))return null
+    const parsed=parseSourceCompilerOutput(result.code,result.stdout,result.stderr);if(!parsed)return null
+    const receipt:import('../sourceAssemblyFiles.ts').CuratedGlslMetadataCompileReceipt={schema:'ourstudio.curated-glsl-metadata-compile.v1',ownerScope:c.ownerScope,candidateDigest:c.candidateDigest,matrixRevision:c.matrixRevision,matrixDigest:c.matrixDigest,sourceRevision:c.sourceRevision,sourceTree:c.sourceTree,baseManifestDigest:c.baseManifestDigest,manifestDigest:sha(JSON.stringify(files)),createdManifestDigest:sha(JSON.stringify(c.files.map(f=>[f.path,f.blob,f.sha256,f.mode]))),createdFiles:81,...parsed,outputDigest:sha(result.stdout+'\0'+result.stderr),sourceChanged:false,indexReachable:false,publishAuthorized:false}
+    return await validCuratedGlslMetadataCompileReceipt(receipt,c)?receipt:null
+   }finally{temp.close()}
+  }catch{return null}
+ }
+}

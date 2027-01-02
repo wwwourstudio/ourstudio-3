@@ -1,7 +1,7 @@
 import {withLocalMatrixLease} from './localMatrixPolicy'
 import {runDisposableNeoWorker} from './neoWorkerPool'
 import {verifyTutorialReference,type TutorialReferenceReceipt} from './neoTutorialReference'
-import {sha256} from './releaseProtocol'
+import {sha256,canonicalJson} from './releaseProtocol'
 import {loadSkillStudyQueue,saveSkillStudyQueue,addSkillReference,retainTutorialReference,tutorialStudyGraph} from './neoSkillStudyQueue'
 import {discoverDojoSkill} from './neoSkillClient'
 import {composeNeoTechnique,renderNeoTechnique,validNeoTechnique} from './neoTechnique'
@@ -56,3 +56,51 @@ export async function applyVerifiedHeroTrace(site:Site,pageId:string,scope:strin
 }
 
 export function requestedHeroTraceInBrief(text:string){return /\b(?:with|using|include|add)\s+(?:the\s+)?(?:verified\s+)?(?:ghost[ -]trails?|hero trace)\b/i.test(text)&&!/\b(?:no|without|exclude)\s+(?:ghost[ -]trails?|hero trace)\b/i.test(text)}
+
+/** Read-only handoff for dedicated shader component intent, not a renderer or a
+ * general static component leaf. Ports are provided by authenticated trusted
+ * controller, never by chat JSON. Prior verifier must replay actual qualified
+ * evidence before returning it; a receipt checksum alone is not authority. */
+export type ShaderIntentScope={ownerId:string;projectId:string;revision:number}
+type ReviewedShaderPin={dependencies:[];renderPasses:1;repository:string;revision:string;path:string;referenceBlob:string;referenceSha256:string;license:'MIT';licenseSha256:string;reviewReceiptDigest:string;normalizedSha256:string}
+type ShaderWitness={width:number;height:number;time:number;pixelDigest:string;opaquePixels:number}
+export type ShaderQualification={schema:'ourstudio.shader-visual-qualification.v1';scope:ShaderIntentScope;siteDigest:string;sourcePin:ReviewedShaderPin;normalizedSha256:string;controls:number[];witnesses:ShaderWitness[];verifierWitnessDigest:string;receiptDigest:string;localPreviewOnly:true;sourceChanged:false;publishAuthorized:false}
+type ShaderSelection={studyId:string;repository:string;revision:string;tree:string;path:string;blob:string;size:number;referenceSha256:string;licenseSha256:string;reviewReceiptDigest:string;normalizedSha256:string;rights:'approved';dependencies:[];renderPasses:1;dependenciesDigest:string}
+type ShaderSiteSelection={scope:ShaderIntentScope;siteDigest:string;graphDigest:string;pageId:string;permission:'local-preview';approvedDeviceCompute:true}
+export type ShaderIntentRequest={schema:'ourstudio.reviewed-shader-component-request.v1';studyId:string;qualificationDigest:string;componentName:string}
+export type TrustedShaderIntentPorts={
+ readCurrent:()=>Promise<ShaderSiteSelection|null>
+ readReviewedSelection:(studyId:string,site:ShaderSiteSelection,signal:AbortSignal)=>Promise<ShaderSelection|null>
+ readVerifiedQualification:(receiptDigest:string,scope:ShaderIntentScope,signal:AbortSignal)=>Promise<ShaderQualification|null>
+}
+const shaderSha=(x:unknown):x is string=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
+const shaderGitSha=(x:unknown):x is string=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x)
+const shaderExact=(x:unknown,keys:string)=>Boolean(x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===keys.split(',').sort().join(','))
+const shaderSame=(a:unknown,b:unknown)=>canonicalJson(a)===canonicalJson(b)
+function validShaderSiteSelection(x:ShaderSiteSelection|null):x is ShaderSiteSelection{
+ return !!x&&shaderExact(x,'scope,siteDigest,graphDigest,pageId,permission,approvedDeviceCompute')&&shaderExact(x.scope,'ownerId,projectId,revision')&&/^[A-Za-z0-9_-]{1,128}$/.test(x.scope.ownerId)&&/^[A-Za-z0-9_-]{1,128}$/.test(x.scope.projectId)&&Number.isSafeInteger(x.scope.revision)&&x.scope.revision>=0&&shaderSha(x.siteDigest)&&shaderSha(x.graphDigest)&&/^[A-Za-z0-9_-]{1,128}$/.test(x.pageId)&&x.permission==='local-preview'&&x.approvedDeviceCompute===true
+}
+function validShaderSelection(s:ShaderSelection|null,studyId:string):s is ShaderSelection{
+ return !!s&&shaderExact(s,'studyId,repository,revision,tree,path,blob,size,referenceSha256,licenseSha256,reviewReceiptDigest,normalizedSha256,rights,dependencies,renderPasses,dependenciesDigest')&&s.studyId===studyId&&/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(s.repository)&&shaderGitSha(s.revision)&&shaderGitSha(s.tree)&&shaderGitSha(s.blob)&&Number.isSafeInteger(s.size)&&s.size>0&&s.size<=262144&&/^(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.glsl$/.test(s.path)&&!s.path.split('/').some(p=>p==='.'||p==='..')&&[s.referenceSha256,s.licenseSha256,s.reviewReceiptDigest,s.normalizedSha256,s.dependenciesDigest].every(shaderSha)&&s.rights==='approved'&&Array.isArray(s.dependencies)&&s.dependencies.length===0&&s.renderPasses===1
+}
+async function verifyShaderQualificationForIntent(q:ShaderQualification|null,site:ShaderSiteSelection,s:ShaderSelection,digest:string){
+ if(!q||!shaderExact(q,'schema,scope,siteDigest,sourcePin,normalizedSha256,controls,witnesses,verifierWitnessDigest,receiptDigest,localPreviewOnly,sourceChanged,publishAuthorized')||q.schema!=='ourstudio.shader-visual-qualification.v1'||q.receiptDigest!==digest||!shaderSame(q.scope,site.scope)||q.siteDigest!==site.siteDigest||q.normalizedSha256!==s.normalizedSha256||q.localPreviewOnly!==true||q.sourceChanged!==false||q.publishAuthorized!==false)return false
+ const expected:ReviewedShaderPin={dependencies:[],renderPasses:1,repository:s.repository,revision:s.revision,path:s.path,referenceBlob:s.blob,referenceSha256:s.referenceSha256,license:'MIT',licenseSha256:s.licenseSha256,reviewReceiptDigest:s.reviewReceiptDigest,normalizedSha256:s.normalizedSha256}
+ if(!shaderSame(q.sourcePin,expected)||!Array.isArray(q.controls)||q.controls.length!==4||!q.controls.every(x=>Number.isFinite(x)&&x>=-1&&x<=1)||!Array.isArray(q.witnesses)||q.witnesses.length!==2)return false
+ for(let i=0;i<2;i++){const w=q.witnesses[i];if(!shaderExact(w,'width,height,time,pixelDigest,opaquePixels')||w.width!==(i?96:64)||w.height!==64||w.time!==i||w.opaquePixels!==w.width*w.height||!shaderSha(w.pixelDigest))return false}
+ const {receiptDigest,...body}=q
+ return q.verifierWitnessDigest===await sha256(canonicalJson(q.witnesses))&&receiptDigest===await sha256(canonicalJson(body))
+}
+export async function prepareReviewedShaderComponentIntent(request:ShaderIntentRequest,ports:TrustedShaderIntentPorts,signal:AbortSignal){
+ if(signal.aborted||!shaderExact(request,'schema,studyId,qualificationDigest,componentName')||request.schema!=='ourstudio.reviewed-shader-component-request.v1'||typeof request.studyId!=='string'||request.studyId.length>200||!/^glsl-study:[A-Za-z0-9_.:-]+$/.test(request.studyId)||!shaderSha(request.qualificationDigest)||typeof request.componentName!=='string'||!/^[A-Z][A-Za-z0-9]{0,45}$/.test(request.componentName))throw Error('Exact selected reviewed shader intent required.')
+ const site=await ports.readCurrent()
+ if(!validShaderSiteSelection(site)||signal.aborted)throw Error('Current approved local site preview unavailable.')
+ const selected=await ports.readReviewedSelection(request.studyId,site,signal)
+ if(!validShaderSelection(selected,request.studyId)||selected.dependenciesDigest!==await sha256(canonicalJson([]))||signal.aborted)throw Error('Exact reviewed shader source and rights unavailable.')
+ const q=await ports.readVerifiedQualification(request.qualificationDigest,site.scope,signal)
+ if(!await verifyShaderQualificationForIntent(q,site,selected,request.qualificationDigest)||signal.aborted)throw Error('Verified shader qualification does not match the selected site and reviewed study.')
+ const freshSite=await ports.readCurrent(),freshSelection=await ports.readReviewedSelection(request.studyId,site,signal)
+ if(signal.aborted||!shaderSame(site,freshSite)||!shaderSame(selected,freshSelection)||!q)throw Error('Current site or authorized source selection changed; no intent retained.')
+ const body={schema:'ourstudio.reviewed-shader-component-intent.v1' as const,scope:site.scope,siteDigest:site.siteDigest,graphDigest:site.graphDigest,pageId:site.pageId,componentName:request.componentName,studyId:selected.studyId,sourcePin:q.sourcePin,tree:selected.tree,blob:selected.blob,dependenciesDigest:selected.dependenciesDigest,qualificationDigest:q.receiptDigest,controls:q.controls,verifierWitnessDigest:q.verifierWitnessDigest,status:'review-required-renderer-binding-unverified' as const,sourceChanged:false as const,graphChanged:false as const,publishAuthorized:false as const}
+ return {...body,intentDigest:await sha256(canonicalJson(body))}
+}

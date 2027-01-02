@@ -35,6 +35,13 @@ export function CompactAdminTask({label,state,run,stepDetails,archived=false}:{l
  const status=archived?'Archived':failed?'Failed':working?'Working':verified?'Verified':state==='blocked'?'Blocked':'Planned'
  return <div className="min-w-0 os-fade-up motion-reduce:animate-none"><button type="button" aria-expanded={expanded} title={label} onClick={()=>setExpanded(v=>!v)} className="flex min-h-8 w-full min-w-0 items-center gap-1.5 px-2 py-1 text-left hover:bg-white/5 focus-visible:outline focus-visible:outline-white"><span aria-hidden="true" className="grid size-3.5 shrink-0 place-items-center text-muted">{expanded?'−':'+'}</span><span className="min-w-0 flex-1 truncate text-[11px] font-medium text-white">{label}</span><span className="shrink-0 text-[10px] tabular-nums text-muted">{done}/{total}</span><span className={'shrink-0 rounded-full px-1.5 py-0.5 text-[9px] '+(failed&&!archived?'bg-red-400/10 text-red-300':working&&!archived?'bg-white/10 text-white':verified&&!archived?'bg-emerald-400/10 text-emerald-300':'bg-white/5 text-muted')}>{status}</span></button>{expanded&&<div className="min-w-0 border-t border-white/5 px-2 py-2 os-fade-up motion-reduce:animate-none"><p className="mb-1 break-words text-[11px] font-medium text-white">{label}</p><ThinkingTodo run={run} stepDetails={stepDetails}/></div>}</div>
 }
+/** A compile can qualify only the exact assembly observed in its run. Older
+ * compile-only histories remain readable; no source or transcript is changed. */
+export function sourceTraceWithAssemblyIdentity(trace:SourceLeafEvent|undefined,assembly:SourceLeafEvent|undefined){
+ if(trace?.kind!=='compile'||trace.state!=='verified'||!assembly||assembly.kind!=='assembly'||assembly.runId!==trace.runId||assembly.revision!==trace.revision)return trace
+ if(assembly.state==='verified'&&typeof assembly.candidateDigest==='string'&&/^[a-f0-9]{64}$/.test(assembly.candidateDigest)&&assembly.candidateDigest===trace.candidateDigest)return trace
+ const {productionBuild:_,...rest}=trace;return {...rest,state:'blocked' as const,message:'Compile receipt does not match the observed verified assembly candidate. Release blocked.'}
+}
 export function sourceTraceProductionBuild(trace:SourceLeafEvent|undefined){return trace?.kind==='compile'&&trace.state==='verified'&&trace.candidateDigest&&trace.compilerOutputDigest&&validCandidateProductionBuild(trace.productionBuild,{candidateDigest:trace.candidateDigest,outputDigest:trace.compilerOutputDigest,status:'clean'})?trace.productionBuild:null}
 export function sourceCompileAssistantPresentation(trace:SourceLeafEvent|undefined,base:import('./StudioAssistant').AssistantPresentation):import('./StudioAssistant').AssistantPresentation{if(trace?.kind!=='compile'||trace.state!=='verified')return base;const build=sourceTraceProductionBuild(trace);return {...base,state:build?.status==='verified'?'verified':build?.status==='failed'?'failed':'blocked',phase:build?.status==='verified'?'Production build verified':build?.status==='failed'?'Production build failed':'Production build not verified'}}
 /** Use only a matching checked candidate receipt to enrich historical presentation; no history mutation. */
@@ -73,7 +80,9 @@ export function deriveDojoReplyProgress(events:readonly SourceLeafEvent[],active
  if(exact.some(e=>e.kind==='leaf')&&!roots.size)return null
  type Step={id:string;state:SourceLeafEvent['state']}
  const steps=new Map<string,Step>([...roots].map(([id])=>[id,{id,state:'planned'}]))
- for(const e of exact.slice(first)){
+ let assembly:SourceLeafEvent|undefined
+ for(const observed of exact.slice(first)){
+  const e=sourceTraceWithAssemblyIdentity(observed,assembly)!;if(e.kind==='assembly')assembly=e
   const original=e.kind==='leaf'
   if(original&&(!roots.has(e.id)||e.message.includes(' · scoped subleaf ')))continue
   const id=original?e.id:e.kind+':'+e.id,prior=steps.get(id)

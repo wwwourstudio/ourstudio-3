@@ -12,7 +12,7 @@ import {auth} from './firebase'
 import {ownerCiImportRecipe,ownerCiStaticRecipe,ownerCiClassRecipe,matchingOwnerCiRecipe,ownerCiRequestIdentity,validOwnerCiDispatchRequest,type OwnerCiDispatchRequest} from './ownerSourceCi'
 import {ownerCiImportPath} from './ownerCiImport'
 import type {SourceLabelRequest} from './dojoSourceLabelRequest'
-import {sourcePublishId,readExactSourcePublish,validOwnerSourcePublishRequest,type OwnerSourcePublishRequest,type OwnerSourcePublishRun} from './ownerSourcePublish'
+import {sourcePublishId,readExactSourcePublish,validOwnerSourcePublishRequest,ownerSourcePublishReservationQuery,readExactSourcePublishAbsence,type OwnerSourcePublishReservationRead,type OwnerSourcePublishRequest,type OwnerSourcePublishRun} from './ownerSourcePublish'
 import type {OwnerCiRun} from './server/githubOwnerCi'
 const endpoint='http://127.0.0.1:8796/api/admin/source-ci'
 const validStates=['reserved','accepted-not-confirmed','queued','running','checks-passed','checks-failed','candidate-branch-verified','unknown']
@@ -96,5 +96,18 @@ export async function readOwnerCiReservation(user:User,run:OwnerCiRun,signal:Abo
  if(!response.ok)return {kind:'unavailable'}
  const result=readRun(await response.json(),run.base,run.requestId),current=result&&requestFromRun(result)
  return result&&current&&ownerCiRequestIdentity(current)===ownerCiRequestIdentity(bound)?{kind:'existing',run:result}:{kind:'unavailable'}
+ }catch{return {kind:'unavailable'}}
+}
+
+/** Strict automatic-release readback only. Older runtimes or generic 404s
+ * fail closed; this function never sends a publish POST. */
+export async function readOwnerSourcePublishReservation(user:User,r:OwnerSourcePublishRequest,signal:AbortSignal):Promise<OwnerSourcePublishReservationRead>{
+ const current=()=>auth.currentUser===user&&user.emailVerified&&!signal.aborted
+ if(!validOwnerSourcePublishRequest(r)||!current())return {kind:'unavailable'}
+ try{
+  const pid=await sourcePublishId(r),response=await request(user,'/publish?'+ownerSourcePublishReservationQuery(r,pid),{method:'GET'},signal)
+  if(response.status===404){const absence=await readExactSourcePublishAbsence(await response.json(),r);return absence&&current()?{kind:'absent',publishId:absence.publishId}:{kind:'unavailable'}}
+  if(!response.ok)return {kind:'unavailable'}
+  const saved=await readExactSourcePublish(await response.json(),r);return saved&&current()?{kind:'existing',run:saved}:{kind:'unavailable'}
  }catch{return {kind:'unavailable'}}
 }

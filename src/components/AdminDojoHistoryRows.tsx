@@ -3,7 +3,7 @@ import type {User} from 'firebase/auth'
 import {NaturalGraphPlanCard} from './NaturalGraphPlanCard'
 import type {useNaturalGraphReview} from './useNaturalGraphReview'
 import {AdminDojoRowEvidence} from './AdminDojoRowEvidence'
-import {DojoMessageOutcome,TechnicalQuestion,plainDojoReply,traceWithCompileReceipt,sourceCompileAssistantPresentation,type Row} from './AdminDojoPresentation'
+import {DojoMessageOutcome,TechnicalQuestion,plainDojoReply,traceWithCompileReceipt,sourceTraceWithAssemblyIdentity,sourceCompileAssistantPresentation,type Row} from './AdminDojoPresentation'
 import {Assistant,sourceAssistantPresentation} from './StudioAssistant'
 import {ChatHistoryRollup} from './ChatHistoryRollup'
 import {protectedChatRollup} from '../chatHistoryRollup'
@@ -11,7 +11,7 @@ import {protectedChatRollup} from '../chatHistoryRollup'
 type EvidenceProps=Pick<Parameters<typeof AdminDojoRowEvidence>[0],'memoryReady'|'archive'|'getCurrent'|'onSourceLabelRequest'|'onSourceImportRequest'|'onDiagnosticCandidate'>
 type Props=EvidenceProps&{rows:Row[];ownerGraphUser?:User;busy:boolean;draftPending:boolean;graphReview:ReturnType<typeof useNaturalGraphReview>;send:(text:string)=>Promise<void>;onClarify:(text:string)=>void}
 export function AdminDojoHistoryRows({rows:originalRows,compileReceipt,ownerGraphUser,busy,draftPending,graphReview,send,onClarify,memoryReady,archive,getCurrent,onSourceLabelRequest,onSourceImportRequest,onDiagnosticCandidate,activeRun}:Props&{activeRun?:string;compileReceipt?:import('../dojoSourceLeafPlan').LeafCompileReceipt|null}){
- const rows=useMemo(()=>originalRows.map(row=>{const trace=traceWithCompileReceipt(row.trace,compileReceipt);return trace===row.trace?row:{...row,trace}}),[originalRows,compileReceipt])
+ const rows=useMemo(()=>{const assemblies=new Map<string,NonNullable<Row['trace']>>();return originalRows.map(row=>{const enriched=traceWithCompileReceipt(row.trace,compileReceipt),key=enriched?enriched.runId+'\0'+enriched.revision:'',trace=sourceTraceWithAssemblyIdentity(enriched,assemblies.get(key));if(trace?.kind==='assembly')assemblies.set(key,trace);return trace===row.trace?row:{...row,trace}})},[originalRows,compileReceipt])
  const [expanded,setExpanded]=useState(false),rollup=useMemo(()=>ownerGraphUser&&memoryReady?protectedChatRollup(rows):null,[rows,ownerGraphUser,memoryReady])
  const runs=useMemo(()=>{const by=new Map<string,{events:NonNullable<Row['trace']>[];last:number}>();rows.forEach((r,i)=>{const t=r.trace;if(!t)return;const key=t.runId+':'+t.revision,run=by.get(key)??{events:[],last:i};run.events.push(t);run.last=i;by.set(key,run)});return by},[rows])
  const progressFor=(row:Row,i:number)=>{const t=row.trace;if(!t)return undefined;const key=t.runId+':'+t.revision,run=runs.get(key);return run&&run.last===i&&key!==activeRun?{events:run.events,active:false}:undefined}

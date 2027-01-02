@@ -56,3 +56,46 @@ export function createLocalMixedSourceAssemblyCompiler(deps:string,readManifest:
 /** Separate native lane. Current private Matrix and site remain verified by the
  * authorized browser; only child receipts cross the owner loopback boundary. */
 export function createLocalBrowserReviewedMixedCompiler(deps:string,readManifest:()=>Promise<ExactSourceManifest|null>,materialize=materializeCanonicalSource){return async(owner:string,assembly:MixedSourceAssembly,signal:AbortSignal,current:()=>boolean)=>{const approve=async()=>current()&&!signal.aborted?{digest:assembly.digest,ownerScope:sha(owner)}:null;const scope=async()=>({owner,site:null as never,readDraft:async()=>{throw Error('Private Matrix remains in browser.')},current});return createLocalMixedSourceAssemblyCompiler(deps,readManifest,approve,scope,materialize,true)(assembly,signal)}}
+
+/** Fixed curated data+loader candidate: actual independently reviewed data receipt,
+ * four verified Neo source artifacts, full current source/owner Matrix and explicit
+ * new-loader review. No route is implicitly configured; no publication. */
+export function createLocalCuratedGlslLoaderCompiler(deps:string,readManifest:()=>Promise<ExactSourceManifest|null>,readTrustedMatrixPin:()=>Promise<{ownerScope:string;matrixRevision:number;matrixDigest:string}|null>,readDataReview:NonNullable<import('../sourceAssemblyFiles.ts').CuratedGlslMetadataContext['readApprovedReview']>,readTrustedDataReceipt:(digest:string)=>Promise<unknown>,readLoaderReview:NonNullable<import('../mixedSourceAssemblyProof.ts').GlslLoaderContext['readApprovedLoaderReview']>,materialize=materializeCanonicalSource){
+ return async(raw:import('../mixedSourceAssemblyProof.ts').GlslLoaderCandidate,workers:import('../runDojoModuleCreation.ts').GlslLoaderWorkerReceipt[],signal:AbortSignal):Promise<import('../mixedSourceAssemblyProof.ts').GlslLoaderCompileReceipt|null>=>{
+  if(process.platform!=='darwin'||signal.aborted||!raw||Buffer.byteLength(JSON.stringify(raw))>512000)return null
+  const c=structuredClone(raw),workerRows=structuredClone(workers),manifest=await readManifest();if(!manifest||manifest.revision!==c.data?.sourceRevision||manifest.tree!==c.data?.sourceTree)return null
+  const {verifyReviewedCuratedGlslLoader,validCuratedGlslLoaderCompileReceipt}=await import('../mixedSourceAssemblyProof.ts'),{verifyCuratedGlslLoaderWorkers}=await import('../runDojoModuleCreation.ts')
+  if(!await verifyCuratedGlslLoaderWorkers(c,workerRows))return null
+  const temp=await materialize(manifest,deps,signal);if(!temp)return null
+  try{
+   if(!verifyExactLocalSource(temp.root,manifest)||signal.aborted)return null
+   const graph=buildExactSourceModuleGraph(temp.root,manifest,signal);if(!graph)return null
+   const sourcePorts:MixedSourceScope['sourcePorts']={snapshot:async()=>({revision:manifest.revision,tree:manifest.tree,files:manifest.files.map(f=>({path:f.path,blob:f.sha}))}),file:async(s,p)=>{const f=manifest.files.find(v=>v.path===p);if(!f||s.revision!==manifest.revision||s.tree!==manifest.tree)throw Error('Exact loader source missing.');const b=readFileSync(join(temp.root,p)),text=b.toString('utf8');if(blob(b)!==f.sha||!Buffer.from(text).equals(b))throw Error('Exact source bytes changed.');return {schema:'ourstudio.protected-source-file.v1',path:p,revision:s.revision,tree:s.tree,blob:f.sha,text}}}
+   const readFullSourceState=async()=>{const [m,p]=await Promise.all([readManifest(),readTrustedMatrixPin()]);if(!m||!p||signal.aborted)throw Error('Current native owner Matrix unavailable.');return {...p,sourceRevision:m.revision,sourceTree:m.tree,files:m.files}}
+   const ctx={current:()=>!signal.aborted,signal,readFullSourceState,readApprovedReview:readDataReview,readTrustedDataReceipt,readApprovedLoaderReview:readLoaderReview,graph,sourcePorts}
+   if(!await verifyReviewedCuratedGlslLoader(c,ctx))return null
+   const src=join(temp.root,'src'),dir=join(src,'glslStudyData'),{mkdirSync}=await import('node:fs');if(realpathSync(src)!==src||!lstatSync(src).isDirectory()||lstatSync(src).isSymbolicLink())return null
+   const lock=readFileSync(join(temp.root,'package-lock.json'));if(!lock.equals(readFileSync(join(dirname(deps),'package-lock.json'))))return null
+   const pkg=JSON.parse(lock.toString('utf8')),compiler=JSON.parse(readFileSync(join(deps,'typescript/package.json'),'utf8')),tsc=realpathSync(join(deps,'typescript/bin/tsc'))
+   if(pkg.packages?.['node_modules/typescript']?.version!==compiler.version||compiler.bin?.tsc!=='./bin/tsc'||!tsc.startsWith(realpathSync(deps)+'/')||!lstatSync(tsc).isFile())return null
+   const frozenState=sha(JSON.stringify(await readFullSourceState())),changed=new Map<string,string>();mkdirSync(dir,{mode:0o700});if(realpathSync(dir)!==dir||lstatSync(dir).isSymbolicLink())return null
+   for(const f of [...c.data.files,...c.modules]){const data=f.path.startsWith('src/glslStudyData/'),absolute=join(temp.root,f.path),bytes=Buffer.from(f.content);if(signal.aborted||dirname(absolute)!==(data?dir:src)||sha(f.content)!==f.sha256||blob(bytes)!==f.blob||!data&&sourceSizeIssueForText(f.path,null,f.content))return null;writeFileSync(absolute,bytes,{flag:'wx',mode:0o644})}
+   for(const e of c.importers.edits){const ev=c.files.find(f=>f.path===e.path),text=readFileSync(join(temp.root,e.path),'utf8'),candidate=text.slice(0,e.start)+e.replacement+text.slice(e.end);if(!ev||sha(text.slice(e.start,e.end))!==e.beforeSha256||sha(candidate)!==ev.afterSha256||blob(Buffer.from(candidate))!==ev.afterBlob||sourceSizeIssueForText(e.path,text,candidate))return null;writeFileSync(join(temp.root,e.path),candidate);changed.set(e.path,ev.afterBlob)}
+   const files=[...manifest.files.map(f=>changed.has(f.path)?{...f,sha:changed.get(f.path)!}:f),...[...c.data.files,...c.modules].map(f=>({path:f.path,sha:f.blob,mode:f.mode}))].sort(cmp),candidateManifest={...manifest,files}
+   if(!verifyExactLocalSource(temp.root,candidateManifest)||signal.aborted)return null
+   const after=buildExactSourceModuleGraph(temp.root,candidateManifest,signal);if(!after)return null
+   const core=after.files.find(f=>f.path==='src/glslStudyIndex.ts'),page=after.files.find(f=>f.path==='src/glslStudyPageReader.ts')
+   if(!core||!page||core.syntax!=='parsed'||page.syntax!=='parsed'||core.unresolved.length||page.unresolved.length||core.externalImports?.length||page.externalImports?.length||core.imports.some(p=>p!=='src/axiomSiteInstance.ts')||page.imports.join()!=='src/glslStudyIndex.ts')return null
+   for(const e of c.importers.edits){const old=graph.files.find(f=>f.path===e.path),now=after.files.find(f=>f.path===e.path),allow=e.path==='src/components/NeoSkillLibraryPanel.tsx'?['src/glslStudyPageReader.ts','src/glslStudyIndex.ts']:['src/glslStudyIndex.ts','src/glslStudyPageReader.ts','src/firebaseOwnerAdminGraph.ts','src/matrixGraphDraftStore.ts','src/axiomSiteInstance.ts'];if(!old||!now||now.syntax!=='parsed'||!now.imports.includes('src/glslStudyPageReader.ts')||now.imports.some(p=>!old.imports.includes(p)&&!allow.includes(p))||now.externalImports?.some(p=>!old.externalImports?.includes(p))||now.unresolved.some(p=>!old.unresolved.includes(p)))return null}
+   const result=await runLocalNoEmit(temp.root,deps,tsc,signal);if(!result||signal.aborted||!verifyExactLocalSource(temp.root,candidateManifest))return null
+   const parsed=parseSourceCompilerOutput(result.code,result.stdout,result.stderr);if(!parsed)return null
+   const receipt:import('../mixedSourceAssemblyProof.ts').GlslLoaderCompileReceipt={schema:'ourstudio.curated-glsl-loader-compile.v1',candidateDigest:c.digest,dataCandidateDigest:c.data.candidateDigest,ownerScope:c.data.ownerScope,matrixRevision:c.data.matrixRevision,matrixDigest:c.data.matrixDigest,sourceRevision:manifest.revision,sourceTree:manifest.tree,manifestDigest:sha(JSON.stringify(files)),workerDigest:sha(JSON.stringify(workerRows)),createdFiles:83,...parsed,outputDigest:sha(result.stdout+'\0'+result.stderr),sourceChanged:false,indexReachable:false,publishAuthorized:false}
+   if(!await validCuratedGlslLoaderCompileReceipt(receipt,c))return null
+   const build=receipt.status==='clean'?await import('./isolatedSourceChecks.ts').then(m=>m.runConfinedCandidateBuild(temp.root,deps,candidateManifest,c,receipt,signal)):null
+   const review=await readLoaderReview(),dataReview=await readDataReview(),dataReceipt=await readTrustedDataReceipt(c.data.candidateDigest)
+   if(signal.aborted||sha(JSON.stringify(await readFullSourceState()))!==frozenState||!verifyExactLocalSource(temp.root,candidateManifest)||review?.candidateDigest!==c.digest||review.ownerScope!==c.data.ownerScope||review.matrixDigest!==c.data.matrixDigest||review.sourceRevision!==manifest.revision||review.sourceTree!==manifest.tree||dataReview?.candidateDigest!==c.data.candidateDigest||dataReview.ownerScope!==c.data.ownerScope||dataReview.matrixDigest!==c.data.matrixDigest||dataReview.sourceRevision!==manifest.revision||dataReview.sourceTree!==manifest.tree||JSON.stringify(dataReceipt)!==JSON.stringify(c.dataReceipt))return null
+   const output={...receipt,...(build?{productionBuild:build}:{})}
+   return await validCuratedGlslLoaderCompileReceipt(output,c)?output:null
+  }catch{return null}finally{temp.close()}
+ }
+}
