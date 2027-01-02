@@ -45,6 +45,84 @@ export function resolveReusableGraphBinding(draft:MatrixDraft,id:string,registry
  const operation=candidates[0],versioned=(s:string)=>/^[-A-Za-z0-9_.]+\.v[1-9][0-9]*$/.test(s);if(![operation.id,operation.inputSchema,operation.outputSchema,operation.verifierId].every(versioned)||typeof operation.execute!=='function'||typeof operation.verify!=='function'||typeof operation.validateInput!=='function')throw Error('Typed operation or independent verifier unavailable.')
  return {leaf:id,operation,prerequisiteIds:[...row[5]]}
 }
+/** A source-pinned declaration review is not execution or permission.
+ * Only compiled observation descriptors can match; graph prose cannot create code. */
+type RegistryReviewDescriptor={id:string;inputSchema:string;outputSchema:string;verifierId:string}
+type RegistrationDiagnosis={ownerScope:string;revision:number;graphDigest:string;target:string;status:string;targetExecuted:false;targetQualified:false;graphChanged:false;sourceChanged:false;publishAuthorized:false}
+type VerifiedRegistrationDiagnosis={receipt:{receiptDigest:string;graphDigest:string;revision:number;operationId:string};input?:unknown;output:unknown}
+export type BindingRegistrationContext={ownerScope:string;target:string;diagnosisLeaf:string;diagnosisReceiptDigest:string;graph:SourceModuleGraph;readDraft:()=>Promise<MatrixDraft>;readSourceMain:()=>Promise<string>;readVerifiedDiagnosis:()=>Promise<VerifiedRegistrationDiagnosis|null>;current:()=>boolean}
+const registrationVersion=(v:unknown):v is string=>typeof v==='string'&&/^[-A-Za-z0-9_.]+\.v[1-9][0-9]*$/.test(v)
+const registrationHex=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)
+export async function reviewMissingGraphBinding(c:BindingRegistrationContext){
+ const {target,graph}=c,check=()=>{if(!c.current())throw Error('Owner binding review scope changed.')};check()
+ const [source,scope,protocol,compiled]=await Promise.all([import('./sourceModuleGraph'),import('./matrixGraphDraft'),import('./releaseProtocol'),import('./matrixGraphCommands')]) as unknown as [typeof import('./sourceModuleGraph'),typeof import('./matrixGraphDraft'),typeof import('./releaseProtocol'),{REUSABLE_BINDING_CONTRACTS?:readonly RegistryReviewDescriptor[];isObservationBinding?:(id:string)=>boolean}]
+ const draft=await c.readDraft(),sourceMain=await c.readSourceMain(),verified=await c.readVerifiedDiagnosis();check()
+ const graphDigest=await protocol.sha256(JSON.stringify(draft)),diagnosis=verified?.output as RegistrationDiagnosis|undefined,expectedInput={schema:'ourstudio.graph-binding-diagnosis.v1',leaf:c.diagnosisLeaf,target}
+ const receipt=verified?.receipt;if(!diagnosis||!receipt||receipt.operationId!==expectedInput.schema||receipt.receiptDigest!==c.diagnosisReceiptDigest||receipt.graphDigest!==graphDigest||receipt.revision!==draft.revision||protocol.canonicalJson(verified?.input)!==protocol.canonicalJson(expectedInput))throw Error('Exact independently reverified diagnosis receipt required.')
+ if(!scope.validateMatrixDraft(draft)||!registrationHex(c.ownerScope)||!registrationHex(c.diagnosisReceiptDigest)||diagnosis.ownerScope!==c.ownerScope||diagnosis.revision!==draft.revision||diagnosis.graphDigest!==graphDigest||diagnosis.target!==target||diagnosis.targetExecuted!==false||diagnosis.targetQualified!==false||diagnosis.graphChanged!==false||diagnosis.sourceChanged!==false||diagnosis.publishAuthorized!==false||!source.validSourceModuleGraph(graph)||!graph.complete||graph.revision!==sourceMain)throw Error('Current independently verified diagnosis and complete exact source audit required.')
+ const authored=draft.records.find(r=>r.id===target),row=scope.matrixDraftRows(draft).find(r=>r[0]===target)
+ if(!row||row[3].length||row[4]||scope.matrixScope(target,draft)!=='protected')throw Error('Select one existing protected atomic non-alias leaf.')
+ const {canonicalMatrixContract}=await import('./graphs/canonicalContracts'),contract=authored??draft.overrides.find(r=>r.id===target)??canonicalMatrixContract(target),record={label:row[1],purpose:contract?.purpose??'',inputs:contract?.inputs??[],outputs:contract?.outputs??[],checks:contract?.checks??[],requires:[...row[5]]}
+ const sourceAnchor=(path:string,name:string)=>{
+  const file=graph.files.find(f=>f.path===path&&f.syntax==='parsed'),matches=file?.functions.filter(f=>f.name===name&&f.parent===null)??[]
+  if(!file||matches.length!==1)throw Error('Exact operation registry source anchor missing: '+name)
+  const f=matches[0];return {id:f.id,path,blob:file.blob,start:f.start,end:f.end,beforeSha256:f.sha256}
+ }
+ const anchors=[sourceAnchor('src/graphOperationDagPlan.ts','createAuthoredOperationRegistry'),sourceAnchor('src/matrixGraphCommands.ts','assertReusableBindingRegistry'),sourceAnchor('src/matrixGraphDraft.ts','verifyBindingDeclarationDelta'),sourceAnchor('src/graphExecutionAdmission.ts','resolveReusableGraphBinding'),sourceAnchor('src/graphExecutionAdmission.ts','executeReusableGraphLeaf')]
+ const marker=(prefix:string)=>record.checks.filter(s=>s.startsWith(prefix)).map(s=>s.slice(prefix.length))
+ const operationIds=marker('operation:'),verifiers=marker('verifier:'),effects=marker('effect:')
+ const exactSchema=(values:string[])=>values.length===1&&registrationVersion(values[0])?values[0]:null
+ const inputSchema=exactSchema(record.inputs),outputSchema=exactSchema(record.outputs),verifierId=exactSchema(verifiers),effectScope=effects.length===1?effects[0]:null
+ const missing:string[]=[]
+ if(!record.purpose.trim())missing.push('single-responsibility purpose')
+ if(!inputSchema)missing.push('one versioned input schema')
+ if(!outputSchema)missing.push('one versioned output schema')
+ if(!verifierId)missing.push('one independent versioned verifier')
+ if(effectScope!=='read-only-observation')missing.push('explicit read-only-observation effect scope or separate approved effect adapter')
+ const catalog=compiled.REUSABLE_BINDING_CONTRACTS??[],isObservation=compiled.isObservationBinding??(()=>false),typedMatches=missing.length?[]:catalog.filter(d=>registrationVersion(d.id)&&d.inputSchema===inputSchema&&d.outputSchema===outputSchema&&d.verifierId===verifierId),genericObservationIds=['ourstudio.graph-blocked-leaf-observation.v1','ourstudio.graph-atomic-inventory.v1','ourstudio.graph-closure-pin.v1'],matching=typedMatches.filter(d=>isObservation(d.id)&&genericObservationIds.includes(d.id)),ambiguous=matching.length>1||matching.some(d=>catalog.filter(x=>x.id===d.id).length!==1)
+ const compatible=ambiguous?[]:matching
+ const canDeclare=Boolean(authored)&&diagnosis.status==='missing-declaration'&&operationIds.length===0&&compatible.length===1
+ const binding=canDeclare?{target,label:record.label,operationId:compatible[0].id,inputSchema:compatible[0].inputSchema,outputSchema:compatible[0].outputSchema,verifierId:compatible[0].verifierId,requires:[...record.requires]}:null
+ const status=canDeclare?'reuse-ready':ambiguous?'ambiguous':diagnosis.status==='bound-input-not-admitted'?'already-bound':'new-contract-required'
+ const requirements=status==='new-contract-required'?[...missing,...(!authored?['canonical leaf requires an explicitly qualified canonical adapter or a separate authored scoped leaf']:[]),...(typedMatches.length&&!matching.length?['existing scope-specific operation requires its own verified semantic target admission; schema equality alone cannot grant a binding']:[]),'compiled bounded executor and independent verifier at an exact reviewed source leaf','positive and negative qualification evidence on exact source candidate','actual trusted runtime catalog registration after qualification','separate owner-reviewed graph declaration']:missing
+ const body={schema:'ourstudio.binding-registration-review.v1' as const,ownerScope:c.ownerScope,revision:draft.revision,graphDigest,sourceRevision:graph.revision,sourceTree:graph.tree,target,diagnosisLeaf:c.diagnosisLeaf,diagnosisReceiptDigest:c.diagnosisReceiptDigest,diagnosisStatus:diagnosis.status,status,contract:{purpose:record.purpose,inputs:[...record.inputs],outputs:[...record.outputs],checks:[...record.checks],requires:[...record.requires],inputSchema,outputSchema,verifierId,effectScope,operationIds},anchors,compatible:compatible.map(d=>({...d})),requirements,declaration:binding?{revision:draft.revision,graphDigest,bindings:[binding]}:null,targetExecuted:false as const,targetQualified:false as const,graphChanged:false as const,sourceChanged:false as const,publishAuthorized:false as const}
+ check();const latest=await c.readDraft();if(await protocol.sha256(JSON.stringify(latest))!==graphDigest||await c.readSourceMain()!==sourceMain)throw Error('Graph or exact source changed during binding review.');check();return {...body,reviewDigest:await protocol.sha256(protocol.canonicalJson(body))}
+}
+export type BindingRegistrationReview=Awaited<ReturnType<typeof reviewMissingGraphBinding>>
+/** The owner must confirm the exact reviewed digest, then the existing independently
+ * verified graph-record CAS can consume this declaration. Unknown adapters cannot. */
+export async function admitBindingRegistrationReview(review:BindingRegistrationReview,confirmedDigest:string,current:BindingRegistrationContext){
+ const protocol=await import('./releaseProtocol'),fresh=await reviewMissingGraphBinding(current)
+ if(confirmedDigest!==review.reviewDigest||fresh.status!=='reuse-ready'||!fresh.declaration||protocol.canonicalJson(fresh)!==protocol.canonicalJson(review))throw Error('Registration review stale, ambiguous, unqualified or not confirmed.')
+ return fresh.declaration
+}
+/** The normal owner Matrix callback performs the independently checked Neo
+ * record proposal and encrypted CAS, and refreshes the existing editor/map. */
+export async function ownerBindingRegistrationChat(args:{user:import('firebase/auth').User;graph:SourceModuleGraph;sourceSite?:import('./builderData').Site;readTrustedBaselineDiagnostic?:(signal:AbortSignal)=>Promise<import('./ownerSourceDiagnostics').OwnerSourceDiagnostics>;target?:string;review?:BindingRegistrationReview;confirmedDigest?:string;current:()=>boolean;signal:AbortSignal;report:(s:string,speaker?:string)=>void;declare?:import('./naturalGraphPlannerChat').OwnerMatrixGraphCallback}){
+ const {user,graph,signal,report}=args,current=()=>args.current()&&!signal.aborted&&user.emailVerified
+ const [auth,storage,catalog,projection,client,matrix,protocol]=await Promise.all([import('./firebaseOwnerAdminGraph'),import('./matrixGraphDraftStore'),import('./graphOperationCatalog'),import('./graphOperationProjection'),import('./ownerSourceCiClient'),import('./matrixGraphDraft'),import('./releaseProtocol')])
+ if(!current()||!await auth.checkOwnerAdminGraphAccess(user)||!current())throw Error('Verified Super Admin scope required.')
+ const store=await storage.openMatrixDraftStore(user.uid,current,true),readDraft=store.read,readSourceMain=()=>client.readOwnerSourceMain(user,signal)
+ const effects=args.sourceSite?{sourceSite:args.sourceSite,graph,readTrustedBaselineDiagnostic:args.readTrustedBaselineDiagnostic}:undefined,run=(id:string,input:unknown,mode:'run'|'check')=>catalog.authoredGraphOperation(user,id,input,current,signal,mode,effects)
+ try{
+  const draft=await readDraft(),ownerScope=await protocol.sha256(user.uid),digest=await protocol.sha256(JSON.stringify(draft)),pin=async()=>{if(!current()||await protocol.sha256(JSON.stringify(await readDraft()))!==digest||!current())throw Error('Owner or Matrix changed.')}
+  if(!args.review){if(!args.target)throw Error('Exact authored leaf ID required.');let review:BindingRegistrationReview|undefined;await projection.observeUnboundGraphLeaf(draft,args.target,run,pin,report,{graph,readSourceMain,current,onReview:r=>{review=r}});await pin();return {kind:'review' as const,review}}
+  const review=args.review;if(!args.confirmedDigest||!args.declare||review.ownerScope!==ownerScope||review.revision!==draft.revision||review.graphDigest!==digest)throw Error('Current exact owner review and declaration callback required.')
+  const readVerifiedDiagnosis=()=>run(review.diagnosisLeaf,{receiptDigest:review.diagnosisReceiptDigest},'check')
+  const declaration=await admitBindingRegistrationReview(review,args.confirmedDigest,{ownerScope,target:review.target,diagnosisLeaf:review.diagnosisLeaf,diagnosisReceiptDigest:review.diagnosisReceiptDigest,graph,readDraft,readSourceMain,readVerifiedDiagnosis,current})
+  const command=matrix.parseMatrixGraphCommand('Declare graph bindings: '+JSON.stringify(declaration))
+  const delta=(matrix as unknown as {verifyBindingDeclarationDelta?:(before:MatrixDraft,after:MatrixDraft,command:unknown)=>boolean}).verifyBindingDeclarationDelta
+  if(!command||String(command.kind)!=='declare-bindings'||!delta)throw Error('Qualified batch declaration adapter unavailable; no binding changed.')
+  await pin();if(await readSourceMain()!==review.sourceRevision)throw Error('Source changed before declaration.');await pin()
+  const starts:string[]=[];const result=await args.declare(command,signal,id=>{starts.push(id);if(current())report('Observed graph-record Neo start · '+id+'.','Neo')})
+  const saved=await readDraft();if(!current()||starts.length!==1||saved.revision!==draft.revision+1||!delta(draft,saved,command))throw Error('Exact saved graph declaration could not be independently confirmed. Re-read the Matrix.')
+  if(await readSourceMain()!==review.sourceRevision||!current())throw Error('Declaration saved, but source scope changed. Re-audit before any target execution.')
+  if('message' in result)report(result.message,'Dojo')
+  else report('Exact graph-record receipt '+result.receiptDigest+' · encrypted Matrix revision '+result.revision+'.','Dojo')
+  report('Binding declared for '+review.target+'. Target has not executed or qualified. Source and release unchanged.')
+  return {kind:'saved' as const,review}
+ }finally{store.close()}
+}
 /** The caller supplies only compiled, authorized adapters and a verified receipt port; graph records supply exact data, not arbitrary code. */
 export async function executeReusableGraphLeaf(args:{owner:string;target:string;input:unknown;registry:readonly ReusableGraphOperation[];readDraft:()=>Promise<MatrixDraft>;current:()=>boolean;signal:AbortSignal;verifyPrerequisite:(id:string,graphDigest:string,ownerScope:string)=>Promise<string|null>;retain:(receipt:ReusableGraphReceipt,output:unknown)=>Promise<ReusableGraphReceipt>;onPhase?:(phase:'admit'|'neo'|'verifier'|'receipt'|'complete')=>void}){
  const {owner,target,input,registry,readDraft,current,signal,verifyPrerequisite,retain,onPhase}=args,check=()=>{if(!owner||!current()||signal.aborted)throw Error('Owner execution scope changed.')};check();onPhase?.('admit');const draft=await readDraft(),binding=resolveReusableGraphBinding(draft,target,registry),ownerScope=await sha(owner),graphDigest=await sha(JSON.stringify(draft)),exactInput=structuredClone(input);check();if(!binding.operation.validateInput(exactInput))throw Error('Invalid exact typed input for '+binding.operation.id)

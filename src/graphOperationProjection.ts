@@ -152,7 +152,7 @@ export function graphBindingDiagnosisOperation(args:{ownerScope:string;fixed:rea
  }
 }
 
-export async function observeUnboundGraphLeaf(draft:MatrixDraft,target:string,run:(id:string,input:unknown,mode:'run'|'check')=>Promise<{receipt:{receiptDigest:string;graphDigest:string;revision:number;operationId:string};output:unknown;input?:unknown}|null>,pin:()=>Promise<void>,report:(s:string)=>void){
+export async function observeUnboundGraphLeaf(draft:MatrixDraft,target:string,run:(id:string,input:unknown,mode:'run'|'check')=>Promise<{receipt:{receiptDigest:string;graphDigest:string;revision:number;operationId:string};output:unknown;input?:unknown}|null>,pin:()=>Promise<void>,report:(s:string)=>void,sourceReview?:{graph:SourceModuleGraph|null;readSourceMain:()=>Promise<string>;current:()=>boolean;onReview?:(review:import('./graphExecutionAdmission').BindingRegistrationReview)=>void}){
  const observers=draft.records.filter(r=>r.id!==target&&r.requires.length===0&&r.checks.includes('operation:'+GRAPH_BINDING_DIAGNOSIS))
  if(observers.length!==1){report('A separate qualified binding diagnosis leaf is required.');return}
  const leaf=observers[0].id,input={schema:GRAPH_BINDING_DIAGNOSIS,leaf,target}
@@ -163,6 +163,18 @@ export async function observeUnboundGraphLeaf(draft:MatrixDraft,target:string,ru
  const result=saved.output as GraphBindingDiagnosis
  if(result.target!==target||result.diagnosisLeaf!==leaf||result.targetExecuted!==false||result.targetQualified!==false)throw Error('Diagnosis target differs.')
  await pin();report('Verified binding diagnosis '+target+' · '+result.status+' · '+saved.receipt.receiptDigest+'. Original error remains blocked.')
+ if(sourceReview){
+  if(!sourceReview.graph){report('Audit source code for an exact source-pinned binding review. Original leaf remains blocked.');return}
+  const registration=await import('./graphExecutionAdmission'),readDraft=async()=>{await pin();return draft},readVerifiedDiagnosis=()=>run(leaf,{receiptDigest:saved!.receipt.receiptDigest},'check')
+  const review=await registration.reviewMissingGraphBinding({ownerScope:result.ownerScope,target,diagnosisLeaf:leaf,diagnosisReceiptDigest:saved.receipt.receiptDigest,graph:sourceReview.graph,readDraft,readSourceMain:sourceReview.readSourceMain,readVerifiedDiagnosis,current:sourceReview.current})
+  await pin();sourceReview.onReview?.(review)
+  report('Exact source-pinned binding review '+review.reviewDigest+' · '+review.status+'. No execution or declaration.')
+  report('Typed contract: '+(review.contract.inputSchema??'input schema missing')+' → '+(review.contract.outputSchema??'output schema missing')+' · verifier '+(review.contract.verifierId??'missing')+' · effect '+(review.contract.effectScope??'missing')+' · '+review.contract.requires.length+' prerequisites.')
+  if(!review.declaration)report('Exact registration source anchor: '+review.anchors[0].id+' · source '+review.sourceRevision+'. Independent verification and owner review remain required.')
+  if(review.declaration)report('One compatible existing observation: '+review.declaration.bindings[0].operationId+'. Declaration awaits explicit reviewed confirmation and independent graph CAS; no new capability inferred.')
+  else if(review.requirements.length)report('Missing contract: '+review.requirements.join('; ')+'. Original target remains blocked.')
+  return
+ }
  const {GRAPH_OPERATION_CATALOG}=await import('./graphOperationCatalog');await pin()
  const recipes=result.exactReferences.flatMap(ref=>GRAPH_OPERATION_CATALOG.filter(op=>op.leaf===ref.id&&op.id===ref.binding.operationId&&op.inputSchema===ref.binding.inputSchema&&op.outputSchema===ref.binding.outputSchema&&op.verifierId===ref.binding.verifierId&&op.state==='candidate-only'))
  if(recipes.length===1){const recipe=recipes[0];report('One referenced source recipe is registered: '+recipe.label+'. It is not a binding for this blocked leaf. Required input: '+recipe.input+'. Supply the exact typed input before using Run graph operation for '+recipe.leaf+'. No automatic source change.')}

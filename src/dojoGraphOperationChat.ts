@@ -13,7 +13,7 @@ import {checkOwnerAdminGraphAccess} from './firebaseOwnerAdminGraph'
 import {openMatrixDraftStore} from './matrixGraphDraftStore'
 import {openOwnerModuleCreationArchive} from './ownerModuleCreationArchive'
 import {runGraphBoundOperation} from './runGraphBoundOperation'
-export type GraphOperationChatOptions={sourceSite?:Site;expectedMatrixRevision?:number;onLeafEvent?:(event:SourceLeafEvent)=>void;onLeafCandidate?:(record:StoredLeafCandidate)=>void}
+export type GraphOperationChatOptions={sourceSite?:Site;expectedMatrixRevision?:number;onLeafEvent?:(event:SourceLeafEvent)=>void;onLeafCandidate?:(record:StoredLeafCandidate)=>void;onBindingReview?:(review:import('./graphExecutionAdmission').BindingRegistrationReview)=>void;readTrustedBaselineDiagnostic?:(signal:AbortSignal)=>Promise<import('./ownerSourceDiagnostics').OwnerSourceDiagnostics>}
 export async function executeGraphOperationChat(command:GraphOperationRequest,user:User,graph:SourceModuleGraph|null,current:()=>boolean,signal:AbortSignal,report:(message:string,speaker?:string)=>void,options:GraphOperationChatOptions={}){
  if(command.kind==='graph-operation-invalid'){report('Use Run graph operation: {"leaf":"exact graph ID","input":{...}} or Show graph operations. No worker assigned.');return}
  if(!current()||signal.aborted||!await checkOwnerAdminGraphAccess(user)||!current())throw Error('Super Admin scope unavailable.')

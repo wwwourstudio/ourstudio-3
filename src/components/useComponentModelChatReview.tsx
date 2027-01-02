@@ -28,11 +28,13 @@ const matches=(ctx:Context,binding:ComponentModelReviewBinding)=>scope(ctx)===bi
 
 /** Review state never enters the encrypted transcript or survives owner change.
  * Only the existing exact graph dispatch receives the confirmed typed request. */
-export function useComponentModelChatReview(context:Context){
+export function useComponentModelChatReview(context:Context,declareBinding?:import('../naturalGraphPlannerChat').OwnerMatrixGraphCallback,readTrustedBaselineDiagnostic?:GraphOperationChatOptions['readTrustedBaselineDiagnostic']){
  const mixed=useMixedSourceChatReview(context)
+ const registrationReviews=useRef(new Map<string,{user:User;review:import('../graphExecutionAdmission').BindingRegistrationReview}>())
  const latest=useRef(context);latest.current=context
  const [pending,setPending]=useState<{id:number;prompt:string;user:User;lane:'component-model'|'source-leaf-replacement'|'source-assembly'}|null>(null),[assemblyResult,setAssemblyResult]=useState<{id:number;record:StoredLeafCandidate}|null>(null),next=useRef(0),running=useRef(false)
- useEffect(()=>{setPending(old=>old?.user===context.user?old:null);setAssemblyResult(null)},[context.user])
+ useEffect(()=>{setPending(old=>old?.user===context.user?old:null);setAssemblyResult(null);registrationReviews.current.clear()},[context.user])
+ const rememberRegistration=(user:User,review:import('../graphExecutionAdmission').BindingRegistrationReview)=>{const map=registrationReviews.current;map.set(review.reviewDigest,{user,review});while(map.size>8)map.delete(map.keys().next().value!);if(review.declaration)latest.current.append({question:'',reply:'Confirm graph binding: '+review.reviewDigest,nodes:[]})}
  async function dispatchModuleCommand(command:Command,question:string,binding?:ComponentModelReviewBinding,onResult?:(saved:StoredLeafCandidate)=>void){
   const ctx=latest.current,user=ctx.user
   if(!user||!authorized(ctx)||!ctx.ready||ctx.busy||running.current||binding&&(!ctx.candidateReady||!matches(ctx,binding)))return false
@@ -44,9 +46,23 @@ export function useComponentModelChatReview(context:Context){
   const replacement=command.kind==='graph-operation-run'&&(command.leaf===SOURCE_LEAF_OPERATION_TARGET||command.leaf===DIAGNOSTIC_REPAIR_TARGET),sourceCompile=command.kind==='graph-operation-compile-source'||command.kind==='graph-operation-confirm-assembly'||command.kind==='graph-operation-repair-source'||command.kind==='graph-operation-run'&&command.leaf===CANDIDATE_REPAIR_TARGET
   if(sourceCompile)ctx.setLeafRunning(true)
   if(replacement){ctx.setLeafEvents([]);ctx.setLeafRunning(true);ctx.setLeafCandidate(null);ctx.setLeafBefore({});ctx.setLeafCompile(null)}
-  try{await import('../dojoModuleCreationChat').then(m=>m.executeModuleCreationChat(command,user,ctx.graph,current,c.signal,report,ctx.candidateReady,{expectedMatrixRevision:binding||command.kind==='graph-operation-review-assembly'||command.kind==='graph-operation-confirm-assembly'?ctx.revision:undefined,sourceSite:ctx.sourceSite,onLeafEvent:event=>{if(current()){latest.current.setLeafEvents(old=>[...old,event]);latest.current.append({question:'',speaker:event.speaker,reply:event.message,trace:event,nodes:[]})}},onLeafCandidate:saved=>{if(current()){latest.current.setLeafCandidate(saved.candidate);latest.current.setLeafBefore(saved.before);latest.current.setLeafCompile(saved.receipt??null);onResult?.(saved)}}}))}
+  try{await import('../dojoModuleCreationChat').then(m=>m.executeModuleCreationChat(command,user,ctx.graph,current,c.signal,report,ctx.candidateReady,{expectedMatrixRevision:binding||command.kind==='graph-operation-review-assembly'||command.kind==='graph-operation-confirm-assembly'?ctx.revision:undefined,sourceSite:ctx.sourceSite,readTrustedBaselineDiagnostic,onBindingReview:review=>{if(current())rememberRegistration(user,review)},onLeafEvent:event=>{if(current()){latest.current.setLeafEvents(old=>[...old,event]);latest.current.append({question:'',speaker:event.speaker,reply:event.message,trace:event,nodes:[]})}},onLeafCandidate:saved=>{if(current()){latest.current.setLeafCandidate(saved.candidate);latest.current.setLeafBefore(saved.before);latest.current.setLeafCompile(saved.receipt??null);onResult?.(saved)}}}))}
   catch(error){report(error instanceof Error?error.message:'Module candidate unavailable.')}
   finally{running.current=false;if(ctx.mounted.current&&ctx.controller.current===c){ctx.setBusy(false);if(replacement||sourceCompile)ctx.setLeafRunning(false)}}
+  return true
+ }
+ async function dispatchBindingReview(question:string,target?:string,digest?:string){
+  const ctx=latest.current,user=ctx.user
+  if(!user||!authorized(ctx)||!ctx.ready||ctx.busy||running.current||!ctx.graph){ctx.clearInput();ctx.append({question,reply:'Audit exact source in current Super Admin before reviewing a graph binding. No operation assigned.',nodes:[]});return true}
+  const prior=digest?registrationReviews.current.get(digest):undefined
+  if(digest&&(!prior||prior.user!==user||!declareBinding)){ctx.clearInput();ctx.append({question,reply:'Current exact binding review unavailable. Review that graph leaf again. No graph changed.',nodes:[]});return true}
+  running.current=true;ctx.clearInput();ctx.setPendingQuestion(question);const c=new AbortController();ctx.controller.current=c;ctx.setBusy(true)
+  const current=()=>authorized(latest.current)&&latest.current.user===user&&!c.signal.aborted&&latest.current.graph?.revision===ctx.graph!.revision&&latest.current.graph?.tree===ctx.graph!.tree
+  const report=(reply:string,speaker?:string)=>{if(current())latest.current.append({question:'',reply,speaker,nodes:[]})}
+  ctx.append({question,reply:digest?'Verifying the exact reviewed graph binding before declaration.':'Reading the exact dependency and qualified operation contracts. No graph or source change requested.',nodes:[]})
+  try{const m=await import('../graphExecutionAdmission'),result=await m.ownerBindingRegistrationChat({user,graph:ctx.graph,sourceSite:ctx.sourceSite,readTrustedBaselineDiagnostic,target,review:prior?.review,confirmedDigest:digest,current,signal:c.signal,report,declare:declareBinding});if(current()&&result.kind==='review'&&result.review)rememberRegistration(user,result.review);if(result.kind==='saved'&&digest)registrationReviews.current.delete(digest)}
+  catch(error){report(error instanceof Error?error.message:'Binding review or declaration unavailable.')}
+  finally{running.current=false;if(ctx.mounted.current&&ctx.controller.current===c)ctx.setBusy(false)}
   return true
  }
  function handle(command:Command,question:string){
@@ -69,6 +85,6 @@ export function useComponentModelChatReview(context:Context){
   const props={request:pending.prompt,scopeKey:scope(context),graph:context.graph,active:context.ready&&context.candidateReady&&Boolean(scope(context))&&authorized(context),busy:context.busy,current,onAudit,onConfirm,onCancel:()=>{setPending(null);latest.current.append({question:'',reply:replacement?'Source replacement review cancelled. No operation was requested.':'Component data review cancelled. No operation was requested.',nodes:[]})}}
   return replacement?<SourceLeafReviewCard key={pending.id} {...props} onInspect={context.onInspectSourceLeaf?id=>current()&&Boolean(latest.current.onInspectSourceLeaf?.(id)):undefined}/>:<ComponentModelReviewCard key={pending.id} {...props}/>
  }
- const route=(text:string,question:string)=>{const mixedResult=mixed.route(text,question);if(mixedResult){setPending(null);return mixedResult}if(/^fix[.!]?$/i.test(text.trim())&&pending?.lane==='source-assembly'&&assemblyResult?.id===pending.id&&assemblyResult.record.receipt?.candidateRepair&&!assemblyResult.record.candidateRepairLink){const digest=assemblyResult.record.receipt.candidateDigest;return dispatchModuleCommand({kind:'graph-operation-repair-source',digest},question,undefined,r=>setAssemblyResult({id:pending.id,record:r}))}const command=latest.current.user?parseModuleOrGraphOperationCommand(text):null;if(command)mixed.close();return command?Promise.resolve(handle(command,question)):null}
+ const route=(text:string,question:string)=>{const binding=text.trim().match(/^review graph binding:?\s+([A-Za-z0-9_:-]{1,128})$/i),confirm=text.trim().match(/^confirm graph binding:\s*([a-f0-9]{64})$/i);if(binding||confirm){mixed.close();setPending(null);return dispatchBindingReview(question,binding?.[1],confirm?.[1].toLowerCase())}const mixedResult=mixed.route(text,question);if(mixedResult){setPending(null);return mixedResult}if(/^fix[.!]?$/i.test(text.trim())&&pending?.lane==='source-assembly'&&assemblyResult?.id===pending.id&&assemblyResult.record.receipt?.candidateRepair&&!assemblyResult.record.candidateRepairLink){const digest=assemblyResult.record.receipt.candidateDigest;return dispatchModuleCommand({kind:'graph-operation-repair-source',digest},question,undefined,r=>setAssemblyResult({id:pending.id,record:r}))}const command=latest.current.user?parseModuleOrGraphOperationCommand(text):null;if(command)mixed.close();return command?Promise.resolve(handle(command,question)):null}
  return {route,review}
 }

@@ -12,7 +12,7 @@ if(String(command.kind)==='graph-operation-check')return import('./dojoGraphOper
 if(command.kind==='graph-operation-run'&&(/^matrix-draft-[a-f0-9-]{36}$/.test(command.leaf)||automatic)||command.kind==='graph-operation-check'){
 const c=await import('./graphOperationCatalog') as unknown as {authoredGraphOperation?:(u:User,target:string,input:unknown,current:()=>boolean,signal:AbortSignal,mode?:'run'|'check',historyEffects?:import('./sourceStyleBinding').HistoryTaskEffectContext)=>Promise<{receipt:{receiptDigest:string;graphDigest:string;revision:number;operationId:string};output:unknown;input?:unknown}|null>}
 if(c.authoredGraphOperation){const a=await import('./firebaseOwnerAdminGraph');if(!current()||signal.aborted||!user.emailVerified||!await a.checkOwnerAdminGraphAccess(user)||!current())throw Error('Super Admin scope unavailable.')
-const target=command.kind==='graph-operation-run'?command.leaf:command.target,s=await import('./matrixGraphDraftStore'),store=await s.openMatrixDraftStore(user.uid,current,true);try{const draft=await store.read(),gate=await import('./graphExecutionAdmission'),admission=gate.admitGraphExecutionClosure(draft,target,new Map());const {reusableBindingContract,isOriginalTaskBinding}=await import('./matrixGraphCommands'),declared=(id:string)=>{const checks=draft.records.find(r=>r.id===id)?.checks.filter(x=>x.startsWith('operation:'))??[];return checks.length===1&&!!reusableBindingContract(checks[0].slice(10))};const historyContext=graph&&options.sourceSite?{sourceSite:options.sourceSite,graph,onLeafEvent:options.onLeafEvent,onLeafCandidate:options.onLeafCandidate}:undefined;
+const target=command.kind==='graph-operation-run'?command.leaf:command.target,s=await import('./matrixGraphDraftStore'),store=await s.openMatrixDraftStore(user.uid,current,true);try{const draft=await store.read(),gate=await import('./graphExecutionAdmission'),admission=gate.admitGraphExecutionClosure(draft,target,new Map());const {reusableBindingContract,isOriginalTaskBinding,isDiagnosticBinding}=await import('./matrixGraphCommands'),declared=(id:string)=>{const checks=draft.records.find(r=>r.id===id)?.checks.filter(x=>x.startsWith('operation:'))??[];return checks.length===1&&!!reusableBindingContract(checks[0].slice(10))};const historyContext=graph&&options.sourceSite?{sourceSite:options.sourceSite,graph,onLeafEvent:options.onLeafEvent,onLeafCandidate:options.onLeafCandidate,readTrustedBaselineDiagnostic:options.readTrustedBaselineDiagnostic}:undefined;
 if(automatic&&(!declared(target)||draft.records.some(r=>r.parent===target))){
 const [matrix,dag,protocol,intent,planner]=await Promise.all([import('./matrixGraphDraft'),import('./dagKernel'),import('./releaseProtocol'),import('./protectedChatIntent'),import('./privateAdminTaskPlanner')])
 const run=c.authoredGraphOperation!,taskOp='ourstudio.owner-task-input.v1',lookupOp='ourstudio.catalog-lookup.v1'
@@ -28,7 +28,7 @@ const stop=(id:string,detail:string,reason:Issue['reason']='unverified-receipt')
 await pin()
 if(!by.has(target)||matrix.matrixScope(target,draft)!=='protected'){stop(target,'Select a protected Matrix branch.','wrong-scope');return}
 if(!draft.records.some(r=>r.id===target)&&by.get(target)?.[3].length===0&&admission.issues.some(i=>i.id===target&&i.reason==='unbound-leaf')){
- try{await (await import('./graphOperationProjection')).observeUnboundGraphLeaf(draft,target,(leaf,input,mode)=>run(user,leaf,input,current,signal,mode),pin,report)}catch{await pin();report('Exact binding diagnosis unavailable for '+target+'.')}
+ try{await (await import('./graphOperationProjection')).observeUnboundGraphLeaf(draft,target,(leaf,input,mode)=>run(user,leaf,input,current,signal,mode,historyContext),pin,report,{graph,readSourceMain:()=>import('./ownerSourceCiClient').then(m=>m.readOwnerSourceMain(user,signal)),current,onReview:options.onBindingReview})}catch{await pin();report('Exact binding diagnosis unavailable for '+target+'.')}
  stop(target,'Atomic binding unavailable; a referenced recipe does not qualify this leaf.','unbound-leaf');return
 }
 const unsupported=required.find(id=>{const row=by.get(id);return !row||row[4]||matrix.matrixScope(id,draft)!=='protected'})
@@ -79,11 +79,11 @@ const slot=async(f:()=>Promise<void>)=>{if(active>=4)await new Promise<void>(r=>
 for(const id of order){const op=operation(id),deps=by.get(id)![5];queued.set(id,(async()=>{
 if(op&&declared(id))await Promise.all(deps.map(d=>queued.get(d)))
 await slot(async()=>{await pin()
-if(!op||!declared(id)){try{await (await import('./graphOperationProjection')).observeUnboundGraphLeaf(draft,id,(leaf,input,mode)=>run(user,leaf,input,current,signal,mode),pin,report)}catch{await pin();report('Diagnosis unavailable for '+id)}block(id,'Atomic binding unavailable.','unbound-leaf');return}
+if(!op||!declared(id)){try{await (await import('./graphOperationProjection')).observeUnboundGraphLeaf(draft,id,(leaf,input,mode)=>run(user,leaf,input,current,signal,mode,historyContext),pin,report,{graph,readSourceMain:()=>import('./ownerSourceCiClient').then(m=>m.readOwnerSourceMain(user,signal)),current,onReview:options.onBindingReview})}catch{await pin();report('Diagnosis unavailable for '+id)}block(id,'Atomic binding unavailable.','unbound-leaf');return}
 const group=inheritedCompound(id);if(group){block(id,'Inherited compound group prerequisite not verified: '+group,'unverified-receipt');return}
 if(deps.some(dep=>!verified.has(dep))){block(id,'Missing predecessor receipt.');return}
 try{
-if(isOriginalTaskBinding(op))throw Error('Exact explicit reviewed original-task operation input required. No automatic execution.');const value=await typedInput(id,op);inputs.set(id,{op,value});await pin()
+if(isOriginalTaskBinding(op)||isDiagnosticBinding(op))throw Error('Exact explicit reviewed original-task or diagnostic observation input required. No automatic execution.');const value=await typedInput(id,op);inputs.set(id,{op,value});await pin()
 let saved=await inspect(id,op,value)
 if(!saved){report('Dojo assigned leaf '+id+' · '+op+'.');await run(user,id,value,current,signal,'run');await pin();saved=await inspect(id,op,value)}
 if(!saved)throw Error('Exact receipt unavailable.')

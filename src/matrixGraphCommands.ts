@@ -52,6 +52,20 @@ export function parseMatrixGraphManifest(bytes:ArrayBuffer):Extract<MatrixGraphC
 
 /** Shared compiled descriptors for the already implemented authored operations.
  * No graph payload supplies code, adapters, authority or verification results. */
+export const DIAGNOSTIC_TRANSITION_OPERATIONS={normalize:'ourstudio.normalize-diagnostic-identity.v1',origin:'ourstudio.disambiguate-diagnostic-origin.v1',range:'ourstudio.resolve-diagnostic-source-range.v1',fingerprint:'ourstudio.fingerprint-diagnostic-lineage.v1',baseline:'ourstudio.select-baseline-import-recipe.v1',candidate:'ourstudio.select-candidate-import-recipe.v1',unsupported:'ourstudio.identify-unsupported-diagnostic-contract.v1'} as const
+export const diagnosticLabels={normalize:['Normalize diagnostic identity','Identify exact prior diagnostic leaf'],origin:['Disambiguate source origin'],range:['Resolve source range against AST'],fingerprint:['Fingerprint failure lineage'],baseline:['Select unique baseline import repair'],candidate:['Select unique candidate import repair'],unsupported:['Identify unsupported diagnostic contract']} as const
+const diagnosticStages=Object.keys(DIAGNOSTIC_TRANSITION_OPERATIONS) as (keyof typeof DIAGNOSTIC_TRANSITION_OPERATIONS)[]
+const diagnosticBindingRules=[...diagnosticStages.map(stage=>({id:DIAGNOSTIC_TRANSITION_OPERATIONS[stage],labels:diagnosticLabels[stage] as readonly string[],prior:stage==='normalize'?null:DIAGNOSTIC_TRANSITION_OPERATIONS[stage==='origin'?'normalize':stage==='range'?'origin':stage==='fingerprint'?'range':'fingerprint']})),{id:'ourstudio.source-recipe-descriptor-match.v1',labels:['Match trusted adapter descriptor'],prior:null},{id:'ourstudio.source-candidate-identity-compare.v1',labels:['Compare candidate identities'],prior:null}]
+export const isDiagnosticBinding=(id:string)=>diagnosticBindingRules.some(r=>r.id===id)
+export function validDiagnosticBindingRecord(record:MatrixDraftRecord,operationId:string,prior?:MatrixDraftRecord,priorOperation?:string){
+ const rule=diagnosticBindingRules.find(r=>r.id===operationId)
+ if(!rule)return true
+ if(!rule.labels.some(label=>record.label==='Executable transition v2 - '+label)||!record.checks.includes('effect:read-only-observation')||record.requires.length!==(rule.prior?1:0))return false
+ if(!rule.prior)return true
+ const expected=diagnosticBindingRules.find(r=>r.id===rule.prior)
+ return Boolean(prior&&prior.id===record.requires[0]&&priorOperation===rule.prior&&prior.checks.includes('effect:read-only-observation')&&expected?.labels.some(label=>prior.label==='Executable transition v2 - '+label))
+}
+const diagnosticBindingDescriptors=diagnosticBindingRules.map(r=>({id:r.id,inputSchema:r.id,outputSchema:r.id.replace('.v1','-result.v1'),verifierId:r.id.replace('.v1','-verifier.v1')}))
 export const REUSABLE_BINDING_CONTRACTS=[
  {id:'ourstudio.catalog-lookup.v1',inputSchema:'ourstudio.catalog-lookup.v1',outputSchema:'ourstudio.catalog-lookup-result.v1',verifierId:'ourstudio.catalog-lookup-verifier.v1'},
  {id:'ourstudio.owner-task-input.v1',inputSchema:'ourstudio.owner-task-input-request.v1',outputSchema:'ourstudio.owner-task-input-receipt.v1',verifierId:'ourstudio.owner-task-input-verifier.v1'},
@@ -69,10 +83,11 @@ export const REUSABLE_BINDING_CONTRACTS=[
  {id:'ourstudio.history-task-dispatch-candidate.v1',inputSchema:'ourstudio.history-task-dispatch-candidate.v1',outputSchema:'ourstudio.history-task-dispatch-candidate-result.v1',verifierId:'ourstudio.history-task-dispatch-candidate-verifier.v1'},
  {id:'ourstudio.history-task-compile-candidate.v1',inputSchema:'ourstudio.history-task-compile-candidate.v1',outputSchema:'ourstudio.history-task-compile-candidate-result.v1',verifierId:'ourstudio.history-task-compile-candidate-verifier.v1'},
  {id:'ourstudio.history-task-rollup.v1',inputSchema:'ourstudio.history-task-rollup.v1',outputSchema:'ourstudio.history-task-rollup-result.v1',verifierId:'ourstudio.history-task-rollup-verifier.v1'},
+...diagnosticBindingDescriptors,
 ] as const
 export type BindingDeclaration={target:string;label:string;operationId:string;inputSchema:string;outputSchema:string;verifierId:string;requires:string[]}
 export type BindingDeclarationBatch={kind:'declare-bindings';revision:number;graphDigest:string;bindings:BindingDeclaration[]}
-export const isObservationBinding=(operationId:string)=>['ourstudio.graph-blocked-leaf-observation.v1','ourstudio.graph-atomic-inventory.v1','ourstudio.graph-closure-pin.v1','ourstudio.graph-blocker-classification.v1','ourstudio.neo-logical-leaf-identity.v1','ourstudio.neo-leaf-readiness.v1','ourstudio.original-task-identity.v1','ourstudio.original-task-input-readback.v1','ourstudio.original-task-source-recipe.v1','ourstudio.history-task-rollup.v1'].includes(operationId)
+export const isObservationBinding=(operationId:string)=>['ourstudio.graph-blocked-leaf-observation.v1','ourstudio.graph-atomic-inventory.v1','ourstudio.graph-closure-pin.v1','ourstudio.graph-blocker-classification.v1','ourstudio.neo-logical-leaf-identity.v1','ourstudio.neo-leaf-readiness.v1','ourstudio.original-task-identity.v1','ourstudio.original-task-input-readback.v1','ourstudio.original-task-source-recipe.v1','ourstudio.history-task-rollup.v1'].includes(operationId)||isDiagnosticBinding(operationId)
 export function reusableBindingContract(operationId:string){const matches=REUSABLE_BINDING_CONTRACTS.filter(r=>r.id===operationId);return matches.length===1?matches[0]:null}
 export function validBindingDeclarationBatch(x:unknown):x is BindingDeclarationBatch{
  if(!object(x)||Object.keys(x).sort().join(',')!=='bindings,graphDigest,kind,revision'||x.kind!=='declare-bindings'||!Number.isSafeInteger(x.revision)||Number(x.revision)<0||typeof x.graphDigest!=='string'||!/^[a-f0-9]{64}$/.test(x.graphDigest)||!Array.isArray(x.bindings)||x.bindings.length<1||x.bindings.length>100)return false
@@ -82,7 +97,7 @@ export function validBindingDeclarationBatch(x:unknown):x is BindingDeclarationB
 
 /** Check that every batch-admissible descriptor exists exactly once in the
  * actual compiled authored runtime registry. No fake registry or graph code. */
-export function assertReusableBindingRegistry(registry:readonly {id:string;inputSchema:string;outputSchema:string;verifierId:string;execute:unknown;verify:unknown;validateInput:unknown}[]){for(const d of REUSABLE_BINDING_CONTRACTS){const matches=registry.filter(r=>r.id===d.id);if(matches.length!==1||matches[0].inputSchema!==d.inputSchema||matches[0].outputSchema!==d.outputSchema||matches[0].verifierId!==d.verifierId||['execute','verify','validateInput'].some(k=>typeof matches[0][k as 'execute'|'verify'|'validateInput']!=='function'))throw Error('Compiled reusable declaration contract unavailable: '+d.id)}}
+export function assertReusableBindingRegistry(registry:readonly {id:string;inputSchema:string;outputSchema:string;verifierId:string;execute:unknown;verify:unknown;validateInput:unknown}[],diagnosticContextAvailable=false){for(const d of REUSABLE_BINDING_CONTRACTS){const matches=registry.filter(r=>r.id===d.id);if(!diagnosticContextAvailable&&isDiagnosticBinding(d.id)&&matches.length===0)continue;if(matches.length!==1||matches[0].inputSchema!==d.inputSchema||matches[0].outputSchema!==d.outputSchema||matches[0].verifierId!==d.verifierId||['execute','verify','validateInput'].some(k=>typeof matches[0][k as 'execute'|'verify'|'validateInput']!=='function'))throw Error('Compiled reusable declaration contract unavailable: '+d.id)}}
 
 /** Exact original-task chain; declaration of an effect does not approve its execution. */
 export const ORIGINAL_TASK_BINDING_CHAIN=[

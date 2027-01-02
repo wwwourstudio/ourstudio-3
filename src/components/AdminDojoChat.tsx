@@ -1,7 +1,7 @@
 import {AdminDojoWorkspaceView} from './AdminDojoWorkspaceView'
 import type {AdminDojoChatProps} from '../admin-dojo/chatProps'
 import {planDispatch} from '../admin-dojo/planDispatch'
-import type {SelectedStyleReview} from '../selectedSourceStyleReview'
+import type {SelectedSourceReview} from '../selectedSourceStyleReview'
 import {sourceStyleDispatch} from '../admin-dojo/sourceStyleDispatch'
 import {candidateDispatch} from '../admin-dojo/candidateDispatch'
 import {diagnosticDispatch} from '../admin-dojo/diagnosticDispatch'
@@ -37,7 +37,7 @@ async function request(token:Token,path:string,question?:string,signal?:AbortSig
 export {checkAdminAccess} from '../adminAccess'
 export function AdminDojoChat(props:AdminDojoChatProps){
  const {getToken,onClose,embedded=false,ownerGraphUser,matrixGraphRevision,runnerConnected=false,onSourceLabelRequest,onSourceImportRequest,onDiagnosticCandidate,sourceStatus,sourceJob,selectedSourceElement,selectedSourceVisual,selectedSourceInspectorOpen=false,onToggleSourceInspector,selectedSourceTab='content',onClearSourceSelection,onPrepareVisualSource,liveFault,observedMissing,onStressLeaf,onRepairFault,sourceSite,sourceDiagnosticsChanged,requestedDojo,acknowledgeDojo,onComponentGraphCreated,onNavigateView,onInspectSourceLeaf,activeView,ownerQueue,onMatrixGraphCommand,onMatrixGraphCheck,onConversationGraph}=props
- const selectedStyleReview=useRef<SelectedStyleReview|null>(null),latestSelectedSourceElement=useRef(selectedSourceElement);latestSelectedSourceElement.current=selectedSourceElement
+ const selectedStyleReview=useRef<SelectedSourceReview|null>(null),latestSelectedSourceElement=useRef(selectedSourceElement);latestSelectedSourceElement.current=selectedSourceElement
  const graphReview=useNaturalGraphReview(ownerGraphUser?.uid,matrixGraphRevision)
  const [pendingQuestion,setPendingQuestion]=useState('')
  const [auditProgress,setAuditProgress]=useState<Record<string,LocalGraphAuditProgress['phase']>>({})
@@ -60,7 +60,7 @@ export function AdminDojoChat(props:AdminDojoChatProps){
  const controller=useRef<AbortController|null>(null), mounted=useRef(false),scroll=useRef<HTMLDivElement>(null)
  const composer=useAdminDojoComposer({ownerGraphUser,input,setInput,setBusy,setRows,ready,busy,failed,mounted,selectedSourceElement,activeView,composerInput,send}),{attachment,setAttachmentNotice}=composer
  const {memoryReady,memoryStatus,setMemoryStatus,archiveRef}=useAdminDojoTranscript({ownerGraphUser,getToken,mounted,controller,mode,setReady,setFailed,setBusy,setRows,setModuleGraph,setEngineering,setDeviceState,setDeviceMessage,setLeafCandidate,setLeafBefore,setLeafCompile,rows,request,deviceRequest})
- const moduleReview=useComponentModelChatReview({user:ownerGraphUser,revision:matrixGraphRevision,graph:moduleGraph,ready:ready&&!failed&&!engineering,busy,candidateReady:Boolean(memoryReady&&sourceSite),mounted,controller,setBusy,append:row=>setRows(old=>[...old,row]),clearInput:()=>setInput(''),setPendingQuestion,sourceSite:sourceSite??undefined,onInspectSourceLeaf,setLeafEvents,setLeafRunning,setLeafCandidate,setLeafBefore,setLeafCompile})
+ const moduleReview=useComponentModelChatReview({user:ownerGraphUser,revision:matrixGraphRevision,graph:moduleGraph,ready:ready&&!failed&&!engineering,busy,candidateReady:Boolean(memoryReady&&sourceSite),mounted,controller,setBusy,append:row=>setRows(old=>[...old,row]),clearInput:()=>setInput(''),setPendingQuestion,sourceSite:sourceSite??undefined,onInspectSourceLeaf,setLeafEvents,setLeafRunning,setLeafCandidate,setLeafBefore,setLeafCompile},onMatrixGraphCommand,async signal=>{const receipt=rows.slice().reverse().find(row=>row.sourceDiagnostics)?.sourceDiagnostics;if(!receipt||signal.aborted||!ownerGraphUser||auth.currentUser!==ownerGraphUser||!ownerGraphUser.emailVerified)throw Error('Current authenticated baseline compiler evidence unavailable; audit source first.');return receipt})
  useEffect(()=>{if(!ownerGraphUser)return;setDeviceState('hidden');if(!runnerConnected)return;let active=true;void deviceRequest('status').then(r=>{if(active)setDeviceState(r.authorized?'authorized':'locked')}).catch(()=>{if(active)setDeviceState('unavailable')});return()=>{active=false}},[ownerGraphUser,runnerConnected])
  useEffect(()=>{if(sourceStatus&&ownerGraphUser)setRows(old=>[...old,{question:'',reply:sourceStatus.message,nodes:[]}])},[sourceStatus?.id,ownerGraphUser?.uid])
  useEffect(()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight},[rows,busy])
