@@ -21,3 +21,31 @@ export async function authorizeGraphSourceMain(review:GraphSourceMainReview,requ
  const fresh=await reviewGraphSourceMain(handoff,run,ports);ensure(ports)
  if(canonicalJson(fresh)!==canonicalJson(review))throw Error('Publication review changed. No publication requested.')
 }
+
+import type {MatrixDraft} from './matrixGraphDraft'
+import {matrixScope,validateMatrixDraft} from './matrixGraphDraft'
+import type {ReusableGraphOperation} from './graphExecutionAdmission'
+export const GRAPH_MAIN_REVIEW_OPERATION='ourstudio.graph-source-publication-review.v1'
+export const GRAPH_MAIN_REVIEW_LABEL='Protected automatic release v1 - Verify exact graph main review'
+export type GraphMainObservationInput={schema:typeof GRAPH_MAIN_REVIEW_OPERATION;leaf:string;revision:number;graphDigest:string;candidateDigest:string;requestId:string;candidateCommit:string;candidateRunId:number}
+type MainObservationPorts={ownerScope:string;current:()=>boolean;readDraft:()=>Promise<MatrixDraft>;review:(input:GraphMainObservationInput,signal:AbortSignal)=>Promise<GraphSourceMainReview>}
+const hex=(v:unknown,n=64):v is string=>typeof v==='string'&&new RegExp('^[a-f0-9]{'+n+'}$').test(v)
+export function validGraphMainObservationInput(v:unknown):v is GraphMainObservationInput{
+ if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='candidateCommit,candidateDigest,candidateRunId,graphDigest,leaf,requestId,revision,schema')return false
+ const x=v as GraphMainObservationInput
+ return x.schema===GRAPH_MAIN_REVIEW_OPERATION&&typeof x.leaf==='string'&&/^matrix-draft-[a-f0-9-]{36}$/.test(x.leaf)&&Number.isSafeInteger(x.revision)&&x.revision>=0&&hex(x.graphDigest)&&hex(x.candidateDigest)&&hex(x.requestId)&&hex(x.candidateCommit,40)&&Number.isSafeInteger(x.candidateRunId)&&x.candidateRunId>0
+}
+/** Single read-only operation: verify the exact existing main review against
+ * actual current owner, Matrix, compiled archive, branch and main readback.
+ * A review receipt never grants a publication action. */
+export function graphMainReviewObservationOperation(p:MainObservationPorts):ReusableGraphOperation{
+ const check=(s:AbortSignal)=>{if(!p.current()||s.aborted||!hex(p.ownerScope))throw Error('Protected publication review scope changed.')}
+ async function observe(v:unknown,s:AbortSignal){
+  if(!validGraphMainObservationInput(v))throw Error('Exact typed source publication review required.')
+  const pin=async()=>{check(s);const d=await p.readDraft(),r=d.records.find(r=>r.id===v.leaf);if(!validateMatrixDraft(d)||d.revision!==v.revision||await sha256(JSON.stringify(d))!==v.graphDigest||matrixScope(v.leaf,d)!=='protected'||!r||r.label!==GRAPH_MAIN_REVIEW_LABEL||r.requires.length||d.records.some(r=>r.parent===v.leaf)||r.checks.filter(x=>x.startsWith('operation:')).join()!=='operation:'+GRAPH_MAIN_REVIEW_OPERATION||!r.checks.includes('effect:read-only-observation')||JSON.stringify(r.inputs)!==JSON.stringify([GRAPH_MAIN_REVIEW_OPERATION])||JSON.stringify(r.outputs)!==JSON.stringify(['ourstudio.graph-source-publication-review-result.v1'])||r.checks.filter(x=>x.startsWith('verifier:')).join()!=='verifier:ourstudio.graph-source-publication-review-verifier.v1')throw Error('Exact atomic protected publication review leaf unavailable.');check(s)}
+  await pin();const review=await p.review(v,s),{reviewDigest,...body}=review
+  if(review.schema!=='ourstudio.graph-source-main-review.v1'||review.ownerScope!==p.ownerScope||review.candidateDigest!==v.candidateDigest||review.matrixDigest!==v.graphDigest||review.request.requestId!==v.requestId||review.request.commit!==v.candidateCommit||review.request.runId!==v.candidateRunId||!validOwnerSourcePublishRequest(review.request)||!hex(review.handoffDigest)||!hex(review.graphReceiptDigest)||!hex(review.compilerOutputDigest)||!hex(review.afterFileDigest)||!hex(review.sourceTree,40)||await sha256(canonicalJson(body))!==reviewDigest)throw Error('Exact protected publication review evidence differs.')
+  await pin();return {schema:'ourstudio.graph-source-publication-review-result.v1',leaf:v.leaf,ownerScope:p.ownerScope,revision:v.revision,graphDigest:v.graphDigest,candidateDigest:v.candidateDigest,review,reviewDigest,state:'exact-main-review-observed',benchmarkVerified:false,sourceChanged:false,workerStarted:false,publishAuthorized:false,mainVerified:false,hostingVerified:false}
+ }
+ return {id:GRAPH_MAIN_REVIEW_OPERATION,inputSchema:GRAPH_MAIN_REVIEW_OPERATION,outputSchema:'ourstudio.graph-source-publication-review-result.v1',verifierId:'ourstudio.graph-source-publication-review-verifier.v1',validateInput:validGraphMainObservationInput,execute:(v,s)=>observe(v,s),verify:async(v,out,s)=>{try{return canonicalJson(await observe(v,s))===canonicalJson(out)}catch{return false}}}
+}

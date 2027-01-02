@@ -13,7 +13,7 @@ export type StaticTaskSourceLabel=Omit<SourceLabelRequest,'kind'>
 type TaskInputBase={schema:'ourstudio.owner-task-input.v1';taskId:string;leafId:string;request:string;graphSeed:string;reply:string}
 /** Existing greeting receipt fields stay unchanged. Source label input identifies a
  * bounded requested operation, not a verified source revision or code candidate. */
-export type TaskInput=TaskInputBase&({requestedOutcome:'conversation-greeting';affectedPrivateDependency:null}|{requestedOutcome:'static-source-label';affectedPrivateDependency:typeof SOURCE_LEAF_OPERATION_TARGET;sourceLabel:StaticTaskSourceLabel}|{requestedOutcome:'static-source-style';affectedPrivateDependency:typeof SOURCE_LEAF_OPERATION_TARGET;sourceStyle:import('./sourceStyleSynthesis').SourceStyleIntent})
+export type TaskInput=TaskInputBase&({requestedOutcome:'conversation-greeting';affectedPrivateDependency:null}|{requestedOutcome:'graph-plan';affectedPrivateDependency:null;planIntent:OwnerPlanningIntent}|{requestedOutcome:'static-source-label';affectedPrivateDependency:typeof SOURCE_LEAF_OPERATION_TARGET;sourceLabel:StaticTaskSourceLabel}|{requestedOutcome:'static-source-style';affectedPrivateDependency:typeof SOURCE_LEAF_OPERATION_TARGET;sourceStyle:import('./sourceStyleSynthesis').SourceStyleIntent})
 export type AuditInput={schema:typeof GRAPH_AUDIT_SCHEMA;taskId:string;leafIds:[string,string];attempt:string;scopeDigest:string;graphDigest:string;topology:Topology}
 export type AuditWorkerReceipt={inputDigest:string;instanceId:string;leafId:string;result:TopologyResult;resultDigest:string}
 export type LocalGraphAuditReceipt={schema:typeof GRAPH_AUDIT_SCHEMA;trust:'browser-local-checked';taskId:string;leafIds:[string,string];attempt:string;scopeDigest:string;graphDigest:string;inputDigest:string;neo:AuditWorkerReceipt;verifier:AuditWorkerReceipt;checkedAt:string;receiptDigest:string}
@@ -64,4 +64,21 @@ export async function selectNextRegisteredAudit(graph:QueueView,read:(id:string)
   if(r.taskId!==n.id)throw Error('Audit completion receipt does not match original task.');complete={kind:'complete',taskId:n.id,receipt:r}
  }
  return complete??{kind:'new'}
+}
+
+/** Bounded planning-only grammar. Unknown clauses are not treated as executable code or owner grants. */
+export type OwnerPlanningIntent={goal:string;constraints:('component-reuse'|'neo-assigned-leaves'|'resolve-missing-branches'|'show-worker-actions')[];effect:'plan-only'}
+export const OWNER_PLAN_TASK_STEPS=['Resolve exact original planning intent and authorized scope','Identify existing graph references and actual missing branches','Prepare independently verified Neo graph proposal without source writes','Retain exact original task planning receipt and reviewed plan graph'] as const
+export function parseOwnerPlanningIntent(raw:string):OwnerPlanningIntent|null{
+ const normalized=raw.trim(),m=/^Add task:\s*(?:Dot asks Dojo to\s+)?plan\s+(?:the\s+)?([^.!?]+)[.!?]\s*(.*)$/i.exec(normalized);if(!m)return null
+ const goal=m[1].trim();if(!goal||goal.length>160||!/^[\p{L}\p{N} ,()'&/-]+$/u.test(goal)||/\b(?:publish|deploy|push|delete|purchase|send|write|execute|implement)\b/i.test(goal))return null
+ const constraints:OwnerPlanningIntent['constraints']=[];for(const segment of m[2].split(/[;.!?]+/).map(x=>x.trim()).filter(Boolean)){
+  if(/^Every component is a reusable dependency subgraph$/i.test(segment))constraints.push('component-reuse')
+  else if(/^Neo may write only the leaves Dojo assigns$/i.test(segment))constraints.push('neo-assigned-leaves')
+  else if(/^Resolve missing graph branches and show each actual worker action in the chat$/i.test(segment))constraints.push('resolve-missing-branches','show-worker-actions')
+  else if(/^Resolve missing graph branches$/i.test(segment))constraints.push('resolve-missing-branches')
+  else if(/^Show each actual worker action in the chat$/i.test(segment))constraints.push('show-worker-actions')
+  else return null
+ }
+ if(!constraints.length||new Set(constraints).size!==constraints.length)return null;return {goal,constraints,effect:'plan-only'}
 }

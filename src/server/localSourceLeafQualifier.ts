@@ -72,6 +72,9 @@ function createExactLeafQualification(deps:string,readManifest:()=>Promise<Exact
      const repair=await proposeCandidateImportRepair(temp.root,candidateManifest,candidate,receipt,signal),afterRepair=await readManifest()
      if(signal.aborted||!afterRepair||afterRepair.revision!==manifest.revision||afterRepair.tree!==manifest.tree||!verifyExactLocalSource(temp.root,candidateManifest))return null
      if(repair)output={...receipt,candidateRepair:repair}
+    }else if(receipt.total===1&&receipt.diagnostics[0]?.code===2304){
+     const proposal=await import('./candidateImportRepairProposal.ts').then(m=>m.proposeCandidateMissingIdentifier(temp!.root,deps,candidateManifest,candidate,receipt,signal)),latest=await readManifest();if(signal.aborted||!latest||latest.revision!==manifest.revision||latest.tree!==manifest.tree||!verifyExactLocalSource(temp.root,candidateManifest))return null
+     if(proposal)output={...receipt,candidateMissingIdentifier:proposal}
     }
     return validLeafCompileReceipt(output)?{receipt:output}:null
    }

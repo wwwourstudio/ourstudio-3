@@ -1,4 +1,4 @@
-import type {Topology,TopologyResult,TaskInput} from './ownerGraphAuditContract'
+import {parseOwnerPlanningIntent,OWNER_PLAN_TASK_STEPS,type Topology,type TopologyResult,type TaskInput} from './ownerGraphAuditContract'
 import type {QueueView} from './server/adminWorkQueue'
 import {parseSourceLabelRequest} from './dojoSourceLabelRequest'
 import {parseSourceStyleIntent} from './sourceStyleSynthesis'
@@ -24,7 +24,7 @@ export function neoAuditTopology(t:Topology):TopologyResult{
  * A source request cannot manufacture a source location, candidate or compile. */
 export function supportsOwnerTaskInput(request:string){
  const normalized=request.trim().replace(/[?!.]+$/,'').trim().toLowerCase().replace(/\s+/g,' '),label=parseSourceLabelRequest(request)
- return /^(?:dojo|(?:hi|hello|hey)(?:[ ,]+dojo)?)$/.test(normalized)||Boolean(label&&!label.kind)||Boolean(parseSourceStyleIntent(request))
+ return /^(?:dojo|(?:hi|hello|hey)(?:[ ,]+dojo)?)$/.test(normalized)||Boolean(label&&!label.kind)||Boolean(parseSourceStyleIntent(request))||Boolean(parseOwnerPlanningIntent(request))
 }
 export function plannedSourceTaskSteps(request:string){
  const style=parseSourceStyleIntent(request),label=parseSourceLabelRequest(request)
@@ -38,6 +38,8 @@ export function resolveOwnerTaskInput(queue:QueueView,taskId:string,leafId:strin
  if(task.length!==1||leaf.length!==1||task[0].historical!==null||leaf[0].historical!==null||task[0].children[0]!==leafId||leaf[0].children.length)throw Error('Task input leaf unavailable.')
  const request=task[0].label,normalized=request.trim().replace(/[?!.]+$/,'').trim().toLowerCase().replace(/\s+/g,' ')
  if(/^(?:dojo|(?:hi|hello|hey)(?:[ ,]+dojo)?)$/.test(normalized)&&leaf[0].dependsOn.length===0&&task[0].scope!=='account')return {schema:'ourstudio.owner-task-input.v1',taskId,leafId,requestedOutcome:'conversation-greeting',affectedPrivateDependency:null,request,graphSeed:queue.seedDigest,reply:'Hi! I’m Dojo. What would you like to work on in OurStudio?'}
+ const planning=parseOwnerPlanningIntent(request)
+ if(planning){if(leaf[0].label!==OWNER_PLAN_TASK_STEPS[0]||leaf[0].dependsOn.length||task[0].children.length!==4||task[0].children.some((id,i)=>id!==taskId+'.'+(i+1))||task[0].scope!==undefined&&task[0].scope!=='dojo')throw Error('Exact original plan-only task topology required.');return {schema:'ourstudio.owner-task-input.v1',taskId,leafId,requestedOutcome:'graph-plan',affectedPrivateDependency:null,request,graphSeed:queue.seedDigest,planIntent:planning,reply:'Exact plan-only request verified. Existing graph references, missing branches and an actual reviewed Neo graph proposal are still required. No source changed.'}}
  const style=parseSourceStyleIntent(request)
  if(style){if(leaf[0].dependsOn.length||task[0].scope)throw Error('Unsupported style task prerequisite.');return {schema:'ourstudio.owner-task-input.v1',taskId,leafId,requestedOutcome:'static-source-style',affectedPrivateDependency:SOURCE_LEAF_OPERATION_TARGET,request,graphSeed:queue.seedDigest,sourceStyle:style,reply:'Exact typed source style request resolved. Source binding and candidate execution are still pending; no source changed.'}}
  const label=parseSourceLabelRequest(request)

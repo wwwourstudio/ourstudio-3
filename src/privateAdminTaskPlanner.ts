@@ -2,7 +2,7 @@ import {parseWorkflowBinding,instantiateWorkflowTask} from './workflowLibrary'
 import {plannedSourceTaskSteps} from './ownerGraphAuditNeo'
 import type {QueueNode,QueueScope,QueueView} from './server/adminWorkQueue'
 import {BROWSER_SKILL_IDS,findSkill} from './neoSkillRegistry'
-import {isGraphAuditCommand,GRAPH_AUDIT_LEAVES,type TaskInput} from './ownerGraphAuditContract'
+import {isGraphAuditCommand,GRAPH_AUDIT_LEAVES,parseOwnerPlanningIntent,OWNER_PLAN_TASK_STEPS,type TaskInput} from './ownerGraphAuditContract'
 import {verifyOwnerTaskInput} from './ownerGraphAuditVerifier'
 export type {TaskInput} from './ownerGraphAuditContract'
 export {resolveOwnerTaskInput,supportsOwnerTaskInput} from './ownerGraphAuditNeo'
@@ -13,7 +13,7 @@ export {verifyOwnerTaskInput} from './ownerGraphAuditVerifier'
  * Only the private OurStudio schema may use its canonical IDs. Every ID is also
  * checked against the actual current snapshot label/scope; absent/ambiguous
  * references become required input, never invented graph leaves. */
-export type OwnerTaskIntent='graph-audit'|'research-intake'|'training-evaluation'|'source-repair'|'chat'|'preview'|'account'|'publish'|'dashboard'|'public-pages'|'clarify'|'workflow'
+export type OwnerTaskIntent='graph-audit'|'graph-plan'|'research-intake'|'training-evaluation'|'source-repair'|'chat'|'preview'|'account'|'publish'|'dashboard'|'public-pages'|'clarify'|'workflow'
 type Row={id:string;label:string}
 type Ref={name:string;id:string|null}
 type Step={label:string;refs?:Ref[];after?:number[];input?:boolean}
@@ -28,6 +28,7 @@ function existingGraph(snapshot:QueueView){
 }
 function intentFor(label:string):OwnerTaskIntent{
  if(isGraphAuditCommand(label))return 'graph-audit'
+ if(parseOwnerPlanningIntent(label))return 'graph-plan'
  const s=text(label);const training=/\b(?:train(?:ing)?|learn|study|tutorial|research|skill|recipe|reference intake)\b/.test(s),research=/\b(?:research|reference intake|add (?:a )?reference|study (?:a )?(?:url|reference))\b/.test(s);if(training)return research&&!/\b(?:train|training|evaluate|reuse|skill)\b/.test(s)?'research-intake':'training-evaluation'
  const hits:OwnerTaskIntent[]=[];if(/\b(?:unresolved import|source repair|protected source|repository source|compiler diagnostic)\b/.test(s))hits.push('source-repair')
  if(/\b(?:chat|composer|prompt pill|prompt pills|enhance|chat controls)\b/.test(s))hits.push('chat');if(/\b(?:preview|a\/b|builder variants|rendered layout)\b/.test(s))hits.push('preview');if(/\b(?:account|sign in|login|identity|profile|my sites)\b/.test(s))hits.push('account');if(/\b(?:publish|publishing|release|domain|hosting)\b/.test(s))hits.push('publish');if(/\b(?:dashboard|operations panel)\b/.test(s))hits.push('dashboard');if(/\b(?:public pages|public page|website pages|page navigation)\b/.test(s))hits.push('public-pages');return hits.length===1?hits[0]:'clarify'
@@ -38,19 +39,16 @@ function intentFor(label:string):OwnerTaskIntent{
 
 
 export type TaskInputReceipt={schema:'ourstudio.owner-task-input-receipt.v1';scope:string;result:TaskInput;neoId:string;verifierId:string;receiptDigest:string}
-async function inputDigest(value:unknown){return (await import('./releaseProtocol')).sha256(JSON.stringify(value))}
-async function inputScope(owner:string){if(!owner)throw Error('Owner scope required.');return inputDigest(['ourstudio','task-input-v1',owner])}
-async function inputStore(scope:string,current:()=>boolean,readOnly=false){
- const name='ourstudio-owner-task-input-v1';if(!current())throw Error('Owner changed.');const db=readOnly?await import('./readOnlyHistoryDatabase').then(m=>m.openExistingHistoryDatabase(name)):await import('idb').then(m=>m.openDB(name,1,{upgrade(db){db.createObjectStore('keys');db.createObjectStore('receipts')}}))
- try{let key:CryptoKey|undefined;if(readOnly)key=await db.get('keys',scope);else{const generated=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);if(!current())throw Error('Owner changed.');const tx=db.transaction('keys','readwrite'),stored=await tx.store.get(scope);if(!stored)await tx.store.add(generated,scope);await tx.done;key=stored??generated}if(!key||!current())throw Error('Existing owner task receipt key unavailable.');const archiveKey=key;const aad=(taskId:string)=>new TextEncoder().encode(JSON.stringify([scope,taskId,'ourstudio.owner-task-input-receipt.v1']));const address=(id:string)=>[scope,id]
- return {close:()=>db.close(),async read(id:string){if(!current())throw Error('Owner changed.');const item=await db.get('receipts',address(id));if(!item)return null;const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:item.iv,additionalData:aad(id)},archiveKey,item.body);if(!current())throw Error('Owner changed.');return JSON.parse(new TextDecoder().decode(bytes)) as TaskInputReceipt},async write(receipt:TaskInputReceipt){if(readOnly)throw Error('Read-only owner task receipt.');if(!current())throw Error('Owner changed.');const iv=crypto.getRandomValues(new Uint8Array(12)),body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(receipt.result.taskId)},archiveKey,new TextEncoder().encode(JSON.stringify(receipt)));if(!current())throw Error('Owner changed.');await db.put('receipts',{iv,body},address(receipt.result.taskId))}}}catch(e){db.close();throw e}
-}
-async function validInputReceipt(queue:QueueView,scope:string,receipt:TaskInputReceipt|null,id:string){if(!receipt||receipt.schema!=='ourstudio.owner-task-input-receipt.v1'||receipt.scope!==scope||receipt.result.taskId!==id||receipt.neoId===receipt.verifierId||!verifyOwnerTaskInput(queue,receipt.result))return false;const {receiptDigest,...body}=receipt;return receiptDigest===await inputDigest(body)}
-export async function readOwnerTaskInputReceipt(queue:QueueView,owner:string,taskId:string,current:()=>boolean,readOnly=false){const scope=await inputScope(owner),store=await inputStore(scope,current,readOnly);try{const receipt=await store.read(taskId);return await validInputReceipt(queue,scope,receipt,taskId)?receipt:null}finally{store.close()}}
+import {inputDigest,inputScope,inputStore,validInputReceipt,assertNoPriorPlanningInputEvidence} from './ownerGraphAuditStore'
+export {readOwnerTaskInputReceipt,assertNoPriorPlanningInputEvidence} from './ownerGraphAuditStore'
+
+
+
+
 
 export async function runOwnerTaskInput(options:{queue:QueueView;owner:string;taskId:string;current:()=>boolean;readFresh:()=>Promise<QueueView>;signal:AbortSignal;onProgress?:(phase:'neo'|'verifier'|'saving')=>void}){
  const {queue,owner,taskId,current,readFresh,signal,onProgress}=options,scope=await inputScope(owner),leafId=taskId+'.1',neoId=crypto.randomUUID(),verifierId=crypto.randomUUID(),safe=()=>current()&&!signal.aborted&&document.visibilityState==='visible';const check=()=>{if(!safe())throw Error('Task input operation stopped.')};const slice=(q:QueueView):QueueView=>({...q,nodes:q.nodes.filter(n=>n.id===taskId||n.id===leafId||n.id==='6.2'&&n.scope==='account'&&n.historical!==null&&q.nodes.some(l=>l.id===leafId&&l.dependsOn.includes(n.id)))})
- check();const {runDisposableNeoWorker}=await import('./neoWorkerPool');onProgress?.('neo');const result=await runDisposableNeoWorker<TaskInput>({createWorker:()=>new Worker(new URL('./ownerGraphAuditNeo.worker.ts',import.meta.url),{type:'module'}),requestId:neoId,payload:{requestId:neoId,taskInput:{queue:slice(queue),taskId,leafId}},deadlineMs:10000,signal,errorMessage:'Neo could not resolve this exact task input.',extractResult:data=>data.result as TaskInput|undefined});check();if(!verifyOwnerTaskInput(queue,result))throw Error('Neo returned an invalid task input.')
+ check();if(parseOwnerPlanningIntent(queue.nodes.find(n=>n.id===taskId)?.label??'')){await assertNoPriorPlanningInputEvidence(owner,taskId,safe);check()}const {runDisposableNeoWorker}=await import('./neoWorkerPool');onProgress?.('neo');const result=await runDisposableNeoWorker<TaskInput>({createWorker:()=>new Worker(new URL('./ownerGraphAuditNeo.worker.ts',import.meta.url),{type:'module'}),requestId:neoId,payload:{requestId:neoId,taskInput:{queue:slice(queue),taskId,leafId}},deadlineMs:10000,signal,errorMessage:'Neo could not resolve this exact task input.',extractResult:data=>data.result as TaskInput|undefined});check();if(!verifyOwnerTaskInput(queue,result))throw Error('Neo returned an invalid task input.')
  const fresh=await readFresh();check();onProgress?.('verifier');const verified=await runDisposableNeoWorker<boolean>({createWorker:()=>new Worker(new URL('./ownerGraphAuditVerifier.worker.ts',import.meta.url),{type:'module'}),requestId:verifierId,payload:{requestId:verifierId,taskInput:{queue:slice(fresh),result}},deadlineMs:10000,signal,errorMessage:'Task input verification failed.',extractResult:data=>data.result===true?true:undefined});check();if(!verified||!verifyOwnerTaskInput(fresh,result))throw Error('Task input changed before verification.')
  onProgress?.('saving');const body={schema:'ourstudio.owner-task-input-receipt.v1' as const,scope,result,neoId,verifierId},receipt={...body,receiptDigest:await inputDigest(body)},store=await inputStore(scope,safe);try{await store.write(receipt);const saved=await store.read(taskId);check();if(!await validInputReceipt(fresh,scope,saved,taskId)||saved?.receiptDigest!==receipt.receiptDigest)throw Error('Receipt readback failed.');return receipt}finally{store.close()}
 }
@@ -64,6 +62,7 @@ export function planOwnerAdminTask(snapshot:QueueView,row:Row):OwnerTaskGraphPla
  const at=(scope:keyof typeof scopeRoots)=>{placement.scope=scope;placement.target=g.root(scope)};const branch=(name:string,id:string,p:RegExp,s?:QueueScope)=>g.ref(name,id,p,s)
  const training=()=>g.rootRef('Training scope','training'),research=()=>g.rootRef('Research/reference intake','research'),reuse=()=>branch('Verified recipe reuse','7.4',/reuse|verified recipe|skill library/i),execute=()=>branch('Neo execution','7.10.2',/neo.*execut|neo.*learn/i)
  switch(intent){
+ case 'graph-plan':{at('dojo');if(/\bchat\b/i.test(row.label)){const existing=branch('Chat controls','1.7',/chat.*(interface|control)|chat interface/i);if(existing.id)placement.target=g.by.get(existing.id)??null}steps=OWNER_PLAN_TASK_STEPS.map((label,i)=>({label,...(i?{after:[i-1]}:{input:true})}));break}
  case 'graph-audit':steps=[{label:GRAPH_AUDIT_LEAVES[0]},{label:GRAPH_AUDIT_LEAVES[1],after:[0]}];break
  case 'research-intake':case 'training-evaluation':{
   at(intent==='research-intake'?'research':'training');const known=recipeFor(row.label),hasReference=urlCount(row.label)===1,subjects:Ref[]=[];if(match(row.label,/\b(?:chat|composer|prompt pill|enhance)\b/))subjects.push(branch('Chat controls','1.7',/chat.*(interface|control)|chat interface/i));if(match(row.label,/\b(?:preview|a\/b|builder variants)\b/))subjects.push(branch('A/B builder','3.3',/a\/b|builder/i));if(match(row.label,/\b(?:account|login|identity)\b/))subjects.push(g.rootRef('Account','account'));if(match(row.label,/\b(?:publish|release|domain|hosting)\b/))subjects.push(g.rootRef('Publish','publish'));if(match(row.label,/\bdashboard\b/))subjects.push(g.rootRef('Dashboard','dashboard'));if(match(row.label,/\b(?:webgpu|wgpu|gpu|shader)\b/))subjects.push(branch('GPU skill graph','7.5',/webgpu|wgpu|gpu|shader/i));if(match(row.label,/\b(?:voice|speech|tts)\b/))subjects.push(branch('Voice skill graph','7.6',/voice|speech/i));if(match(row.label,/\b(?:image|images|photo|photos)\b/))subjects.push(branch('Image skill graph','7.7',/image|photo/i));if(match(row.label,/\b(?:video|videos|motion picture)\b/))subjects.push(branch('Video skill graph','7.8',/video/i));if(match(row.label,/\btutorials?\b/))subjects.push(branch('Tutorial workflow','7.9',/tutorial/i));if(match(row.label,/\b(?:schedule|scheduled|repeat|daily|weekly)\b/))subjects.push(branch('Scheduled learning/repair','7.10.3',/schedul.*learn|schedul.*repair/i));if(match(row.label,/\b(?:source|compiler|code|typescript)\b/))subjects.push(branch('Chat-to-source route','1.8',/chat.*source|actual website source/i));const hasSubject=subjects.some(r=>r.id!==null),needsReference=!known&&!hasReference&&!hasSubject

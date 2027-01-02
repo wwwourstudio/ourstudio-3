@@ -1,4 +1,4 @@
-import type {Topology,TopologyResult,TaskInput,StaticTaskSourceLabel} from './ownerGraphAuditContract'
+import {OWNER_PLAN_TASK_STEPS,type OwnerPlanningIntent,type Topology,type TopologyResult,type TaskInput,type StaticTaskSourceLabel} from './ownerGraphAuditContract'
 import type {QueueView} from './server/adminWorkQueue'
 import {validSourceLabelRequest} from './dojoSourceLabelRequest'
 import {validSourceStyleQuery,type SourceStyleIntent} from './sourceStyleSynthesis'
@@ -47,6 +47,13 @@ function verifyStyleTaskRequest(raw:string,value:SourceStyleIntent){
  const m=parseSourceStyleValue(lead[1],tail[1]);return !!m&&(m.property==='fontSize'?'fontSize' in value&&value.fontSize===m.value:!('fontSize' in value)&&value.property===m.property&&value.styleValue===m.value)
 }
 
+/** Independent plan-only grammar checks exact clauses, not Neo's parser. */
+function independentlyVerifyPlanIntent(request:string,value:OwnerPlanningIntent){
+ if(!value||Object.keys(value).sort().join(',')!=='constraints,effect,goal'||value.effect!=='plan-only'||typeof value.goal!=='string'||!Array.isArray(value.constraints))return false
+ const parts=request.trim().split(/[;.!?]+/).map(s=>s.trim()).filter(Boolean),head=parts.shift()??'',prefix=/^Add task:\s*(?:Dot asks Dojo to\s+)?plan\s+(?:the\s+)?/i.exec(head);if(!prefix||head.slice(prefix[0].length).trim()!==value.goal||value.goal.length<1||value.goal.length>160||/[^\p{L}\p{N} ,()'&/-]/u.test(value.goal)||/\b(?:publish|deploy|push|delete|purchase|send|write|execute|implement)\b/i.test(value.goal))return false
+ const clauses:Record<string,OwnerPlanningIntent['constraints']>={'every component is a reusable dependency subgraph':['component-reuse'],'neo may write only the leaves dojo assigns':['neo-assigned-leaves'],'resolve missing graph branches and show each actual worker action in the chat':['resolve-missing-branches','show-worker-actions'],'resolve missing graph branches':['resolve-missing-branches'],'show each actual worker action in the chat':['show-worker-actions']},expected:OwnerPlanningIntent['constraints']=[]
+ if(!/[.!?]/.test(request)||!parts.length)return false;for(const p of parts){const known=clauses[p.toLowerCase()];if(!known)return false;expected.push(...known)}return new Set(expected).size===expected.length&&JSON.stringify(expected)===JSON.stringify(value.constraints)
+}
 export function verifyOwnerTaskInput(queue:QueueView,result:TaskInput):boolean{
  if(queue.schema!=='ourstudio.admin-work-queue.v1'||!result||result.schema!=='ourstudio.owner-task-input.v1'||!/^task-[a-f0-9-]{36}$/.test(result.taskId)||result.graphSeed!==queue.seedDigest||result.leafId!==result.taskId+'.1'||typeof result.request!=='string')return false
  const original=queue.nodes.filter(n=>n.id===result.taskId&&n.historical===null),leaf=queue.nodes.filter(n=>n.id===result.leafId&&n.historical===null)
@@ -57,6 +64,7 @@ export function verifyOwnerTaskInput(queue:QueueView,result:TaskInput):boolean{
   const words=result.request.trim().replace(/[?!.]+$/,'').toLowerCase().trim().split(/[ ,]+/),greeting=words.length===1&&['dojo','hi','hello','hey'].includes(words[0])||words.length===2&&['hi','hello','hey'].includes(words[0])&&words[1]==='dojo'
   return greeting&&result.reply==='Hi! I’m Dojo. What would you like to work on in OurStudio?'
  }
+ if(result.requestedOutcome==='graph-plan')return (original[0].scope===undefined||original[0].scope==='dojo')&&leaf[0].label===OWNER_PLAN_TASK_STEPS[0]&&!leaf[0].dependsOn.length&&original[0].children.length===4&&original[0].children.every((id,i)=>id===result.taskId+'.'+(i+1))&&Object.keys(result).sort().join(',')==='affectedPrivateDependency,graphSeed,leafId,planIntent,reply,request,requestedOutcome,schema,taskId'&&result.affectedPrivateDependency===null&&result.reply==='Exact plan-only request verified. Existing graph references, missing branches and an actual reviewed Neo graph proposal are still required. No source changed.'&&independentlyVerifyPlanIntent(result.request,result.planIntent)
  if(result.requestedOutcome==='static-source-style')return !original[0].scope&&!leaf[0].dependsOn.length&&Object.keys(result).sort().join(',')==='affectedPrivateDependency,graphSeed,leafId,reply,request,requestedOutcome,schema,sourceStyle,taskId'&&result.affectedPrivateDependency===SOURCE_LEAF_OPERATION_TARGET&&result.reply==='Exact typed source style request resolved. Source binding and candidate execution are still pending; no source changed.'&&verifyStyleTaskRequest(result.request,result.sourceStyle)
  const refs=leaf[0].dependsOn
  if(original[0].scope==='account'){

@@ -32,6 +32,7 @@ export async function selectNextOriginalTask(queue:QueueView,ports:{
   if(first&&(first.result.taskId!==task.id||first.result.leafId!==task.id+'.1'||JSON.stringify(first.result)!==JSON.stringify(resolved)))return {kind:'blocked',task,reason:'Original task input receipt changed; no candidate requested.'}
   // Conversation-only records are not source tasks; never change their historical status.
   if(resolved.requestedOutcome==='conversation-greeting')continue
+  if(resolved.requestedOutcome==='graph-plan')return {kind:'blocked',task,reason:'Plan-only original task; exact plan evidence is required, not a source candidate.'}
   if(first){const done=await ports.readCompleted(task.id,resolved.requestedOutcome);check();if([2,3,4].every(n=>done.includes(task.id+'.'+n)))continue}
   if(!ports.exactSourceTopology(task.id))return {kind:'blocked',task,reason:'Original source-task prerequisite topology is not qualified. No worker assigned.'}
   return {kind:'ready',task,outcome:resolved.requestedOutcome,first}
