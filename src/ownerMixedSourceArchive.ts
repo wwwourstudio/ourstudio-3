@@ -58,3 +58,55 @@ export async function openOwnerMixedSourceArchive(owner:string,current:()=>boole
   return {reserve,finish,read,history,close:()=>db.close()}
  }catch(e){db.close();throw e}
 }
+
+// Candidate-only owner input evidence. This is not a compile, publish, or worker authorization.
+type AnswerQuery={ownerScope:string;taskId:string;actionDigest:string}
+type OwnerAnswerBody={schema:'ourstudio.owner-clarification-answer.v1';ownerScope:string;taskId:string;actionDigest:string;decision:'answer'|'decline';value?:string}
+export type OwnerClarificationAnswer=OwnerAnswerBody&{receiptDigest:string}
+const clarificationDatabase='ourstudio-owner-clarification-v1'
+const clarificationHash=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)
+const clarificationTask=(v:unknown)=>typeof v==='string'&&/^task-[a-f0-9-]{36}$/.test(v)
+const clarificationEncoder=new TextEncoder()
+async function validClarificationAnswer(raw:unknown,query:AnswerQuery){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return false
+ const r=raw as OwnerClarificationAnswer,{receiptDigest,...body}=r
+ if(Object.keys(r).sort().join(',')!==(r.decision==='answer'?'actionDigest,decision,ownerScope,receiptDigest,schema,taskId,value':'actionDigest,decision,ownerScope,receiptDigest,schema,taskId')||r.schema!=='ourstudio.owner-clarification-answer.v1'||r.ownerScope!==query.ownerScope||r.taskId!==query.taskId||r.actionDigest!==query.actionDigest||!clarificationHash(receiptDigest)||r.decision!=='decline'&&(r.decision!=='answer'||typeof r.value!=='string'||!r.value.trim()||r.value.length>16000||r.value.includes('\0')))return false
+ return receiptDigest===await import('./releaseProtocol').then(p=>p.sha256(JSON.stringify(body)))
+}
+/** Owner-local nonexportable AES-GCM receipts. Read never creates DB/key. Corrupt rows are unavailable, not absent. */
+async function openOwnerClarificationAnswers(user:import('firebase/auth').User,current:()=>boolean,readOnly=true){
+ const [{auth},{openDB},{sha256},{checkOwnerAdminGraphAccess},{requireExistingHistoryDatabase}]=await Promise.all([import('./firebase'),import('idb'),import('./releaseProtocol'),import('./firebaseOwnerAdminGraph'),import('./readOnlyHistoryDatabase')])
+ const check=()=>{if(!current()||auth.currentUser!==user||!user.emailVerified)throw Error('Protected owner changed.')};check();if(!await checkOwnerAdminGraphAccess(user))throw Error('Protected owner authority unavailable.');check()
+ const ownerScope=await sha256(user.uid),scope=await sha256(JSON.stringify([clarificationDatabase,user.uid]));if(readOnly)await requireExistingHistoryDatabase(clarificationDatabase);check()
+ const db=await openDB(clarificationDatabase,1,{upgrade(d,_old,_new,tx){if(readOnly){void tx.done.catch(()=>{});tx.abort();return}d.createObjectStore('keys');d.createObjectStore('answers')}})
+ try{let key:CryptoKey|undefined;if(readOnly)key=await db.get('keys',scope);else{const fresh=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);check();const tx=db.transaction('keys','readwrite'),old=await tx.store.get(scope);check();if(!old)await tx.store.add(fresh,scope);await tx.done;key=old??fresh}
+ check();if(!key)throw Error('Owner clarification key unavailable.');const archiveKey=key
+ const address=(q:AnswerQuery)=>[scope,q.taskId,q.actionDigest],aad=(q:AnswerQuery)=>clarificationEncoder.encode(JSON.stringify(address(q)))
+ const queryCheck=(q:AnswerQuery)=>{check();if(q.ownerScope!==ownerScope||!clarificationTask(q.taskId)||!clarificationHash(q.actionDigest))throw Error('Exact protected clarification query required.')}
+ async function read(q:AnswerQuery):Promise<{status:'unavailable'|'absent'|'present';ownerScope:string;taskId:string;actionDigest:string;receipt?:OwnerClarificationAnswer}>{queryCheck(q);try{const row=await db.get('answers',address(q));check();if(!row)return {...q,status:'absent'};const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:row.iv,additionalData:aad(q)},archiveKey,row.body),r=JSON.parse(new TextDecoder().decode(bytes));check();if(!await validClarificationAnswer(r,q))throw Error('Invalid clarification receipt.');check();return {...q,status:'present',receipt:r}}catch{check();return {...q,status:'unavailable'}}}
+ async function retain(q:AnswerQuery,decision:'answer'|'decline',value:string|undefined,recheck:()=>Promise<boolean>){
+  queryCheck(q);if(readOnly)throw Error('Read-only clarification history.');const body:OwnerAnswerBody={schema:'ourstudio.owner-clarification-answer.v1',...q,decision,...(value===undefined?{}:{value})},r={...body,receiptDigest:await sha256(JSON.stringify(body))};if(!await validClarificationAnswer(r,q)||!await recheck())throw Error('Exact current owner answer required.');check()
+  const iv=crypto.getRandomValues(new Uint8Array(12)),encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(q)},archiveKey,clarificationEncoder.encode(JSON.stringify(r)));if(!await recheck())throw Error('Clarification scope changed.');check()
+  const tx=db.transaction('answers','readwrite',{durability:'strict'});try{const old=await tx.store.get(address(q));check();if(old){await tx.done;const prior=await read(q);if(prior.receipt?.receiptDigest!==r.receiptDigest)throw Error('An existing owner answer differs; start a new exact review.');return prior.receipt}const count=await tx.store.count(IDBKeyRange.bound([scope,'',''],[scope,'\uffff','\uffff']));check();if(count>=200)throw Error('Owner clarification history capacity reached.');await tx.store.add({iv,body:encrypted},address(q));await tx.done}catch(error){try{tx.abort();void tx.done.catch(()=>{})}catch{}throw error}
+  const saved=await read(q);if(saved.status!=='present'||saved.receipt?.receiptDigest!==r.receiptDigest)throw Error('Owner answer readback failed.');return saved.receipt
+ }
+ return {read,retain,close:()=>db.close()}
+ }catch(e){db.close();throw e}
+}
+export async function readAuthenticatedSourceClarificationAnswer(user:import('firebase/auth').User,q:AnswerQuery,current:()=>boolean,signal:AbortSignal){
+ const check=()=>current()&&!signal.aborted;try{const store=await openOwnerClarificationAnswers(user,check,true);try{return await store.read(q)}finally{store.close()}}catch{return {...q,status:'unavailable' as const}}
+}
+/** Call only from an existing explicit review confirmation or cancellation. No unlinked chat is converted into a task. */
+export async function retainSourceClarificationReview(options:{user:import('firebase/auth').User;taskId:string;prompt:string;graph:import('./sourceModuleGraph').SourceModuleGraph;draft:import('./sourceLeafReview').SourceLeafDraft;scopeKey:string;decision:'answer'|'decline';current:()=>boolean}){
+ const {user,taskId,prompt,graph,draft,scopeKey,decision,current}=options
+ const {sourceLeafDraftReview,sourceLeafReviewInventory,pinSourceClarificationAction,exactClarificationTask}=await import('./sourceLeafReview')
+ const [{auth},{readOwnerAdminGraph},{openMatrixDraftStore}]=await Promise.all([import('./firebase'),import('./firebaseOwnerAdminGraph'),import('./matrixGraphDraftStore')])
+ const check=()=>current()&&auth.currentUser===user&&user.emailVerified
+ if(!check())throw Error('Protected owner changed.');if(decision==='answer'&&!sourceLeafDraftReview(draft,sourceLeafReviewInventory(graph),scopeKey).review)throw Error('Exact reviewed replacement required.')
+ const matrix=await openMatrixDraftStore(user.uid,check,true)
+ let store:Awaited<ReturnType<typeof openOwnerClarificationAnswers>>|undefined
+ try{const pinned=await matrix.read();if(!check()||scopeKey!==JSON.stringify([user.uid,pinned.revision]))throw Error('Protected Matrix review changed.');const q=await pinSourceClarificationAction(user.uid,taskId,graph,draft,pinned)
+  const recheck=async()=>check()&&exactClarificationTask(await readOwnerAdminGraph(user),prompt)===taskId&&check()&&JSON.stringify(await matrix.read())===JSON.stringify(pinned)&&check()
+  if(!await recheck())throw Error('Exact owner task or Matrix review changed.');store=await openOwnerClarificationAnswers(user,check,false);return await store.retain(q,decision,decision==='answer'?draft.code:undefined,recheck)
+ }finally{store?.close();matrix.close()}
+}

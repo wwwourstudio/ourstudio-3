@@ -67,6 +67,8 @@ export function validDiagnosticBindingRecord(record:MatrixDraftRecord,operationI
 }
 const diagnosticBindingDescriptors=diagnosticBindingRules.map(r=>({id:r.id,inputSchema:r.id,outputSchema:r.id.replace('.v1','-result.v1'),verifierId:r.id.replace('.v1','-verifier.v1')}))
 export const REUSABLE_BINDING_CONTRACTS=[
+ {id:'ourstudio.clarification-existing-answer.v1',inputSchema:'ourstudio.clarification-existing-answer.v1',outputSchema:'ourstudio.clarification-existing-answer-result.v1',verifierId:'ourstudio.clarification-existing-answer-verifier.v1'},
+ {id:'ourstudio.clarification-minimal-question.v1',inputSchema:'ourstudio.clarification-minimal-question.v1',outputSchema:'ourstudio.clarification-minimal-question-result.v1',verifierId:'ourstudio.clarification-minimal-question-verifier.v1'},
  {id:'ourstudio.catalog-lookup.v1',inputSchema:'ourstudio.catalog-lookup.v1',outputSchema:'ourstudio.catalog-lookup-result.v1',verifierId:'ourstudio.catalog-lookup-verifier.v1'},
  {id:'ourstudio.owner-task-input.v1',inputSchema:'ourstudio.owner-task-input-request.v1',outputSchema:'ourstudio.owner-task-input-receipt.v1',verifierId:'ourstudio.owner-task-input-verifier.v1'},
  {id:'ourstudio.owner-greeting-step.v1',inputSchema:'ourstudio.owner-greeting-step.v1',outputSchema:'ourstudio.owner-greeting-step-receipt.v1',verifierId:'ourstudio.owner-greeting-step-verifier.v1'},
@@ -87,7 +89,7 @@ export const REUSABLE_BINDING_CONTRACTS=[
 ] as const
 export type BindingDeclaration={target:string;label:string;operationId:string;inputSchema:string;outputSchema:string;verifierId:string;requires:string[]}
 export type BindingDeclarationBatch={kind:'declare-bindings';revision:number;graphDigest:string;bindings:BindingDeclaration[]}
-export const isObservationBinding=(operationId:string)=>['ourstudio.graph-blocked-leaf-observation.v1','ourstudio.graph-atomic-inventory.v1','ourstudio.graph-closure-pin.v1','ourstudio.graph-blocker-classification.v1','ourstudio.neo-logical-leaf-identity.v1','ourstudio.neo-leaf-readiness.v1','ourstudio.original-task-identity.v1','ourstudio.original-task-input-readback.v1','ourstudio.original-task-source-recipe.v1','ourstudio.history-task-rollup.v1'].includes(operationId)||isDiagnosticBinding(operationId)
+export const isObservationBinding=(operationId:string)=>['ourstudio.clarification-existing-answer.v1','ourstudio.clarification-minimal-question.v1','ourstudio.graph-blocked-leaf-observation.v1','ourstudio.graph-atomic-inventory.v1','ourstudio.graph-closure-pin.v1','ourstudio.graph-blocker-classification.v1','ourstudio.neo-logical-leaf-identity.v1','ourstudio.neo-leaf-readiness.v1','ourstudio.original-task-identity.v1','ourstudio.original-task-input-readback.v1','ourstudio.original-task-source-recipe.v1','ourstudio.history-task-rollup.v1'].includes(operationId)||isDiagnosticBinding(operationId)
 export function reusableBindingContract(operationId:string){const matches=REUSABLE_BINDING_CONTRACTS.filter(r=>r.id===operationId);return matches.length===1?matches[0]:null}
 export function validBindingDeclarationBatch(x:unknown):x is BindingDeclarationBatch{
  if(!object(x)||Object.keys(x).sort().join(',')!=='bindings,graphDigest,kind,revision'||x.kind!=='declare-bindings'||!Number.isSafeInteger(x.revision)||Number(x.revision)<0||typeof x.graphDigest!=='string'||!/^[a-f0-9]{64}$/.test(x.graphDigest)||!Array.isArray(x.bindings)||x.bindings.length<1||x.bindings.length>100)return false
