@@ -51,8 +51,8 @@ export async function observeExactPublishedMain(r:OwnerSourcePublishRequest,p:{c
 }
 
 import type {GraphSourceMainReview} from './graphBoundSourceMainReview'
-import {SYSTEM_PROJECT_ID} from './protectedSystemProject'
-import {canonicalJson,sha256} from './releaseProtocol'
+import {SYSTEM_PROJECT_ID} from './protectedSystemProject.ts'
+import {canonicalJson,sha256} from './releaseProtocol.ts'
 export type SourceApprovalSelection={schema:'ourstudio.source-publish-approval-selection.v1';project:typeof SYSTEM_PROJECT_ID;repository:typeof SYSTEM_PROJECT_REPO;matrixRevision:number;review:GraphSourceMainReview}
 export type SourceApprovalChallenge={schema:'ourstudio.source-publish-approval-challenge.v1';challengeId:string;ownerScope:string;project:typeof SYSTEM_PROJECT_ID;repository:typeof SYSTEM_PROJECT_REPO;publishId:string;reviewDigest:string;selectionDigest:string;matrixRevision:number;ciDigest:string;nonce:string;issuedAt:number;expiresAt:number}
 export type SourceApprovalConfirmation={schema:'ourstudio.source-publish-confirmation.v1';action:'confirm-exact-source-publication';challengeId:string;publishId:string;reviewDigest:string;nonce:string}
