@@ -40,12 +40,43 @@ export async function proposeLocalDiagnosticImport(root:string,manifest:ExactSou
  const p=await planUnresolvedImport(port,owner,{action:'repair-import',question:'Fix the unresolved import',revision:manifest.revision,tree:manifest.tree,path:d.path});if(!p.ok)return null;const r=p.result,proof={before:r.change.before,after:r.change.after,targetPath:r.evidence.target.path,targetBlob:r.evidence.target.blob,compiler:r.evidence.compiler,diagnostic:r.evidence.diagnostic,line:r.evidence.line,column:r.evidence.column,resolution:r.evidence.resolution};if(!validOwnerCiImportProof(proof,d.path)||r.result.status!=='checked-not-applied'||r.change.path!==d.path||r.change.revision!==manifest.revision||r.change.tree!==manifest.tree)return null;return {path:d.path,blob:r.change.blob,proof,neoReceiptId:r.result.id,candidateSha256:r.result.afterSha256,status:'module-verified-not-published'}
 }
 /** Mac production compiler confinement: source/deps read-only, disposable temp only writes, no network. */
+type LocalCompilerRelease=()=>void
+let localCompilerActive=false
+const localCompilerWaiters:Array<()=>boolean>=[]
+function localCompilerRelease():LocalCompilerRelease{
+ let released=false
+ return ()=>{if(released)return;released=true
+  while(localCompilerWaiters.length){if(localCompilerWaiters.shift()!())return}
+  localCompilerActive=false
+ }
+}
+/** One active native compiler per runtime process; bounded FIFO wait is separate
+ * from execution timeout. Abort or overload grants no compiler receipt. */
+export async function reserveLocalCompiler(signal:AbortSignal):Promise<LocalCompilerRelease|null>{
+ if(signal.aborted)return null
+ if(!localCompilerActive){localCompilerActive=true;return localCompilerRelease()}
+ if(localCompilerWaiters.length>=3)return null
+ return new Promise(resolve=>{
+  let done=false;const deadline=performance.now()+20000
+  const settle=(release:LocalCompilerRelease|null)=>{
+   if(done)return false;done=true;clearTimeout(timer);signal.removeEventListener('abort',cancel)
+   const index=localCompilerWaiters.indexOf(admit);if(index!==-1)localCompilerWaiters.splice(index,1)
+   resolve(release);return Boolean(release)
+  }
+  const cancel=()=>{settle(null)}
+  const admit=()=>signal.aborted||performance.now()>=deadline?(cancel(),false):settle(localCompilerRelease())
+  const timer=setTimeout(cancel,20000)
+  localCompilerWaiters.push(admit);signal.addEventListener('abort',cancel,{once:true})
+  if(signal.aborted)cancel()
+ })
+}
 export async function runLocalNoEmit(root:string,dependencyRoot:string,tsc:string,signal:AbortSignal):Promise<{code:number;stdout:string;stderr:string}|null>{
- const temp=realpathSync(mkdtempSync(join(tmpdir(),'ourstudio-noemit-')));try{const node=realpathSync(process.execPath),deps=realpathSync(dependencyRoot),home=join(temp,'home');mkdirSync(home,{mode:0o700});const args=[tsc,'--pretty','false','--noEmit','--project','tsconfig.json'],env={PATH:dirname(node)+':/usr/bin:/bin',HOME:home,TMPDIR:temp,TMP:temp,TEMP:temp,XDG_CACHE_HOME:temp,LANG:'C',LC_ALL:'C',NO_COLOR:'1',CI:'1'};let command=node,parameters=args
+ const release=await reserveLocalCompiler(signal);if(!release)return null
+ let temp:string|undefined;try{if(signal.aborted)return null;temp=realpathSync(mkdtempSync(join(tmpdir(),'ourstudio-noemit-')));const node=realpathSync(process.execPath),deps=realpathSync(dependencyRoot),home=join(temp,'home');mkdirSync(home,{mode:0o700});const args=[tsc,'--pretty','false','--noEmit','--project','tsconfig.json'],env={PATH:dirname(node)+':/usr/bin:/bin',HOME:home,TMPDIR:temp,TMP:temp,TEMP:temp,XDG_CACHE_HOME:temp,LANG:'C',LC_ALL:'C',NO_COLOR:'1',CI:'1'};let command=node,parameters=args
  if(process.platform==='darwin'){if(!existsSync('/usr/bin/sandbox-exec'))return null;const ancestors=new Set<string>();for(const item of [node,root,temp,deps])for(let p=dirname(item);;p=dirname(p)){ancestors.add(p);if(p==='/')break}const q=JSON.stringify,reads=[...ancestors].map(p=>'(literal '+q(p)+')').join(' '),profile=`(version 1) (deny default) (allow process-fork) (allow process-exec) (allow sysctl-read) (allow signal (target self)) (allow mach-lookup (global-name "com.apple.system.logger")) (allow file-read-metadata) (allow file-read-data ${reads} (subpath ${q(root)}) (subpath ${q(deps)}) (subpath ${q(temp)}) (literal ${q(node)}) (subpath "/System/Library") (subpath "/usr/lib") (subpath "/usr/share/icu") (literal "/dev/null") (literal "/dev/urandom") (literal "/dev/random")) (allow file-write* (subpath ${q(temp)}) (literal "/dev/null")) (deny network*)`;command='/usr/bin/sandbox-exec';parameters=['-p',profile,node,...args]}
  // Non-Mac execution is restricted to isolated CI fixtures; the owner runtime startup itself refuses non-Mac.
  return await new Promise(resolve=>execFile(command,parameters,{cwd:root,env,signal,timeout:10000,maxBuffer:256_000,encoding:'utf8'},(e,stdout,stderr)=>resolve(e&&typeof e.code!=='number'?null:{code:e?Number(e.code):0,stdout,stderr})))
- }finally{rmSync(temp,{recursive:true,force:true})}
+ }finally{try{if(temp)rmSync(temp,{recursive:true,force:true})}finally{release()}}
 }
 export function createLocalSourceDiagnostics(root:string,dependencyRoot:string,readManifest:()=>Promise<ExactSourceManifest|null>,dependencyLockPath=join(dirname(dependencyRoot),'package-lock.json'),refresh?:(manifest:ExactSourceManifest,dependencyRoot:string,signal:AbortSignal)=>Promise<{root:string;close:()=>void}|null>,owner='local-diagnostic-fixture'){
  return async(signal:AbortSignal,observeFailure?:(stage:import('../ownerSourceDiagnostics.ts').SourceAuditFailureStage)=>void):Promise<OwnerSourceDiagnostics|null>=>{

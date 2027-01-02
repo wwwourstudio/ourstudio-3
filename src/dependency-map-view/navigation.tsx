@@ -13,6 +13,11 @@ export function MapNavigation({props,controller}:{props:DependencyMapViewProps;c
  const canFix=Boolean(repair&&['local','restore','responsive'].includes(repair.kind)&&!runtimeBlocked&&!trace.running&&!neoDagRun?.running)
  const evidence=neoDagRun?.nodes[diagnosticNode.id]
  const message=red?diagnosticNode.label+' · '+errors[0].message:neoDagRun?.summary??trace.message
+ const normalized=(value:string|undefined)=>(value??'').normalize('NFKC').replace(/\s+/g,' ').trim().toLowerCase()
+ const different=(value:string|undefined,other:string|undefined)=>Boolean(normalized(value)&&normalized(value)!==normalized(other))
+ const evidenceText=evidence?.summary??evidence?.label??evidence?.status
+ const extraTrace=different(trace.message,message)&&different(trace.message,evidenceText)&&!issues.some(issue=>normalized(issue.message)===normalized(trace.message))?trace.message:''
+ const hasDetails=issues.length>0||Boolean(evidence)||Boolean(extraTrace)
  return (
 <>
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line/70 bg-shell/90 px-3 py-1.5">
@@ -70,12 +75,12 @@ export function MapNavigation({props,controller}:{props:DependencyMapViewProps;c
               <span role="status" aria-live="polite" className="min-w-0 flex-1 line-clamp-1 break-words font-medium group-open:line-clamp-none">{message}</span>
               <ChevronRight aria-hidden="true" className="size-3 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"/>
             </summary>
-            <div className="mt-2 max-h-[24dvh] space-y-1 overflow-y-auto break-words text-muted">
+            {hasDetails&&<div className="mt-2 max-h-[24dvh] space-y-1 overflow-y-auto break-words text-muted">
               {(issues.length>0||evidence)&&<p>{diagnosticNode.label} · {diagnosticNode.id}</p>}
-              {issues.length>0&&<ul aria-label="Exact dependency diagnostics" className="space-y-1">{issues.map(issue=><li key={issue.id}><span className={issue.severity==='error'?'text-red-200':'text-white/75'}>{issue.code}</span><p>{issue.message}</p>{issue.fixLabel&&<p>{issue.fixLabel}</p>}</li>)}</ul>}
-              {evidence&&<div className="space-y-1"><p>{evidence.summary??evidence.label??evidence.status}</p>{evidence.code&&<p>{evidence.code}</p>}{evidence.blockedBy?.map(id=><p key={id}>Blocked by {id}</p>)}</div>}
-              {!red&&message&&<p>{message}</p>}
-            </div>
+              {issues.length>0&&<ul aria-label="Exact dependency diagnostics" className="space-y-1">{issues.map(issue=><li key={issue.id}><span className={issue.severity==='error'?'text-red-200':'text-white/75'}>{issue.code}</span>{different(issue.message,message)&&<p>{issue.message}</p>}{issue.fixLabel&&<p>{issue.fixLabel}</p>}</li>)}</ul>}
+              {evidence&&<div className="space-y-1">{different(evidenceText,message)&&!issues.some(issue=>normalized(issue.message)===normalized(evidenceText))&&<p>{evidenceText}</p>}{evidence.code&&<p>{evidence.code}</p>}{evidence.blockedBy?.map(id=><p key={id}>Blocked by {id}</p>)}</div>}
+              {extraTrace&&<p>{extraTrace}</p>}
+            </div>}
           </details>
           {canFix && (
             <button
