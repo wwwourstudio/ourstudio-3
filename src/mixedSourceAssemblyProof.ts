@@ -78,3 +78,66 @@ export async function validCuratedGlslLoaderCompileReceipt(raw:unknown,c:GlslLoa
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return false;const r=raw as GlslLoaderCompileReceipt,{validCandidateProductionBuild}=await import('./dojoSourceLeafPlan'),hex=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)
  return Object.keys(r).sort().join(',')===(r.productionBuild?'candidateDigest,createdFiles,dataCandidateDigest,diagnostics,indexReachable,manifestDigest,matrixDigest,matrixRevision,outputDigest,ownerScope,productionBuild,publishAuthorized,schema,sourceChanged,sourceRevision,sourceTree,status,total,workerDigest':'candidateDigest,createdFiles,dataCandidateDigest,diagnostics,indexReachable,manifestDigest,matrixDigest,matrixRevision,outputDigest,ownerScope,publishAuthorized,schema,sourceChanged,sourceRevision,sourceTree,status,total,workerDigest')&&r.schema==='ourstudio.curated-glsl-loader-compile.v1'&&r.candidateDigest===c.digest&&r.dataCandidateDigest===c.data.candidateDigest&&r.ownerScope===c.data.ownerScope&&r.matrixRevision===c.data.matrixRevision&&r.matrixDigest===c.data.matrixDigest&&r.sourceRevision===c.data.sourceRevision&&r.sourceTree===c.data.sourceTree&&[r.manifestDigest,r.workerDigest,r.outputDigest].every(hex)&&r.createdFiles===83&&r.sourceChanged===false&&r.indexReachable===false&&r.publishAuthorized===false&&Number.isSafeInteger(r.total)&&r.total>=0&&r.total<=10000&&r.status===(r.total===0?'clean':'diagnostics')&&Array.isArray(r.diagnostics)&&r.diagnostics.length===Math.min(r.total,12)&&r.diagnostics.every(d=>d&&typeof d.path==='string'&&Number.isSafeInteger(d.line)&&Number.isSafeInteger(d.column)&&Number.isSafeInteger(d.code))&&(!r.productionBuild||validCandidateProductionBuild(r.productionBuild,r))
 }
+
+import {REVIEWED_INK_ARTIFACT_MODULE_MANIFEST,REVIEWED_ARTIFACT_CONTROLLER_PINS,REVIEWED_ARTIFACT_CONTROLLER_IMPORTS} from "./sourceAssemblyFiles"
+export {REVIEWED_INK_ARTIFACT_MODULE_MANIFEST,REVIEWED_ARTIFACT_CONTROLLER_IMPORTS}
+
+
+/** Explicit reviewed module package creation follows the same exact-source
+ * approval boundary as the curated loader, but is not its fixed 83-file lane. */
+type ArtifactPackageInput={modules:{path:string;content:string}[];importers:import('./dojoSourceLeafPlan').LeafCandidate;before:Record<string,string>}
+type ArtifactSourceState={ownerScope:string;matrixRevision:number;matrixDigest:string;sourceRevision:string;sourceTree:string;files:{path:string;sha:string;mode:string}[]}
+type ArtifactControllerPin={id:string;path:string;beforeSha256:string;afterSha256:string}
+export type ReviewedArtifactModuleContext={current:()=>boolean;signal:AbortSignal;readFullSourceState:()=>Promise<ArtifactSourceState>;graph:SourceModuleGraph;sourcePorts:MixedSourceScope['sourcePorts'];readApprovedArtifactReview?:()=>Promise<{ownerScope:string;candidateDigest:string;matrixDigest:string;sourceRevision:string;sourceTree:string;packageManifestDigest:string}|null>}
+export type ReviewedArtifactModuleCandidate={schema:'ourstudio.reviewed-artifact-module-candidate.v1';packageId:string;packageManifestDigest:string;ownerScope:string;matrixRevision:number;matrixDigest:string;sourceRevision:string;sourceTree:string;baseManifestDigest:string;modules:{path:string;content:string;sha256:string;blob:string;mode:'100644';expected:'absent'}[];importers:ArtifactPackageInput['importers'];before:Record<string,string>;files:import('./sourceAssemblyReceipt').AssemblyFileEvidence[];status:'candidate-verified-not-compiled';sourceChanged:false;executionAuthorized:false;compileAuthorized:false;publishAuthorized:false;digest:string}
+const artifactHex=(x:unknown,n:number)=>typeof x==='string'&&x.length===n&&/^[a-f0-9]+$/.test(x)
+const artifactSize=(x:unknown)=>new TextEncoder().encode(JSON.stringify(x)).length
+const artifactFold=(p:string)=>p.normalize('NFC').toLowerCase()
+const artifactSame=(a:unknown,b:unknown)=>canonicalJson(a)===canonicalJson(b)
+const artifactPath=(p:string)=>typeof p==='string'&&p.length<256&&/^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/.test(p)&&p.split('/').every(x=>x!=='.'&&x!=='..'&&x!=='node_modules')
+const artifactSort=<T extends {path:string}>(rows:T[])=>rows.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0)
+function artifactState(s:ArtifactSourceState){
+ if(!artifactHex(s.ownerScope,64)||!Number.isSafeInteger(s.matrixRevision)||s.matrixRevision<0||!artifactHex(s.matrixDigest,64)||!artifactHex(s.sourceRevision,40)||!artifactHex(s.sourceTree,40)||!Array.isArray(s.files)||!s.files.length||s.files.length>2919||s.files.some(f=>!artifactPath(f.path)||!artifactHex(f.sha,40)||!['100644','100755'].includes(f.mode))||new Set(s.files.map(f=>artifactFold(f.path))).size!==s.files.length)throw Error('Exact complete current owner/source manifest required.')
+ return {...structuredClone(s),files:artifactSort(structuredClone(s.files))}
+}
+export async function prepareReviewedArtifactModulePackage(raw:ArtifactPackageInput,ctx:ReviewedArtifactModuleContext):Promise<ReviewedArtifactModuleCandidate>{
+ const check=()=>{if(ctx.signal.aborted||!ctx.current())throw Error('Artifact owner/Matrix approval scope changed.')};check()
+ if(!raw||Object.keys(raw).sort().join(',')!=='before,importers,modules'||!Array.isArray(raw.modules)||raw.modules.length!==3||artifactSize(raw)>192000)throw Error('Exact bounded three-module reviewed package required.')
+ const registry=REVIEWED_INK_ARTIFACT_MODULE_MANIFEST,{manifestDigest,...registryBody}=registry
+ if(await sha256(canonicalJson(registryBody))!==manifestDigest)throw Error('Reviewed artifact registry integrity changed.')
+ const input=structuredClone(raw),initial=artifactState(await ctx.readFullSourceState()),{importers,before}=input,{validLeafCandidate}=await import('./dojoSourceLeafPlan');check()
+ if(!ctx.graph.complete||ctx.graph.revision!==initial.sourceRevision||ctx.graph.tree!==initial.sourceTree||ctx.graph.manifestFileCount!==initial.files.length||!validLeafCandidate(importers)||importers.schema!=='ourstudio.source-leaf-candidate.v2'||importers.ownerScope!==initial.ownerScope||importers.revision!==initial.sourceRevision||importers.tree!==initial.sourceTree||!before||Object.keys(before).length!==importers.edits.length||importers.edits.length!==REVIEWED_ARTIFACT_CONTROLLER_PINS.length)throw Error('Exact current source graph and reviewed controller source leaves required.')
+ for(const dep of registry.existingDependencies){const row=initial.files.find(f=>f.path===dep.path);if(!row||row.sha!==dep.blob||row.mode!==dep.mode)throw Error('Reviewed artifact source dependency changed: '+dep.path)}
+ const modules:ReviewedArtifactModuleCandidate['modules']=[]
+ for(const m of input.modules){
+  const known=registry.modules.find(x=>x.path===m?.path)
+  if(!m||Object.keys(m).sort().join(',')!=='content,path'||!known||typeof m.content!=='string'||!m.content.trim()||m.content.includes('\0')||new TextEncoder().encode(m.content).length!==known.bytes||known.bytes>16000||await sha256(m.content)!==known.sha256||await gitSourceBlob(m.content)!==known.blob||initial.files.some(f=>{const a=artifactFold(f.path),b=artifactFold(m.path);return a===b||a.startsWith(b+'/')||b.startsWith(a+'/')}))throw Error('Unreviewed or occupied artifact module.')
+  modules.push({...m,sha256:known.sha256,blob:known.blob,mode:'100644',expected:'absent'})
+ }
+ if(new Set(modules.map(m=>m.path)).size!==3)throw Error('Exact three distinct artifact modules required.')
+ for(const e of importers.edits){
+  const pin:ArtifactControllerPin|undefined=REVIEWED_ARTIFACT_CONTROLLER_PINS.find(p=>p.id===e.id),exact=sourceFunctionById(ctx.graph,e.id)
+  if(!pin||!exact||exact.path!==e.path||exact.blob!==e.blob||exact.start!==e.start||exact.end!==e.end||exact.sha256!==e.beforeSha256||pin.path!==e.path||pin.beforeSha256!==e.beforeSha256||await sha256(e.replacement)!==pin.afterSha256||typeof before[e.id]!=='string'||await sha256(before[e.id])!==e.beforeSha256)throw Error('Exact reviewed controller leaf differs.')
+ }
+ const files=await readSourceAssemblyFiles(importers,before,ctx.signal,ctx.sourcePorts);check()
+ if(!artifactSame(initial,artifactState(await ctx.readFullSourceState())))throw Error('Owner, Matrix, or source changed during artifact package review.')
+ const {files:baseFiles,...scope}=initial,body:Omit<ReviewedArtifactModuleCandidate,'digest'>={schema:'ourstudio.reviewed-artifact-module-candidate.v1',packageId:registry.packageId,packageManifestDigest:manifestDigest,...scope,baseManifestDigest:await sha256(JSON.stringify(baseFiles)),modules:artifactSort(modules),importers,before,files:artifactSort(files),status:'candidate-verified-not-compiled',sourceChanged:false,executionAuthorized:false,compileAuthorized:false,publishAuthorized:false}
+ if(artifactSize(body)>192000)throw Error('Bounded reviewed artifact package transport exceeded.')
+ return {...body,digest:await sha256(canonicalJson(body))}
+}
+export async function verifyReviewedArtifactModulePackage(c:ReviewedArtifactModuleCandidate,ctx:ReviewedArtifactModuleContext){
+ try{
+  if(!ctx.readApprovedArtifactReview)return false
+  const exact=await prepareReviewedArtifactModulePackage({modules:c.modules.map(m=>({path:m.path,content:m.content})),importers:c.importers,before:c.before},ctx)
+  if(!artifactSame(exact,c))return false
+  const review=await ctx.readApprovedArtifactReview()
+  return ctx.current()&&!ctx.signal.aborted&&!!review&&review.ownerScope===c.ownerScope&&review.candidateDigest===c.digest&&review.matrixDigest===c.matrixDigest&&review.sourceRevision===c.sourceRevision&&review.sourceTree===c.sourceTree&&review.packageManifestDigest===c.packageManifestDigest
+ }catch{return false}
+}
+export type ReviewedArtifactModuleCompileReceipt={schema:'ourstudio.reviewed-artifact-module-compile.v1';candidateDigest:string;packageManifestDigest:string;ownerScope:string;matrixRevision:number;matrixDigest:string;sourceRevision:string;sourceTree:string;manifestDigest:string;workerDigest:string;createdFiles:3;status:'clean'|'diagnostics';total:number;diagnostics:import('./dojoSourceLeafPlan').LeafCompileReceipt['diagnostics'];outputDigest:string;sourceChanged:false;executionAuthorized:false;publishAuthorized:false;productionBuild?:import('./dojoSourceLeafPlan').CandidateProductionBuild}
+export async function validReviewedArtifactModuleCompileReceipt(raw:unknown,c:ReviewedArtifactModuleCandidate){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return false
+ const r=raw as ReviewedArtifactModuleCompileReceipt,{validCandidateProductionBuild}=await import('./dojoSourceLeafPlan')
+ const keys='candidateDigest,createdFiles,diagnostics,executionAuthorized,manifestDigest,matrixDigest,matrixRevision,outputDigest,ownerScope,packageManifestDigest,publishAuthorized,schema,sourceChanged,sourceRevision,sourceTree,status,total,workerDigest'
+ return Object.keys(r).sort().join(',')===(r.productionBuild?(keys+',productionBuild').split(',').sort().join(','):keys)&&r.schema==='ourstudio.reviewed-artifact-module-compile.v1'&&r.candidateDigest===c.digest&&r.packageManifestDigest===c.packageManifestDigest&&r.ownerScope===c.ownerScope&&r.matrixRevision===c.matrixRevision&&r.matrixDigest===c.matrixDigest&&r.sourceRevision===c.sourceRevision&&r.sourceTree===c.sourceTree&&[r.manifestDigest,r.workerDigest,r.outputDigest].every(x=>artifactHex(x,64))&&r.createdFiles===3&&r.sourceChanged===false&&r.executionAuthorized===false&&r.publishAuthorized===false&&Number.isSafeInteger(r.total)&&r.total>=0&&r.total<=10000&&r.status===(r.total===0?'clean':'diagnostics')&&Array.isArray(r.diagnostics)&&r.diagnostics.length===Math.min(r.total,12)&&r.diagnostics.every(d=>d&&typeof d.path==='string'&&Number.isSafeInteger(d.line)&&Number.isSafeInteger(d.column)&&Number.isSafeInteger(d.code))&&(!r.productionBuild||validCandidateProductionBuild(r.productionBuild,r))
+}

@@ -99,3 +99,66 @@ export function createLocalCuratedGlslLoaderCompiler(deps:string,readManifest:()
   }catch{return null}finally{temp.close()}
  }
 }
+
+
+/** Current approved artifact package compiler, distinct from fixed loader83.
+ * Candidate never modifies live source, controls GPU, or publishes. */
+export function createLocalReviewedArtifactModuleCompiler(deps:string,readManifest:()=>Promise<ExactSourceManifest|null>,readTrustedMatrixPin:()=>Promise<{ownerScope:string;matrixRevision:number;matrixDigest:string}|null>,readReview:NonNullable<import('../mixedSourceAssemblyProof.ts').ReviewedArtifactModuleContext['readApprovedArtifactReview']>,materialize=materializeCanonicalSource){
+ return async(raw:import('../mixedSourceAssemblyProof.ts').ReviewedArtifactModuleCandidate,workers:import('../runDojoModuleCreation.ts').GlslLoaderWorkerReceipt[],signal:AbortSignal):Promise<import('../mixedSourceAssemblyProof.ts').ReviewedArtifactModuleCompileReceipt|null>=>{
+  if(process.platform!=='darwin'||signal.aborted||!raw||Buffer.byteLength(JSON.stringify(raw))>192000)return null
+  const c=structuredClone(raw),workerRows=structuredClone(workers),manifest=await readManifest();if(!manifest||manifest.revision!==c.sourceRevision||manifest.tree!==c.sourceTree)return null
+  const {REVIEWED_INK_ARTIFACT_MODULE_MANIFEST:registry,verifyReviewedArtifactModulePackage,validReviewedArtifactModuleCompileReceipt,REVIEWED_ARTIFACT_CONTROLLER_IMPORTS}=await import('../mixedSourceAssemblyProof.ts'),{verifyReviewedArtifactPackageWorkers}=await import('../runDojoModuleCreation.ts')
+  if(!await verifyReviewedArtifactPackageWorkers(c,workerRows))return null
+  const temp=await materialize(manifest,deps,signal);if(!temp)return null
+  try{
+   if(!verifyExactLocalSource(temp.root,manifest)||signal.aborted)return null
+   const graph=buildExactSourceModuleGraph(temp.root,manifest,signal);if(!graph?.complete)return null
+   const sourcePorts:MixedSourceScope['sourcePorts']={snapshot:async()=>({revision:manifest.revision,tree:manifest.tree,files:manifest.files.map(f=>({path:f.path,blob:f.sha}))}),file:async(s,p)=>{const f=manifest.files.find(v=>v.path===p);if(!f||s.revision!==manifest.revision||s.tree!==manifest.tree)throw Error('Exact reviewed controller source missing.');const b=readFileSync(join(temp.root,p)),text=b.toString('utf8');if(blob(b)!==f.sha||!Buffer.from(text).equals(b))throw Error('Exact source bytes changed.');return {schema:'ourstudio.protected-source-file.v1',path:p,revision:s.revision,tree:s.tree,blob:f.sha,text}}}
+   const readFullSourceState=async()=>{const [m,p]=await Promise.all([readManifest(),readTrustedMatrixPin()]);if(!m||!p||signal.aborted)throw Error('Current native owner Matrix unavailable.');return {...p,sourceRevision:m.revision,sourceTree:m.tree,files:m.files}}
+   const ctx={current:()=>!signal.aborted,signal,readFullSourceState,readApprovedArtifactReview:readReview,graph,sourcePorts}
+   if(!await verifyReviewedArtifactModulePackage(c,ctx))return null
+   const src=join(temp.root,'src');if(realpathSync(src)!==src||!lstatSync(src).isDirectory()||lstatSync(src).isSymbolicLink())return null
+   const lock=readFileSync(join(temp.root,'package-lock.json'));if(!lock.equals(readFileSync(join(dirname(deps),'package-lock.json'))))return null
+   const pkg=JSON.parse(lock.toString('utf8')),compiler=JSON.parse(readFileSync(join(deps,'typescript/package.json'),'utf8')),tsc=realpathSync(join(deps,'typescript/bin/tsc'))
+   if(pkg.packages?.['node_modules/typescript']?.version!==compiler.version||compiler.bin?.tsc!=='./bin/tsc'||!tsc.startsWith(realpathSync(deps)+'/')||!lstatSync(tsc).isFile())return null
+   for(const f of registry.existingDependencies){const b=readFileSync(join(temp.root,f.path));if(b.length!==f.bytes||blob(b)!==f.blob||sha(b.toString('utf8'))!==f.sha256)return null}
+   const frozenState=sha(JSON.stringify(await readFullSourceState())),changed=new Map<string,string>()
+   for(const f of c.modules){const path=join(temp.root,f.path),bytes=Buffer.from(f.content);if(signal.aborted||dirname(path)!==src||sha(f.content)!==f.sha256||blob(bytes)!==f.blob||sourceSizeIssueForText(f.path,null,f.content))return null;writeFileSync(path,bytes,{flag:'wx',mode:0o644})}
+   for(const path of new Set(c.importers.edits.map(e=>e.path))){
+    const absolute=join(temp.root,path),stat=lstatSync(absolute),before=readFileSync(absolute,'utf8'),ev=c.files.find(f=>f.path===path)
+    if(!stat.isFile()||stat.isSymbolicLink()||realpathSync(absolute)!==absolute||!ev||blob(Buffer.from(before))!==ev.beforeBlob)return null
+    let candidate=before
+    for(const e of c.importers.edits.filter(e=>e.path===path).sort((a,b)=>b.start-a.start)){if(sha(before.slice(e.start,e.end))!==e.beforeSha256)return null;candidate=candidate.slice(0,e.start)+e.replacement+candidate.slice(e.end)}
+    if(sha(candidate)!==ev.afterSha256||blob(Buffer.from(candidate))!==ev.afterBlob||sourceSizeIssueForText(path,before,candidate))return null
+    writeFileSync(absolute,candidate);changed.set(path,ev.afterBlob)
+   }
+   const files=[...manifest.files.map(f=>changed.has(f.path)?{...f,sha:changed.get(f.path)!}:f),...c.modules.map(f=>({path:f.path,sha:f.blob,mode:f.mode}))].sort(cmp),candidateManifest={...manifest,files}
+   if(!verifyExactLocalSource(temp.root,candidateManifest)||signal.aborted)return null
+   const after=buildExactSourceModuleGraph(temp.root,candidateManifest,signal);if(!after?.complete)return null
+   for(const f of registry.modules){
+    const row=after.files.find(x=>x.path===f.path),source=readFileSync(join(temp.root,f.path),'utf8')
+    const rawImports=[...source.matchAll(/import\(\s*['"]\.\/([^'"]+\.json)\?raw['"]\s*\)/g)].map(m=>'src/'+m[1]).sort()
+    const literalImports=[...new Set([...source.matchAll(/(?:from\s+|import\(\s*)['"]\.\/([^'"?]+)['"]/g)].map(m=>'src/'+m[1]+'.ts'))].sort()
+    // Native inventory records runtime dependencies; type-only/ordinary static
+    // literals can be absent from its graph. Exact source pin plus full explicit
+    // literal allowlist separately retains those references.
+    if(!row||row.syntax!=='parsed'||row.unresolved.length||row.externalImports?.length||row.imports.some(p=>!f.sourceImports.includes(p as never))||JSON.stringify(literalImports)!==JSON.stringify([...f.sourceImports].sort())||JSON.stringify(rawImports)!==JSON.stringify([...f.rawImports].sort()))return null
+   }
+   for(const path of changed.keys()){
+    const old=graph.files.find(f=>f.path===path),now=after.files.find(f=>f.path===path),allowed=REVIEWED_ARTIFACT_CONTROLLER_IMPORTS.find(f=>f.path===path)
+    if(!old||!now||now.syntax!=='parsed'||now.imports.some(p=>!old.imports.includes(p)&&!allowed?.added.includes(p))||allowed?.added.some(p=>!now.imports.includes(p))||now.externalImports?.some(p=>!old.externalImports?.includes(p))||now.unresolved.some(p=>!old.unresolved.includes(p)))return null
+   }
+   const addedIncoming=after.files.filter(f=>!registry.modules.some(m=>m.path===f.path)&&f.imports.some(p=>registry.modules.some(m=>m.path===p))).map(f=>f.path).sort()
+   if(JSON.stringify(addedIncoming)!==JSON.stringify([...registry.allowedIncomingFrom].sort()))return null
+   const result=await runLocalNoEmit(temp.root,deps,tsc,signal);if(!result||signal.aborted||!verifyExactLocalSource(temp.root,candidateManifest))return null
+   const parsed=parseSourceCompilerOutput(result.code,result.stdout,result.stderr);if(!parsed)return null
+   const receipt:import('../mixedSourceAssemblyProof.ts').ReviewedArtifactModuleCompileReceipt={schema:'ourstudio.reviewed-artifact-module-compile.v1',candidateDigest:c.digest,packageManifestDigest:c.packageManifestDigest,ownerScope:c.ownerScope,matrixRevision:c.matrixRevision,matrixDigest:c.matrixDigest,sourceRevision:c.sourceRevision,sourceTree:c.sourceTree,manifestDigest:sha(JSON.stringify(files)),workerDigest:sha(JSON.stringify(workerRows)),createdFiles:3,...parsed,outputDigest:sha(result.stdout+'\0'+result.stderr),sourceChanged:false,executionAuthorized:false,publishAuthorized:false}
+   if(!await validReviewedArtifactModuleCompileReceipt(receipt,c))return null
+   const build=receipt.status==='clean'?await import('./isolatedSourceChecks.ts').then(m=>m.runConfinedCandidateBuild(temp.root,deps,candidateManifest,c,receipt,signal)):null
+   const approval=await readReview()
+   if(signal.aborted||sha(JSON.stringify(await readFullSourceState()))!==frozenState||!verifyExactLocalSource(temp.root,candidateManifest)||approval?.candidateDigest!==c.digest||approval.ownerScope!==c.ownerScope||approval.matrixDigest!==c.matrixDigest||approval.sourceRevision!==c.sourceRevision||approval.sourceTree!==c.sourceTree||approval.packageManifestDigest!==c.packageManifestDigest)return null
+   const output={...receipt,...(build?{productionBuild:build}:{})}
+   return await validReviewedArtifactModuleCompileReceipt(output,c)?output:null
+  }catch{return null}finally{temp.close()}
+ }
+}

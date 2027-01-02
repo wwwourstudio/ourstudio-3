@@ -45,3 +45,28 @@ export async function runCuratedGlslLoaderWorkers(c:import('./mixedSourceAssembl
  return rows
 }
 
+
+
+/** One independently rechecked Neo return for each exact creation and each
+ * existing reviewed source leaf. Worker receipt is neither compile nor publish. */
+const artifactPackageAssignments=(c:import('./mixedSourceAssemblyProof').ReviewedArtifactModuleCandidate)=>[...c.modules.map(m=>({target:'create:'+m.path,before:'',replacement:m.content})),...c.importers.edits.map(e=>({target:e.id,before:c.before[e.id],replacement:e.replacement}))]
+export async function verifyReviewedArtifactPackageWorkers(c:import('./mixedSourceAssemblyProof').ReviewedArtifactModuleCandidate,rows:GlslLoaderWorkerReceipt[]){
+ const jobs=artifactPackageAssignments(c)
+ if(!Array.isArray(rows)||rows.length!==jobs.length||new Set(rows.map(r=>r.id)).size!==jobs.length)return false
+ for(const [i,r] of rows.entries()){const a=jobs[i];if(!r||Object.keys(r).sort().join(',')!=='afterSha256,beforeSha256,digest,id,target'||!(/^[a-f0-9-]{36}$/).test(r.id)||r.target!==a.target||r.beforeSha256!==await sha(a.before)||r.afterSha256!==await sha(a.replacement)||r.digest!==await sha(JSON.stringify([r.id,r.target,r.beforeSha256,r.afterSha256])))return false}
+ return true
+}
+export async function runReviewedArtifactPackageWorkers(c:import('./mixedSourceAssemblyProof').ReviewedArtifactModuleCandidate,ctx:import('./mixedSourceAssemblyProof').ReviewedArtifactModuleContext,onStart:(id:string)=>void){
+ const {verifyReviewedArtifactModulePackage}=await import('./mixedSourceAssemblyProof')
+ if(!await verifyReviewedArtifactModulePackage(c,ctx))throw Error('Approve the exact current reviewed artifact package before assigning Neo.')
+ const rows:GlslLoaderWorkerReceipt[]=[]
+ for(const a of artifactPackageAssignments(c)){
+  if(!ctx.current()||ctx.signal.aborted)throw Error('Reviewed artifact package scope changed.')
+  const id=crypto.randomUUID(),beforeSha256=await sha(a.before)
+  const returned=await runDisposableNeoWorker<{id:string;code:string;beforeSha256:string;afterSha256:string}>({createWorker:()=>new Worker(new URL('./dojoLeafAssignment.worker.ts',import.meta.url),{type:'module'}),requestId:id,payload:{requestId:id,id:a.target,before:a.before,replacement:a.replacement,beforeSha256},deadlineMs:10000,signal:ctx.signal,errorMessage:'Reviewed artifact Neo worker unavailable.',validateProgress:p=>JSON.stringify(p)===JSON.stringify({phase:'started',id:a.target}),onProgress:()=>onStart(id),extractResult:d=>d.result as {id:string;code:string;beforeSha256:string;afterSha256:string}|undefined})
+  if(returned.id!==a.target||returned.code!==a.replacement||returned.beforeSha256!==beforeSha256||returned.afterSha256!==await sha(a.replacement))throw Error('Independent artifact Neo return verification failed.')
+  const r={id,target:a.target,beforeSha256,afterSha256:returned.afterSha256};rows.push({...r,digest:await sha(JSON.stringify([r.id,r.target,r.beforeSha256,r.afterSha256]))})
+ }
+ if(!await verifyReviewedArtifactPackageWorkers(c,rows)||!await verifyReviewedArtifactModulePackage(c,ctx))throw Error('Reviewed artifact approval changed after assigned Neo work.')
+ return rows
+}

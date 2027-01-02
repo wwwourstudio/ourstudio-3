@@ -1,3 +1,6 @@
+import type {ShaderIntentRequest} from '../neoTechniqueClient'
+import {getActivePage} from '../builderData'
+import {canonicalJson} from '../releaseProtocol'
 import {openDB} from 'idb'
 import {qualifyProjectSiteBlog,proposeBlogOperation} from './site-blog-operation'
 import {isSiteBlogOperation,type BlogInstallParams} from './site-blog-contract'
@@ -5,7 +8,7 @@ import {qualifyProjectSiteStructure,proposeContactSectionOperation} from './site
 import {isSiteStructureOperation} from './site-structure-contract'
 import {listProjectSiteOperations,qualifyProjectSiteColor,exactSavedSite} from './site-operation'
 import {validSiteOperationReceipt,verifyStoredSiteOperationReceipt,isSiteCandidateReceipt,type SiteOperationReceipt,type SiteOperationInput,type SavedSiteDescriptor} from './site-operation-contract'
-import {prepareSiteAdoption} from './site-adoption'
+import {prepareSiteAdoption,prepareReviewedShaderPlacement,revalidateReviewedShaderPlacement,isShaderPlacementReceipt,verifyShaderPlacementReceipt,sealShaderPlacementReceipt,type ShaderPlacementReview,type ShaderPlacementReceipt,type ReviewedShaderPlacementPorts} from './site-adoption'
 import {validSiteAdoptionReceipt,verifySiteAdoptionReceipt,isSiteAdoptionReceipt,type SiteAdoptionReceipt} from './site-adoption-contract'
 import {sha256} from '../releaseProtocol'
 import {emptyProjectGraph,validateProjectGraphDraft,type ProjectGraphDraft} from './draft'
@@ -13,13 +16,14 @@ import {assertProjectGraphAccess,type ProjectGraphAccess} from './identity'
 import {runNeoProjectGraphDraft} from './run'
 import type {ProjectGraphCommand} from './blueprint-types'
 const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true})
-type MutationReceipt=SiteOperationReceipt|SiteAdoptionReceipt|{kind:'neo-graph-edit';workerId:string;receiptDigest:string}|{kind:'restore-exact-revision';sourceRevision:number;sourceDigest:string}
+type MutationReceipt=SiteOperationReceipt|SiteAdoptionReceipt|ShaderPlacementReceipt|{kind:'neo-graph-edit';workerId:string;receiptDigest:string}|{kind:'restore-exact-revision';sourceRevision:number;sourceDigest:string}
 type Snapshot={draft:ProjectGraphDraft;receipt:MutationReceipt|null}
 type Stored={revision:number;iv:Uint8Array<ArrayBuffer>;body:ArrayBuffer}
 const digestPattern=/^[a-f0-9]{64}$/
 function validReceipt(r:unknown,revision:number,identity:ProjectGraphAccess['identity']):r is MutationReceipt{
  if(!r||typeof r!=='object'||Array.isArray(r))return false
  const v=r as MutationReceipt
+ if(isShaderPlacementReceipt(v))return typeof v.receiptDigest==='string'&&digestPattern.test(v.receiptDigest)
  if(isSiteAdoptionReceipt(v))return validSiteAdoptionReceipt(v,identity,revision)
  if(isSiteCandidateReceipt(v))return validSiteOperationReceipt(v,identity,revision)
  if(v.kind==='neo-graph-edit')return Object.keys(v).sort().join(',')==='kind,receiptDigest,workerId'&&typeof v.workerId==='string'&&/^neo-[a-f0-9-]{36}$/.test(v.workerId)&&typeof v.receiptDigest==='string'&&digestPattern.test(v.receiptDigest)
@@ -44,7 +48,7 @@ export async function openProjectGraphStore(access:ProjectGraphAccess){
    check();if(!stored||stored.revision!==revision||!(stored.iv instanceof Uint8Array)||stored.iv.length!==12||!(stored.body instanceof ArrayBuffer))throw Error('Invalid project graph record.')
    const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(stored.iv),additionalData:aad(revision)},key,stored.body);check()
    const snapshot=JSON.parse(decoder.decode(bytes)) as Snapshot
-   if(!snapshot||Object.keys(snapshot).sort().join(',')!=='draft,receipt'||!validateProjectGraphDraft(snapshot.draft,identity)||snapshot.draft.revision!==revision||!validReceipt(snapshot.receipt,revision,identity)||isSiteCandidateReceipt(snapshot.receipt)&&!await verifyStoredSiteOperationReceipt(snapshot.receipt,identity,revision)||isSiteAdoptionReceipt(snapshot.receipt)&&!await verifySiteAdoptionReceipt(snapshot.receipt,identity,revision))throw Error('Project graph receipt or scope integrity failed.')
+   if(!snapshot||Object.keys(snapshot).sort().join(',')!=='draft,receipt'||!validateProjectGraphDraft(snapshot.draft,identity)||snapshot.draft.revision!==revision||!validReceipt(snapshot.receipt,revision,identity)||isSiteCandidateReceipt(snapshot.receipt)&&!await verifyStoredSiteOperationReceipt(snapshot.receipt,identity,revision)||isSiteAdoptionReceipt(snapshot.receipt)&&!await verifySiteAdoptionReceipt(snapshot.receipt,identity,revision)||isShaderPlacementReceipt(snapshot.receipt)&&!await verifyShaderPlacementReceipt(snapshot.receipt,snapshot.draft,identity))throw Error('Project graph receipt or scope integrity failed.')
    return snapshot
   }
   async function read():Promise<Snapshot>{
@@ -60,7 +64,7 @@ export async function openProjectGraphStore(access:ProjectGraphAccess){
   }
   async function commit(expectedRevision:number,snapshot:Snapshot,signal?:AbortSignal,isCurrent?:()=>boolean){
    const checkCommit=()=>{check();if(isCurrent&&!isCurrent())throw Error('Site version changed before candidate checkpoint.')}
-   checkCommit();if(signal?.aborted||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||!validateProjectGraphDraft(snapshot.draft,identity)||snapshot.draft.revision!==expectedRevision+1||!validReceipt(snapshot.receipt,snapshot.draft.revision,identity)||isSiteCandidateReceipt(snapshot.receipt)&&!await verifyStoredSiteOperationReceipt(snapshot.receipt,identity,snapshot.draft.revision)||isSiteAdoptionReceipt(snapshot.receipt)&&!await verifySiteAdoptionReceipt(snapshot.receipt,identity,snapshot.draft.revision))throw Error('Invalid project graph mutation.')
+   checkCommit();if(signal?.aborted||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||!validateProjectGraphDraft(snapshot.draft,identity)||snapshot.draft.revision!==expectedRevision+1||!validReceipt(snapshot.receipt,snapshot.draft.revision,identity)||isSiteCandidateReceipt(snapshot.receipt)&&!await verifyStoredSiteOperationReceipt(snapshot.receipt,identity,snapshot.draft.revision)||isSiteAdoptionReceipt(snapshot.receipt)&&!await verifySiteAdoptionReceipt(snapshot.receipt,identity,snapshot.draft.revision)||isShaderPlacementReceipt(snapshot.receipt)&&!await verifyShaderPlacementReceipt(snapshot.receipt,snapshot.draft,identity))throw Error('Invalid project graph mutation.')
    const plain=JSON.stringify(snapshot),iv=crypto.getRandomValues(new Uint8Array(12)),body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(snapshot.draft.revision)},key,encoder.encode(plain))
    await access.revalidate();checkCommit();if(signal?.aborted)throw Error('Project graph request cancelled.')
    const tx=db.transaction(['latest','history'],'readwrite',{durability:'strict'})
@@ -110,6 +114,34 @@ export async function openProjectGraphStore(access:ProjectGraphAccess){
     const saved=await commit(prior.draft.revision,{draft:{...prior.draft,revision:prior.draft.revision+1},receipt},signal,current)
     if(!isSiteAdoptionReceipt(saved.receipt)||saved.receipt.receiptDigest!==receipt.receiptDigest)throw Error('Site adoption authorization readback unavailable.')
     return {saved,candidate}
+   },
+   async reviewShaderPlacement(request:ShaderIntentRequest,descriptor:SavedSiteDescriptor,ports:ReviewedShaderPlacementPorts,current:()=>boolean,signal:AbortSignal){
+    check();const prior=await read()
+    return prepareReviewedShaderPlacement(access,prior.draft,descriptor,request,ports,()=>!closed&&current(),signal,async()=>(await read()).draft)
+   },
+   async placeReviewedShader(review:ShaderPlacementReview,digest:string,descriptor:SavedSiteDescriptor,ports:ReviewedShaderPlacementPorts,current:()=>boolean,signal:AbortSignal,onStart?:(id:string)=>void){
+    check();await access.revalidate();if(signal.aborted||!current())throw Error('Private shader placement cancelled.')
+    const prior=await read()
+    if(isShaderPlacementReceipt(prior.receipt)&&prior.receipt.review.digest===digest&&digest===review.digest&&canonicalJson(prior.receipt.review)===canonicalJson(review)){await exactSavedSite(access,descriptor,current);if(prior.receipt.review.siteVersionDigest!==access.siteVersion?.digest)throw Error('Exact historical placement site changed.');return {...prior,receipt:prior.receipt,reused:true as const}}
+    const currentReview=await revalidateReviewedShaderPlacement(access,prior.draft,descriptor,review,digest,ports,()=>!closed&&current(),signal,async()=>(await read()).draft)
+    check();const result=await runNeoProjectGraphDraft(access,prior.draft,currentReview.command,signal,onStart)
+    if(!current()||signal.aborted)throw Error('Private shader placement cancelled.')
+    const receipt=await sealShaderPlacementReceipt(currentReview,result.draft,result.workerId,result.receiptDigest)
+    const saved=await commit(prior.draft.revision,{draft:result.draft,receipt},signal,current)
+    if(!isShaderPlacementReceipt(saved.receipt)||saved.receipt.receiptDigest!==receipt.receiptDigest)throw Error('Exact private shader placement readback unavailable.')
+    return {...saved,receipt:saved.receipt,reused:false as const}
+   },
+   async readReviewedShaderPlacements(descriptor:SavedSiteDescriptor,current:()=>boolean){
+    check();const site=await exactSavedSite(access,descriptor,current),prior=await read(),page=getActivePage(site),placements:ShaderPlacementReceipt[]=[]
+    if(page.moduleId)return placements
+    for(const node of prior.draft.records.filter(n=>n.checks.some(c=>c.startsWith('shader-placement:')))){
+     const parent=prior.draft.records.find(r=>r.id===node.parent),revision=Number(node.checks.find(c=>c.startsWith('placement-revision:'))?.slice(19))
+     if(!parent?.checks.includes('rendered-page-id:'+page.id)||!Number.isSafeInteger(revision)||revision<1||revision>prior.draft.revision)continue
+     const entry=await readRevision(revision),receipt=entry.receipt,original=entry.draft.records.find(n=>n.id===node.id)
+     if(isShaderPlacementReceipt(receipt)&&receipt.nodeId===node.id&&receipt.review.siteVersionDigest===access.siteVersion?.digest&&receipt.review.intent.scope.ownerId===access.ownerUid&&receipt.review.intent.scope.revision===descriptor.index&&canonicalJson(original)===canonicalJson(node))placements.push(receipt)
+    }
+    if(!current()||(await read()).draft.revision!==prior.draft.revision)throw Error('Project graph changed while reading private shader placements.')
+    return placements
    },
    async restore(expectedRevision:number,historicalRevision:number,explicit:true,signal?:AbortSignal){
     if(explicit!==true||!Number.isSafeInteger(historicalRevision)||historicalRevision<0||historicalRevision>=expectedRevision)throw Error('Explicit earlier project graph revision required.')
