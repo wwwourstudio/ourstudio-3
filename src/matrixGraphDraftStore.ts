@@ -28,6 +28,14 @@ export async function openMatrixDraftStore(uid:string,current:()=>boolean,readOn
    const stored=await read();if(await hash(JSON.stringify(stored))!==await hash(plain))throw Error('Matrix draft readback differs. Reload before editing.')
    return stored
   }
+  async function readRevision(revision:number):Promise<MatrixDraft|null>{
+   check();if(!Number.isSafeInteger(revision)||revision<1)return null
+   const row=await db.get('drafts',identity+':revision:'+revision) as Stored|undefined;check()
+   if(!row||row.revision!==revision)return null
+   const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(row.iv),additionalData:aad},archiveKey,row.body);check()
+   const draft=JSON.parse(new TextDecoder().decode(bytes));if(!validateMatrixDraft(draft)||draft.revision!==revision)return null
+   return draft
+  }
   async function history(){check();const prefix=identity+':revision:',keys=await db.getAllKeys('drafts',IDBKeyRange.bound(prefix,prefix+'\uffff'));check();const candidates=keys.filter((k):k is string=>typeof k==='string'&&k.startsWith(prefix)&&/^\d+$/.test(k.slice(prefix.length))).sort((a,b)=>Number(b.slice(prefix.length))-Number(a.slice(prefix.length))),records=[];let unreadable=keys.length-candidates.length
    for(const k of candidates.slice(0,40)){try{const stored=await db.get('drafts',k) as Stored|undefined;check();if(!stored||stored.revision!==Number(k.slice(prefix.length)))throw Error();const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(stored.iv),additionalData:aad},archiveKey,stored.body);check();const value=JSON.parse(new TextDecoder().decode(bytes));if(!validateMatrixDraft(value)||value.revision!==stored.revision)throw Error();records.push({revision:value.revision,digest:await hash(JSON.stringify(value)),records:value.records.length,overrides:value.overrides.length})}catch{check();unreadable++}}
    const head=await db.get('drafts',identity) as Stored|undefined;check();let headOnly=0
@@ -35,7 +43,7 @@ export async function openMatrixDraftStore(uid:string,current:()=>boolean,readOn
    records.sort((a,b)=>b.revision-a.revision)
    return {records,total:candidates.length+headOnly,unreadable}
   }
-  return {read,save,history,close:()=>db.close()}
+  return {read,save,history,readRevision,close:()=>db.close()}
  }catch(error){db.close();throw error}
 }
 

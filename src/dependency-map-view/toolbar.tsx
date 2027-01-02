@@ -27,7 +27,7 @@ export function MapToolbar({props,controller}:{props:DependencyMapViewProps;cont
               <span>{projectGraph&&inspectorOpen&&!todoRootId?'Back to graph':'Back to site'}</span>
             </button>
           )}
-          {projectGraph&&codeTools&&<button type="button" aria-controls="dependency-map-code-tools" aria-expanded={codeToolsOpen} onClick={()=>setCodeToolsOpen(open=>!open)} className={'inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-line px-2.5 text-[11px] font-medium '+(codeToolsOpen?'bg-white/10 text-white':'text-muted hover:bg-white/5 hover:text-white')}>Code tools<ChevronRight aria-hidden="true" className={'size-3 transition-transform motion-reduce:transition-none '+(codeToolsOpen?'rotate-90':'')}/></button>}
+          {projectGraph&&codeTools&&<button type="button" aria-controls="dependency-map-code-tools" aria-expanded={codeToolsOpen} onClick={()=>setCodeToolsOpen(open=>!open)} className={'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-semibold transition-colors hover:bg-white/90 hover:text-black '+(codeToolsOpen?'text-white':'text-muted')}>Code tools<ChevronRight aria-hidden="true" className={'size-3 transition-transform motion-reduce:transition-none '+(codeToolsOpen?'rotate-90':'')}/></button>}
           {!projectGraph&&<><GitBranch className="size-4 shrink-0 text-white" />
           <span className="text-xs font-semibold text-white">Dependency Map</span>
           {tree.errorCount>0&&<span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-white/75"><span className="size-1.5 rounded-full bg-red-400"/>{tree.errorCount} {tree.errorCount===1?'error':'errors'}</span>}
