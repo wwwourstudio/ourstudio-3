@@ -1,4 +1,7 @@
-import type {Topology,TopologyResult} from './ownerGraphAuditContract'
+import type {Topology,TopologyResult,TaskInput} from './ownerGraphAuditContract'
+import type {QueueView} from './server/adminWorkQueue'
+import {parseSourceLabelRequest} from './dojoSourceLabelRequest'
+import {SOURCE_LEAF_OPERATION_TARGET} from './sourceLeafOperationDescriptor'
 
 /** Neo checks all edges using queue-based topological elimination, and each
  * non-root node must have precisely one parent. No source mutation. */
@@ -14,4 +17,22 @@ export function neoAuditTopology(t:Topology):TopologyResult{
  ensure('children');ensure('dependsOn')
  for(const n of nodes){if(!n.children.length)leaves++;parentEdges+=n.children.length;prerequisites+=n.dependsOn.length}
  return {nodes:nodes.length,leaves,parentEdges,prerequisites}
+}
+
+/** Only an exact greeting or the installed static label grammar is admitted.
+ * A source request cannot manufacture a source location, candidate or compile. */
+export function supportsOwnerTaskInput(request:string){
+ const normalized=request.trim().replace(/[?!.]+$/,'').trim().toLowerCase().replace(/\s+/g,' '),label=parseSourceLabelRequest(request)
+ return /^(?:dojo|(?:hi|hello|hey)(?:[ ,]+dojo)?)$/.test(normalized)||Boolean(label&&!label.kind)
+}
+export function resolveOwnerTaskInput(queue:QueueView,taskId:string,leafId:string):TaskInput{
+ if(queue.schema!=='ourstudio.admin-work-queue.v1'||!/^task-[a-f0-9-]{36}$/.test(taskId)||leafId!==taskId+'.1')throw Error('Exact owner task and first leaf are required.')
+ const task=queue.nodes.filter(n=>n.id===taskId),leaf=queue.nodes.filter(n=>n.id===leafId)
+ if(task.length!==1||leaf.length!==1||task[0].historical!==null||leaf[0].historical!==null||task[0].children[0]!==leafId||leaf[0].children.length||leaf[0].dependsOn.length)throw Error('Task input leaf unavailable.')
+ const request=task[0].label,normalized=request.trim().replace(/[?!.]+$/,'').trim().toLowerCase().replace(/\s+/g,' ')
+ if(/^(?:dojo|(?:hi|hello|hey)(?:[ ,]+dojo)?)$/.test(normalized))return {schema:'ourstudio.owner-task-input.v1',taskId,leafId,requestedOutcome:'conversation-greeting',affectedPrivateDependency:null,request,graphSeed:queue.seedDigest,reply:'Hi! I’m Dojo. What would you like to work on in OurStudio?'}
+ const label=parseSourceLabelRequest(request)
+ if(!label||label.kind)throw Error('Unsupported exact task input.')
+ const sourceLabel={path:label.path,before:label.before,after:label.after}
+ return {schema:'ourstudio.owner-task-input.v1',taskId,leafId,requestedOutcome:'static-source-label',affectedPrivateDependency:SOURCE_LEAF_OPERATION_TARGET,request,graphSeed:queue.seedDigest,sourceLabel,reply:'Exact static label request resolved. Source binding and candidate execution are still pending; no source changed.'}
 }

@@ -1,7 +1,11 @@
 import {parseWorkflowBinding,instantiateWorkflowTask} from './workflowLibrary'
 import type {QueueNode,QueueScope,QueueView} from './server/adminWorkQueue'
 import {BROWSER_SKILL_IDS,findSkill} from './neoSkillRegistry'
-import {isGraphAuditCommand,GRAPH_AUDIT_LEAVES} from './ownerGraphAuditContract'
+import {isGraphAuditCommand,GRAPH_AUDIT_LEAVES,type TaskInput} from './ownerGraphAuditContract'
+import {verifyOwnerTaskInput} from './ownerGraphAuditVerifier'
+export type {TaskInput} from './ownerGraphAuditContract'
+export {resolveOwnerTaskInput,supportsOwnerTaskInput} from './ownerGraphAuditNeo'
+export {verifyOwnerTaskInput} from './ownerGraphAuditVerifier'
 
 /** Pure, bounded projection of an immutable owner-authored planned row onto the
  * existing private graph. No network, worker dispatch, source writes or receipts.
@@ -27,24 +31,11 @@ function intentFor(label:string):OwnerTaskIntent{
  const hits:OwnerTaskIntent[]=[];if(/\b(?:unresolved import|source repair|protected source|repository source|compiler diagnostic)\b/.test(s))hits.push('source-repair')
  if(/\b(?:chat|composer|prompt pill|prompt pills|enhance|chat controls)\b/.test(s))hits.push('chat');if(/\b(?:preview|a\/b|builder variants|rendered layout)\b/.test(s))hits.push('preview');if(/\b(?:account|sign in|login|identity|profile|my sites)\b/.test(s))hits.push('account');if(/\b(?:publish|publishing|release|domain|hosting)\b/.test(s))hits.push('publish');if(/\b(?:dashboard|operations panel)\b/.test(s))hits.push('dashboard');if(/\b(?:public pages|public page|website pages|page navigation)\b/.test(s))hits.push('public-pages');return hits.length===1?hits[0]:'clarify'
 }
-export type TaskInput={schema:'ourstudio.owner-task-input.v1';taskId:string;leafId:string;requestedOutcome:'conversation-greeting';affectedPrivateDependency:null;request:string;graphSeed:string;reply:string}
 
-export function resolveOwnerTaskInput(queue:QueueView,taskId:string,leafId:string):TaskInput{
- if(queue.schema!=='ourstudio.admin-work-queue.v1'||!/^task-[a-f0-9-]{36}$/.test(taskId)||leafId!==taskId+'.1')throw Error('Exact owner task and first leaf are required.')
- const task=queue.nodes.filter(n=>n.id===taskId),leaf=queue.nodes.filter(n=>n.id===leafId)
- if(task.length!==1||leaf.length!==1||task[0].historical!==null||leaf[0].historical!==null||task[0].children[0]!==leafId||leaf[0].children.length||leaf[0].dependsOn.length)throw Error('Task input leaf unavailable.')
- const request=task[0].label,normalized=request.trim().replace(/[?!.]+$/,'').trim().toLowerCase().replace(/\s+/g,' ')
- if(!/^(?:dojo|(?:hi|hello|hey)(?:[ ,]+dojo)?)$/.test(normalized))throw Error('Unsupported greeting input.')
- return {schema:'ourstudio.owner-task-input.v1',taskId,leafId,requestedOutcome:'conversation-greeting',affectedPrivateDependency:null,request,graphSeed:queue.seedDigest,reply:'Hi! I’m Dojo. What would you like to work on in OurStudio?'}
-}
 
-export function verifyOwnerTaskInput(queue:QueueView,result:TaskInput):boolean{
- if(!result||result.schema!=='ourstudio.owner-task-input.v1'||result.graphSeed!==queue.seedDigest||result.leafId!==result.taskId+'.1'||result.requestedOutcome!=='conversation-greeting'||result.affectedPrivateDependency!==null)return false
- const original=queue.nodes.filter(n=>n.id===result.taskId&&n.historical===null),leaf=queue.nodes.filter(n=>n.id===result.leafId&&n.historical===null)
- if(original.length!==1||leaf.length!==1||original[0].label!==result.request||original[0].children[0]!==result.leafId||leaf[0].dependsOn.length||leaf[0].children.length)return false
- const words=result.request.trim().replace(/[?!.]+$/,'').toLowerCase().trim().split(/[ ,]+/),greeting=words.length===1&&['dojo','hi','hello','hey'].includes(words[0])||words.length===2&&['hi','hello','hey'].includes(words[0])&&words[1]==='dojo'
- return greeting&&result.reply==='Hi! I’m Dojo. What would you like to work on in OurStudio?'
-}
+
+
+
 export type TaskInputReceipt={schema:'ourstudio.owner-task-input-receipt.v1';scope:string;result:TaskInput;neoId:string;verifierId:string;receiptDigest:string}
 async function inputDigest(value:unknown){return (await import('./releaseProtocol')).sha256(JSON.stringify(value))}
 async function inputScope(owner:string){if(!owner)throw Error('Owner scope required.');return inputDigest(['ourstudio','task-input-v1',owner])}

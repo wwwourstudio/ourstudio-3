@@ -1,4 +1,6 @@
 import type {QueueView} from './server/adminWorkQueue'
+import type {SourceLabelRequest} from './dojoSourceLabelRequest'
+import type {SOURCE_LEAF_OPERATION_TARGET} from './sourceLeafOperationDescriptor'
 import {canonicalJson,sha256} from './releaseProtocol'
 
 export const GRAPH_AUDIT_COMMAND='Audit dependency graph'
@@ -7,6 +9,11 @@ export const GRAPH_AUDIT_SCHEMA='ourstudio.local-graph-audit.v1'
 export const isGraphAuditCommand=(s:string)=>/^(?:please )?(?:audit|check|verify) (?:the )?(?:ourstudio )?dependency graph(?: topology)?[.!]?$/i.test(s.trim())
 export type Topology={root:string;seedDigest:string;nodes:{id:string;label:string;children:string[];dependsOn:string[]}[]}
 export type TopologyResult={nodes:number;leaves:number;parentEdges:number;prerequisites:number}
+export type StaticTaskSourceLabel=Omit<SourceLabelRequest,'kind'>
+type TaskInputBase={schema:'ourstudio.owner-task-input.v1';taskId:string;leafId:string;request:string;graphSeed:string;reply:string}
+/** Existing greeting receipt fields stay unchanged. Source label input identifies a
+ * bounded requested operation, not a verified source revision or code candidate. */
+export type TaskInput=TaskInputBase&({requestedOutcome:'conversation-greeting';affectedPrivateDependency:null}|{requestedOutcome:'static-source-label';affectedPrivateDependency:typeof SOURCE_LEAF_OPERATION_TARGET;sourceLabel:StaticTaskSourceLabel})
 export type AuditInput={schema:typeof GRAPH_AUDIT_SCHEMA;taskId:string;leafIds:[string,string];attempt:string;scopeDigest:string;graphDigest:string;topology:Topology}
 export type AuditWorkerReceipt={inputDigest:string;instanceId:string;leafId:string;result:TopologyResult;resultDigest:string}
 export type LocalGraphAuditReceipt={schema:typeof GRAPH_AUDIT_SCHEMA;trust:'browser-local-checked';taskId:string;leafIds:[string,string];attempt:string;scopeDigest:string;graphDigest:string;inputDigest:string;neo:AuditWorkerReceipt;verifier:AuditWorkerReceipt;checkedAt:string;receiptDigest:string}
